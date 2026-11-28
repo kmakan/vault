@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node dev.mjs",
     "build": "vite build && vite build --ssr src/entry-server.js --outDir dist/server",
+    "test:ssr": "vite build --ssr src/entry-component.js --outDir dist/test && node dist/test/entry-component.js",
     "start": "node server.mjs",
     "preview": "node server.mjs"
   },

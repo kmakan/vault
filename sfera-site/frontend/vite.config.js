@@ -6,6 +6,9 @@ export default defineConfig({
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,
+    rollupOptions: {
+      input: process.env.SSR_COMPONENT ? 'src/entry-component.js' : 'index.html',
+    },
   },
   server: {
     port: 5173,

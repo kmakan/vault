@@ -4,14 +4,23 @@ import { computed } from 'vue'
 const props = defineProps({ state: { type: Object, required: true } })
 const isEn = computed(() => props.state.site?.locale === 'en')
 const channel = computed(() => props.state.channel?.channel ?? {})
-const posts = computed(() => props.state.channel?.posts ?? [])
+const posts = computed(() => (props.state.channel?.posts ?? []).map((signed) => ({
+  ...signed.post,
+  sig: signed.sig ?? signed.post?.sig,
+  // Legacy flattened fixtures and older proxies are still accepted.
+  ...(signed.post ? {} : signed),
+})))
 
 function when(ts) {
-  if (!ts) return ''
+  if (!Number.isFinite(ts)) return ''
   return new Intl.DateTimeFormat(isEn.value ? 'en' : 'ru', {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(ts * 1000))
+}
+
+function isoDate(ts) {
+  return Number.isFinite(ts) ? new Date(ts * 1000).toISOString() : undefined
 }
 </script>
 
@@ -24,8 +33,8 @@ function when(ts) {
       <p class="muted">@{{ channel.id }}</p>
 
       <section class="channel-feed" aria-label="Posts">
-        <article v-for="post in posts" :key="post.id" class="card public-post">
-          <time class="muted" :datetime="new Date(post.ts * 1000).toISOString()">{{ when(post.ts) }}</time>
+        <article v-for="post in posts" :key="post.sig || post.id" class="card public-post">
+          <time class="muted" :datetime="isoDate(post.ts)">{{ when(post.ts) }}</time>
           <p class="post-body">{{ post.body }}</p>
         </article>
         <p v-if="!posts.length" class="card">

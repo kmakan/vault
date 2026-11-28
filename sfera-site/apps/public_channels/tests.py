@@ -44,11 +44,16 @@ class PublicChannelApiTests(TestCase):
         fetch.return_value = {
             "v": 1,
             "channel": {"id": "news", "title": "Новости", "description": ""},
-            "posts": [{"id": "post-1", "ts": 200, "body": "Привет"}],
+            "posts": [
+                {
+                    "post": {"id": "post-1", "ts": 200, "body": "Привет"},
+                    "sig": "test-signature",
+                }
+            ],
         }
         response = self.client.get("/api/v1/public/channels/news/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["posts"][0]["body"], "Привет")
+        self.assertEqual(response.json()["posts"][0]["post"]["body"], "Привет")
         fetch.assert_called_once_with("/sfera/public/channels/news")
 
     @patch("apps.public_channels.views.fetch_verified", side_effect=ConnectionError)
