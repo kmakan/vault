@@ -1,0 +1,16 @@
+[Unit]
+Description=Sfera Django preview (loopback only)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/sfera-preview/site
+EnvironmentFile=%h/sfera-preview/run/django.env
+ExecStart=%h/sfera-preview/site/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 2 --timeout 30 --access-logfile %h/sfera-preview/run/django-access.log --error-logfile %h/sfera-preview/run/django-error.log
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

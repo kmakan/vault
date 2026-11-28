@@ -1,0 +1,18 @@
+[Unit]
+Description=Sfera Vue SSR preview (loopback only)
+After=sfera-preview-django.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/sfera-preview/site/frontend
+Environment=API_ORIGIN=http://127.0.0.1:8000
+Environment=SITE_HOST=vault-msg.ru
+Environment=PORT=3100
+ExecStart=/usr/bin/node server.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

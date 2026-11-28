@@ -1,0 +1,17 @@
+[Unit]
+Description=Sfera signed public-channel preview (loopback only)
+After=network.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/sfera-preview/run/public.env
+ExecStart=%h/sfera-preview/bin/social-public-serve
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=%h/sfera-preview/public-root
+
+[Install]
+WantedBy=default.target
