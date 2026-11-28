@@ -47,6 +47,24 @@ class SiteRoutingTests(TestCase):
         self.assertEqual(response.json()["site"]["locale"], "en")
         self.assertEqual(response.json()["site"]["brand"], "Vault EN")
 
+    def test_internal_site_header_applies_to_sitemap(self):
+        response = self.client.get(
+            "/sitemap.xml",
+            HTTP_HOST="127.0.0.1:8000",
+            HTTP_X_SITE_HOST="vault-msg.tech",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("vault-msg.tech", response.content.decode())
+
+    def test_site_header_does_not_override_public_host(self):
+        response = self.client.get(
+            "/api/v1/site/",
+            HTTP_HOST="vault-msg.ru",
+            HTTP_X_SITE_HOST="vault-msg.tech",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["site"]["brand"], "Vault RU")
+
     def test_pages_are_scoped_to_host(self):
         ru = self.client.get("/api/v1/pages/home/", HTTP_HOST="vault-msg.ru")
         en = self.client.get("/api/v1/pages/home/", HTTP_HOST="vault-msg.tech")
@@ -72,9 +90,14 @@ class SiteRoutingTests(TestCase):
         self.assertEqual(response.status_code, 301)
         self.assertEqual(response["Location"], "/legal/privacy")
 
-    def test_public_channel_without_source_is_503(self):
+    def test_public_channel_without_source_is_empty_catalog(self):
+        response = self.client.get("/api/v1/public/channels/", HTTP_HOST="vault-msg.ru")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"channels": []})
+
+    def test_public_channel_without_source_is_404(self):
         response = self.client.get("/api/v1/public/channels/demo/", HTTP_HOST="vault-msg.ru")
-        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.status_code, 404)
 
     def test_public_channel_rejects_unsafe_id(self):
         response = self.client.get("/api/v1/public/channels/../secret/", HTTP_HOST="vault-msg.ru")

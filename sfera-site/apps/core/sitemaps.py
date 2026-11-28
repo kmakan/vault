@@ -26,12 +26,17 @@ class SiteSitemap(Sitemap):
     protocol = "https"
 
     def get_urls(self, page=1, site=None, protocol=None):
-        self._site = current_site(site)
+        site = current_site(site)
+        self._site = site
+        self._domain = site.domain
         return super().get_urls(page, site, "https")
 
     @property
     def site(self) -> Site:
         return getattr(self, "_site", None) or current_site(None)
+
+    def get_domain(self, site=None):
+        return getattr(self, "_domain", None) or self.site.domain
 
 
 class PageSitemap(SiteSitemap):

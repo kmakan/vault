@@ -58,7 +58,7 @@ class PublicChannelListView(APIView):
     def get(self, request):
         source = configured_source()
         if source is None:
-            return unavailable()
+            return Response({"channels": []})
         key = f"public-channels:{source_cache_key(source)}"
         cached = cache.get(key)
         if cached is not None:
@@ -80,7 +80,7 @@ class PublicChannelView(APIView):
             return Response({"error": {"code": "bad_channel", "message": "Invalid channel id"}}, status=404)
         source = configured_source()
         if source is None:
-            return unavailable()
+            return Response({"error": {"code": "not_found", "message": "Public channel not found"}}, status=404)
         key = f"public-channel:{source_cache_key(source)}:{channel_id}"
         cached = cache.get(key)
         if cached is not None:

@@ -21,10 +21,12 @@ class SiteProfileMiddleware:
 
     def __call__(self, request):
         host = request.get_host().split(":")[0].lower()
-        # SSR calls the API on localhost but must render a specific edition.
-        # The header is internal-only; external hosts still resolve normally.
+        # SSR calls the API on loopback but must render a specific edition.
+        # The header is accepted only on loopback: an external client must not
+        # choose another edition through a spoofed header.
         internal_host = request.headers.get("X-Site-Host", "").split(":")[0].lower()
-        if internal_host and request.path.startswith("/api/"):
+        loopback = request.get_host().split(":")[0].lower() in {"127.0.0.1", "localhost", "::1", "testserver"}
+        if internal_host and loopback:
             host = internal_host
         site = Site.objects.filter(domain__iexact=host).first()
         if site is None:
