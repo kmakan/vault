@@ -7,13 +7,17 @@ const base = {
   channel: {
     channel: { id: 'accept-public', title: 'Тест', description: '' },
     posts: [
-      { post: { id: 'post-1', ts: 1795850124, body: 'Подписанная публикация' }, sig: 'sig-1' },
+      { post: {
+        id: 'post-1', ts: 1795850124, body: 'Подписанная публикация',
+        media: [{ blob_id: 'a'.repeat(64), mime: 'image/png', size: 12 }],
+      }, sig: 'sig-1' },
     ],
   },
 }
 
 const signedHtml = await renderToString(createSSRApp(ChannelView, { state: base }))
-if (!signedHtml.includes('Подписанная публикация') || !signedHtml.includes('2026-')) {
+if (!signedHtml.includes('Подписанная публикация') || !signedHtml.includes('2026-')
+  || !signedHtml.includes(`/api/v1/public/media/${'a'.repeat(64)}/`)) {
   throw new Error(`SignedPost was not rendered correctly: ${signedHtml}`)
 }
 

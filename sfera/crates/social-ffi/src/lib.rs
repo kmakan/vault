@@ -1235,6 +1235,67 @@ fn social_sync_public_channel_impl(
         .map_err(|e| CommandError::new("transport", format!("invalid relay sync report: {e}")))
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct UploadPublicMediaRequest {
+    pub v: u8,
+    pub blob_id: String,
+    pub base_url: String,
+    pub upload_token: String,
+}
+
+#[doc(hidden)]
+pub async fn upload_media_for_test(
+    state: &SferaState,
+    mime: String,
+    data_base64: String,
+) -> Result<social_upload::UploadResult, CommandError> {
+    upload_media(state, mime, data_base64).await
+}
+
+#[doc(hidden)]
+pub async fn upload_public_media_for_test(
+    state: &SferaState,
+    req: UploadPublicMediaRequest,
+) -> Result<social_public::attachment::PublicAttachment, CommandError> {
+    social_upload_public_media_impl(state, req).await
+}
+
+#[tauri::command]
+async fn social_upload_public_media(
+    state: tauri::State<'_, SferaState>,
+    req: UploadPublicMediaRequest,
+) -> Result<social_public::attachment::PublicAttachment, CommandError> {
+    check(req.v)?;
+    social_upload_public_media_impl(&state, req).await
+}
+
+async fn social_upload_public_media_impl(
+    state: &SferaState,
+    req: UploadPublicMediaRequest,
+) -> Result<social_public::attachment::PublicAttachment, CommandError> {
+    check(req.v)?;
+    let store = state.store_handle()?;
+    let opened = social_library::open_at(&state.keys_dir, store.as_ref(), &req.blob_id)
+        .await
+        .map_err(|e| CommandError::backend(format!("public media: {e}")))?
+        .ok_or_else(|| CommandError::input("public media is not in the local library"))?;
+    let attachment = social_public::attachment::PublicAttachment::from_plaintext(opened.mime, &opened.bytes)
+        .map_err(CommandError::input)?;
+    if !(req.base_url.starts_with("https://") || req.base_url.starts_with("http://")) {
+        return Err(CommandError::input("public relay URL must be HTTP(S)"));
+    }
+    if req.upload_token.is_empty() {
+        return Err(CommandError::input("public relay upload token is required"));
+    }
+    let url = format!("{}/sfera/public/media/{}", req.base_url.trim_end_matches('/'), attachment.blob_id);
+    ureq::put(&url)
+        .header("Authorization", &format!("Bearer {}", req.upload_token))
+        .header("Content-Type", &attachment.mime)
+        .send(opened.bytes.as_slice())
+        .map_err(|e| CommandError::new("transport", format!("public media upload failed: {e}")))?;
+    Ok(attachment)
+}
+
 #[tauri::command]
 fn social_store_caps(state: tauri::State<'_, SferaState>) -> Result<StoreCaps, CommandError> {
     state.call(|app| Ok(app.store().caps()))
@@ -1267,6 +1328,8 @@ pub struct PublicPostDto {
     pub id: String,
     pub ts: u64,
     pub body: String,
+    #[serde(default)]
+    pub media: Vec<social_public::attachment::PublicAttachment>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1292,6 +1355,8 @@ pub struct PublishPublicPostRequest {
     pub channel_id: String,
     pub ts: u64,
     pub body: String,
+    #[serde(default)]
+    pub media: Vec<social_public::attachment::PublicAttachment>,
     pub now: u64,
 }
 
@@ -1383,7 +1448,13 @@ fn social_public_channel(
             let id = social_app::PostId::from_post(&p.post)
                 .map_err(CommandError::input)?
                 .to_hex();
-            Ok(PublicPostDto { id, ts: p.post.ts, body: p.post.body.clone() })
+            Ok(PublicPostDto {
+                id,
+                ts: p.post.ts,
+                body: p.post.body.clone(),
+                media: social_public::attachment::validate_post_media(&p.post.media)
+                    .map_err(CommandError::backend)?,
+            })
         })
         .collect::<Result<Vec<_>, CommandError>>()?;
     Ok(PublicChannelViewDto { v: API_VERSION, channel: summary_of(feed), posts })
@@ -1411,12 +1482,37 @@ fn social_create_public_channel(
     Ok(summary)
 }
 
+#[doc(hidden)]
+pub fn publish_public_post_for_test(
+    state: &SferaState,
+    req: PublishPublicPostRequest,
+) -> Result<PublicPostDto, CommandError> {
+    check(req.v)?;
+    social_publish_public_post_impl(state, req)
+}
+
 #[tauri::command]
 fn social_publish_public_post(
     state: tauri::State<'_, SferaState>,
     req: PublishPublicPostRequest,
 ) -> Result<PublicPostDto, CommandError> {
     check(req.v)?;
+    social_publish_public_post_impl(&state, req)
+}
+
+fn social_publish_public_post_impl(
+    state: &SferaState,
+    req: PublishPublicPostRequest,
+) -> Result<PublicPostDto, CommandError> {
+    let media = req.media.into_iter().map(|attachment| {
+        Ok(social_post::MediaRef {
+            blob_id: attachment.blob_id().map_err(CommandError::input)?,
+            thumb_blob_id: None,
+            mime: attachment.mime,
+            size: attachment.size,
+        })
+    }).collect::<Result<Vec<_>, CommandError>>()?;
+    social_public::attachment::validate_post_media(&media).map_err(CommandError::input)?;
     let mut catalog = catalog_at(&state)?;
     let post = state.call(|app| {
         let post = app.publish_post(
@@ -1427,7 +1523,7 @@ fn social_publish_public_post(
                 epoch: 1,
                 spec: social_rights::Audience::Public,
             },
-            vec![],
+            media,
             req.now,
         )?;
         state.persist_received_profiles(app)?;
@@ -1437,7 +1533,13 @@ fn social_publish_public_post(
         .publish(post.clone())
         .map_err(|e| CommandError::backend(e.to_string()))?;
     let id = social_app::PostId::from_post(&post.post).map_err(CommandError::input)?.to_hex();
-    Ok(PublicPostDto { id, ts: post.post.ts, body: post.post.body })
+    Ok(PublicPostDto {
+        id,
+        ts: post.post.ts,
+        body: post.post.body,
+        media: social_public::attachment::validate_post_media(&post.post.media)
+            .map_err(CommandError::input)?,
+    })
 }
 
 /// Какие команды обслуживает этот крейт. Оболочке нужно собрать несколько
@@ -1543,6 +1645,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_update_public_channel,
         social_publish_public_post,
         social_sync_public_channel,
+        social_upload_public_media,
     ]
 }
 

@@ -36,6 +36,19 @@ function isoDate(ts) {
         <article v-for="post in posts" :key="post.sig || post.id" class="card public-post">
           <time class="muted" :datetime="isoDate(post.ts)">{{ when(post.ts) }}</time>
           <p class="post-body">{{ post.body }}</p>
+          <div v-for="media in post.media ?? []" :key="media.blob_id" class="public-media">
+            <img
+              v-if="media.mime?.startsWith('image/')"
+              :src="`/api/v1/public/media/${media.blob_id}/`"
+              :alt="media.mime"
+              loading="lazy"
+            />
+            <a
+              :href="`/api/v1/public/media/${media.blob_id}/`"
+              target="_blank"
+              rel="noopener noreferrer"
+            >{{ isEn ? 'Open file' : 'Открыть файл' }}</a>
+          </div>
         </article>
         <p v-if="!posts.length" class="card">
           {{ isEn ? 'There are no posts in this channel yet.' : 'В этом канале пока нет постов.' }}
@@ -54,5 +67,7 @@ function isoDate(ts) {
 .channel-feed { display: grid; gap: 16px; margin: 24px 0; }
 .public-post { overflow-wrap: anywhere; }
 .post-body { white-space: pre-wrap; line-height: 1.65; }
+.public-media { display: grid; gap: 8px; margin-top: 12px; }
+.public-media img { max-width: 100%; max-height: 640px; object-fit: contain; }
 .signature-note { font-size: 0.9rem; }
 </style>

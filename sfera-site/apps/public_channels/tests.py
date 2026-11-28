@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from django.contrib.sites.models import Site
 from django.test import TestCase
@@ -38,6 +39,47 @@ class PublicChannelApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["channels"][0]["id"], "news")
         fetch.assert_called_once_with("/sfera/public/channels")
+
+    def test_public_media_is_bounded_and_uses_safe_headers(self):
+        class Upstream:
+            headers = {"Content-Type": "image/png"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, _limit):
+                return b"public-image"
+
+        with patch("apps.public_channels.views.urllib.request.urlopen", return_value=Upstream()) as fetch:
+            response = self.client.get(f"/api/v1/public/media/{'a' * 64}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"public-image")
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+        self.assertIn("sandbox", response["Content-Security-Policy"])
+        fetch.assert_called_once()
+
+    def test_media_rejects_unsafe_id_and_missing_upstream(self):
+        self.assertEqual(self.client.get("/api/v1/public/media/not-a-hash/").status_code, 404)
+        with patch("apps.public_channels.views.urllib.request.urlopen", side_effect=HTTPError("", 404, "", {}, None)):
+            response = self.client.get(f"/api/v1/public/media/{'a' * 64}/")
+        self.assertEqual(response.status_code, 502)
+
+    def test_active_document_is_not_reflected_by_media_proxy(self):
+        class Upstream:
+            headers = {"Content-Type": "image/svg+xml"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        with patch("apps.public_channels.views.urllib.request.urlopen", return_value=Upstream()):
+            response = self.client.get(f"/api/v1/public/media/{'a' * 64}/")
+        self.assertEqual(response.status_code, 502)
 
     @patch("apps.public_channels.views.fetch_verified")
     def test_detail_returns_signed_feed_shape(self, fetch):

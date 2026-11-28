@@ -41,5 +41,9 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tempfile = "3"
 
 [[bin]]
+name = "public-media"
+path = "src/bin/public_media.rs"
+
+[[bin]]
 name = "public-sync"
 path = "src/bin/public_sync.rs"

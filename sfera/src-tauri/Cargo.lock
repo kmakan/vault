@@ -4760,10 +4760,13 @@ name = "social-public"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "hex",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "social-paid",
  "social-post",
+ "storage-api",
  "tokio",
 ]
 

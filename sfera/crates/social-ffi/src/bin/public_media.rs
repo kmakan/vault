@@ -1,0 +1,59 @@
+//! Приёмка публичного медиа через production FFI и настоящий HTTP.
+use std::{path::PathBuf, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
+use base64::Engine as _;
+use social_app::{Identity, SferaApp};
+use social_ffi::{PublishPublicPostRequest, SferaState, API_VERSION};
+use social_paid::{PublicChannel, PublicFeed};
+use social_sync::{Quota, RetryPolicy};
+use storage_local::LocalStore;
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
+}
+
+#[tokio::main]
+async fn main() {
+    let root = PathBuf::from(std::env::var("SFERA_SYNC_ROOT").unwrap());
+    let channel_id = std::env::var("SFERA_SYNC_CHANNEL").unwrap();
+    let state = SferaState::new(
+        SferaApp::new(
+            Identity::from_seed("01".repeat(32)).unwrap(),
+            Arc::new(LocalStore::new(root.join("blobs")).unwrap()),
+            RetryPolicy::default(),
+            Quota::new(3600, 1_000_000, 100, now()),
+        ), None,
+    ).with_keys_dir(root.join("keys"));
+    let feed_path = root.join("public/channels").join(format!("{channel_id}.json"));
+    if social_paid::PublicFeed::load_from(&feed_path).unwrap().is_none() {
+        let seed = state.call(|app| Ok(app.identity().signing_seed().to_string())).unwrap();
+        let channel = PublicChannel::create(&channel_id, &seed, "Приёмка медиа", "Только изолированный тест", now()).unwrap();
+        PublicFeed::new(channel).unwrap().create_to(&feed_path).unwrap();
+    }
+    let png = base64::engine::general_purpose::STANDARD.decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF4EAAAAASUVORK5CYII="
+    ).unwrap();
+    let upload = social_ffi::upload_media_for_test(&state, "image/png".into(), base64::engine::general_purpose::STANDARD.encode(&png)).await.unwrap();
+    let attachment = social_ffi::upload_public_media_for_test(&state, social_ffi::UploadPublicMediaRequest {
+        v: API_VERSION,
+        blob_id: upload.blob_id.clone(),
+        base_url: std::env::var("SFERA_SYNC_URL").unwrap(),
+        upload_token: std::env::var("SFERA_SYNC_TOKEN").unwrap(),
+    }).await.unwrap();
+    println!("MEDIA_UPLOADED id={} bytes={}", attachment.blob_id, attachment.size);
+    let post = social_ffi::publish_public_post_for_test(&state, PublishPublicPostRequest {
+        v: API_VERSION,
+        channel_id,
+        ts: now(),
+        body: "Публичное изображение".into(),
+        media: vec![attachment],
+        now: now(),
+    }).unwrap();
+    println!("MEDIA_POST id={} attachments={}", post.id, post.media.len());
+    let report = social_ffi::sync_public_channel_for_test(&state, social_ffi::SyncPublicChannelRequest {
+        v: API_VERSION,
+        channel_id: std::env::var("SFERA_SYNC_CHANNEL").unwrap(),
+        base_url: std::env::var("SFERA_SYNC_URL").unwrap(),
+        upload_token: std::env::var("SFERA_SYNC_TOKEN").unwrap(),
+    }).unwrap();
+    println!("MEDIA_SYNC inserted={} duplicates={} posts={}", report.inserted, report.duplicates, report.posts);
+}

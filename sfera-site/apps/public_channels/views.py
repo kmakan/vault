@@ -9,6 +9,7 @@ import urllib.request
 from urllib.parse import quote
 
 from django.core.cache import cache
+from django.http import HttpResponse
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,6 +17,7 @@ from rest_framework.views import APIView
 from .models import PublicChannelSource
 
 CHANNEL_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+MEDIA_ID = re.compile(r"^[a-f0-9]{64}$")
 CACHE_SECONDS = 30
 
 
@@ -69,6 +71,35 @@ class PublicChannelListView(APIView):
             return unavailable()
         cache.set(key, payload, CACHE_SECONDS)
         return Response(payload)
+
+
+class PublicMediaView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request, blob_id: str):
+        if not MEDIA_ID.fullmatch(blob_id):
+            return Response(status=404)
+        source = configured_source()
+        if source is None:
+            return Response(status=404)
+        url = f"{source.base_url.rstrip('/')}/sfera/public/media/{blob_id}"
+        try:
+            with urllib.request.urlopen(url, timeout=source.timeout_seconds) as upstream:
+                content_type = upstream.headers.get("Content-Type", "application/octet-stream")
+                # Never reflect an active document into the site's origin.
+                if content_type.lower().startswith(("text/html", "application/xhtml", "image/svg")):
+                    return Response(status=502)
+                data = upstream.read(8 * 1024 * 1024 + 1)
+                if len(data) > 8 * 1024 * 1024:
+                    return Response(status=502)
+                response = HttpResponse(data, content_type=content_type)
+                response["X-Content-Type-Options"] = "nosniff"
+                response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+                response["Cache-Control"] = "public, max-age=31536000, immutable"
+                return response
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError, OSError):
+            return Response(status=502)
 
 
 class PublicChannelView(APIView):

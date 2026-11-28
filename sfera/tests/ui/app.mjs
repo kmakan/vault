@@ -117,6 +117,10 @@ const bridge = {
     calls.push({ command: 'update-public', ...req });
     return { v: 7, id: req.id, title: req.title, description: req.description, creator_fp: 'aa:bb', created_at: 1, posts: 1, latest_ts: 1000 };
   },
+  uploadPublicMedia: async (req) => {
+    calls.push({ command: 'upload-public-media', ...req });
+    return { blob_id: 'a'.repeat(64), mime: 'image/png', size: 12 };
+  },
 };
 
 const api = createAppState({ bridge, locale: 'ru', theme: 'dark', clock: () => 1000 });
@@ -302,6 +306,14 @@ check(s.publicChannels[0].title === updated.title, 'channel list refreshed after
 check(s.publicChannelViews.news.channel.description === 'Новое описание', 'open channel refreshed after profile update');
 const updateCall = calls.find((c) => c.command === 'update-public');
 check(updateCall.v === 7 && updateCall.id === 'news', 'profile update uses current version and id');
+
+const publicAttachment = await api.uploadPublicMedia('encrypted-local-id', 'http://127.0.0.1:8095', 'test-token');
+check(publicAttachment.blob_id.length === 64, 'public file id is content-addressed');
+const publicUpload = calls.find((c) => c.command === 'upload-public-media');
+check(publicUpload.blob_id === 'encrypted-local-id' && publicUpload.upload_token === 'test-token', 'only library id and relay credentials leave JS');
+const withMedia = await api.publishPublicPost('news', 'с изображением', [publicAttachment]);
+check(withMedia.id === 'pub2', 'public post with media created');
+check(calls.filter((c) => c.command === 'publish-public').at(-1).media[0].blob_id === publicAttachment.blob_id, 'public media is attached to post');
 
 failFeed = true;
 const loaded = await api.loadFeed();

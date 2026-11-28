@@ -48,13 +48,64 @@ impl PublicServerState {
 }
 
 async fn dispatch(State(state): State<PublicServerState>, req: Request) -> Response {
-    let is_channel = req.uri().path().starts_with("/sfera/public/channels/")
-        && req.uri().path() != "/sfera/public/channels/";
-    if is_channel && req.method() == axum::http::Method::PUT {
-        upload(State(state), req).await
+    let path = req.uri().path().to_string();
+    let is_media = path.starts_with("/sfera/public/media/");
+    let is_channel = path.starts_with("/sfera/public/channels/")
+        && path != "/sfera/public/channels/";
+    if (is_media || is_channel) && req.method() == axum::http::Method::PUT {
+        if state.upload_token.is_none() {
+            return json_response(404, serde_json::json!({"error": "not_found"}));
+        }
+        if !authorized(&state, &req) {
+            return json_response(401, serde_json::json!({"error": "unauthorized"}));
+        }
+        if is_media {
+            upload_media(State(state), req).await
+        } else {
+            upload(State(state), req).await
+        }
+    } else if is_media && (req.method() == axum::http::Method::GET || req.method() == axum::http::Method::HEAD) {
+        let id = path.strip_prefix("/sfera/public/media/").unwrap_or_default();
+        let mut response = crate::media::get(&state.root, id);
+        if req.method() == axum::http::Method::HEAD {
+            *response.body_mut() = axum::body::Body::empty();
+        }
+        response
     } else {
         read_public(State(state), req).await
     }
+}
+
+async fn upload_media(State(state): State<PublicServerState>, req: Request) -> Response {
+    let id = req.uri().path().strip_prefix("/sfera/public/media/").unwrap_or_default();
+    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
+        return json_response(404, serde_json::json!({"error": "not_found"}));
+    }
+    let mime = req.headers().get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok()).unwrap_or_default().to_string();
+    let metadata = crate::attachment::PublicAttachment {
+        blob_id: id.to_string(), mime, size: req.headers().get(header::CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok()).and_then(|value| value.parse().ok()).unwrap_or(u64::MAX),
+    };
+    let body = match axum::body::to_bytes(req.into_body(), crate::attachment::MAX_PUBLIC_MEDIA_BYTES as usize).await {
+        Ok(body) => body,
+        Err(_) => return json_response(413, serde_json::json!({"error": "payload_too_large"})),
+    };
+    match crate::media::put(&state.root, metadata, body) {
+        Ok(receipt) => match serde_json::to_vec(&receipt) {
+            Ok(body) => (StatusCode::CREATED, body).into_response(),
+            Err(_) => json_response(500, serde_json::json!({"error": "serialization"})),
+        },
+        Err(status) => json_response(status.as_u16(), serde_json::json!({"error": "media_rejected"})),
+    }
+}
+
+fn authorized(state: &PublicServerState, req: &Request) -> bool {
+    let Some(expected) = state.upload_token.as_deref() else { return false; };
+    req.headers().get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .is_some_and(|token| constant_time_eq(token.as_bytes(), expected.as_bytes()))
 }
 
 async fn read_public(State(state): State<PublicServerState>, req: Request) -> Response {

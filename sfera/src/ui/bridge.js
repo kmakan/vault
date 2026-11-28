@@ -17,6 +17,7 @@ export const COMMANDS = Object.freeze({
   updatePublicChannel: 'social_update_public_channel',
   publishPublicPost: 'social_publish_public_post',
   syncPublicChannel: 'social_sync_public_channel',
+  uploadPublicMedia: 'social_upload_public_media',
   contacts: 'social_contacts',
   setContactRole: 'social_set_contact_role',
   roleOptions: 'social_role_options',
@@ -100,6 +101,10 @@ export function createBridge(invoke) {
 
     syncPublicChannel(req) {
       return invoke(COMMANDS.syncPublicChannel, { req });
+    },
+
+    uploadPublicMedia(req) {
+      return invoke(COMMANDS.uploadPublicMedia, { req });
     },
 
     contacts() {

@@ -21,6 +21,8 @@ use serde::Serialize;
 use social_paid::{is_valid_channel_id, PublicFeed, PublicFeedError, PUBLIC_FEED_MAX_POSTS};
 use social_post::SignedPost;
 
+pub mod attachment;
+pub mod media;
 pub mod server;
 
 /// Корень витрины: здесь лежат `<channel-id>.json`.

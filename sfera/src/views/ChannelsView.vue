@@ -12,6 +12,7 @@ const channelDescription = ref('');
 const editTitle = ref('');
 const editDescription = ref('');
 const postBody = ref('');
+const attachment = ref(null);
 const relayUrl = ref('https://vault-msg.ru');
 const relayToken = ref('');
 const busy = ref(false);
@@ -62,12 +63,30 @@ async function createChannel() {
   }
 }
 
+async function attachPublicMedia(event) {
+  const file = event.target.files?.[0];
+  if (!file || busy.value) return;
+  busy.value = true;
+  try {
+    if (!relayToken.value) throw new Error('relay token required before public upload');
+    const uploaded = await props.api.uploadFile(file);
+    attachment.value = await props.api.uploadPublicMedia(
+      uploaded.blob_id, relayUrl.value.trim(), relayToken.value,
+    );
+  } catch (error) {
+    props.state.error = String(error?.message ?? error);
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function publish() {
   if (busy.value || !selected.value) return;
   busy.value = true;
   try {
-    await props.api.publishPublicPost(selected.value, postBody.value);
+    await props.api.publishPublicPost(selected.value, postBody.value, attachment.value ? [attachment.value] : []);
     postBody.value = '';
+    attachment.value = null;
   } catch (error) {
     props.state.error = String(error?.message ?? error);
   } finally {
@@ -85,6 +104,10 @@ async function syncChannel() {
   } finally {
     busy.value = false;
   }
+}
+
+function mediaUrl(blobId) {
+  return `${relayUrl.value.trim().replace(/\/$/, '')}/sfera/public/media/${blobId}`;
 }
 
 function when(ts) {
@@ -128,6 +151,10 @@ function when(ts) {
         <article v-for="post in current.posts" :key="post.id" class="card post">
           <time class="muted">{{ when(post.ts) }}</time>
           <p class="post-body">{{ post.body }}</p>
+          <div v-for="media in post.media ?? []" :key="media.blob_id" class="public-media">
+            <img v-if="media.mime.startsWith('image/')" :src="mediaUrl(media.blob_id)" :alt="media.mime" loading="lazy" />
+            <a :href="mediaUrl(media.blob_id)" target="_blank" rel="noopener noreferrer">{{ api.t('channels_media_open') }}</a>
+          </div>
         </article>
         <p v-if="!current.posts.length" class="muted">{{ api.t('channels_no_posts') }}</p>
 
@@ -140,6 +167,10 @@ function when(ts) {
 
         <form class="card channel-form" @submit.prevent="publish">
           <textarea v-model="postBody" :placeholder="api.t('channels_post_placeholder')" rows="3" required />
+          <label>{{ api.t('channels_media') }}
+            <input type="file" accept="image/*" :disabled="busy" @change="attachPublicMedia" />
+          </label>
+          <p v-if="attachment" class="muted">{{ api.t('channels_media_attached', attachment) }}</p>
           <button type="submit" class="primary" :disabled="busy">{{ api.t('channels_publish') }}</button>
         </form>
 
@@ -179,6 +210,8 @@ function when(ts) {
 }
 .channel-feed { display: flex; flex-direction: column; gap: 10px; }
 .post-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.public-media { display: grid; gap: 8px; }
+.public-media img { max-width: 100%; max-height: 480px; object-fit: contain; }
 @media (max-width: 720px) {
   .channel-layout { grid-template-columns: 1fr; }
 }

@@ -295,17 +295,24 @@ export function createAppState({
       return updated;
     },
 
-    async publishPublicPost(channelId, body) {
+    async publishPublicPost(channelId, body, media = []) {
       if (!channelId || !body) throw new Error('channel and body required');
       if (state.apiVersion == null) throw new Error('bridge not initialized');
       const ts = clock();
       const post = await bridge.publishPublicPost({
-        v: state.apiVersion, channel_id: channelId, ts, body, now: ts,
+        v: state.apiVersion, channel_id: channelId, ts, body, media, now: ts,
       });
       await load('publicChannels', () => bridge.publicChannels());
       await load('feed', () => bridge.feed());
       state.publicChannelViews[channelId] = await bridge.publicChannel(channelId);
       return post;
+    },
+
+    async uploadPublicMedia(blobId, baseUrl, uploadToken) {
+      if (!blobId || state.apiVersion == null) throw new Error('library blob and bridge required');
+      return bridge.uploadPublicMedia({
+        v: state.apiVersion, blob_id: blobId, base_url: baseUrl, upload_token: uploadToken,
+      });
     },
 
     async syncPublicChannel(channelId, baseUrl, uploadToken) {
