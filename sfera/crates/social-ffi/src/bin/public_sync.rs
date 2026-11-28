@@ -32,30 +32,44 @@ fn main() {
         None,
     ).with_keys_dir(root.join("keys"));
     let feed_path = root.join("public/channels").join(format!("{channel_id}.json"));
-    let mut feed = match PublicFeed::load_from(&feed_path).unwrap() {
-        Some(feed) => feed,
-        None => {
-            let seed = state.call(|app| Ok(app.identity().signing_seed().to_string())).unwrap();
-            let channel = PublicChannel::create(&channel_id, &seed, "Приёмка Sfera", "Изолированный тест", now()).unwrap();
-            PublicFeed::new(channel).unwrap()
-        }
-    };
-    let body = format!("Публичная приёмка {}", now());
-    let post = state.call(|app| {
-        app.publish_post(
-            now(), body, PostAudience { id: channel_id.clone(), epoch: 1, spec: Audience::Public },
-            vec![], now(),
-        ).map_err(social_ffi::CommandError::from)
-    }).unwrap();
-    feed.publish(post).unwrap();
-    feed.save_to(&feed_path).unwrap();
-
     let phase = env("SFERA_SYNC_PHASE");
+
+    if phase == "rename" {
+        let report = social_ffi::update_public_channel_for_test(
+            &state,
+            social_ffi::UpdatePublicChannelRequest {
+                v: social_ffi::API_VERSION,
+                id: channel_id,
+                title: "Обновлённая приёмка".into(),
+                description: "Описание обновлено без потери постов".into(),
+            },
+        ).unwrap();
+        println!("renamed channel={} posts={}", report.id, report.posts);
+        return;
+    }
     if phase == "prepare" {
+        let mut feed = match PublicFeed::load_from(&feed_path).unwrap() {
+            Some(feed) => feed,
+            None => {
+                let seed = state.call(|app| Ok(app.identity().signing_seed().to_string())).unwrap();
+                let channel = PublicChannel::create(&channel_id, &seed, "Приёмка Sfera", "Изолированный тест", now()).unwrap();
+                PublicFeed::new(channel).unwrap()
+            }
+        };
+        let body = format!("Публичная приёмка {}", now());
+        let post = state.call(|app| {
+            app.publish_post(
+                now(), body, PostAudience { id: channel_id.clone(), epoch: 1, spec: Audience::Public },
+                vec![], now(),
+            ).map_err(social_ffi::CommandError::from)
+        }).unwrap();
+        feed.publish(post).unwrap();
+        feed.save_to(&feed_path).unwrap();
         println!("prepared channel={channel_id} posts={}", feed.posts.len());
         return;
     }
-    assert_eq!(phase, "sync", "phase must be prepare or sync");
+
+    assert_eq!(phase, "sync", "phase must be prepare, rename or sync");
     let report = social_ffi::sync_public_channel_for_test(
         &state,
         social_ffi::SyncPublicChannelRequest {

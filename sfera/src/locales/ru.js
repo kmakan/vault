@@ -15,6 +15,8 @@ export default {
   channels_no_posts: 'В канале ещё нет постов.',
   channels_post_placeholder: 'Текст публичного поста',
   channels_publish: 'Опубликовать',
+  channels_edit: 'Название и описание',
+  channels_save: 'Сохранить изменения',
   channels_sync: 'Синхронизировать с релеем',
   channels_relay_url: 'URL релея, например https://vault-msg.ru',
   channels_relay_token: 'Токен загрузки релея',

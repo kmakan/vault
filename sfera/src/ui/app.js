@@ -286,6 +286,15 @@ export function createAppState({
       return created;
     },
 
+    async updatePublicChannel(id, title, description = '') {
+      if (!id || !title) throw new Error('channel id and title required');
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      const updated = await bridge.updatePublicChannel({ v: state.apiVersion, id, title, description });
+      state.publicChannels = state.publicChannels.map((channel) => channel.id === id ? updated : channel);
+      if (state.publicChannelViews[id]) state.publicChannelViews[id].channel = updated;
+      return updated;
+    },
+
     async publishPublicPost(channelId, body) {
       if (!channelId || !body) throw new Error('channel and body required');
       if (state.apiVersion == null) throw new Error('bridge not initialized');

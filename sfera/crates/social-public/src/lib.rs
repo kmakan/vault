@@ -222,7 +222,14 @@ impl PublicCatalog {
             }
         }
         let mut merged = match existing {
-            Some(existing) => existing.clone(),
+            Some(existing) => {
+                let mut feed = existing.clone();
+                // Идентичность и дата неизменны; подпись нового манифеста уже
+                // проверена выше, а посты сохраняются и не откатываются.
+                feed.channel = incoming.channel.clone();
+                feed.verify().map_err(CatalogError::Feed)?;
+                feed
+            }
             None => PublicFeed::new(incoming.channel.clone())
                 .map_err(|error| CatalogError::Feed(social_paid::PublicFeedError::Channel(error)))?,
         };
@@ -239,7 +246,7 @@ impl PublicCatalog {
                 duplicates += 1;
             }
         }
-        if inserted > 0 || existing.is_none() {
+        if inserted > 0 || existing.is_none() || existing.is_some_and(|feed| feed.channel != merged.channel) {
             merged.save_to(&self.path_for(&id)).map_err(CatalogError::Feed)?;
         }
         let posts = merged.posts.len();
@@ -469,6 +476,24 @@ mod tests {
 
         let reopened = PublicCatalog::open(dir.path()).unwrap();
         assert_eq!(reopened.get("pub-1").unwrap().posts.len(), 3);
+    }
+
+    #[test]
+    fn sync_updates_signed_profile_without_losing_posts() {
+        let (dir, mut catalog) = seeded();
+        let mut incoming = PublicFeed::new(
+            channel().update_profile(SEED, "Переименованный", "Новое описание").unwrap(),
+        ).unwrap();
+        incoming.publish(post(300, "третий")).unwrap();
+        let report = catalog.sync_feed(incoming, 1000).unwrap();
+        assert_eq!(report.inserted, 1);
+        assert_eq!(report.duplicates, 0);
+        let current = catalog.get("pub-1").unwrap();
+        assert_eq!(current.channel.title, "Переименованный");
+        assert_eq!(current.channel.created_at, 100);
+        assert_eq!(current.posts.len(), 3);
+        let reopened = PublicCatalog::open(dir.path()).unwrap();
+        assert_eq!(reopened.get("pub-1").unwrap().channel.description, "Новое описание");
     }
 
     #[test]

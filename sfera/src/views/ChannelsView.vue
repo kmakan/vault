@@ -9,6 +9,8 @@ const selected = ref('');
 const channelId = ref('');
 const channelTitle = ref('');
 const channelDescription = ref('');
+const editTitle = ref('');
+const editDescription = ref('');
 const postBody = ref('');
 const relayUrl = ref('https://vault-msg.ru');
 const relayToken = ref('');
@@ -23,7 +25,23 @@ onMounted(async () => {
 
 async function openChannel(id) {
   selected.value = id;
-  await props.api.loadPublicChannel(id);
+  const view = await props.api.loadPublicChannel(id);
+  editTitle.value = view.channel.title;
+  editDescription.value = view.channel.description;
+}
+
+async function saveProfile() {
+  if (busy.value || !selected.value) return;
+  busy.value = true;
+  try {
+    await props.api.updatePublicChannel(
+      selected.value, editTitle.value.trim(), editDescription.value.trim(),
+    );
+  } catch (error) {
+    props.state.error = String(error?.message ?? error);
+  } finally {
+    busy.value = false;
+  }
 }
 
 async function createChannel() {
@@ -112,6 +130,13 @@ function when(ts) {
           <p class="post-body">{{ post.body }}</p>
         </article>
         <p v-if="!current.posts.length" class="muted">{{ api.t('channels_no_posts') }}</p>
+
+        <form class="card channel-form" @submit.prevent="saveProfile">
+          <h3>{{ api.t('channels_edit') }}</h3>
+          <input v-model="editTitle" :placeholder="api.t('channels_name')" required />
+          <textarea v-model="editDescription" :placeholder="api.t('channels_description')" rows="2" />
+          <button type="submit" class="secondary" :disabled="busy">{{ api.t('channels_save') }}</button>
+        </form>
 
         <form class="card channel-form" @submit.prevent="publish">
           <textarea v-model="postBody" :placeholder="api.t('channels_post_placeholder')" rows="3" required />

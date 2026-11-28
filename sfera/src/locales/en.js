@@ -14,6 +14,8 @@ export default {
   channels_no_posts: 'No posts in this channel yet.',
   channels_post_placeholder: 'Public post text',
   channels_publish: 'Publish',
+  channels_edit: 'Title and description',
+  channels_save: 'Save changes',
   channels_sync: 'Sync with relay',
   channels_relay_url: 'Relay URL, e.g. https://vault-msg.tech',
   channels_relay_token: 'Relay upload token',

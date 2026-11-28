@@ -14,6 +14,8 @@ export default {
   channels_no_posts: '此频道还没有帖子。',
   channels_post_placeholder: '公开帖子内容',
   channels_publish: '发布',
+  channels_edit: '标题和描述',
+  channels_save: '保存更改',
   channels_sync: '与中继同步',
   channels_relay_url: '中继 URL，例如 https://vault-msg.tech',
   channels_relay_token: '中继上传令牌',

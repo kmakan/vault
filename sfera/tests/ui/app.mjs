@@ -113,6 +113,10 @@ const bridge = {
     calls.push({ command: 'sync-public', ...req });
     return { channel: req.channel_id, inserted: 1, duplicates: 0, posts: 2 };
   },
+  updatePublicChannel: async (req) => {
+    calls.push({ command: 'update-public', ...req });
+    return { v: 7, id: req.id, title: req.title, description: req.description, creator_fp: 'aa:bb', created_at: 1, posts: 1, latest_ts: 1000 };
+  },
 };
 
 const api = createAppState({ bridge, locale: 'ru', theme: 'dark', clock: () => 1000 });
@@ -291,6 +295,13 @@ check(s.publicSyncReports.news.channel === 'news', 'relay report stored by chann
 const syncCall = calls.find((c) => c.command === 'sync-public');
 check(syncCall.v === 7 && syncCall.channel_id === 'news', 'sync uses Rust version and channel id');
 check(syncCall.base_url === 'http://127.0.0.1:8095' && syncCall.upload_token === 'test-token', 'relay config passed through');
+
+const updated = await api.updatePublicChannel('news', 'Обновлённые новости', 'Новое описание');
+check(updated.title === 'Обновлённые новости', 'channel profile returned by Rust');
+check(s.publicChannels[0].title === updated.title, 'channel list refreshed after profile update');
+check(s.publicChannelViews.news.channel.description === 'Новое описание', 'open channel refreshed after profile update');
+const updateCall = calls.find((c) => c.command === 'update-public');
+check(updateCall.v === 7 && updateCall.id === 'news', 'profile update uses current version and id');
 
 failFeed = true;
 const loaded = await api.loadFeed();

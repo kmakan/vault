@@ -1313,6 +1313,52 @@ fn catalog_at(state: &SferaState) -> Result<social_public::PublicCatalog, Comman
         .map_err(|e| CommandError::backend(e.to_string()))
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct UpdatePublicChannelRequest {
+    pub v: u8,
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+#[tauri::command]
+fn social_update_public_channel(
+    state: tauri::State<'_, SferaState>,
+    req: UpdatePublicChannelRequest,
+) -> Result<PublicChannelSummaryDto, CommandError> {
+    check(req.v)?;
+    social_update_public_channel_impl(&state, req)
+}
+
+#[doc(hidden)]
+pub fn update_public_channel_for_test(
+    state: &SferaState,
+    req: UpdatePublicChannelRequest,
+) -> Result<PublicChannelSummaryDto, CommandError> {
+    check(req.v)?;
+    social_update_public_channel_impl(state, req)
+}
+
+fn social_update_public_channel_impl(
+    state: &SferaState,
+    req: UpdatePublicChannelRequest,
+) -> Result<PublicChannelSummaryDto, CommandError> {
+    if !social_paid::is_valid_channel_id(&req.id) {
+        return Err(CommandError::input("invalid public channel id"));
+    }
+    let path = public_root(state).join(format!("{}.json", req.id));
+    let mut feed = social_paid::PublicFeed::load_from(&path)
+        .map_err(|e| CommandError::backend(e.to_string()))?
+        .ok_or_else(|| CommandError::input("unknown public channel"))?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    feed.channel = feed.channel.update_profile(&seed, req.title, req.description)
+        .map_err(|e| CommandError::input(e.to_string()))?;
+    feed.verify().map_err(|e| CommandError::input(e.to_string()))?;
+    feed.save_to(&path).map_err(|e| CommandError::backend(e.to_string()))?;
+    Ok(summary_of(&feed))
+}
+
 #[tauri::command]
 fn social_public_channels(
     state: tauri::State<'_, SferaState>,
@@ -1494,6 +1540,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_public_channels,
         social_public_channel,
         social_create_public_channel,
+        social_update_public_channel,
         social_publish_public_post,
         social_sync_public_channel,
     ]

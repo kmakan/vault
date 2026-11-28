@@ -47,3 +47,16 @@ assert len(feed["posts"]) >= 1
 assert any("Публичная приёмка" in post["post"]["body"] for post in feed["posts"])
 print("READ_BACK_OK posts=", len(feed["posts"]))
 PY
+SFERA_PUBLIC_ROOT="$CLIENT/public/channels" SFERA_SYNC_PHASE=rename cargo run -q -p social-ffi --bin public-sync
+SFERA_PUBLIC_ROOT="$CLIENT/public/channels" SFERA_SYNC_PHASE=sync cargo run -q -p social-ffi --bin public-sync
+curl -fsS "http://127.0.0.1:8095/sfera/public/channels/$CHANNEL" >"$SCRATCH/feed-renamed.json"
+python3 - "$SCRATCH/feed-renamed.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    feed = json.load(f)
+assert feed["channel"]["title"] == "Обновлённая приёмка"
+assert feed["channel"]["description"] == "Описание обновлено без потери постов"
+assert len(feed["posts"]) >= 1
+assert any("Публичная приёмка" in post["post"]["body"] for post in feed["posts"])
+print("RENAME_SYNC_OK posts=", len(feed["posts"]))
+PY

@@ -485,6 +485,33 @@ impl PublicChannel {
         if self.title.trim().is_empty() {
             return Err(PublicChannelError::EmptyTitle);
         }
+        self.verify_signature()
+    }
+
+    /// Переиздать описание тем же устройством, сохранив идентификатор,
+    /// создателя и дату создания. Новая подпись заменяет старую атомарно для
+    /// всей витрины: принятые посты не меняются и не требуют переподписи.
+    pub fn update_profile(
+        &self,
+        creator_seed_hex: &str,
+        title: impl Into<String>,
+        description: impl Into<String>,
+    ) -> Result<Self, PublicChannelError> {
+        let derived = signing::public_key_hex(creator_seed_hex)
+            .map_err(|_| PublicChannelError::BadSignature)?;
+        if derived != self.creator.pub_key {
+            return Err(PublicChannelError::NotCreator);
+        }
+        Self::create(
+            self.id.clone(),
+            creator_seed_hex,
+            title,
+            description,
+            self.created_at,
+        )
+    }
+
+    fn verify_signature(&self) -> Result<(), PublicChannelError> {
         let derived = Fingerprint::from_public_key_hex(&self.creator.pub_key)
             .map_err(|_| PublicChannelError::BadSignature)?;
         if !derived.same(&self.creator.fp) {
@@ -1193,6 +1220,25 @@ mod tests {
         assert!(matches!(
             ChannelBook::load_from(&path),
             Err(ChannelStoreError::Format(_))
+        ));
+    }
+
+    #[test]
+    fn public_channel_profile_update_preserves_identity_and_creator_lock() {
+        let channel = PublicChannel::create("pub-1", CREATOR_SEED, "Старое", "Старое описание", 100)
+            .unwrap();
+        let updated = channel
+            .update_profile(CREATOR_SEED, "Новое", "Новое описание")
+            .unwrap();
+        assert_eq!(updated.id, channel.id);
+        assert_eq!(updated.created_at, channel.created_at);
+        assert_eq!(updated.creator, channel.creator);
+        assert_ne!(updated.sig, channel.sig);
+        updated.verify().unwrap();
+        assert_eq!(channel.title, "Старое");
+        assert!(matches!(
+            channel.update_profile(OTHER_SEED, "Чужое", ""),
+            Err(PublicChannelError::NotCreator)
         ));
     }
 
