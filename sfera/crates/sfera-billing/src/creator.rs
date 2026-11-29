@@ -443,4 +443,36 @@ mod tests {
             Err(CreatorCatalogError::DuplicatePlan)
         );
     }
+
+    #[test]
+    fn creator_catalog_signature_roundtrip_and_tampering() {
+        let signed =
+            sign_creator_catalog(&catalog(), CREATOR_SEED).expect("каталог подписан");
+        assert!(!signed.sig.is_empty());
+        let author = Author::from_public_key_hex(&signing::public_key_hex(CREATOR_SEED).unwrap())
+            .unwrap();
+        assert_eq!(verify_creator_catalog(&signed, &author), Ok(()));
+
+        let mut tampered = signed.clone();
+        tampered.plans[0].kopecks += 1;
+        assert_eq!(
+            verify_creator_catalog(&tampered, &author),
+            Err(CreatorCatalogError::BadSignature)
+        );
+
+        let mut wrong = signed.clone();
+        wrong.creator = fp(SUBJECT_SEED);
+        assert_eq!(
+            verify_creator_catalog(&wrong, &author),
+            Err(CreatorCatalogError::WrongCreator)
+        );
+    }
+
+    #[test]
+    fn creator_catalog_wrong_signer_is_rejected() {
+        assert_eq!(
+            sign_creator_catalog(&catalog(), SUBJECT_SEED),
+            Err(CreatorCatalogError::NotCreator)
+        );
+    }
 }
