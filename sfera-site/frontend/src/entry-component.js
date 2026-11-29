@@ -14,6 +14,11 @@ const base = {
   comments: {},
   channel: {
     channel: { id: 'accept-public', title: 'Тест', description: '' },
+    catalog: {
+      creator: 'aa:bb',
+      plans: [{ plan: 'monthly', title: 'Месяц', kind: 'channel', months: 1, kopecks: 29900, currency: 'RUB' }],
+      sig: 'catalog-sig',
+    },
     posts: [
       { post: {
         v: 1, type: 'social_post',
@@ -42,6 +47,10 @@ if (!signedHtml.includes('Подписанная публикация') || !sign
   || !signedHtml.includes('<audio')
   || !signedHtml.includes('preload="metadata"')) {
   throw new Error(`SignedPost was not rendered correctly: ${signedHtml}`)
+}
+if (!signedHtml.includes('Тарифы подписки') || !signedHtml.includes('299.00 RUB')
+  || !signedHtml.includes('Цены подписаны автором')) {
+  throw new Error(`Signed creator catalog was not rendered: ${signedHtml}`)
 }
 
 const flat = structuredClone(base)

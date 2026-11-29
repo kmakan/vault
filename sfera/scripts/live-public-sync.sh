@@ -47,6 +47,40 @@ assert len(feed["posts"]) >= 1
 assert any("Публичная приёмка" in post["post"]["body"] for post in feed["posts"])
 print("READ_BACK_OK posts=", len(feed["posts"]))
 PY
+SFERA_PUBLIC_ROOT="$CLIENT/public/channels" SFERA_SYNC_PHASE=catalog cargo run -q -p social-ffi --bin public-sync
+SFERA_PUBLIC_ROOT="$CLIENT/public/channels" SFERA_SYNC_PHASE=sync cargo run -q -p social-ffi --bin public-sync
+curl -fsS "http://127.0.0.1:8095/sfera/public/channels/$CHANNEL" >"$SCRATCH/feed-catalog.json"
+python3 - "$SCRATCH/feed-catalog.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    feed = json.load(f)
+catalog = feed["catalog"]
+assert catalog["creator"] == feed["channel"]["creator"]["fp"]
+assert catalog["plans"][0]["kopecks"] == 29900
+assert catalog["sig"], "catalog is not signed"
+print("CATALOG_SYNC_OK plans=", len(catalog["plans"]))
+PY
+python3 - "$SCRATCH/feed-catalog.json" "$SCRATCH/feed-tampered.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    feed = json.load(f)
+feed["catalog"]["plans"][0]["kopecks"] = 100
+with open(sys.argv[2], "w", encoding="utf-8") as f:
+    json.dump(feed, f)
+PY
+TAMPER_STATUS=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
+  -H "Authorization: Bearer $SFERA_SYNC_TOKEN" -H "Content-Type: application/json" \
+  --data-binary "@$SCRATCH/feed-tampered.json" \
+  "http://127.0.0.1:8095/sfera/public/channels/$CHANNEL")
+test "$TAMPER_STATUS" = "422"
+curl -fsS "http://127.0.0.1:8095/sfera/public/channels/$CHANNEL" >"$SCRATCH/feed-after-tamper.json"
+python3 - "$SCRATCH/feed-after-tamper.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    feed = json.load(f)
+assert feed["catalog"]["plans"][0]["kopecks"] == 29900, "tampered price was accepted"
+print("CATALOG_TAMPER_REJECTED")
+PY
 SFERA_PUBLIC_ROOT="$CLIENT/public/channels" SFERA_SYNC_PHASE=rename cargo run -q -p social-ffi --bin public-sync
 SFERA_PUBLIC_ROOT="$CLIENT/public/channels" SFERA_SYNC_PHASE=sync cargo run -q -p social-ffi --bin public-sync
 curl -fsS "http://127.0.0.1:8095/sfera/public/channels/$CHANNEL" >"$SCRATCH/feed-renamed.json"

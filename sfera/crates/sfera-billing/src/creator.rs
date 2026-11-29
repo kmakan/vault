@@ -202,6 +202,7 @@ pub enum CreatorCatalogError {
     BadMonths,
     NonPositivePrice,
     EmptyCurrency,
+    BadPrice,
     NotCreator,
     WrongCreator,
     BadSignature,
@@ -216,6 +217,7 @@ impl std::fmt::Display for CreatorCatalogError {
             Self::BadMonths => "creator plan period must be positive",
             Self::NonPositivePrice => "creator plan price must be positive",
             Self::EmptyCurrency => "creator plan currency is empty",
+            Self::BadPrice => "creator plan price is not a decimal amount",
             Self::NotCreator => "catalog signer is not the catalog creator",
             Self::WrongCreator => "catalog creator differs from the expected creator",
             Self::BadSignature => "creator catalog signature is invalid",
@@ -253,6 +255,43 @@ pub fn validate_creator_catalog(catalog: &CreatorCatalog) -> Result<(), CreatorC
         }
     }
     Ok(())
+}
+
+/// Разобрать цену из формы автора в копейки: `299`, `299.50`, `299,50`.
+///
+/// Перевод денег — правило, поэтому он в Rust, а не в UI. Точка и запятая
+/// равнозначны, больше двух знаков после разделителя — ошибка, а не округление:
+/// автор должен видеть ровно ту цену, которую подписал.
+pub fn parse_price_kopecks(amount: &str) -> Result<u64, CreatorCatalogError> {
+    let normalized = amount.trim().replace(',', ".");
+    if normalized.is_empty() {
+        return Err(CreatorCatalogError::BadPrice);
+    }
+    let mut parts = normalized.split('.');
+    let rubles = parts.next().unwrap_or_default();
+    let fraction = parts.next().unwrap_or_default();
+    if parts.next().is_some()
+        || rubles.is_empty()
+        || !rubles.bytes().all(|b| b.is_ascii_digit())
+        || fraction.len() > 2
+        || !fraction.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Err(CreatorCatalogError::BadPrice);
+    }
+    let rubles: u64 = rubles.parse().map_err(|_| CreatorCatalogError::BadPrice)?;
+    let fraction: u64 = match fraction.len() {
+        0 => 0,
+        1 => fraction.parse::<u64>().map_err(|_| CreatorCatalogError::BadPrice)? * 10,
+        _ => fraction.parse().map_err(|_| CreatorCatalogError::BadPrice)?,
+    };
+    let kopecks = rubles
+        .checked_mul(100)
+        .and_then(|value| value.checked_add(fraction))
+        .ok_or(CreatorCatalogError::BadPrice)?;
+    if kopecks == 0 {
+        return Err(CreatorCatalogError::NonPositivePrice);
+    }
+    Ok(kopecks)
 }
 
 /// Подписать витрину ключом создателя. Проверяется, что ключ действительно
@@ -474,5 +513,23 @@ mod tests {
             sign_creator_catalog(&catalog(), SUBJECT_SEED),
             Err(CreatorCatalogError::NotCreator)
         );
+    }
+
+    #[test]
+    fn price_is_parsed_from_the_authors_form() {
+        assert_eq!(parse_price_kopecks("299"), Ok(29_900));
+        assert_eq!(parse_price_kopecks("299.5"), Ok(29_950));
+        assert_eq!(parse_price_kopecks("299,50"), Ok(29_950));
+        assert_eq!(parse_price_kopecks(" 0.01 "), Ok(1));
+    }
+
+    #[test]
+    fn malformed_or_zero_price_is_rejected_not_rounded() {
+        assert_eq!(parse_price_kopecks("0"), Err(CreatorCatalogError::NonPositivePrice));
+        assert_eq!(parse_price_kopecks(""), Err(CreatorCatalogError::BadPrice));
+        assert_eq!(parse_price_kopecks("299.999"), Err(CreatorCatalogError::BadPrice));
+        assert_eq!(parse_price_kopecks("2.9.9"), Err(CreatorCatalogError::BadPrice));
+        assert_eq!(parse_price_kopecks("-1"), Err(CreatorCatalogError::BadPrice));
+        assert_eq!(parse_price_kopecks("десять"), Err(CreatorCatalogError::BadPrice));
     }
 }

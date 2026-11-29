@@ -21,7 +21,8 @@ use std::io::Write;
 use std::path::Path;
 
 use sfera_billing::creator::{
-    check_entitlement, CreatorEntitlement, EntitlementError, EntitlementKind,
+    check_entitlement, verify_creator_catalog, CreatorCatalog, CreatorCatalogError,
+    CreatorEntitlement, EntitlementError, EntitlementKind,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -593,6 +594,10 @@ pub const PUBLIC_FEED_MAX_POSTS: usize = 1000;
 pub struct PublicFeed {
     pub v: u8,
     pub channel: PublicChannel,
+    /// Витрина тарифов автора. Подписана создателем канала и проверяется при
+    /// каждой загрузке: посредник не может подменить цену, не сломав подпись.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<CreatorCatalog>,
     #[serde(default)]
     pub posts: Vec<SignedPost>,
 }
@@ -603,8 +608,23 @@ impl PublicFeed {
         Ok(Self {
             v: PUBLIC_FEED_VERSION,
             channel,
+            catalog: None,
             posts: Vec::new(),
         })
+    }
+
+    /// Заменить витрину тарифов. Подпись и создатель проверяются до записи:
+    /// каталог чужого автора не станет частью этой витрины.
+    pub fn set_catalog(&mut self, catalog: CreatorCatalog) -> Result<(), PublicFeedError> {
+        verify_creator_catalog(&catalog, &self.channel.creator)
+            .map_err(PublicFeedError::Catalog)?;
+        self.catalog = Some(catalog);
+        Ok(())
+    }
+
+    /// Снять витрину тарифов: канал снова бесплатный.
+    pub fn clear_catalog(&mut self) {
+        self.catalog = None;
     }
 
     /// Добавить пост. Повтор того же поста (та же подпись) — не ошибка и не
@@ -645,6 +665,10 @@ impl PublicFeed {
         self.channel
             .verify()
             .map_err(PublicFeedError::Channel)?;
+        if let Some(catalog) = &self.catalog {
+            verify_creator_catalog(catalog, &self.channel.creator)
+                .map_err(PublicFeedError::Catalog)?;
+        }
         for post in &self.posts {
             self.channel
                 .accept_post(post)
@@ -702,6 +726,7 @@ impl PublicFeed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PublicFeedError {
     Channel(PublicChannelError),
+    Catalog(CreatorCatalogError),
     Full,
     UnsupportedVersion,
     Io(String),
@@ -712,6 +737,7 @@ impl fmt::Display for PublicFeedError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Channel(e) => write!(f, "public feed channel: {e}"),
+            Self::Catalog(e) => write!(f, "public feed catalog: {e}"),
             Self::Full => f.write_str("public feed is full"),
             Self::UnsupportedVersion => f.write_str("public feed version is not supported"),
             Self::Io(e) => write!(f, "public feed io: {e}"),
@@ -942,7 +968,10 @@ fn write_private(path: &Path, body: &[u8]) -> Result<(), ChannelStoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sfera_billing::creator::ENTITLEMENT_DOMAIN;
+    use sfera_billing::creator::{
+        sign_creator_catalog, CreatorCatalog, CreatorCatalogError, CreatorPlan,
+        ENTITLEMENT_DOMAIN,
+    };
     use social_model::post as signing;
 
     const ISSUER_SEED: &str = "0900000000000000000000000000000000000000000000000000000000000009";
@@ -1428,5 +1457,56 @@ mod tests {
         assert!(PublicFeed::load_from(&dir.path().join("none.json"))
             .unwrap()
             .is_none());
+    }
+
+    fn catalog(creator_seed: &str, kopecks: u64) -> CreatorCatalog {
+        CreatorCatalog {
+            creator: fp(creator_seed),
+            plans: vec![CreatorPlan {
+                plan: "monthly".into(),
+                title: "Месяц".into(),
+                kind: EntitlementKind::Channel,
+                months: 1,
+                kopecks,
+                currency: "RUB".into(),
+            }],
+            sig: String::new(),
+        }
+    }
+
+    #[test]
+    fn public_feed_accepts_only_creator_signed_catalog() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("public-feed.json");
+        let channel = PublicChannel::create("pub-1", CREATOR_SEED, "Публичный", "", 100).unwrap();
+        let mut feed = PublicFeed::new(channel).unwrap();
+        let signed = sign_creator_catalog(&catalog(CREATOR_SEED, 29_900), CREATOR_SEED).unwrap();
+        feed.set_catalog(signed.clone()).unwrap();
+        feed.save_to(&path).unwrap();
+
+        let loaded = PublicFeed::load_from(&path).unwrap().unwrap();
+        assert_eq!(loaded.catalog.as_ref().unwrap().sig, signed.sig);
+
+        // Подмена цены на диске ломает подпись, а не превращается в новый тариф.
+        let tampered = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\"kopecks\":29900", "\"kopecks\":100");
+        std::fs::write(&path, tampered).unwrap();
+        assert!(matches!(
+            PublicFeed::load_from(&path),
+            Err(PublicFeedError::Catalog(CreatorCatalogError::BadSignature))
+        ));
+    }
+
+    #[test]
+    fn catalog_of_another_creator_is_rejected() {
+        let channel = PublicChannel::create("pub-1", CREATOR_SEED, "Публичный", "", 100).unwrap();
+        let mut feed = PublicFeed::new(channel).unwrap();
+        let foreign = sign_creator_catalog(&catalog(OTHER_SEED, 29_900), OTHER_SEED).unwrap();
+        assert_eq!(
+            feed.set_catalog(foreign),
+            Err(PublicFeedError::Catalog(CreatorCatalogError::WrongCreator))
+        );
+        assert!(feed.catalog.is_none(), "чужой каталог не сохраняется");
     }
 }

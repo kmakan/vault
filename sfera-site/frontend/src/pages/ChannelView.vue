@@ -5,6 +5,7 @@ import { postId } from '../public-post.js'
 const props = defineProps({ state: { type: Object, required: true } })
 const isEn = computed(() => props.state.site?.locale === 'en')
 const channel = computed(() => props.state.channel?.channel ?? {})
+const plans = computed(() => props.state.channel?.catalog?.plans ?? [])
 const posts = computed(() => (props.state.channel?.posts ?? []).map((signed) => ({
   ...signed.post,
   sig: signed.sig ?? signed.post?.sig,
@@ -28,6 +29,10 @@ function comments(postId) {
 function isoDate(ts) {
   return Number.isFinite(ts) ? new Date(ts * 1000).toISOString() : undefined
 }
+
+function price(plan) {
+  return `${(plan.kopecks / 100).toFixed(2)} ${plan.currency}`
+}
 </script>
 
 <template>
@@ -37,6 +42,22 @@ function isoDate(ts) {
       <h1>{{ channel.title }}</h1>
       <p v-if="channel.description" class="lead">{{ channel.description }}</p>
       <p class="muted">@{{ channel.id }}</p>
+
+      <section v-if="plans.length" class="card channel-plans" aria-label="Subscription plans">
+        <h2>{{ isEn ? 'Subscription plans' : 'Тарифы подписки' }}</h2>
+        <ul>
+          <li v-for="plan in plans" :key="`${plan.plan}:${plan.months}`">
+            <strong>{{ plan.title || plan.plan }}</strong>
+            — {{ plan.months }} {{ isEn ? 'mo.' : 'мес.' }}
+            — {{ price(plan) }}
+          </li>
+        </ul>
+        <p class="muted plan-note">
+          {{ isEn
+            ? 'Prices are signed by the author and verified by the public vitrine.'
+            : 'Цены подписаны автором и проверены публичной витриной.' }}
+        </p>
+      </section>
 
       <section class="channel-feed" aria-label="Posts">
         <article v-for="post in posts" :key="post.sig || post.id" class="card public-post">
@@ -99,4 +120,8 @@ function isoDate(ts) {
 .public-comments { display: grid; gap: 10px; margin-top: 14px; }
 .public-comment { padding: 12px; }
 .signature-note { font-size: 0.9rem; }
+.channel-plans { margin: 20px 0; }
+.channel-plans h2 { font-size: 1.1rem; margin: 0 0 8px; }
+.channel-plans ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.plan-note { font-size: 0.9rem; margin-bottom: 0; }
 </style>

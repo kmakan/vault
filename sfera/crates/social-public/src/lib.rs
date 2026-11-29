@@ -231,12 +231,15 @@ impl PublicCatalog {
                 // Идентичность и дата неизменны; подпись нового манифеста уже
                 // проверена выше, а посты сохраняются и не откатываются.
                 feed.channel = incoming.channel.clone();
-                feed.verify().map_err(CatalogError::Feed)?;
                 feed
             }
             None => PublicFeed::new(incoming.channel.clone())
                 .map_err(|error| CatalogError::Feed(social_paid::PublicFeedError::Channel(error)))?,
         };
+        // Витрина тарифов — снимок автора, а не накопление: снятый каталог
+        // действительно снимается. Подпись проверяет verify ниже.
+        merged.catalog = incoming.catalog.clone();
+        merged.verify().map_err(CatalogError::Feed)?;
         let previous_len = merged.posts.len();
         let mut inserted = 0usize;
         let mut duplicates = 0usize;
@@ -250,7 +253,12 @@ impl PublicCatalog {
                 duplicates += 1;
             }
         }
-        if inserted > 0 || existing.is_none() || existing.is_some_and(|feed| feed.channel != merged.channel) {
+        if inserted > 0
+            || existing.is_none()
+            || existing.is_some_and(|feed| {
+                feed.channel != merged.channel || feed.catalog != merged.catalog
+            })
+        {
             merged.save_to(&self.path_for(&id)).map_err(CatalogError::Feed)?;
         }
         let posts = merged.posts.len();

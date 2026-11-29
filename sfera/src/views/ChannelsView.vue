@@ -14,6 +14,7 @@ const editDescription = ref('');
 const postBody = ref('');
 const attachment = ref(null);
 const commentDrafts = ref({});
+const planDrafts = ref([]);
 const relayUrl = ref('https://vault-msg.ru');
 const relayToken = ref('');
 const busy = ref(false);
@@ -30,7 +31,57 @@ async function openChannel(id) {
   const view = await props.api.loadPublicChannel(id);
   editTitle.value = view.channel.title;
   editDescription.value = view.channel.description;
+  planDrafts.value = (view.catalog?.plans ?? []).map((plan) => ({
+    plan: plan.plan,
+    title: plan.title,
+    months: String(plan.months),
+    amount: (plan.kopecks / 100).toFixed(2).replace(/\.00$/, ''),
+  }));
   await Promise.all(view.posts.map((post) => props.api.loadPublicComments(id, post.id, relayUrl.value.trim()).catch(() => [])));
+}
+
+function addPlan() {
+  planDrafts.value.push({ plan: '', title: '', months: '1', amount: '' });
+}
+
+function removePlan(index) {
+  planDrafts.value.splice(index, 1);
+}
+
+async function savePlans() {
+  if (busy.value || !selected.value || !planDrafts.value.length) return;
+  busy.value = true;
+  try {
+    await props.api.setCreatorCatalog(selected.value, planDrafts.value.map((plan) => ({
+      plan: plan.plan.trim(),
+      title: plan.title.trim(),
+      months: Number(plan.months),
+      amount: String(plan.amount).trim(),
+      currency: 'RUB',
+    })));
+    await openChannel(selected.value);
+  } catch (error) {
+    props.state.error = String(error?.message ?? error);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function clearPlans() {
+  if (busy.value || !selected.value) return;
+  busy.value = true;
+  try {
+    await props.api.clearCreatorCatalog(selected.value);
+    await openChannel(selected.value);
+  } catch (error) {
+    props.state.error = String(error?.message ?? error);
+  } finally {
+    busy.value = false;
+  }
+}
+
+function price(kopecks, currency = 'RUB') {
+  return `${(kopecks / 100).toFixed(2)} ${currency}`;
 }
 
 async function saveProfile() {
@@ -208,6 +259,31 @@ function when(ts) {
           <button type="submit" class="secondary" :disabled="busy">{{ api.t('channels_save') }}</button>
         </form>
 
+        <form class="card channel-form" @submit.prevent="savePlans">
+          <h3>{{ api.t('channels_plans') }}</h3>
+          <p class="muted">{{ api.t('channels_plans_hint') }}</p>
+          <p v-if="!current.catalog?.plans?.length" class="muted">{{ api.t('channels_plans_empty') }}</p>
+          <ul v-else class="plan-list">
+            <li v-for="plan in current.catalog.plans" :key="`${plan.plan}:${plan.months}`">
+              <strong>{{ plan.title || plan.plan }}</strong>
+              · {{ plan.months }} {{ api.t('channels_plan_months') }}
+              · {{ price(plan.kopecks, plan.currency) }}
+            </li>
+          </ul>
+          <div v-for="(plan, index) in planDrafts" :key="index" class="plan-row">
+            <input v-model="plan.plan" :placeholder="api.t('channels_plan_id')" required />
+            <input v-model="plan.title" :placeholder="api.t('channels_plan_title')" />
+            <input v-model="plan.months" type="number" min="1" :placeholder="api.t('channels_plan_months')" required />
+            <input v-model="plan.amount" inputmode="decimal" :placeholder="api.t('channels_plan_amount')" required />
+            <button type="button" class="secondary" @click="removePlan(index)">{{ api.t('channels_plan_remove') }}</button>
+          </div>
+          <button type="button" class="secondary" :disabled="busy" @click="addPlan">{{ api.t('channels_plan_add') }}</button>
+          <button type="submit" class="primary" :disabled="busy || !planDrafts.length">{{ api.t('channels_plan_save') }}</button>
+          <button v-if="current.catalog" type="button" class="secondary" :disabled="busy" @click="clearPlans">
+            {{ api.t('channels_plan_clear') }}
+          </button>
+        </form>
+
         <form class="card channel-form" @submit.prevent="publish">
           <textarea v-model="postBody" :placeholder="api.t('channels_post_placeholder')" rows="3" required />
           <label>{{ api.t('channels_media') }}
@@ -260,7 +336,10 @@ function when(ts) {
 .public-comments { margin-top: 12px; display: grid; gap: 8px; }
 .comment { padding: 10px; white-space: pre-wrap; }
 .comment-form { display: grid; gap: 8px; }
+.plan-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.plan-row { display: grid; grid-template-columns: 1fr 1fr 90px 120px auto; gap: 8px; align-items: center; }
 @media (max-width: 720px) {
   .channel-layout { grid-template-columns: 1fr; }
+  .plan-row { grid-template-columns: 1fr 1fr; }
 }
 </style>

@@ -69,7 +69,31 @@ fn main() {
         return;
     }
 
-    assert_eq!(phase, "sync", "phase must be prepare, rename or sync");
+    if phase == "catalog" {
+        let catalog = social_ffi::set_creator_catalog_for_test(
+            &state,
+            social_ffi::SetCreatorCatalogRequest {
+                v: social_ffi::API_VERSION,
+                channel_id: channel_id.clone(),
+                plans: vec![social_ffi::CreatorPlanInput {
+                    plan: "monthly".into(),
+                    title: "Месяц".into(),
+                    months: 1,
+                    amount: "299".into(),
+                    currency: "RUB".into(),
+                }],
+            },
+        ).unwrap();
+        println!(
+            "catalog plans={} kopecks={} signed={}",
+            catalog.plans.len(),
+            catalog.plans[0].kopecks,
+            !catalog.sig.is_empty(),
+        );
+        return;
+    }
+
+    assert_eq!(phase, "sync", "phase must be prepare, rename, catalog or sync");
     let report = social_ffi::sync_public_channel_for_test(
         &state,
         social_ffi::SyncPublicChannelRequest {

@@ -296,6 +296,28 @@ export function createAppState({
       return updated;
     },
 
+    async setCreatorCatalog(channelId, plans) {
+      if (!channelId || !plans?.length || state.apiVersion == null) {
+        throw new Error('channel and plans required');
+      }
+      const catalog = await bridge.setCreatorCatalog({
+        v: state.apiVersion, channel_id: channelId, plans,
+      });
+      if (state.publicChannelViews[channelId]) state.publicChannelViews[channelId].catalog = catalog;
+      return catalog;
+    },
+
+    async clearCreatorCatalog(channelId) {
+      if (!channelId || state.apiVersion == null) throw new Error('bridge not initialized');
+      const updated = await bridge.clearCreatorCatalog({ v: state.apiVersion, channel_id: channelId });
+      state.publicChannels = state.publicChannels.map((channel) => channel.id === channelId ? updated : channel);
+      if (state.publicChannelViews[channelId]) {
+        state.publicChannelViews[channelId].catalog = null;
+        state.publicChannelViews[channelId].channel = updated;
+      }
+      return updated;
+    },
+
     async publishPublicPost(channelId, body, media = []) {
       if (!channelId || !body) throw new Error('channel and body required');
       if (state.apiVersion == null) throw new Error('bridge not initialized');

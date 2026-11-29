@@ -21,6 +21,7 @@ social-library = { path = "../social-library" }
 social-post = { path = "../social-post" }
 social-public = { path = "../social-public" }
 social-paid = { path = "../social-paid" }
+sfera-billing = { path = "../sfera-billing" }
 social-rights = { path = "../social-rights" }
 storage-api = { path = "../storage-api" }
 base64 = "0.22"

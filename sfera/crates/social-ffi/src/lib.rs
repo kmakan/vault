@@ -12,6 +12,9 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
+use sfera_billing::creator::{
+    parse_price_kopecks, sign_creator_catalog, CreatorCatalog, CreatorPlan, EntitlementKind,
+};
 use storage_api::Range;
 use social_app::{
     AppError, Audience, ContactRecord, MediaRef, PostAudience, ProfileLink,
@@ -100,6 +103,13 @@ impl SferaState {
 
     pub fn with_keys_dir(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
         self.keys_dir = dir.into();
+        self
+    }
+
+    /// Изолированный корень публичных витрин для тестов и локальной приёмки.
+    #[doc(hidden)]
+    pub fn with_public_root(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
+        self.public_root = dir.into();
         self
     }
 
@@ -1339,6 +1349,9 @@ pub struct PublicPostDto {
 pub struct PublicChannelViewDto {
     pub v: u8,
     pub channel: PublicChannelSummaryDto,
+    /// Подписанная витрина тарифов, уже проверенная Rust при загрузке.
+    #[serde(default)]
+    pub catalog: Option<CreatorCatalog>,
     pub posts: Vec<PublicPostDto>,
 }
 
@@ -1423,6 +1436,130 @@ fn social_update_public_channel_impl(
     feed.channel = feed.channel.update_profile(&seed, req.title, req.description)
         .map_err(|e| CommandError::input(e.to_string()))?;
     feed.verify().map_err(|e| CommandError::input(e.to_string()))?;
+    feed.save_to(&path).map_err(|e| CommandError::backend(e.to_string()))?;
+    Ok(summary_of(&feed))
+}
+
+/// Один тариф из формы автора. Цена — строкой в рублях: перевод в копейки и
+/// запрет округления живут в Rust (`sfera_billing::creator`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CreatorPlanInput {
+    pub plan: String,
+    #[serde(default)]
+    pub title: String,
+    pub months: u16,
+    pub amount: String,
+    #[serde(default = "default_currency")]
+    pub currency: String,
+}
+
+fn default_currency() -> String {
+    "RUB".into()
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SetCreatorCatalogRequest {
+    pub v: u8,
+    pub channel_id: String,
+    pub plans: Vec<CreatorPlanInput>,
+}
+
+#[tauri::command]
+fn social_set_creator_catalog(
+    state: tauri::State<'_, SferaState>,
+    req: SetCreatorCatalogRequest,
+) -> Result<CreatorCatalog, CommandError> {
+    check(req.v)?;
+    social_set_creator_catalog_impl(&state, req)
+}
+
+#[doc(hidden)]
+pub fn set_creator_catalog_for_test(
+    state: &SferaState,
+    req: SetCreatorCatalogRequest,
+) -> Result<CreatorCatalog, CommandError> {
+    check(req.v)?;
+    social_set_creator_catalog_impl(state, req)
+}
+
+fn social_set_creator_catalog_impl(
+    state: &SferaState,
+    req: SetCreatorCatalogRequest,
+) -> Result<CreatorCatalog, CommandError> {
+    if !social_paid::is_valid_channel_id(&req.channel_id) {
+        return Err(CommandError::input("invalid public channel id"));
+    }
+    let path = public_root(state).join(format!("{}.json", req.channel_id));
+    let mut feed = social_paid::PublicFeed::load_from(&path)
+        .map_err(|e| CommandError::backend(e.to_string()))?
+        .ok_or_else(|| CommandError::input("unknown public channel"))?;
+    let plans = req
+        .plans
+        .into_iter()
+        .map(|input| {
+            Ok(CreatorPlan {
+                plan: input.plan,
+                title: input.title,
+                kind: EntitlementKind::Channel,
+                months: input.months,
+                kopecks: parse_price_kopecks(&input.amount)
+                    .map_err(|e| CommandError::input(e.to_string()))?,
+                currency: input.currency,
+            })
+        })
+        .collect::<Result<Vec<_>, CommandError>>()?;
+    let catalog = CreatorCatalog {
+        creator: feed.channel.creator.fp.clone(),
+        plans,
+        sig: String::new(),
+    };
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let signed = sign_creator_catalog(&catalog, &seed)
+        .map_err(|e| CommandError::input(e.to_string()))?;
+    feed.set_catalog(signed.clone())
+        .map_err(|e| CommandError::input(e.to_string()))?;
+    feed.save_to(&path).map_err(|e| CommandError::backend(e.to_string()))?;
+    Ok(signed)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ClearCreatorCatalogRequest {
+    pub v: u8,
+    pub channel_id: String,
+}
+
+/// Снять витрину тарифов: канал снова бесплатный. Уже выданные права не
+/// отзываются — это отдельное действие автора.
+#[tauri::command]
+fn social_clear_creator_catalog(
+    state: tauri::State<'_, SferaState>,
+    req: ClearCreatorCatalogRequest,
+) -> Result<PublicChannelSummaryDto, CommandError> {
+    check(req.v)?;
+    social_clear_creator_catalog_impl(&state, req)
+}
+
+#[doc(hidden)]
+pub fn clear_creator_catalog_for_test(
+    state: &SferaState,
+    req: ClearCreatorCatalogRequest,
+) -> Result<PublicChannelSummaryDto, CommandError> {
+    check(req.v)?;
+    social_clear_creator_catalog_impl(state, req)
+}
+
+fn social_clear_creator_catalog_impl(
+    state: &SferaState,
+    req: ClearCreatorCatalogRequest,
+) -> Result<PublicChannelSummaryDto, CommandError> {
+    if !social_paid::is_valid_channel_id(&req.channel_id) {
+        return Err(CommandError::input("invalid public channel id"));
+    }
+    let path = public_root(state).join(format!("{}.json", req.channel_id));
+    let mut feed = social_paid::PublicFeed::load_from(&path)
+        .map_err(|e| CommandError::backend(e.to_string()))?
+        .ok_or_else(|| CommandError::input("unknown public channel"))?;
+    feed.clear_catalog();
     feed.save_to(&path).map_err(|e| CommandError::backend(e.to_string()))?;
     Ok(summary_of(&feed))
 }
@@ -1562,7 +1699,12 @@ fn social_public_channel(
             })
         })
         .collect::<Result<Vec<_>, CommandError>>()?;
-    Ok(PublicChannelViewDto { v: API_VERSION, channel: summary_of(feed), posts })
+    Ok(PublicChannelViewDto {
+        v: API_VERSION,
+        channel: summary_of(feed),
+        catalog: feed.catalog.clone(),
+        posts,
+    })
 }
 
 #[tauri::command]
@@ -1696,6 +1838,8 @@ pub fn handles(command: &str) -> bool {
             | "social_create_public_channel"
             | "social_publish_public_post"
             | "social_sync_public_channel"
+            | "social_set_creator_catalog"
+            | "social_clear_creator_catalog"
     )
 }
 
@@ -1751,6 +1895,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_update_public_channel,
         social_publish_public_post,
         social_sync_public_channel,
+        social_set_creator_catalog,
+        social_clear_creator_catalog,
         social_upload_public_media,
         social_submit_public_comment,
         social_public_comments,
@@ -1827,6 +1973,73 @@ mod tests {
         assert_eq!(view.posts.len(), 1);
         assert_eq!(view.posts[0].post.body, "первый пост");
         assert_eq!(view.latest(1)[0].post.body, "первый пост");
+    }
+
+    #[test]
+    fn creator_catalog_is_signed_and_reloaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = state()
+            .with_keys_dir(dir.path().join("keys"))
+            .with_public_root(dir.path().join("channels"));
+        let seed = st.call(|app| Ok(app.identity().signing_seed().to_string())).unwrap();
+        let channel = social_paid::PublicChannel::create("news", &seed, "Новости", "", 100).unwrap();
+        social_paid::PublicFeed::new(channel)
+            .unwrap()
+            .create_to(&public_root(&st).join("news.json"))
+            .unwrap();
+
+        let signed = set_creator_catalog_for_test(
+            &st,
+            SetCreatorCatalogRequest {
+                v: API_VERSION,
+                channel_id: "news".into(),
+                plans: vec![CreatorPlanInput {
+                    plan: "monthly".into(),
+                    title: "Месяц".into(),
+                    months: 1,
+                    amount: "299".into(),
+                    currency: "RUB".into(),
+                }],
+            },
+        )
+        .unwrap();
+        assert_eq!(signed.plans[0].kopecks, 29_900);
+        assert!(!signed.sig.is_empty());
+
+        let feed = social_paid::PublicFeed::load_from(&public_root(&st).join("news.json"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(feed.catalog.as_ref().unwrap().sig, signed.sig);
+
+        // Ноль и мусор в цене не подписываются и не сохраняются.
+        for amount in ["0", "29,999", "десять"] {
+            let error = set_creator_catalog_for_test(
+                &st,
+                SetCreatorCatalogRequest {
+                    v: API_VERSION,
+                    channel_id: "news".into(),
+                    plans: vec![CreatorPlanInput {
+                        plan: "monthly".into(),
+                        title: "Месяц".into(),
+                        months: 1,
+                        amount: amount.into(),
+                        currency: "RUB".into(),
+                    }],
+                },
+            )
+            .unwrap_err();
+            assert_eq!(error.code, "input", "amount={amount}");
+        }
+
+        clear_creator_catalog_for_test(
+            &st,
+            ClearCreatorCatalogRequest { v: API_VERSION, channel_id: "news".into() },
+        )
+        .unwrap();
+        let feed = social_paid::PublicFeed::load_from(&public_root(&st).join("news.json"))
+            .unwrap()
+            .unwrap();
+        assert!(feed.catalog.is_none(), "витрина снимается, а не остаётся старой");
     }
 
     #[test]

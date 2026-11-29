@@ -15,6 +15,8 @@ export const COMMANDS = Object.freeze({
   publicChannel: 'social_public_channel',
   createPublicChannel: 'social_create_public_channel',
   updatePublicChannel: 'social_update_public_channel',
+  setCreatorCatalog: 'social_set_creator_catalog',
+  clearCreatorCatalog: 'social_clear_creator_catalog',
   publishPublicPost: 'social_publish_public_post',
   syncPublicChannel: 'social_sync_public_channel',
   uploadPublicMedia: 'social_upload_public_media',
@@ -95,6 +97,15 @@ export function createBridge(invoke) {
 
     updatePublicChannel(req) {
       return invoke(COMMANDS.updatePublicChannel, { req });
+    },
+
+    // Подпись и перевод цены в копейки — в Rust; UI передаёт строки формы.
+    setCreatorCatalog(req) {
+      return invoke(COMMANDS.setCreatorCatalog, { req });
+    },
+
+    clearCreatorCatalog(req) {
+      return invoke(COMMANDS.clearCreatorCatalog, { req });
     },
 
     publishPublicPost(req) {

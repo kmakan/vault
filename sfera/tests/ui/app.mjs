@@ -117,6 +117,18 @@ const bridge = {
     calls.push({ command: 'update-public', ...req });
     return { v: 7, id: req.id, title: req.title, description: req.description, creator_fp: 'aa:bb', created_at: 1, posts: 1, latest_ts: 1000 };
   },
+  setCreatorCatalog: async (req) => {
+    calls.push({ command: 'set-catalog', ...req });
+    return {
+      creator: { fp: 'aa:bb' },
+      plans: req.plans.map((plan) => ({ ...plan, kopecks: Math.round(Number(plan.amount) * 100) })),
+      sig: 'catsig',
+    };
+  },
+  clearCreatorCatalog: async (req) => {
+    calls.push({ command: 'clear-catalog', ...req });
+    return { v: 7, id: req.channel_id, title: 'Новости', description: '', creator_fp: 'aa:bb', created_at: 1, posts: 1, latest_ts: 1000 };
+  },
   uploadPublicMedia: async (req) => {
     calls.push({ command: 'upload-public-media', ...req });
     return { blob_id: 'a'.repeat(64), mime: 'image/png', size: 12 };
@@ -314,6 +326,18 @@ check(s.publicChannels[0].title === updated.title, 'channel list refreshed after
 check(s.publicChannelViews.news.channel.description === 'Новое описание', 'open channel refreshed after profile update');
 const updateCall = calls.find((c) => c.command === 'update-public');
 check(updateCall.v === 7 && updateCall.id === 'news', 'profile update uses current version and id');
+
+const catalog = await api.setCreatorCatalog('news', [
+  { plan: 'monthly', title: 'Месяц', months: 1, amount: '299', currency: 'RUB' },
+]);
+check(catalog.sig === 'catsig', 'signed price list returned by Rust');
+check(s.publicChannelViews.news.catalog.sig === 'catsig', 'verified catalog stored in open channel view');
+const catalogCall = calls.find((c) => c.command === 'set-catalog');
+check(catalogCall.v === 7 && catalogCall.channel_id === 'news', 'catalog signed for the current channel');
+check(catalogCall.plans[0].amount === '299', 'price leaves JS as the author typed it');
+await api.clearCreatorCatalog('news');
+check(s.publicChannelViews.news.catalog === null, 'catalog removal clears the open channel view');
+check(calls.find((c) => c.command === 'clear-catalog').channel_id === 'news', 'catalog removal addressed to the channel');
 
 const publicAttachment = await api.uploadPublicMedia('encrypted-local-id', 'http://127.0.0.1:8095', 'test-token');
 check(publicAttachment.blob_id.length === 64, 'public file id is content-addressed');

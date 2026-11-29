@@ -3499,6 +3499,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
+ "sfera-billing",
  "social-app",
  "social-contacts",
  "social-delivery",
