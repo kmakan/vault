@@ -141,6 +141,75 @@ const bridge = {
     calls.push({ command: 'public-comments', channelId, postId, baseUrl });
     return [{ comment: { id: 'comment-1', body: 'Комментарий' } }];
   },
+  paidChannels: async () => [{
+    v: 7, id: 'paid-news', title: 'Платные', creator: 'aa:bb', epoch: 1, key_id: 'k1', subscribers: 1,
+  }],
+  paidChannel: async (id) => ({
+    v: 7,
+    channel: { v: 7, id, title: 'Платные', creator: 'aa:bb', epoch: 1, key_id: 'k1', subscribers: 1 },
+    members: ['aa:bb'],
+  }),
+  createPaidChannel: async (req) => {
+    calls.push({ command: 'create-paid', ...req });
+    return { v: 7, id: req.id, title: req.title, creator: 'aa:bb', epoch: 1, key_id: 'k1', subscribers: 1 };
+  },
+  addPaidSubscriber: async (req) => {
+    calls.push({ command: 'add-paid-subscriber', ...req });
+    return {
+      v: 7,
+      channel: { v: 7, id: req.channel_id, title: 'Платные', creator: 'aa:bb', epoch: 1, key_id: 'k1', subscribers: 2 },
+      members: ['aa:bb', req.fp],
+    };
+  },
+  removePaidSubscriber: async (req) => {
+    calls.push({ command: 'remove-paid-subscriber', ...req });
+    return {
+      v: 7,
+      channel: { v: 7, id: req.channel_id, title: 'Платные', creator: 'aa:bb', epoch: 2, key_id: 'k2', subscribers: 1 },
+      members: ['aa:bb'],
+    };
+  },
+  publishPaidPost: async (req) => {
+    calls.push({ command: 'publish-paid', ...req });
+    return { v: 7, id: 'paidpost1', channel_id: req.channel_id, epoch: 1, key_id: 'k1', ts: req.ts, body: req.body };
+  },
+  paidOwnPosts: async (channelId) => [{
+    v: 7, id: 'paidpost1', channel_id: channelId, epoch: 1, key_id: 'k1', ts: 1000, body: 'Платный текст',
+  }],
+  grantPaidAccess: async (req) => {
+    calls.push({ command: 'grant-paid', ...req });
+    return {
+      v: 1,
+      channel_id: req.channel_id,
+      title: 'Платные',
+      creator: { fp: 'aa:bb', pub_key: '00' },
+      token: { v: 1, kind: 'channel', creator: 'aa:bb', subject: req.subject, plan: req.plan, key_id: 'k1', period_start: 1000, period_end: 2000, issued_at: 1000, payment_id: '', sig: 'sig' },
+      wrapped: { audience_id: `paid:${req.channel_id}`, epoch: 1, from_x25519: 'aa', wire: 'bb', header: {} },
+      posts: [],
+    };
+  },
+  importPaidBundle: async (req) => {
+    calls.push({ command: 'import-paid', ...req });
+    return {
+      v: 7,
+      id: req.bundle.channel_id,
+      title: 'Платные',
+      creator: 'aa:bb',
+      expires_at: 2000,
+      posts: [{ id: 'paidpost1', ts: 1000 }],
+      latest_ts: 1000,
+    };
+  },
+  paidInbox: async () => [{
+    v: 7, id: 'paid-news', title: 'Платные', creator: 'aa:bb', expires_at: 2000,
+    posts: [{ id: 'paidpost1', ts: 1000 }], latest_ts: 1000,
+  }],
+  openPaidInboxPost: async (req) => {
+    calls.push({ command: 'open-paid-post', ...req });
+    return {
+      v: 7, id: req.post_id, channel_id: req.channel_id, epoch: 1, key_id: 'k1', ts: 1000, body: 'Платный текст',
+    };
+  },
 };
 
 const api = createAppState({ bridge, locale: 'ru', theme: 'dark', clock: () => 1000 });
@@ -338,6 +407,50 @@ check(catalogCall.plans[0].amount === '299', 'price leaves JS as the author type
 await api.clearCreatorCatalog('news');
 check(s.publicChannelViews.news.catalog === null, 'catalog removal clears the open channel view');
 check(calls.find((c) => c.command === 'clear-catalog').channel_id === 'news', 'catalog removal addressed to the channel');
+
+check(s.paidChannels.length === 1 && s.paidChannels[0].id === 'paid-news', 'paid channels loaded');
+check(s.paidInbox.length === 1 && s.paidInbox[0].posts[0].id === 'paidpost1', 'paid inbox loaded');
+
+const paidView = await api.loadPaidChannel('paid-news');
+check(paidView.members.length === 1, 'paid channel view comes from Rust');
+await api.addPaidSubscriber('paid-news', 'peer:fp');
+check(
+  calls.at(-1).command === 'add-paid-subscriber' && calls.at(-1).v === 7
+    && calls.at(-1).channel_id === 'paid-news' && calls.at(-1).fp === 'peer:fp',
+  'subscriber added with Rust version and channel id',
+);
+await api.removePaidSubscriber('paid-news', 'peer:fp');
+check(calls.at(-1).command === 'remove-paid-subscriber' && calls.at(-1).fp === 'peer:fp', 'subscriber removed by fingerprint');
+
+const paidPost = await api.publishPaidPost('paid-news', 'Только для подписчиков');
+check(paidPost.id === 'paidpost1', 'paid post id from Rust');
+check(s.paidOwnPosts['paid-news'][0].body === 'Платный текст', 'own paid posts reloaded after publish');
+const paidPublish = calls.find((c) => c.command === 'publish-paid');
+check(
+  paidPublish.v === 7 && paidPublish.channel_id === 'paid-news'
+    && paidPublish.body === 'Только для подписчиков'
+    && paidPublish.ts === 1000 && paidPublish.now === 1000,
+  'paid publish carries body and clock, encryption stays in Rust',
+);
+
+const bundle = await api.grantPaidAccess('paid-news', 'peer:fp', 'monthly', 1);
+check(
+  bundle.token.subject === 'peer:fp' && s.paidBundles['paid-news'].token.subject === 'peer:fp',
+  'granted bundle stored for hand-off',
+);
+const grantCall = calls.find((c) => c.command === 'grant-paid');
+check(
+  grantCall.v === 7 && grantCall.channel_id === 'paid-news'
+    && grantCall.subject === 'peer:fp' && grantCall.months === 1 && grantCall.now === 1000,
+  'grant uses current version, subscriber and clock',
+);
+
+const importedPaid = await api.importPaidBundle(bundle);
+check(importedPaid.posts[0].id === 'paidpost1', 'imported bundle summarized by Rust');
+check(calls.find((c) => c.command === 'import-paid').bundle === bundle, 'bundle passed to Rust unchanged');
+const openedPaid = await api.openPaidInboxPost('paid-news', 'paidpost1');
+check(openedPaid.body === 'Платный текст', 'paid post body decrypted by Rust');
+check(s.paidInboxPosts['paid-news/paidpost1'].body === 'Платный текст', 'opened paid post stored by channel and post');
 
 const publicAttachment = await api.uploadPublicMedia('encrypted-local-id', 'http://127.0.0.1:8095', 'test-token');
 check(publicAttachment.blob_id.length === 64, 'public file id is content-addressed');

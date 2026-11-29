@@ -2,6 +2,7 @@
 // Публичные каналы: список и лента приходят из Rust (social-public),
 // UI не проверяет подписи и не решает права.
 import { computed, onMounted, ref } from 'vue';
+import PaidChannels from '../components/PaidChannels.vue';
 
 const props = defineProps({ state: Object, api: Object });
 
@@ -304,6 +305,8 @@ function when(ts) {
         </form>
       </div>
     </div>
+
+    <PaidChannels :state="state" :api="api" />
   </section>
 </template>
 

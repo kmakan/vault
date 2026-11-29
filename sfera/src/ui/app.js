@@ -42,6 +42,15 @@ export function createAppState({
     publicChannelViews: {},
     publicComments: {},
     publicSyncReports: {},
+    // Платные каналы: ключи, права и расшифровка остаются в Rust. Пакет
+    // доступа — только транспорт для передачи подписчику, открытого ключа
+    // в нём нет.
+    paidChannels: [],
+    paidChannelViews: {},
+    paidOwnPosts: {},
+    paidBundles: {},
+    paidInbox: [],
+    paidInboxPosts: {},
     // Обсуждение по id поста: готовые подписанные события из Rust.
     discussions: {},
     contacts: [],
@@ -240,6 +249,8 @@ export function createAppState({
         load('identity', () => bridge.identity()),
         load('feed', () => bridge.feed()),
         load('publicChannels', () => bridge.publicChannels()),
+        load('paidChannels', () => bridge.paidChannels()),
+        load('paidInbox', () => bridge.paidInbox()),
         load('contacts', () => bridge.contacts()),
         load('roleOptions', () => bridge.roleOptions()),
         load('audiences', () => bridge.audiences()),
@@ -316,6 +327,103 @@ export function createAppState({
         state.publicChannelViews[channelId].channel = updated;
       }
       return updated;
+    },
+
+    loadPaidChannels: () => load('paidChannels', () => bridge.paidChannels()),
+    loadPaidInbox: () => load('paidInbox', () => bridge.paidInbox()),
+
+    async loadPaidChannel(id) {
+      const view = await bridge.paidChannel(id);
+      state.paidChannelViews[id] = view;
+      return view;
+    },
+
+    async createPaidChannel(id, title) {
+      if (!id || !title) throw new Error('paid channel id and title required');
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      const created = await bridge.createPaidChannel({ v: state.apiVersion, id, title });
+      await load('paidChannels', () => bridge.paidChannels());
+      state.paidChannelViews[id] = await bridge.paidChannel(id);
+      return created;
+    },
+
+    async addPaidSubscriber(channelId, fp) {
+      if (!channelId || !fp) throw new Error('channel and fingerprint required');
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      const view = await bridge.addPaidSubscriber({
+        v: state.apiVersion, channel_id: channelId, fp,
+      });
+      state.paidChannelViews[channelId] = view;
+      await load('paidChannels', () => bridge.paidChannels());
+      return view;
+    },
+
+    async removePaidSubscriber(channelId, fp) {
+      if (!channelId || !fp) throw new Error('channel and fingerprint required');
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      const view = await bridge.removePaidSubscriber({
+        v: state.apiVersion, channel_id: channelId, fp,
+      });
+      state.paidChannelViews[channelId] = view;
+      await load('paidChannels', () => bridge.paidChannels());
+      return view;
+    },
+
+    async loadPaidOwnPosts(channelId) {
+      if (!channelId) throw new Error('channel required');
+      const posts = await bridge.paidOwnPosts(channelId);
+      state.paidOwnPosts[channelId] = posts;
+      return posts;
+    },
+
+    async publishPaidPost(channelId, body) {
+      if (!channelId || !body) throw new Error('channel and body required');
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      const ts = clock();
+      const post = await bridge.publishPaidPost({
+        v: state.apiVersion, channel_id: channelId, body, ts, now: ts,
+      });
+      state.paidOwnPosts[channelId] = await bridge.paidOwnPosts(channelId);
+      await load('paidChannels', () => bridge.paidChannels());
+      return post;
+    },
+
+    async grantPaidAccess(channelId, subject, plan, months) {
+      if (!channelId || !subject || !plan || !months) {
+        throw new Error('channel, subscriber, plan and months required');
+      }
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      const bundle = await bridge.grantPaidAccess({
+        v: state.apiVersion,
+        channel_id: channelId,
+        subject,
+        plan,
+        months: Number(months),
+        now: clock(),
+      });
+      state.paidBundles[channelId] = bundle;
+      return bundle;
+    },
+
+    async importPaidBundle(bundle) {
+      if (!bundle || state.apiVersion == null) {
+        throw new Error('bundle and initialized bridge required');
+      }
+      const summary = await bridge.importPaidBundle({
+        v: state.apiVersion, bundle, now: clock(),
+      });
+      await load('paidInbox', () => bridge.paidInbox());
+      return summary;
+    },
+
+    async openPaidInboxPost(channelId, postId) {
+      if (!channelId || !postId) throw new Error('channel and post required');
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      const post = await bridge.openPaidInboxPost({
+        v: state.apiVersion, channel_id: channelId, post_id: postId, now: clock(),
+      });
+      state.paidInboxPosts[`${channelId}/${postId}`] = post;
+      return post;
     },
 
     async publishPublicPost(channelId, body, media = []) {

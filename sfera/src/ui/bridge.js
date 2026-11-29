@@ -15,6 +15,17 @@ export const COMMANDS = Object.freeze({
   publicChannel: 'social_public_channel',
   createPublicChannel: 'social_create_public_channel',
   updatePublicChannel: 'social_update_public_channel',
+  paidChannels: 'social_paid_channels',
+  paidChannel: 'social_paid_channel',
+  createPaidChannel: 'social_create_paid_channel',
+  addPaidSubscriber: 'social_add_paid_subscriber',
+  removePaidSubscriber: 'social_remove_paid_subscriber',
+  publishPaidPost: 'social_publish_paid_post',
+  paidOwnPosts: 'social_paid_own_posts',
+  grantPaidAccess: 'social_grant_paid_access',
+  importPaidBundle: 'social_import_paid_bundle',
+  paidInbox: 'social_paid_inbox',
+  openPaidInboxPost: 'social_open_paid_inbox_post',
   setCreatorCatalog: 'social_set_creator_catalog',
   clearCreatorCatalog: 'social_clear_creator_catalog',
   publishPublicPost: 'social_publish_public_post',
@@ -114,6 +125,52 @@ export function createBridge(invoke) {
 
     syncPublicChannel(req) {
       return invoke(COMMANDS.syncPublicChannel, { req });
+    },
+
+    // Платные каналы: ключи и расшифровка остаются в Rust, здесь — только
+    // вызовы и готовые DTO.
+    paidChannels() {
+      return invoke(COMMANDS.paidChannels);
+    },
+
+    paidChannel(id) {
+      return invoke(COMMANDS.paidChannel, { id });
+    },
+
+    createPaidChannel(req) {
+      return invoke(COMMANDS.createPaidChannel, { req });
+    },
+
+    addPaidSubscriber(req) {
+      return invoke(COMMANDS.addPaidSubscriber, { req });
+    },
+
+    removePaidSubscriber(req) {
+      return invoke(COMMANDS.removePaidSubscriber, { req });
+    },
+
+    publishPaidPost(req) {
+      return invoke(COMMANDS.publishPaidPost, { req });
+    },
+
+    paidOwnPosts(channelId) {
+      return invoke(COMMANDS.paidOwnPosts, { channelId });
+    },
+
+    grantPaidAccess(req) {
+      return invoke(COMMANDS.grantPaidAccess, { req });
+    },
+
+    importPaidBundle(req) {
+      return invoke(COMMANDS.importPaidBundle, { req });
+    },
+
+    paidInbox() {
+      return invoke(COMMANDS.paidInbox);
+    },
+
+    openPaidInboxPost(req) {
+      return invoke(COMMANDS.openPaidInboxPost, { req });
     },
 
     uploadPublicMedia(req) {

@@ -147,6 +147,19 @@ impl PaidChannel {
         )
     }
 
+    /// Доступ к конкретной эпохе из истории. Нужен создателю, чтобы читать
+    /// собственные посты, опубликованные до ротации состава.
+    #[must_use]
+    pub fn access_for_epoch(&self, epoch: u64) -> Option<ChannelAccess> {
+        self.keys.key_for(epoch).map(|key| {
+            ChannelAccess::from_key(
+                self.keys.audience_id().to_string(),
+                epoch,
+                *key,
+            )
+        })
+    }
+
     /// Проверить право и выдать ключ текущей эпохи.
     ///
     /// Порядок проверок важен: сначала подпись/срок/владелец права, затем
@@ -853,6 +866,334 @@ impl fmt::Display for PublicFeedError {
 }
 
 impl std::error::Error for PublicFeedError {}
+
+// --- Лента платного канала -------------------------------------------------
+//
+// Тела постов уже зашифрованы ключом эпохи (`seal_channel_payload`), поэтому
+// файл можно копировать и раздавать, не раскрывая текст. Проверка подписи и
+// адресата канала — при каждой загрузке: подменённый пост не станет частью
+// ленты.
+
+pub const PAID_FEED_VERSION: u8 = 1;
+pub const PAID_FEED_MAX_POSTS: usize = 500;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PaidFeed {
+    pub v: u8,
+    pub channel_id: String,
+    #[serde(default)]
+    pub posts: Vec<SignedPost>,
+}
+
+impl PaidFeed {
+    pub fn new(channel_id: impl Into<String>) -> Self {
+        Self {
+            v: PAID_FEED_VERSION,
+            channel_id: channel_id.into(),
+            posts: Vec::new(),
+        }
+    }
+
+    /// Пост принадлежит этому каналу и подписан, но автор проверяется
+    /// вызывающим: у ленты нет ключа создателя.
+    fn check_post(&self, post: &SignedPost) -> Result<(), PaidFeedError> {
+        if !social_post::verify_post(post) {
+            return Err(PaidFeedError::BadPost);
+        }
+        if post.post.audience.id != self.channel_id {
+            return Err(PaidFeedError::WrongChannel);
+        }
+        if !matches!(
+            &post.post.audience.spec,
+            Audience::Sphere { id } if id == &self.channel_id
+        ) {
+            return Err(PaidFeedError::WrongChannel);
+        }
+        Ok(())
+    }
+
+    /// Повтор того же поста (та же подпись) — не ошибка и не дубликат.
+    pub fn publish(&mut self, post: SignedPost) -> Result<bool, PaidFeedError> {
+        self.check_post(&post)?;
+        if self.posts.iter().any(|known| known.sig == post.sig) {
+            return Ok(false);
+        }
+        if self.posts.len() >= PAID_FEED_MAX_POSTS {
+            return Err(PaidFeedError::Full);
+        }
+        self.posts.push(post);
+        Ok(true)
+    }
+
+    /// Свежие посты первыми; при равном `ts` порядок задаёт подпись.
+    #[must_use]
+    pub fn latest(&self, limit: usize) -> Vec<&SignedPost> {
+        let mut refs: Vec<&SignedPost> = self.posts.iter().collect();
+        refs.sort_by(|a, b| {
+            b.post
+                .ts
+                .cmp(&a.post.ts)
+                .then_with(|| a.sig.cmp(&b.sig))
+        });
+        refs.truncate(limit);
+        refs
+    }
+
+    pub fn verify(&self) -> Result<(), PaidFeedError> {
+        if self.v != PAID_FEED_VERSION {
+            return Err(PaidFeedError::UnsupportedVersion);
+        }
+        if !is_valid_channel_id(&self.channel_id) {
+            return Err(PaidFeedError::WrongChannel);
+        }
+        for post in &self.posts {
+            self.check_post(post)?;
+        }
+        Ok(())
+    }
+
+    pub fn save_to(&self, path: &Path) -> Result<(), PaidFeedError> {
+        let body = serde_json::to_vec(self).map_err(|e| PaidFeedError::Format(e.to_string()))?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| PaidFeedError::Io(e.to_string()))?;
+        }
+        let tmp = path.with_extension("tmp");
+        write_private_paid(&tmp, &body)?;
+        std::fs::rename(&tmp, path).map_err(|e| PaidFeedError::Io(e.to_string()))
+    }
+
+    /// Загрузить ленту канала; нет файла — пустая лента этого канала.
+    /// `load_from` без id вернул бы ленту без адресата, и первый же пост
+    /// был бы отвергнут как чужой.
+    pub fn load_for(
+        path: &Path,
+        channel_id: impl Into<String>,
+    ) -> Result<Self, PaidFeedError> {
+        if !path.exists() {
+            return Ok(Self::new(channel_id));
+        }
+        Self::load_from(path)
+    }
+
+    /// Битый или подменённый файл — ошибка.
+    pub fn load_from(path: &Path) -> Result<Self, PaidFeedError> {
+        let bytes = std::fs::read(path).map_err(|e| PaidFeedError::Io(e.to_string()))?;
+        let feed: Self =
+            serde_json::from_slice(&bytes).map_err(|e| PaidFeedError::Format(e.to_string()))?;
+        feed.verify()?;
+        Ok(feed)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PaidFeedError {
+    UnsupportedVersion,
+    WrongChannel,
+    BadPost,
+    Full,
+    Io(String),
+    Format(String),
+}
+
+impl fmt::Display for PaidFeedError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnsupportedVersion => f.write_str("paid feed version is not supported"),
+            Self::WrongChannel => f.write_str("paid post belongs to another channel"),
+            Self::BadPost => f.write_str("paid post signature is invalid"),
+            Self::Full => f.write_str("paid feed is full"),
+            Self::Io(e) => write!(f, "paid feed io: {e}"),
+            Self::Format(e) => write!(f, "paid feed format: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for PaidFeedError {}
+
+// --- Пакет доступа и входящие подписчика -----------------------------------
+//
+// Автор передаёт подписчику право, обёрнутый ключ эпохи и посты этой эпохи
+// одним пакетом. Пакет не содержит открытого ключа: ключ разворачивается
+// только приватным ключом получателя. Проверки пакета — форма, адресат,
+// подпись права и совпадение `key_id` с развёрнутым ключом.
+
+pub const PAID_BUNDLE_VERSION: u8 = 1;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PaidBundle {
+    pub v: u8,
+    pub channel_id: String,
+    pub title: String,
+    pub creator: Author,
+    pub token: CreatorEntitlement,
+    pub wrapped: WrappedAudienceKey,
+    #[serde(default)]
+    pub posts: Vec<SignedPost>,
+}
+
+impl PaidBundle {
+    /// Проверки, не требующие приватного ключа получателя. `key_id` сверяется
+    /// при импорте, когда ключ уже развёрнут.
+    pub fn verify_shape(&self) -> Result<(), PaidBundleError> {
+        if self.v != PAID_BUNDLE_VERSION {
+            return Err(PaidBundleError::UnsupportedVersion);
+        }
+        if !is_valid_channel_id(&self.channel_id) {
+            return Err(PaidBundleError::WrongChannel);
+        }
+        if self.token.kind != EntitlementKind::Channel {
+            return Err(PaidBundleError::WrongKind);
+        }
+        if !self.token.creator.same(&self.creator.fp) {
+            return Err(PaidBundleError::WrongCreator);
+        }
+        let expected_audience = format!("paid:{}", self.channel_id);
+        if self.wrapped.audience_id != expected_audience {
+            return Err(PaidBundleError::WrongChannel);
+        }
+        // `CreatorEntitlement` хранит `key_id`, а не номер эпохи: совпадение
+        // ключа проверяется при импорте, когда ключ уже развёрнут.
+        for post in &self.posts {
+            if !social_post::verify_post(post) {
+                return Err(PaidBundleError::BadPost);
+            }
+            if post.post.audience.id != self.channel_id {
+                return Err(PaidBundleError::WrongChannel);
+            }
+            if post.post.audience.epoch != self.wrapped.epoch {
+                return Err(PaidBundleError::WrongEpoch);
+            }
+            if !post.post.author.fp.same(&self.creator.fp) {
+                return Err(PaidBundleError::WrongCreator);
+            }
+            if !matches!(
+                &post.post.audience.spec,
+                Audience::Sphere { id } if id == &self.channel_id
+            ) {
+                return Err(PaidBundleError::WrongChannel);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PaidBundleError {
+    UnsupportedVersion,
+    WrongChannel,
+    WrongKind,
+    WrongCreator,
+    WrongEpoch,
+    BadPost,
+}
+
+impl fmt::Display for PaidBundleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnsupportedVersion => f.write_str("paid bundle version is not supported"),
+            Self::WrongChannel => f.write_str("paid bundle belongs to another channel"),
+            Self::WrongKind => f.write_str("paid bundle entitlement is not for a channel"),
+            Self::WrongCreator => f.write_str("paid bundle signer is not the channel creator"),
+            Self::WrongEpoch => f.write_str("paid bundle post epoch differs from the key epoch"),
+            Self::BadPost => f.write_str("paid bundle post signature is invalid"),
+        }
+    }
+}
+
+impl std::error::Error for PaidBundleError {}
+
+pub const PAID_INBOX_VERSION: u8 = 1;
+
+#[derive(Serialize, Deserialize)]
+struct StoredInbox {
+    v: u8,
+    bundles: Vec<PaidBundle>,
+}
+
+/// Входящие подписчика: принятые пакеты по id канала. Права и обёрнутые ключи
+/// лежат на диске, открытых ключей здесь нет.
+#[derive(Default)]
+pub struct PaidInbox {
+    bundles: BTreeMap<String, PaidBundle>,
+}
+
+impl PaidInbox {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn get(&self, channel_id: &str) -> Option<&PaidBundle> {
+        self.bundles.get(channel_id)
+    }
+
+    pub fn upsert(&mut self, bundle: PaidBundle) -> Option<PaidBundle> {
+        self.bundles.insert(bundle.channel_id.clone(), bundle)
+    }
+
+    pub fn remove(&mut self, channel_id: &str) -> Option<PaidBundle> {
+        self.bundles.remove(channel_id)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &PaidBundle> {
+        self.bundles.values()
+    }
+
+    pub fn save_to(&self, path: &Path) -> Result<(), ChannelStoreError> {
+        let body = serde_json::to_vec(&StoredInbox {
+            v: PAID_INBOX_VERSION,
+            bundles: self.bundles.values().cloned().collect(),
+        })
+        .map_err(|e| ChannelStoreError::Format(e.to_string()))?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| ChannelStoreError::Io(e.to_string()))?;
+        }
+        let tmp = path.with_extension("tmp");
+        write_private(&tmp, &body)?;
+        std::fs::rename(&tmp, path).map_err(|e| ChannelStoreError::Io(e.to_string()))
+    }
+
+    pub fn load_from(path: &Path) -> Result<Self, ChannelStoreError> {
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        let bytes = std::fs::read(path).map_err(|e| ChannelStoreError::Io(e.to_string()))?;
+        let stored: StoredInbox = serde_json::from_slice(&bytes)
+            .map_err(|e| ChannelStoreError::Format(e.to_string()))?;
+        if stored.v != PAID_INBOX_VERSION {
+            return Err(ChannelStoreError::Invalid(
+                "unsupported paid inbox version".into(),
+            ));
+        }
+        let mut inbox = Self::default();
+        for bundle in stored.bundles {
+            bundle
+                .verify_shape()
+                .map_err(|e| ChannelStoreError::Invalid(format!("paid bundle: {e}")))?;
+            inbox.upsert(bundle);
+        }
+        Ok(inbox)
+    }
+}
+
+#[cfg(unix)]
+fn write_private_paid(path: &Path, body: &[u8]) -> Result<(), PaidFeedError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|e| PaidFeedError::Io(e.to_string()))?;
+    file.write_all(body)
+        .and_then(|()| file.sync_all())
+        .map_err(|e| PaidFeedError::Io(e.to_string()))
+}
+
+#[cfg(not(unix))]
+fn write_private_paid(path: &Path, body: &[u8]) -> Result<(), PaidFeedError> {
+    std::fs::write(path, body).map_err(|e| PaidFeedError::Io(e.to_string()))
+}
 
 // --- Локальное хранилище каналов -------------------------------------------
 //
@@ -1670,5 +2011,169 @@ mod tests {
             open_channel_payload(&access, "not-hex"),
             Err(ChannelCryptoError::BadWire)
         );
+    }
+
+    fn signed_post(channel_id: &str, epoch: u64, ts: u64, body: &str) -> SignedPost {
+        social_post::compose(
+            CREATOR_SEED,
+            ts,
+            body.to_string(),
+            social_post::PostAudience {
+                id: channel_id.into(),
+                epoch,
+                spec: Audience::Sphere {
+                    id: channel_id.into(),
+                },
+            },
+            vec![],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn paid_feed_accepts_only_signed_posts_of_its_channel() {
+        let mut feed = PaidFeed::new("chan-1");
+        let post = signed_post("chan-1", 1, 1_000, "ciphertext");
+        assert!(feed.publish(post.clone()).unwrap());
+        assert!(!feed.publish(post).unwrap(), "повтор не дублируется");
+
+        let mut tampered = signed_post("chan-1", 1, 1_001, "ciphertext");
+        tampered.post.body = "other".into();
+        assert_eq!(feed.publish(tampered), Err(PaidFeedError::BadPost));
+
+        assert_eq!(
+            feed.publish(signed_post("chan-2", 1, 1_002, "x")),
+            Err(PaidFeedError::WrongChannel)
+        );
+        feed.verify().unwrap();
+    }
+
+    #[test]
+    fn paid_feed_roundtrip_is_private_and_tamper_is_detected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("paid-posts").join("chan-1.json");
+        let mut feed = PaidFeed::new("chan-1");
+        feed.publish(signed_post("chan-1", 1, 1_000, "ciphertext"))
+            .unwrap();
+        feed.save_to(&path).unwrap();
+        assert_eq!(PaidFeed::load_from(&path).unwrap().posts.len(), 1);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "лента с шифротекстом не читается другими");
+        }
+
+        let mut bytes = std::fs::read(&path).unwrap();
+        let pos = bytes.windows(4).position(|w| w == b"ciph").unwrap();
+        bytes[pos] = b'C';
+        std::fs::write(&path, &bytes).unwrap();
+        assert!(
+            PaidFeed::load_from(&path).is_err(),
+            "подмена тела ломает подпись"
+        );
+    }
+
+    fn bundle_value(
+        creator: &Author,
+        subject: &Fingerprint,
+        channel_id: &str,
+        epoch: u64,
+        posts: Vec<SignedPost>,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "v": PAID_BUNDLE_VERSION,
+            "channel_id": channel_id,
+            "title": "Платный",
+            "creator": creator,
+            "token": {
+                "v": 1,
+                "kind": "channel",
+                "creator": creator.fp,
+                "subject": subject,
+                "plan": "monthly",
+                "key_id": "key-id",
+                "period_start": 1_000,
+                "period_end": 2_000,
+                "issued_at": 1_000,
+                "payment_id": "",
+                "sig": ""
+            },
+            "wrapped": {
+                "audience_id": format!("paid:{channel_id}"),
+                "epoch": epoch,
+                "from_x25519": "aa",
+                "wire": "bb",
+                "header": {}
+            },
+            "posts": posts
+        })
+    }
+
+    #[test]
+    fn paid_bundle_shape_checks_channel_epoch_and_author() {
+        let creator = Author::from_public_key_hex(&signing::public_key_hex(CREATOR_SEED).unwrap())
+            .unwrap();
+        let subject = fp(SUBJECT_SEED);
+        let value = bundle_value(
+            &creator,
+            &subject,
+            "chan-1",
+            2,
+            vec![signed_post("chan-1", 2, 1_000, "ciphertext")],
+        );
+        let bundle: PaidBundle = serde_json::from_value(value.clone()).unwrap();
+        bundle.verify_shape().unwrap();
+
+        let mut other_channel = value.clone();
+        other_channel["wrapped"]["audience_id"] = serde_json::json!("paid:chan-2");
+        let bundle: PaidBundle = serde_json::from_value(other_channel).unwrap();
+        assert_eq!(bundle.verify_shape(), Err(PaidBundleError::WrongChannel));
+
+        let mut other_epoch = value.clone();
+        other_epoch["posts"] = serde_json::json!([signed_post("chan-1", 1, 1_000, "ciphertext")]);
+        let bundle: PaidBundle = serde_json::from_value(other_epoch).unwrap();
+        assert_eq!(bundle.verify_shape(), Err(PaidBundleError::WrongEpoch));
+
+        let mut foreign_author = value;
+        foreign_author["creator"] = serde_json::json!({
+            "fp": fp(OTHER_SEED),
+            "pub_key": signing::public_key_hex(OTHER_SEED).unwrap(),
+        });
+        let bundle: PaidBundle = serde_json::from_value(foreign_author).unwrap();
+        assert_eq!(bundle.verify_shape(), Err(PaidBundleError::WrongCreator));
+    }
+
+    #[test]
+    fn paid_inbox_roundtrip_keeps_bundles_by_channel() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("paid-inbox.json");
+        let creator = Author::from_public_key_hex(&signing::public_key_hex(CREATOR_SEED).unwrap())
+            .unwrap();
+        let subject = fp(SUBJECT_SEED);
+        let mut inbox = PaidInbox::new();
+        for id in ["chan-1", "chan-2"] {
+            let value = bundle_value(
+                &creator,
+                &subject,
+                id,
+                1,
+                vec![signed_post(id, 1, 1_000, "ciphertext")],
+            );
+            inbox.upsert(serde_json::from_value(value).unwrap());
+        }
+        inbox.save_to(&path).unwrap();
+        let loaded = PaidInbox::load_from(&path).unwrap();
+        assert!(loaded.get("chan-1").is_some());
+        assert!(loaded.get("chan-2").is_some());
+        assert_eq!(loaded.iter().count(), 2);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "права и обёрнутые ключи не читаются другими");
+        }
     }
 }
