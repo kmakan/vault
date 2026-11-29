@@ -13,9 +13,11 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use sfera_billing::creator::{
-    parse_price_kopecks, sign_creator_catalog, CreatorCatalog, CreatorPlan, EntitlementKind,
+    check_entitlement, parse_price_kopecks, sign_creator_catalog, sign_entitlement,
+    CreatorCatalog, CreatorEntitlement, CreatorPlan, EntitlementKind,
 };
 use storage_api::Range;
+use social_model::{Author, Fingerprint};
 use social_app::{
     AppError, Audience, ContactRecord, MediaRef, PostAudience, ProfileLink,
     SferaApp, SignedPost, StoreCaps, SyncReport,
@@ -1564,6 +1566,420 @@ fn social_clear_creator_catalog_impl(
     Ok(summary_of(&feed))
 }
 
+// --- Платные каналы: книга, право, ключ и контент -------------------------
+//
+// Фаза A (самозанятый): деньги собирает сам автор, платформа их не касается.
+// Автор добавляет подписчика, подписывает право своим ключом и выдаёт ключ
+// эпохи, обёрнутый E2E-примитивом. Контент канала шифруется ключом эпохи,
+// поэтому релей и посредник видят только шифротекст.
+
+fn paid_book_path(state: &SferaState) -> std::path::PathBuf {
+    state.keys_dir.join("paid-channels.json")
+}
+
+fn load_paid_book(state: &SferaState) -> Result<social_paid::ChannelBook, CommandError> {
+    social_paid::ChannelBook::load_from(&paid_book_path(state))
+        .map_err(|e| CommandError::backend(e.to_string()))
+}
+
+fn save_paid_book(
+    state: &SferaState,
+    book: &social_paid::ChannelBook,
+) -> Result<(), CommandError> {
+    book.save_to(&paid_book_path(state))
+        .map_err(|e| CommandError::backend(e.to_string()))
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PaidChannelSummaryDto {
+    pub v: u8,
+    pub id: String,
+    pub title: String,
+    pub creator: String,
+    pub epoch: u64,
+    pub key_id: String,
+    pub subscribers: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PaidChannelViewDto {
+    pub v: u8,
+    pub channel: PaidChannelSummaryDto,
+    pub members: Vec<String>,
+}
+
+fn paid_summary(channel: &social_paid::PaidChannel) -> PaidChannelSummaryDto {
+    PaidChannelSummaryDto {
+        v: API_VERSION,
+        id: channel.id().to_string(),
+        title: channel.title().to_string(),
+        creator: channel.creator().as_str().to_string(),
+        epoch: channel.epoch(),
+        key_id: channel.current_key_id(),
+        subscribers: channel.subscriber_count(),
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CreatePaidChannelRequest {
+    pub v: u8,
+    pub id: String,
+    pub title: String,
+}
+
+#[tauri::command]
+fn social_create_paid_channel(
+    state: tauri::State<'_, SferaState>,
+    req: CreatePaidChannelRequest,
+) -> Result<PaidChannelSummaryDto, CommandError> {
+    check(req.v)?;
+    social_create_paid_channel_impl(&state, req)
+}
+
+#[doc(hidden)]
+pub fn create_paid_channel_for_test(
+    state: &SferaState,
+    req: CreatePaidChannelRequest,
+) -> Result<PaidChannelSummaryDto, CommandError> {
+    check(req.v)?;
+    social_create_paid_channel_impl(state, req)
+}
+
+fn social_create_paid_channel_impl(
+    state: &SferaState,
+    req: CreatePaidChannelRequest,
+) -> Result<PaidChannelSummaryDto, CommandError> {
+    if !social_paid::is_valid_channel_id(&req.id) {
+        return Err(CommandError::input("invalid paid channel id"));
+    }
+    if req.title.trim().is_empty() {
+        return Err(CommandError::input("paid channel title is required"));
+    }
+    let mut book = load_paid_book(state)?;
+    if book.get(&req.id).is_some() {
+        return Err(CommandError::input("paid channel already exists"));
+    }
+    let creator = state.call(|app| Ok(app.identity().fingerprint().clone()))?;
+    let channel = social_paid::PaidChannel::create(req.id, creator, req.title);
+    let summary = paid_summary(&channel);
+    book.insert(channel);
+    save_paid_book(state, &book)?;
+    Ok(summary)
+}
+
+#[tauri::command]
+fn social_paid_channels(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<PaidChannelSummaryDto>, CommandError> {
+    let book = load_paid_book(&state)?;
+    Ok(book.iter().map(paid_summary).collect())
+}
+
+#[tauri::command]
+fn social_paid_channel(
+    state: tauri::State<'_, SferaState>,
+    id: String,
+) -> Result<PaidChannelViewDto, CommandError> {
+    let book = load_paid_book(&state)?;
+    let channel = book
+        .get(&id)
+        .ok_or_else(|| CommandError::input("unknown paid channel"))?;
+    Ok(PaidChannelViewDto {
+        v: API_VERSION,
+        channel: paid_summary(channel),
+        members: channel.subscribers().map(str::to_string).collect(),
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PaidSubscriberRequest {
+    pub v: u8,
+    pub channel_id: String,
+    pub fp: String,
+}
+
+#[tauri::command]
+fn social_add_paid_subscriber(
+    state: tauri::State<'_, SferaState>,
+    req: PaidSubscriberRequest,
+) -> Result<PaidChannelViewDto, CommandError> {
+    check(req.v)?;
+    social_paid_subscriber_impl(&state, req, true)
+}
+
+#[tauri::command]
+fn social_remove_paid_subscriber(
+    state: tauri::State<'_, SferaState>,
+    req: PaidSubscriberRequest,
+) -> Result<PaidChannelViewDto, CommandError> {
+    check(req.v)?;
+    social_paid_subscriber_impl(&state, req, false)
+}
+
+fn social_paid_subscriber_impl(
+    state: &SferaState,
+    req: PaidSubscriberRequest,
+    add: bool,
+) -> Result<PaidChannelViewDto, CommandError> {
+    if !social_paid::is_valid_channel_id(&req.channel_id) {
+        return Err(CommandError::input("invalid paid channel id"));
+    }
+    let subject = Fingerprint::from_str(&req.fp);
+    if subject.as_str().is_empty() {
+        return Err(CommandError::input("subscriber fingerprint is required"));
+    }
+    let mut book = load_paid_book(state)?;
+    let channel = book
+        .get_mut(&req.channel_id)
+        .ok_or_else(|| CommandError::input("unknown paid channel"))?;
+    if !add && subject.same(channel.creator()) {
+        return Err(CommandError::input("the creator cannot be removed from the channel"));
+    }
+    if add {
+        channel.subscribe(&subject);
+    } else {
+        channel.unsubscribe(&subject);
+    }
+    let view = PaidChannelViewDto {
+        v: API_VERSION,
+        channel: paid_summary(channel),
+        members: channel.subscribers().map(str::to_string).collect(),
+    };
+    save_paid_book(state, &book)?;
+    Ok(view)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct IssueEntitlementRequest {
+    pub v: u8,
+    pub channel_id: String,
+    pub subject: String,
+    pub plan: String,
+    pub period_start: u64,
+    pub period_end: u64,
+    #[serde(default)]
+    pub payment_id: String,
+    pub now: u64,
+}
+
+/// Автор подписывает право подписчику. Подписчик обязан быть в канале:
+/// иначе право не на что выдать, а ключ эпохи ему не положен.
+#[tauri::command]
+fn social_issue_channel_entitlement(
+    state: tauri::State<'_, SferaState>,
+    req: IssueEntitlementRequest,
+) -> Result<CreatorEntitlement, CommandError> {
+    check(req.v)?;
+    social_issue_channel_entitlement_impl(&state, req)
+}
+
+#[doc(hidden)]
+pub fn issue_channel_entitlement_for_test(
+    state: &SferaState,
+    req: IssueEntitlementRequest,
+) -> Result<CreatorEntitlement, CommandError> {
+    check(req.v)?;
+    social_issue_channel_entitlement_impl(state, req)
+}
+
+fn social_issue_channel_entitlement_impl(
+    state: &SferaState,
+    req: IssueEntitlementRequest,
+) -> Result<CreatorEntitlement, CommandError> {
+    if !social_paid::is_valid_channel_id(&req.channel_id) {
+        return Err(CommandError::input("invalid paid channel id"));
+    }
+    if req.plan.trim().is_empty() {
+        return Err(CommandError::input("entitlement plan is required"));
+    }
+    if req.period_end <= req.period_start {
+        return Err(CommandError::input("entitlement period is empty or reversed"));
+    }
+    let subject = Fingerprint::from_str(&req.subject);
+    let book = load_paid_book(state)?;
+    let channel = book
+        .get(&req.channel_id)
+        .ok_or_else(|| CommandError::input("unknown paid channel"))?;
+    if !channel.is_subscriber(&subject) {
+        return Err(CommandError::input("subject is not a subscriber of this channel"));
+    }
+    let token = CreatorEntitlement {
+        v: sfera_billing::creator::ENTITLEMENT_VERSION,
+        kind: EntitlementKind::Channel,
+        creator: channel.creator().clone(),
+        subject,
+        plan: req.plan,
+        key_id: channel.current_key_id(),
+        period_start: req.period_start,
+        period_end: req.period_end,
+        issued_at: req.now,
+        payment_id: req.payment_id,
+        sig: String::new(),
+    };
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    sign_entitlement(token, &seed).map_err(|e| CommandError::input(e.to_string()))
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct WrapPaidKeyRequest {
+    pub v: u8,
+    pub channel_id: String,
+    pub recipient: String,
+}
+
+/// Выдать ключ текущей эпохи подписчику. Обёртка адресная: ключ видит только
+/// получатель, релей — нет. Не-подписчику ключ не выдаётся.
+#[tauri::command]
+fn social_wrap_paid_channel_key(
+    state: tauri::State<'_, SferaState>,
+    req: WrapPaidKeyRequest,
+) -> Result<social_delivery::WrappedAudienceKey, CommandError> {
+    check(req.v)?;
+    social_wrap_paid_channel_key_impl(&state, req)
+}
+
+#[doc(hidden)]
+pub fn wrap_paid_channel_key_for_test(
+    state: &SferaState,
+    req: WrapPaidKeyRequest,
+) -> Result<social_delivery::WrappedAudienceKey, CommandError> {
+    check(req.v)?;
+    social_wrap_paid_channel_key_impl(state, req)
+}
+
+fn social_wrap_paid_channel_key_impl(
+    state: &SferaState,
+    req: WrapPaidKeyRequest,
+) -> Result<social_delivery::WrappedAudienceKey, CommandError> {
+    if !social_paid::is_valid_channel_id(&req.channel_id) {
+        return Err(CommandError::input("invalid paid channel id"));
+    }
+    let recipient = Fingerprint::from_str(&req.recipient);
+    let book = load_paid_book(state)?;
+    let channel = book
+        .get(&req.channel_id)
+        .ok_or_else(|| CommandError::input("unknown paid channel"))?;
+    if !channel.is_subscriber(&recipient) {
+        return Err(CommandError::input("recipient is not a subscriber of this channel"));
+    }
+    let link = state.call(|app| {
+        app.link_contacts()
+            .iter()
+            .find(|link| link.fp.same(&recipient))
+            .cloned()
+            .ok_or_else(|| CommandError::input("recipient has no verified delivery keys"))
+    })?;
+    let material = social_delivery::RecipientKeyMaterial::from_linked(&link);
+    if !material.can_seal() {
+        return Err(CommandError::input("recipient delivery keys are incomplete"));
+    }
+    let sender = state.encryption()?.sender_material();
+    channel
+        .wrap_current_key(&sender, &material)
+        .map_err(|e| CommandError::input(e.to_string()))
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct OpenPaidPostRequest {
+    pub v: u8,
+    /// Кто подписал право. В фазе A это сам создатель канала.
+    pub issuer: Author,
+    /// Создатель канала: его ключом проверяется пост.
+    pub creator: Author,
+    pub token: CreatorEntitlement,
+    pub wrapped: social_delivery::WrappedAudienceKey,
+    pub post: SignedPost,
+    pub now: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PaidPostDto {
+    pub v: u8,
+    pub channel_id: String,
+    pub epoch: u64,
+    pub key_id: String,
+    pub body: String,
+}
+
+/// Открыть платный пост: проверить право, пост и подпись, развернуть ключ
+/// эпохи и расшифровать тело. Ключ наружу не отдаётся — только текст.
+#[tauri::command]
+fn social_open_paid_post(
+    state: tauri::State<'_, SferaState>,
+    req: OpenPaidPostRequest,
+) -> Result<PaidPostDto, CommandError> {
+    check(req.v)?;
+    social_open_paid_post_impl(&state, req)
+}
+
+#[doc(hidden)]
+pub fn open_paid_post_for_test(
+    state: &SferaState,
+    req: OpenPaidPostRequest,
+) -> Result<PaidPostDto, CommandError> {
+    check(req.v)?;
+    social_open_paid_post_impl(state, req)
+}
+
+fn social_open_paid_post_impl(
+    state: &SferaState,
+    req: OpenPaidPostRequest,
+) -> Result<PaidPostDto, CommandError> {
+    let own = state.call(|app| Ok(app.identity().fingerprint().clone()))?;
+    check_entitlement(&req.token, &req.issuer, &req.creator.fp, &own, req.now)
+        .map_err(|e| CommandError::input(e.to_string()))?;
+    if !social_post::verify_post(&req.post) {
+        return Err(CommandError::input("paid post signature is invalid"));
+    }
+    if !req.post.post.author.fp.same(&req.creator.fp) {
+        return Err(CommandError::input("paid post author is not the channel creator"));
+    }
+    let channel_id = req
+        .wrapped
+        .audience_id
+        .strip_prefix("paid:")
+        .ok_or_else(|| CommandError::input("wrapped key is not for a paid channel"))?;
+    if req.post.post.audience.id != channel_id {
+        return Err(CommandError::input("paid post belongs to another channel"));
+    }
+    if req.post.post.audience.epoch != req.wrapped.epoch {
+        return Err(CommandError::input("paid post epoch differs from the key epoch"));
+    }
+    if !matches!(
+        &req.post.post.audience.spec,
+        social_rights::Audience::Sphere { id } if id == channel_id
+    ) {
+        return Err(CommandError::input("paid post audience is not the channel sphere"));
+    }
+    let encryption = state.encryption()?;
+    let key = social_delivery::unwrap_audience_key(
+        &req.wrapped,
+        encryption.x25519_private_hex(),
+        &req.wrapped.from_x25519,
+        encryption.pq_seed_hex(),
+    )
+    .map_err(|e| CommandError::input(e.to_string()))?;
+    let access = social_paid::ChannelAccess::from_key(
+        req.wrapped.audience_id.clone(),
+        req.wrapped.epoch,
+        key,
+    );
+    if access.key_id() != req.token.key_id {
+        return Err(CommandError::input("entitlement is for another key epoch"));
+    }
+    let plaintext = social_paid::open_channel_payload(&access, &req.post.post.body)
+        .map_err(|e| CommandError::input(e.to_string()))?;
+    let body = String::from_utf8(plaintext)
+        .map_err(|_| CommandError::input("paid post body is not UTF-8"))?;
+    Ok(PaidPostDto {
+        v: API_VERSION,
+        channel_id: channel_id.to_string(),
+        epoch: access.epoch(),
+        key_id: access.key_id().to_string(),
+        body,
+    })
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PublicCommentRequest {
     pub v: u8,
@@ -1840,6 +2256,14 @@ pub fn handles(command: &str) -> bool {
             | "social_sync_public_channel"
             | "social_set_creator_catalog"
             | "social_clear_creator_catalog"
+            | "social_create_paid_channel"
+            | "social_paid_channels"
+            | "social_paid_channel"
+            | "social_add_paid_subscriber"
+            | "social_remove_paid_subscriber"
+            | "social_issue_channel_entitlement"
+            | "social_wrap_paid_channel_key"
+            | "social_open_paid_post"
     )
 }
 
@@ -1897,6 +2321,14 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_sync_public_channel,
         social_set_creator_catalog,
         social_clear_creator_catalog,
+        social_create_paid_channel,
+        social_paid_channels,
+        social_paid_channel,
+        social_add_paid_subscriber,
+        social_remove_paid_subscriber,
+        social_issue_channel_entitlement,
+        social_wrap_paid_channel_key,
+        social_open_paid_post,
         social_upload_public_media,
         social_submit_public_comment,
         social_public_comments,
@@ -2040,6 +2472,213 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(feed.catalog.is_none(), "витрина снимается, а не остаётся старой");
+    }
+
+    #[test]
+    fn paid_channel_loop_issues_key_and_stops_at_expiry() {
+        let author_dir = tempfile::tempdir().unwrap();
+        let subscriber_dir = tempfile::tempdir().unwrap();
+        let author_enc = social_keys::EncryptionIdentity::generate([11; 32]).unwrap();
+        let subscriber_enc = social_keys::EncryptionIdentity::generate([22; 32]).unwrap();
+        social_keys::save_at(&author_dir.path().join("keys"), &author_enc).unwrap();
+        social_keys::save_at(&subscriber_dir.path().join("keys"), &subscriber_enc).unwrap();
+
+        let author_state = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed(SEED).unwrap(),
+                Arc::new(LocalStore::new(author_dir.path().join("blobs")).unwrap()),
+                RetryPolicy::default(),
+                Quota::new(60, 10_000, 10, 0),
+            ),
+            None,
+        ).with_keys_dir(author_dir.path().join("keys"));
+        let subscriber_state = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed("0200000000000000000000000000000000000000000000000000000000000002").unwrap(),
+                Arc::new(LocalStore::new(subscriber_dir.path().join("blobs")).unwrap()),
+                RetryPolicy::default(),
+                Quota::new(60, 10_000, 10, 0),
+            ),
+            None,
+        ).with_keys_dir(subscriber_dir.path().join("keys"));
+
+        let subscriber_fp = subscriber_state
+            .call(|app| Ok(app.identity().fingerprint().clone()))
+            .unwrap();
+        let author = author_state.call(|app| Ok(app.identity().author().clone())).unwrap();
+        author_state.call(|app| {
+            app.set_link_contacts(vec![social_link::LinkedContact {
+                fp: subscriber_fp.clone(),
+                pub_key: String::new(),
+                label: String::new(),
+                x25519_pub: subscriber_enc.x25519_public_hex().into(),
+                pq_ek: subscriber_enc.pq_ek_b64().into(),
+                address: "subscriber@example.org".into(),
+            }]);
+            Ok(())
+        }).unwrap();
+
+        create_paid_channel_for_test(
+            &author_state,
+            CreatePaidChannelRequest {
+                v: API_VERSION,
+                id: "paid-news".into(),
+                title: "Платные новости".into(),
+            },
+        ).unwrap();
+
+        let outsider = "0300000000000000000000000000000000000000000000000000000000000003";
+        let denied = wrap_paid_channel_key_for_test(
+            &author_state,
+            WrapPaidKeyRequest {
+                v: API_VERSION,
+                channel_id: "paid-news".into(),
+                recipient: outsider.into(),
+            },
+        )
+        .unwrap_err();
+        assert_eq!(denied.code, "input", "ключ не выдаётся постороннему");
+
+        let view = social_paid_subscriber_impl(
+            &author_state,
+            PaidSubscriberRequest {
+                v: API_VERSION,
+                channel_id: "paid-news".into(),
+                fp: subscriber_fp.as_str().to_string(),
+            },
+            true,
+        )
+        .unwrap();
+        assert_eq!(view.members.len(), 2, "создатель и подписчик");
+
+        let token = issue_channel_entitlement_for_test(
+            &author_state,
+            IssueEntitlementRequest {
+                v: API_VERSION,
+                channel_id: "paid-news".into(),
+                subject: subscriber_fp.as_str().to_string(),
+                plan: "monthly".into(),
+                period_start: 1_000,
+                period_end: 2_000,
+                payment_id: "external-payment-1".into(),
+                now: 1_000,
+            },
+        )
+        .unwrap();
+        let wrapped = wrap_paid_channel_key_for_test(
+            &author_state,
+            WrapPaidKeyRequest {
+                v: API_VERSION,
+                channel_id: "paid-news".into(),
+                recipient: subscriber_fp.as_str().to_string(),
+            },
+        )
+        .unwrap();
+
+        let book = load_paid_book(&author_state).unwrap();
+        let access = book.get("paid-news").unwrap().creator_access();
+        let sealed = social_paid::seal_channel_payload(&access, "Платный пост".as_bytes()).unwrap();
+        let seed = author_state.call(|app| Ok(app.identity().signing_seed().to_string())).unwrap();
+        let post = social_post::compose(
+            &seed,
+            1_100,
+            sealed,
+            social_post::PostAudience {
+                id: "paid-news".into(),
+                epoch: access.epoch(),
+                spec: social_rights::Audience::Sphere { id: "paid-news".into() },
+            },
+            vec![],
+        )
+        .unwrap();
+
+        let opened = open_paid_post_for_test(
+            &subscriber_state,
+            OpenPaidPostRequest {
+                v: API_VERSION,
+                issuer: author.clone(),
+                creator: author.clone(),
+                token: token.clone(),
+                wrapped: wrapped.clone(),
+                post: post.clone(),
+                now: 1_500,
+            },
+        )
+        .unwrap();
+        assert_eq!(opened.body, "Платный пост");
+        assert_eq!(opened.key_id, token.key_id);
+
+        let expired = open_paid_post_for_test(
+            &subscriber_state,
+            OpenPaidPostRequest {
+                v: API_VERSION,
+                issuer: author.clone(),
+                creator: author.clone(),
+                token: token.clone(),
+                wrapped: wrapped.clone(),
+                post: post.clone(),
+                now: 2_000,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(expired.code, "input", "после окончания подписки ключ не действует");
+
+        // Новый подписчик ротирует эпоху: старый токен не открывает новый ключ.
+        social_paid_subscriber_impl(
+            &author_state,
+            PaidSubscriberRequest {
+                v: API_VERSION,
+                channel_id: "paid-news".into(),
+                fp: outsider.into(),
+            },
+            true,
+        )
+        .unwrap();
+        let rotated = wrap_paid_channel_key_for_test(
+            &author_state,
+            WrapPaidKeyRequest {
+                v: API_VERSION,
+                channel_id: "paid-news".into(),
+                recipient: subscriber_fp.as_str().to_string(),
+            },
+        )
+        .unwrap();
+        let book = load_paid_book(&author_state).unwrap();
+        let next_access = book.get("paid-news").unwrap().creator_access();
+        let next_sealed =
+            social_paid::seal_channel_payload(&next_access, "Пост новой эпохи".as_bytes()).unwrap();
+        let seed = author_state.call(|app| Ok(app.identity().signing_seed().to_string())).unwrap();
+        let next_post = social_post::compose(
+            &seed,
+            1_200,
+            next_sealed,
+            social_post::PostAudience {
+                id: "paid-news".into(),
+                epoch: next_access.epoch(),
+                spec: social_rights::Audience::Sphere { id: "paid-news".into() },
+            },
+            vec![],
+        )
+        .unwrap();
+        let stale = open_paid_post_for_test(
+            &subscriber_state,
+            OpenPaidPostRequest {
+                v: API_VERSION,
+                issuer: author.clone(),
+                creator: author.clone(),
+                token,
+                wrapped: rotated,
+                post: next_post,
+                now: 1_500,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(stale.code, "input", "право старой эпохи не открывает новую");
+        assert!(
+            stale.message.contains("another key epoch"),
+            "ожидался отказ по key_id, получено: {}",
+            stale.message
+        );
     }
 
     #[test]

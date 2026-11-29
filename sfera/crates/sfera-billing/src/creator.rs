@@ -146,6 +146,19 @@ pub fn check_entitlement(
     Ok(())
 }
 
+/// Подписать право ключом издателя. В фазе «автор собирает сам» издатель —
+/// сам создатель; после подключения кассы платформы — ключ биллинг-сервиса.
+/// Поле `sig` всегда перезаписывается: подписать уже подписанный токен нельзя.
+pub fn sign_entitlement(
+    mut token: CreatorEntitlement,
+    issuer_seed_hex: &str,
+) -> Result<CreatorEntitlement, EntitlementError> {
+    token.sig.clear();
+    token.sig = signing::sign_with_domain(ENTITLEMENT_DOMAIN, issuer_seed_hex, &token)
+        .map_err(|_| EntitlementError::BadSignature)?;
+    Ok(token)
+}
+
 /// Ответ на вопрос «можно ли отдавать ключ этой эпохи сейчас».
 #[must_use]
 pub fn entitlement_active(
@@ -370,6 +383,24 @@ mod tests {
         token.sig =
             signing::sign_with_domain(ENTITLEMENT_DOMAIN, ISSUER_SEED, &token).unwrap();
         token
+    }
+
+    #[test]
+    fn entitlement_is_signed_by_the_issuer_and_resign_replaces_signature() {
+        let unsigned = CreatorEntitlement { sig: String::new(), ..token() };
+        let signed = sign_entitlement(unsigned, ISSUER_SEED).unwrap();
+        assert_eq!(verify_entitlement(&signed, &issuer()), Ok(()));
+
+        let mut changed = signed.clone();
+        changed.period_end += 86_400;
+        assert_eq!(
+            verify_entitlement(&changed, &issuer()),
+            Err(EntitlementError::BadSignature),
+            "изменённый срок без новой подписи не действует"
+        );
+        let resigned = sign_entitlement(changed, ISSUER_SEED).unwrap();
+        assert_ne!(resigned.sig, signed.sig);
+        assert_eq!(verify_entitlement(&resigned, &issuer()), Ok(()));
     }
 
     #[test]

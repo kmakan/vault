@@ -66,10 +66,14 @@ impl fmt::Debug for SenderKeyMaterial {
 }
 
 /// Обёрнутый ключ эпохи. `wire` и `header` кладутся в E2E-конверт получателя.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct WrappedAudienceKey {
     pub audience_id: String,
     pub epoch: u64,
+    /// Публичный X25519-ключ отправителя: без него получатель не выведет
+    /// общий секрет. Это не секрет, но и не часть заголовка конверта.
+    #[serde(default)]
+    pub from_x25519: String,
     pub wire: String,
     pub header: HybridHeader,
 }
@@ -127,10 +131,17 @@ pub fn wrap_audience_key(
         &recipient.pq_ek_b64,
     )
     .map_err(|e| DeliveryError::Wrap(e.to_string()))?;
+    let private_bytes: [u8; 32] = hex::decode(&sender.x25519_private_hex)
+        .map_err(|e| DeliveryError::Wrap(e.to_string()))?
+        .try_into()
+        .map_err(|_| DeliveryError::Wrap("sender X25519 key must be 32 bytes".to_string()))?;
+    let private = x25519_dalek::StaticSecret::from(private_bytes);
+    let from_x25519 = hex::encode(x25519_dalek::PublicKey::from(&private).as_bytes());
 
     Ok(WrappedAudienceKey {
         audience_id: keys.audience_id().to_string(),
         epoch: keys.epoch(),
+        from_x25519,
         wire,
         header,
     })

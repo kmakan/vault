@@ -94,6 +94,11 @@ impl PaidChannel {
         self.keys.members().count()
     }
 
+    /// Кто сейчас входит в канал. Создатель тоже участник — он читает свои посты.
+    pub fn subscribers(&self) -> impl Iterator<Item = &str> {
+        self.keys.members()
+    }
+
     /// Подписка. Новый участник меняет состав → эпоха и ключ ротируются.
     pub fn subscribe(&mut self, subscriber: &Fingerprint) -> MembershipChange {
         self.keys.add_member(subscriber)
@@ -128,6 +133,17 @@ impl PaidChannel {
             recipient_x25519_private_hex,
             sender_x25519_public_hex,
             recipient_pq_seed_hex,
+        )
+    }
+
+    /// Доступ создателя к своему каналу. Он всегда участник и не нуждается в
+    /// отдельном праве; ключ остаётся в Rust и наружу не сериализуется.
+    #[must_use]
+    pub fn creator_access(&self) -> ChannelAccess {
+        ChannelAccess::from_key(
+            self.keys.audience_id().to_string(),
+            self.keys.epoch(),
+            *self.keys.current_key(),
         )
     }
 
@@ -205,6 +221,96 @@ impl ChannelAccess {
     pub fn key(&self) -> &[u8; 32] {
         &self.key
     }
+
+    /// Собрать доступ из уже развёрнутого ключа. Вызывающий обязан до этого
+    /// проверить право: `key_id` здесь вычисляется из ключа, а не из токена.
+    #[must_use]
+    pub fn from_key(audience_id: impl Into<String>, epoch: u64, key: [u8; 32]) -> Self {
+        Self {
+            audience_id: audience_id.into(),
+            epoch,
+            key_id: key_id(&key),
+            key,
+        }
+    }
+}
+
+/// Домен AEAD отделяет контент канала от любого другого шифротекста.
+pub const CHANNEL_PAYLOAD_DOMAIN: &[u8] = b"sfera-channel-payload:v1\0";
+const CHANNEL_NONCE_LEN: usize = 24;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChannelCryptoError {
+    Encrypt,
+    Decrypt,
+    BadWire,
+}
+
+impl fmt::Display for ChannelCryptoError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Encrypt => "channel payload encryption failed",
+            Self::Decrypt => "channel payload decryption failed",
+            Self::BadWire => "channel payload wire is not hex nonce+ciphertext",
+        })
+    }
+}
+
+impl std::error::Error for ChannelCryptoError {}
+
+/// AAD связывает шифротекст с каналом, эпохой и конкретным ключом: перенос
+/// байтов в другой канал или эпоху не пройдёт проверку.
+fn channel_aad(access: &ChannelAccess) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(CHANNEL_PAYLOAD_DOMAIN.len() + access.audience_id.len() + 8 + 64);
+    aad.extend_from_slice(CHANNEL_PAYLOAD_DOMAIN);
+    aad.extend_from_slice(access.audience_id.as_bytes());
+    aad.push(0);
+    aad.extend_from_slice(&access.epoch.to_le_bytes());
+    aad.extend_from_slice(access.key_id.as_bytes());
+    aad
+}
+
+/// Зашифровать контент канала ключом эпохи. Формат — hex(nonce‖ciphertext),
+/// как у остального Vault: nonce не секрет и едет рядом с шифротекстом.
+pub fn seal_channel_payload(
+    access: &ChannelAccess,
+    plaintext: &[u8],
+) -> Result<String, ChannelCryptoError> {
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+
+    let cipher = XChaCha20Poly1305::new(access.key().into());
+    let nonce_bytes: [u8; CHANNEL_NONCE_LEN] = rand::random();
+    let nonce = XNonce::from_slice(&nonce_bytes);
+    let aad = channel_aad(access);
+    let ciphertext = cipher
+        .encrypt(nonce, Payload { msg: plaintext, aad: &aad })
+        .map_err(|_| ChannelCryptoError::Encrypt)?;
+    let mut wire = Vec::with_capacity(CHANNEL_NONCE_LEN + ciphertext.len());
+    wire.extend_from_slice(&nonce_bytes);
+    wire.extend_from_slice(&ciphertext);
+    Ok(hex::encode(wire))
+}
+
+/// Расшифровать контент канала. Чужой ключ, канал или эпоха — `Decrypt`.
+pub fn open_channel_payload(
+    access: &ChannelAccess,
+    wire: &str,
+) -> Result<Vec<u8>, ChannelCryptoError> {
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+
+    let bytes = hex::decode(wire).map_err(|_| ChannelCryptoError::BadWire)?;
+    if bytes.len() <= CHANNEL_NONCE_LEN {
+        return Err(ChannelCryptoError::BadWire);
+    }
+    let (nonce_bytes, ciphertext) = bytes.split_at(CHANNEL_NONCE_LEN);
+    let cipher = XChaCha20Poly1305::new(access.key().into());
+    let nonce = XNonce::from_slice(nonce_bytes);
+    let aad = channel_aad(access);
+    cipher
+        .decrypt(nonce, Payload { msg: ciphertext, aad: &aad })
+        .map_err(|_| ChannelCryptoError::Decrypt)
 }
 
 impl fmt::Debug for ChannelAccess {
@@ -1508,5 +1614,61 @@ mod tests {
             Err(PublicFeedError::Catalog(CreatorCatalogError::WrongCreator))
         );
         assert!(feed.catalog.is_none(), "чужой каталог не сохраняется");
+    }
+
+    fn paid_access() -> ChannelAccess {
+        let mut channel = channel();
+        channel.subscribe(&fp(SUBJECT_SEED));
+        let token = token(&channel, EntitlementKind::Channel);
+        channel
+            .access(&token, &issuer(), &fp(SUBJECT_SEED), 2_000)
+            .unwrap()
+    }
+
+    #[test]
+    fn channel_payload_roundtrip_uses_epoch_key() {
+        let access = paid_access();
+        let sealed = seal_channel_payload(&access, "Платный пост".as_bytes()).unwrap();
+        assert!(!sealed.contains("Платный"));
+        assert_eq!(
+            open_channel_payload(&access, &sealed).unwrap(),
+            "Платный пост".as_bytes()
+        );
+    }
+
+    #[test]
+    fn channel_payload_is_bound_to_channel_epoch_and_key() {
+        let access = paid_access();
+        let sealed = seal_channel_payload(&access, b"secret").unwrap();
+
+        let other_channel = ChannelAccess::from_key("paid:other", access.epoch(), *access.key());
+        assert_eq!(
+            open_channel_payload(&other_channel, &sealed),
+            Err(ChannelCryptoError::Decrypt)
+        );
+
+        let other_epoch = ChannelAccess::from_key(access.audience_id(), access.epoch() + 1, *access.key());
+        assert_eq!(
+            open_channel_payload(&other_epoch, &sealed),
+            Err(ChannelCryptoError::Decrypt)
+        );
+
+        let other_key = ChannelAccess::from_key(access.audience_id(), access.epoch(), [7u8; 32]);
+        assert_eq!(
+            open_channel_payload(&other_key, &sealed),
+            Err(ChannelCryptoError::Decrypt)
+        );
+
+        let mut bytes = hex::decode(&sealed).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0xff;
+        assert_eq!(
+            open_channel_payload(&access, &hex::encode(bytes)),
+            Err(ChannelCryptoError::Decrypt)
+        );
+        assert_eq!(
+            open_channel_payload(&access, "not-hex"),
+            Err(ChannelCryptoError::BadWire)
+        );
     }
 }
