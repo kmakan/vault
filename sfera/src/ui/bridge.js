@@ -165,8 +165,8 @@ export function createBridge(invoke) {
       return invoke(COMMANDS.importPaidBundle, { req });
     },
 
-    paidInbox() {
-      return invoke(COMMANDS.paidInbox);
+    paidInbox(now) {
+      return invoke(COMMANDS.paidInbox, { now });
     },
 
     openPaidInboxPost(req) {

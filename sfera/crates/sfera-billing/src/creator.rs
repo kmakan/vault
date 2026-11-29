@@ -146,6 +146,24 @@ pub fn check_entitlement(
     Ok(())
 }
 
+/// Конец нового периода при продлении. Активное право добавляет месяцы к
+/// своему концу — оплаченные дни не сгорают и доступ не прерывается;
+/// истёкшее или отсутствующее — считает от текущего момента. Решение о сроке
+/// принимает ядро, не UI.
+#[must_use]
+pub fn renewal_end(
+    existing: Option<&CreatorEntitlement>,
+    now: u64,
+    months: u16,
+    month_secs: u64,
+) -> u64 {
+    let base = match existing {
+        Some(token) if token.period_end > now => token.period_end,
+        _ => now,
+    };
+    base + u64::from(months) * month_secs
+}
+
 /// Подписать право ключом издателя. В фазе «автор собирает сам» издатель —
 /// сам создатель; после подключения кассы платформы — ключ биллинг-сервиса.
 /// Поле `sig` всегда перезаписывается: подписать уже подписанный токен нельзя.
@@ -562,5 +580,25 @@ mod tests {
         assert_eq!(parse_price_kopecks("2.9.9"), Err(CreatorCatalogError::BadPrice));
         assert_eq!(parse_price_kopecks("-1"), Err(CreatorCatalogError::BadPrice));
         assert_eq!(parse_price_kopecks("десять"), Err(CreatorCatalogError::BadPrice));
+    }
+
+    #[test]
+    fn renewal_extends_an_active_period_and_restarts_an_expired_one() {
+        let token = token();
+        let month = 30 * 86_400;
+        let active = renewal_end(Some(&token), token.period_start + 10, 1, month);
+        assert_eq!(
+            active,
+            token.period_end + month,
+            "продление добавляет срок, не сжигая оплаченные дни"
+        );
+
+        let expired = renewal_end(Some(&token), token.period_end + 1, 1, month);
+        assert_eq!(
+            expired,
+            token.period_end + 1 + month,
+            "после истечения срок считается от текущего момента"
+        );
+        assert_eq!(renewal_end(None, 5_000, 2, month), 5_000 + 2 * month);
     }
 }

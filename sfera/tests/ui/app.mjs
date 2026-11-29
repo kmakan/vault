@@ -7,6 +7,7 @@ function check(cond, msg) { if (!cond) fail(msg); }
 
 const audience = { id: 'sphere_close', epoch: 1, spec: { Sphere: { id: 'sphere_close' } } };
 const calls = [];
+let paidInboxNow;
 let failFeed = false;
 let sphereMembers = ['aa:bb'];
 let myProfile = { profile: { display_name: 'Ann', bio: '', links: [] }, sig: 'x' };
@@ -148,6 +149,7 @@ const bridge = {
     v: 7,
     channel: { v: 7, id, title: 'Платные', creator: 'aa:bb', epoch: 1, key_id: 'k1', subscribers: 1 },
     members: ['aa:bb'],
+    grants: [],
   }),
   createPaidChannel: async (req) => {
     calls.push({ command: 'create-paid', ...req });
@@ -205,10 +207,13 @@ const bridge = {
       latest_ts: 1000,
     };
   },
-  paidInbox: async () => [{
-    v: 7, id: 'paid-news', title: 'Платные', creator: 'aa:bb', expires_at: 2000,
-    posts: [{ id: 'paidpost1', ts: 1000 }], latest_ts: 1000,
-  }],
+  paidInbox: async (now) => {
+    paidInboxNow = now;
+    return [{
+      v: 7, id: 'paid-news', title: 'Платные', creator: 'aa:bb', expires_at: 2000,
+      status: 'active', posts: [{ id: 'paidpost1', ts: 1000 }], latest_ts: 1000,
+    }];
+  },
   openPaidInboxPost: async (req) => {
     calls.push({ command: 'open-paid-post', ...req });
     return {
@@ -415,6 +420,10 @@ check(calls.find((c) => c.command === 'clear-catalog').channel_id === 'news', 'c
 
 check(s.paidChannels.length === 1 && s.paidChannels[0].id === 'paid-news', 'paid channels loaded');
 check(s.paidInbox.length === 1 && s.paidInbox[0].posts[0].id === 'paidpost1', 'paid inbox loaded');
+check(
+  paidInboxNow === 1000,
+  'paid inbox asks Rust for status with the current clock',
+);
 
 const paidView = await api.loadPaidChannel('paid-news');
 check(paidView.members.length === 1, 'paid channel view comes from Rust');

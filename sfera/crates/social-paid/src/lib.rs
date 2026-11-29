@@ -54,6 +54,9 @@ pub struct PaidChannel {
     creator: Fingerprint,
     title: String,
     keys: AudienceKeys,
+    /// Выданные права: кто, до какого срока и к какой эпохе. Хранятся, чтобы
+    /// автор видел своих подписчиков и мог продлить без повторного ввода.
+    entitlements: BTreeMap<String, CreatorEntitlement>,
 }
 
 impl PaidChannel {
@@ -61,7 +64,13 @@ impl PaidChannel {
     pub fn create(id: impl Into<String>, creator: Fingerprint, title: impl Into<String>) -> Self {
         let id = id.into();
         let keys = AudienceKeys::new(format!("paid:{id}"), [creator.clone()]);
-        Self { id, creator, title: title.into(), keys }
+        Self {
+            id,
+            creator,
+            title: title.into(),
+            keys,
+            entitlements: BTreeMap::new(),
+        }
     }
 
     pub fn id(&self) -> &str {
@@ -97,6 +106,21 @@ impl PaidChannel {
     /// Кто сейчас входит в канал. Создатель тоже участник — он читает свои посты.
     pub fn subscribers(&self) -> impl Iterator<Item = &str> {
         self.keys.members()
+    }
+
+    /// Запомнить выданное право. Одно право на подписчика: продление
+    /// заменяет прежнее, потому что новый период уже включает старый.
+    pub fn record_entitlement(&mut self, token: CreatorEntitlement) -> Option<CreatorEntitlement> {
+        self.entitlements
+            .insert(token.subject.as_str().to_string(), token)
+    }
+
+    pub fn entitlement_for(&self, fp: &Fingerprint) -> Option<&CreatorEntitlement> {
+        self.entitlements.get(fp.as_str())
+    }
+
+    pub fn entitlements(&self) -> impl Iterator<Item = &CreatorEntitlement> {
+        self.entitlements.values()
     }
 
     /// Подписка. Новый участник меняет состав → эпоха и ключ ротируются.
@@ -1286,6 +1310,9 @@ struct StoredChannel {
     current_key_hex: String,
     members: Vec<String>,
     history: Vec<StoredKey>,
+    /// Права появились позже книги: старый файл читается без них.
+    #[serde(default)]
+    entitlements: Vec<CreatorEntitlement>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1356,6 +1383,7 @@ impl ChannelBook {
                             key_hex: hex::encode(key),
                         })
                         .collect(),
+                    entitlements: channel.entitlements.values().cloned().collect(),
                 }
             })
             .collect();
@@ -1415,6 +1443,11 @@ impl ChannelBook {
                 creator: Fingerprint::from_str(&stored.creator),
                 title: stored.title,
                 keys,
+                entitlements: stored
+                    .entitlements
+                    .into_iter()
+                    .map(|token| (token.subject.as_str().to_string(), token))
+                    .collect(),
             };
             if book.channels.insert(stored.id.clone(), channel).is_some() {
                 return Err(ChannelStoreError::Invalid(format!(
@@ -1710,6 +1743,7 @@ mod tests {
         channel.subscribe(&fp(SUBJECT_SEED));
         let epoch = channel.epoch();
         let key_id = channel.current_key_id();
+        channel.record_entitlement(token(&channel, EntitlementKind::Channel));
         book.insert(channel);
         book.save_to(&path).expect("книга записана");
 
@@ -1731,6 +1765,36 @@ mod tests {
         assert!(channel
             .access(&token, &issuer(), &fp(SUBJECT_SEED), 2_000)
             .is_ok());
+        let stored = channel
+            .entitlement_for(&fp(SUBJECT_SEED))
+            .expect("выданное право сохранено");
+        assert_eq!(stored.period_end, token.period_end);
+        assert_eq!(stored.key_id, key_id);
+    }
+
+    #[test]
+    fn channel_book_without_entitlements_still_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("channels.json");
+        let mut book = ChannelBook::new();
+        let mut channel = channel();
+        channel.subscribe(&fp(SUBJECT_SEED));
+        book.insert(channel);
+        book.save_to(&path).unwrap();
+
+        // Файл прежней версии: поля прав ещё не было.
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        value["channels"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("entitlements");
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+
+        let loaded = ChannelBook::load_from(&path).expect("старая книга читается");
+        let channel = loaded.get("chan-1").unwrap();
+        assert!(channel.is_subscriber(&fp(SUBJECT_SEED)));
+        assert_eq!(channel.entitlements().count(), 0);
     }
 
     #[test]

@@ -250,7 +250,7 @@ export function createAppState({
         load('feed', () => bridge.feed()),
         load('publicChannels', () => bridge.publicChannels()),
         load('paidChannels', () => bridge.paidChannels()),
-        load('paidInbox', () => bridge.paidInbox()),
+        load('paidInbox', () => bridge.paidInbox(clock())),
         load('contacts', () => bridge.contacts()),
         load('roleOptions', () => bridge.roleOptions()),
         load('audiences', () => bridge.audiences()),
@@ -330,7 +330,7 @@ export function createAppState({
     },
 
     loadPaidChannels: () => load('paidChannels', () => bridge.paidChannels()),
-    loadPaidInbox: () => load('paidInbox', () => bridge.paidInbox()),
+    loadPaidInbox: () => load('paidInbox', () => bridge.paidInbox(clock())),
 
     async loadPaidChannel(id) {
       const view = await bridge.paidChannel(id);
@@ -402,6 +402,8 @@ export function createAppState({
         now: clock(),
       });
       state.paidBundles[channelId] = granted.bundle;
+      // Срок права виден в списке подписчиков — обновляем вид канала.
+      state.paidChannelViews[channelId] = await bridge.paidChannel(channelId);
       return granted;
     },
 
@@ -412,7 +414,7 @@ export function createAppState({
       const summary = await bridge.importPaidBundle({
         v: state.apiVersion, bundle, now: clock(),
       });
-      await load('paidInbox', () => bridge.paidInbox());
+      await load('paidInbox', () => bridge.paidInbox(clock()));
       return summary;
     },
 
@@ -500,7 +502,7 @@ export function createAppState({
       await load('feed', () => bridge.feed());
       await loadThumbs();
       await loadSync();
-      await load('paidInbox', () => bridge.paidInbox());
+      await load('paidInbox', () => bridge.paidInbox(clock()));
       await loadAllDiscussions();
       return report;
     },

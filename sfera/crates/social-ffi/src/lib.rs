@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use sfera_billing::creator::{
-    check_entitlement, parse_price_kopecks, sign_creator_catalog, sign_entitlement,
-    CreatorCatalog, CreatorEntitlement, CreatorPlan, EntitlementKind,
+    check_entitlement, parse_price_kopecks, renewal_end, sign_creator_catalog, sign_entitlement,
+    verify_entitlement, CreatorCatalog, CreatorEntitlement, CreatorPlan, EntitlementKind,
 };
 use storage_api::Range;
 use social_model::{Author, Fingerprint};
@@ -1613,10 +1613,42 @@ pub struct PaidChannelSummaryDto {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PaidGrantDto {
+    pub subject: String,
+    pub plan: String,
+    pub period_start: u64,
+    pub period_end: u64,
+    pub key_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PaidChannelViewDto {
     pub v: u8,
     pub channel: PaidChannelSummaryDto,
     pub members: Vec<String>,
+    /// Выданные права: кто и до какого срока. Пусто — прав ещё не выдавали.
+    #[serde(default)]
+    pub grants: Vec<PaidGrantDto>,
+}
+
+fn paid_channel_view(channel: &social_paid::PaidChannel) -> PaidChannelViewDto {
+    let mut grants: Vec<PaidGrantDto> = channel
+        .entitlements()
+        .map(|token| PaidGrantDto {
+            subject: token.subject.as_str().to_string(),
+            plan: token.plan.clone(),
+            period_start: token.period_start,
+            period_end: token.period_end,
+            key_id: token.key_id.clone(),
+        })
+        .collect();
+    grants.sort_by(|a, b| a.subject.cmp(&b.subject));
+    PaidChannelViewDto {
+        v: API_VERSION,
+        channel: paid_summary(channel),
+        members: channel.subscribers().map(str::to_string).collect(),
+        grants,
+    }
 }
 
 fn paid_summary(channel: &social_paid::PaidChannel) -> PaidChannelSummaryDto {
@@ -1695,11 +1727,7 @@ fn social_paid_channel(
     let channel = book
         .get(&id)
         .ok_or_else(|| CommandError::input("unknown paid channel"))?;
-    Ok(PaidChannelViewDto {
-        v: API_VERSION,
-        channel: paid_summary(channel),
-        members: channel.subscribers().map(str::to_string).collect(),
-    })
+    Ok(paid_channel_view(channel))
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1751,11 +1779,7 @@ fn social_paid_subscriber_impl(
     } else {
         channel.unsubscribe(&subject);
     }
-    let view = PaidChannelViewDto {
-        v: API_VERSION,
-        channel: paid_summary(channel),
-        members: channel.subscribers().map(str::to_string).collect(),
-    };
+    let view = paid_channel_view(channel);
     save_paid_book(state, &book)?;
     Ok(view)
 }
@@ -2246,10 +2270,11 @@ fn social_grant_paid_access_impl(
     if subject.as_str().is_empty() {
         return Err(CommandError::input("subscriber fingerprint is required"));
     }
-    let book = load_paid_book(state)?;
+    let mut book = load_paid_book(state)?;
     let channel = book
         .get(&req.channel_id)
         .ok_or_else(|| CommandError::input("unknown paid channel"))?;
+    let existing = channel.entitlement_for(&subject).cloned();
     let own = state.call(|app| Ok(app.identity().fingerprint().clone()))?;
     if !own.same(channel.creator()) {
         return Err(CommandError::input("only the channel creator can grant access"));
@@ -2278,6 +2303,12 @@ fn social_grant_paid_access_impl(
     let mut envelope_material = material.clone();
     envelope_material.fp = Fingerprint::from_public_key_hex(&envelope_material.x25519_public_hex)
         .map_err(|_| CommandError::input("subscriber delivery key is invalid"))?;
+    let period_end = renewal_end(
+        existing.as_ref(),
+        req.now,
+        req.months,
+        PAID_ACCESS_MONTH_SECS,
+    );
     let token = CreatorEntitlement {
         v: sfera_billing::creator::ENTITLEMENT_VERSION,
         kind: EntitlementKind::Channel,
@@ -2286,13 +2317,20 @@ fn social_grant_paid_access_impl(
         plan: req.plan,
         key_id: channel.current_key_id(),
         period_start: req.now,
-        period_end: req.now + u64::from(req.months) * PAID_ACCESS_MONTH_SECS,
+        period_end,
         issued_at: req.now,
         payment_id: req.payment_id,
         sig: String::new(),
     };
     let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
     let token = sign_entitlement(token, &seed).map_err(|e| CommandError::input(e.to_string()))?;
+    let title = channel.title().to_string();
+    // Право остаётся у автора: по нему он видит, кто и до какого срока
+    // оплачен, и продлевает без повторного ввода.
+    if let Some(channel) = book.get_mut(&req.channel_id) {
+        channel.record_entitlement(token.clone());
+    }
+    save_paid_book(state, &book)?;
     let feed = load_paid_feed(state, &req.channel_id)?;
     let posts = feed
         .latest(50)
@@ -2303,7 +2341,7 @@ fn social_grant_paid_access_impl(
     let bundle = social_paid::PaidBundle {
         v: social_paid::PAID_BUNDLE_VERSION,
         channel_id: req.channel_id,
-        title: channel.title().to_string(),
+        title,
         creator: state.call(|app| Ok(app.identity().author().clone()))?,
         token,
         wrapped,
@@ -2360,13 +2398,23 @@ pub struct PaidInboxChannelDto {
     pub title: String,
     pub creator: String,
     pub expires_at: u64,
+    /// `active` | `pending` | `expired` — решает Rust по часам вызывающего,
+    /// а не сравнение дат в интерфейсе.
+    pub status: String,
     /// Ссылки на посты: тело по-прежнему открывается отдельной командой,
     /// поэтому UI не получает открытый текст списком.
     pub posts: Vec<PaidInboxPostRef>,
     pub latest_ts: Option<u64>,
 }
 
-fn inbox_summary(bundle: &social_paid::PaidBundle) -> PaidInboxChannelDto {
+fn inbox_summary(bundle: &social_paid::PaidBundle, now: u64) -> PaidInboxChannelDto {
+    let status = if now < bundle.token.period_start {
+        "pending"
+    } else if now >= bundle.token.period_end {
+        "expired"
+    } else {
+        "active"
+    };
     let mut posts = bundle
         .posts
         .iter()
@@ -2386,6 +2434,7 @@ fn inbox_summary(bundle: &social_paid::PaidBundle) -> PaidInboxChannelDto {
         title: bundle.title.clone(),
         creator: bundle.creator.fp.as_str().to_string(),
         expires_at: bundle.token.period_end,
+        status: status.to_string(),
         posts,
         latest_ts: bundle.posts.iter().map(|post| post.post.ts).max(),
     }
@@ -2451,7 +2500,7 @@ fn import_paid_bundle_checked(
     if social_paid::key_id(&key) != bundle.token.key_id {
         return Err(CommandError::input("paid bundle key does not match the entitlement"));
     }
-    let summary = inbox_summary(&bundle);
+    let summary = inbox_summary(&bundle, now);
     let mut inbox = load_paid_inbox(state)?;
     let replaced = inbox.upsert(bundle).is_some();
     save_paid_inbox(state, &inbox)?;
@@ -2461,9 +2510,10 @@ fn import_paid_bundle_checked(
 #[tauri::command]
 fn social_paid_inbox(
     state: tauri::State<'_, SferaState>,
+    now: u64,
 ) -> Result<Vec<PaidInboxChannelDto>, CommandError> {
     let inbox = load_paid_inbox(&state)?;
-    Ok(inbox.iter().map(inbox_summary).collect())
+    Ok(inbox.iter().map(|bundle| inbox_summary(bundle, now)).collect())
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2506,14 +2556,17 @@ fn social_open_paid_inbox_post_impl(
         .get(&req.channel_id)
         .ok_or_else(|| CommandError::input("unknown paid channel in the inbox"))?;
     let own = state.call(|app| Ok(app.identity().fingerprint().clone()))?;
-    check_entitlement(
-        &bundle.token,
-        &bundle.creator,
-        &bundle.creator.fp,
-        &own,
-        req.now,
-    )
-    .map_err(|e| CommandError::input(e.to_string()))?;
+    // Срок здесь не проверяется: пакет принят по активному праву, а окончание
+    // подписки останавливает ВЫДАЧУ новых эпох, а не чтение уже полученного —
+    // честное ограничение E2E, зафиксированное в дизайне.
+    verify_entitlement(&bundle.token, &bundle.creator)
+        .map_err(|e| CommandError::input(e.to_string()))?;
+    if !bundle.token.creator.same(&bundle.creator.fp) {
+        return Err(CommandError::input("entitlement belongs to another creator"));
+    }
+    if !bundle.token.subject.same(&own) {
+        return Err(CommandError::input("entitlement is addressed to another subscriber"));
+    }
     let encryption = state.encryption()?;
     let key = social_delivery::unwrap_audience_key(
         &bundle.wrapped,
@@ -3280,7 +3333,7 @@ mod tests {
                 Identity::from_seed(SEED).unwrap(),
                 Arc::new(LocalStore::new(author_dir.path().join("blobs")).unwrap()),
                 RetryPolicy::default(),
-                Quota::new(60, 10_000, 10, 0),
+                Quota::new(60, 200_000, 10, 0),
             ),
             None,
         ).with_keys_dir(author_dir.path().join("keys"));
@@ -3368,6 +3421,13 @@ mod tests {
         assert_eq!(bundle.posts.len(), 1);
         let bundle_json = serde_json::to_string(&bundle).unwrap();
         assert!(!bundle_json.contains("Только для подписчиков"), "пакет не содержит открытый текст");
+        let stored = load_paid_book(&author_state)
+            .unwrap()
+            .get("paid-news")
+            .and_then(|channel| channel.entitlement_for(&subscriber_fp).cloned())
+            .expect("право сохранено у автора");
+        assert_eq!(stored.period_end, bundle.token.period_end);
+        assert_eq!(stored.key_id, bundle.token.key_id);
 
         // Автоматическая доставка: конверт из очереди автора принимается
         // подписчиком тем же путём, что и почта, без ручного импорта.
@@ -3393,6 +3453,8 @@ mod tests {
         );
 
         // Повторная выдача того же пакета не создаёт второй конверт.
+        // Повторная выдача — продление: новый период начинается с конца
+        // активного, оплаченные дни не сгорают.
         let again = grant_paid_access_for_test(
             &author_state,
             GrantPaidAccessRequest {
@@ -3407,10 +3469,36 @@ mod tests {
         ).unwrap();
         assert_eq!(again.delivery, "queued");
         assert_eq!(
-            author_state.call(|app| Ok(app.outbox().due(1_200).len())).unwrap(),
-            1,
-            "повторная выдача не дублирует конверт"
+            again.bundle.token.period_start, 1_200,
+            "новое право действует сразу — доступа не прерывается"
         );
+        assert_eq!(
+            again.bundle.token.period_end,
+            bundle.token.period_end + PAID_ACCESS_MONTH_SECS,
+            "продление добавляет месяц к текущему концу"
+        );
+        assert_eq!(
+            author_state.call(|app| Ok(app.outbox().due(1_200).len())).unwrap(),
+            2,
+            "продление — новый пакет, а не дубль прежнего"
+        );
+        let first_wire = serde_json::to_string(&envelope).unwrap();
+        let renewed: social_delivery::SealedEnvelope = author_state
+            .call(|app| {
+                let item = app
+                    .outbox()
+                    .due(1_200)
+                    .into_iter()
+                    .filter(|item| item.to.as_deref() == Some("subscriber@example.org"))
+                    .filter(|item| item.envelope.as_deref() != Some(first_wire.as_str()))
+                    .next()
+                    .ok_or_else(|| CommandError::backend("renewed envelope is not queued"))?;
+                serde_json::from_str(item.envelope.as_deref().unwrap_or_default())
+                    .map_err(|e| CommandError::backend(e.to_string()))
+            })
+            .unwrap();
+        let renewed_result = subscriber_state.receive_envelope_at(&renewed, 1_250).unwrap();
+        assert_eq!(renewed_result.outcome, "updated", "входящие обновились новым сроком");
 
         let imported = import_paid_bundle_for_test(
             &subscriber_state,
@@ -3450,6 +3538,19 @@ mod tests {
             },
         ).unwrap_err();
         assert_eq!(expired.code, "input", "просроченный пакет не принимается");
+
+        // Окончание подписки останавливает выдачу новых эпох, но не чтение
+        // уже полученного: пакет принят по активному праву.
+        let still_open = open_paid_inbox_post_for_test(
+            &subscriber_state,
+            OpenPaidInboxPostRequest {
+                v: API_VERSION,
+                channel_id: "paid-news".into(),
+                post_id: published.id.clone(),
+                now: bundle.token.period_end + 10,
+            },
+        ).unwrap();
+        assert_eq!(still_open.body, "Только для подписчиков");
 
         // Подмена тела поста ломает подпись ещё до записи во входящие.
         let mut tampered = bundle.clone();
@@ -3501,7 +3602,7 @@ mod tests {
         assert!(manual.address.is_empty());
         assert_eq!(
             author_state.call(|app| Ok(app.outbox().due(1_260).len())).unwrap(),
-            1,
+            2,
             "без адреса новый конверт не ставится"
         );
     }

@@ -121,6 +121,11 @@ function when(ts) {
 function until(ts) {
   return ts ? new Date(ts * 1000).toLocaleDateString() : '—';
 }
+
+// Право приходит из Rust вместе с каналом; UI только показывает срок.
+function grantFor(fp) {
+  return (current.value?.grants ?? []).find((grant) => grant.subject === fp) ?? null;
+}
 </script>
 
 <template>
@@ -163,6 +168,10 @@ function until(ts) {
           <ul class="member-list">
             <li v-for="fp in current.members" :key="fp">
               <code>{{ fp }}</code>
+              <span v-if="grantFor(fp)" class="muted">
+                · {{ api.t('paid_until') }} {{ until(grantFor(fp).period_end) }}
+              </span>
+              <span v-else class="muted">· {{ api.t('paid_no_grant') }}</span>
               <button
                 v-if="fp !== current.channel.creator"
                 type="button"
@@ -190,6 +199,7 @@ function until(ts) {
           </select>
           <input v-model="grantPlan" :placeholder="api.t('paid_plan')" required />
           <input v-model="grantMonths" type="number" min="1" max="36" :placeholder="api.t('paid_months')" required />
+          <p class="muted">{{ api.t('paid_renew_hint') }}</p>
           <button type="submit" class="primary" :disabled="busy || !grantSubject">{{ api.t('paid_grant_action') }}</button>
           <template v-if="bundleText">
             <p class="muted">{{ deliveryStatus }}</p>
@@ -223,7 +233,7 @@ function until(ts) {
       <article v-for="channel in inbox" :key="channel.id" class="card">
         <strong>{{ channel.title }}</strong>
         <p class="muted">
-          @{{ channel.id }} · {{ api.t('paid_expires') }} {{ until(channel.expires_at) }}
+          @{{ channel.id }} · {{ api.t(`paid_status_${channel.status}`) }} {{ until(channel.expires_at) }}
         </p>
         <p v-if="!channel.posts.length" class="muted">{{ api.t('paid_no_posts') }}</p>
         <div v-for="post in channel.posts" :key="post.id" class="inbox-post">
