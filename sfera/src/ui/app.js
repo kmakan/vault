@@ -40,6 +40,7 @@ export function createAppState({
     // Публичные каналы: DTO из Rust, подписи и проверки не в JS.
     publicChannels: [],
     publicChannelViews: {},
+    publicComments: {},
     publicSyncReports: {},
     // Обсуждение по id поста: готовые подписанные события из Rust.
     discussions: {},
@@ -313,6 +314,22 @@ export function createAppState({
       return bridge.uploadPublicMedia({
         v: state.apiVersion, blob_id: blobId, base_url: baseUrl, upload_token: uploadToken,
       });
+    },
+
+    async submitPublicComment(channelId, post, body, baseUrl, parentId = null) {
+      if (!channelId || !post || !body.trim() || state.apiVersion == null) throw new Error('comment target and text required');
+      const comment = await bridge.submitPublicComment({
+        v: state.apiVersion, channel_id: channelId, post: post.signed, parent_id: parentId, ts: clock(), body, base_url: baseUrl,
+      });
+      const key = `${channelId}/${comment.comment.target.post_id.to_hex()}`;
+      state.publicComments[key] = await bridge.publicComments(channelId, comment.comment.target.post_id.to_hex(), baseUrl);
+      return comment;
+    },
+
+    async loadPublicComments(channelId, postId, baseUrl) {
+      const comments = await bridge.publicComments(channelId, postId, baseUrl);
+      state.publicComments[`${channelId}/${postId}`] = comments;
+      return comments;
     },
 
     async syncPublicChannel(channelId, baseUrl, uploadToken) {

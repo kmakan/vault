@@ -128,6 +128,19 @@ class PublicChannelApiTests(TestCase):
         self.assertEqual(response.json()["posts"][0]["post"]["body"], "Привет")
         fetch.assert_called_once_with("/sfera/public/channels/news")
 
+    @patch("apps.public_channels.views.fetch_verified")
+    def test_comments_use_the_verified_rust_contract(self, fetch):
+        fetch.return_value = {"v": 1, "post_id": "a" * 64, "comments": []}
+        response = self.client.get(f"/api/v1/public/channels/comments/news/{'a' * 64}/")
+        self.assertEqual(response.status_code, 200)
+        fetch.assert_called_once_with(f"/sfera/public/comments/news/{'a' * 64}")
+        self.assertEqual(self.client.get("/api/v1/public/channels/comments/news/not-a-hash/").status_code, 404)
+
+    @patch("apps.public_channels.views.fetch_verified", side_effect=ConnectionError)
+    def test_comment_upstream_failure_is_explicit(self, _fetch):
+        response = self.client.get(f"/api/v1/public/channels/comments/news/{'a' * 64}/")
+        self.assertEqual(response.status_code, 503)
+
     @patch("apps.public_channels.views.fetch_verified", side_effect=ConnectionError)
     def test_upstream_failure_is_not_an_empty_catalog(self, _fetch):
         response = self.client.get("/api/v1/public/channels/")

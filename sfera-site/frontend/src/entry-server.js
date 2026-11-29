@@ -1,5 +1,6 @@
 import { renderToString } from 'vue/server-renderer'
 import { createApp } from './app.js'
+import { postId as publicPostId } from './public-post.js'
 
 const API_ORIGIN = process.env.API_ORIGIN || 'http://127.0.0.1:8000'
 const DEFAULT_SITE = process.env.SITE_HOST || 'vault-msg.ru'
@@ -72,6 +73,21 @@ export async function render({ url = '/', host = DEFAULT_SITE } = {}) {
       const id = decodeSlug(path, '/sfera/channels/')
       state.channel = await get(`/api/v1/public/channels/${encodeURIComponent(id)}/`, siteHost)
       state.view = 'channel'
+      state.comments = {}
+      await Promise.all((state.channel.posts ?? []).map(async (signed) => {
+        if (!signed.post) return
+        const postId = publicPostId(signed.post)
+        try {
+          state.comments[postId] = await get(
+            `/api/v1/public/channels/comments/${encodeURIComponent(id)}/${encodeURIComponent(postId)}/`,
+            siteHost,
+          )
+        } catch {
+          // Комментарии — дополнение к уже проверенному посту: их сбой не
+          // должен превращать доступный канал в 503 или 404.
+          state.comments[postId] = { comments: [] }
+        }
+      }))
       title = state.channel.channel?.title || title
       description = state.channel.channel?.description || description
     } else if (path === '/pricing' || path === '/pay' || path === '/sfera') {

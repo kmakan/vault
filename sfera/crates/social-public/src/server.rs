@@ -50,9 +50,12 @@ impl PublicServerState {
 async fn dispatch(State(state): State<PublicServerState>, req: Request) -> Response {
     let path = req.uri().path().to_string();
     let is_media = path.starts_with("/sfera/public/media/");
+    let is_comment = path.starts_with("/sfera/public/comments/");
     let is_channel = path.starts_with("/sfera/public/channels/")
         && path != "/sfera/public/channels/";
-    if (is_media || is_channel) && req.method() == axum::http::Method::PUT {
+    if is_comment && (req.method() == axum::http::Method::GET || req.method() == axum::http::Method::POST) {
+        comments(State(state), req, &path).await
+    } else if (is_media || is_channel) && req.method() == axum::http::Method::PUT {
         if state.upload_token.is_none() {
             return json_response(404, serde_json::json!({"error": "not_found"}));
         }
@@ -75,6 +78,70 @@ async fn dispatch(State(state): State<PublicServerState>, req: Request) -> Respo
     } else {
         read_public(State(state), req).await
     }
+}
+
+async fn comments(State(state): State<PublicServerState>, req: Request, path: &str) -> Response {
+    let Some(rest) = path.strip_prefix("/sfera/public/comments/") else { return json_response(404, serde_json::json!({"error":"not_found"})); };
+    let (channel_id, post_id) = match rest.split_once('/') {
+        Some((channel, post)) if social_paid::is_valid_channel_id(channel) && post.len() == 64 && post.bytes().all(|b| b.is_ascii_hexdigit()) => (channel, post),
+        _ => return json_response(404, serde_json::json!({"error":"not_found"})),
+    };
+    let catalog = match PublicCatalog::open_with_limit(&state.root, state.max_posts) {
+        Ok(catalog) => catalog,
+        Err(_) => return json_response(503, serde_json::json!({"error": "catalog_unavailable"})),
+    };
+    let Some(_) = catalog.get(channel_id) else { return json_response(404, serde_json::json!({"error":"not_found"})); };
+    let book = match crate::comment_store::CommentBook::load(&state.root, channel_id) {
+        Ok(book) => book,
+        Err(_) => return json_response(503, serde_json::json!({"error":"comments_unavailable"})),
+    };
+    if req.method() == axum::http::Method::GET {
+        let comments = book.for_post(post_id);
+        return match serde_json::to_vec(&serde_json::json!({"v":1,"post_id":post_id,"comments":comments})) {
+            Ok(body) => json_bytes(200, body),
+            Err(_) => json_response(500, serde_json::json!({"error":"serialization"})),
+        };
+    }
+    let body = match axum::body::to_bytes(req.into_body(), 64 * 1024).await {
+        Ok(body) => body,
+        Err(_) => return json_response(413, serde_json::json!({"error":"payload_too_large"})),
+    };
+    let _guard = match state.write_lock.lock() {
+        Ok(guard) => guard,
+        Err(_) => return json_response(500, serde_json::json!({"error":"write_lock"})),
+    };
+    let catalog = match PublicCatalog::open_with_limit(&state.root, state.max_posts) {
+        Ok(catalog) => catalog,
+        Err(_) => return json_response(503, serde_json::json!({"error": "catalog_unavailable"})),
+    };
+    let Some(feed) = catalog.get(channel_id) else { return json_response(404, serde_json::json!({"error":"not_found"})); };
+    let book = match crate::comment_store::CommentBook::load(&state.root, channel_id) {
+        Ok(book) => book,
+        Err(_) => return json_response(503, serde_json::json!({"error":"comments_unavailable"})),
+    };
+    let comment: social_discussion::SignedComment = match serde_json::from_slice(&body) {
+        Ok(comment) => comment,
+        Err(_) => return json_response(400, serde_json::json!({"error":"invalid_comment"})),
+    };
+    if comment.comment.target.post_id.to_hex() != post_id {
+        return json_response(422, serde_json::json!({"error":"target_mismatch"}));
+    }
+    let mut book = book;
+    match book.insert(feed, comment) {
+        Ok(inserted) => {
+            if let Err(_) = book.save(&state.root, channel_id) {
+                return json_response(500, serde_json::json!({"error":"storage_failed"}));
+            }
+            json_response(if inserted { 201 } else { 200 }, serde_json::json!({"ok":true,"inserted":inserted}))
+        }
+        Err(error) => json_response(422, serde_json::json!({"error":"comment_rejected","message":error.to_string()})),
+    }
+}
+
+fn json_bytes(status: u16, body: Vec<u8>) -> Response {
+    let mut response = (StatusCode::from_u16(status).unwrap(), body).into_response();
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json; charset=utf-8"));
+    response
 }
 
 async fn upload_media(State(state): State<PublicServerState>, req: Request) -> Response {
@@ -306,5 +373,56 @@ mod tests {
             .body(Body::from(serde_json::to_vec(&feed()).unwrap()))
             .unwrap();
         assert_eq!(response(router, request).await.0, 404);
+    }
+
+    #[tokio::test]
+    async fn comments_require_known_post_and_survive_catalog_reload() {
+        let dir = tempfile::tempdir().unwrap();
+        let feed = feed();
+        feed.save_to(&dir.path().join("pub-1.json")).unwrap();
+        let router = PublicServerState::from_env(dir.path()).router();
+        let signed = &feed.posts[0];
+        let target = crate::comment::post_ref(signed).unwrap();
+        let comment = social_discussion::compose_comment(
+            "02".repeat(32).as_str(),
+            &"03".repeat(32),
+            social_discussion::DiscussionTarget {
+                post_id: target.clone(),
+                post_author: feed.channel.creator.fp.clone(),
+                audience: signed.post.audience.clone(),
+            },
+            None,
+            101,
+            "Публичный ответ",
+            vec![],
+        )
+        .unwrap();
+        let path = format!("/sfera/public/comments/pub-1/{}", target.to_hex());
+        let missing = HttpRequest::post(
+            "/sfera/public/comments/pub-1/0000000000000000000000000000000000000000000000000000000000000000",
+        )
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&comment).unwrap()))
+        .unwrap();
+        assert_eq!(response(router.clone(), missing).await.0, 422);
+        for expected in [201, 200] {
+            let request = HttpRequest::post(&path)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&comment).unwrap()))
+                .unwrap();
+            assert_eq!(response(router.clone(), request).await.0, expected);
+        }
+        let request = HttpRequest::get(&path).body(Body::empty()).unwrap();
+        let (status, body) = response(router, request).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap()["comments"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let loaded = crate::comment_store::CommentBook::load(dir.path(), "pub-1").unwrap();
+        assert_eq!(loaded.for_post(&target.to_hex()).len(), 1);
     }
 }

@@ -49,18 +49,34 @@ async fn main() {
     println!("MEDIA_UPLOADED id={} bytes={}", attachment.blob_id, attachment.size);
     let post = social_ffi::publish_public_post_for_test(&state, PublishPublicPostRequest {
         v: API_VERSION,
-        channel_id,
+        channel_id: channel_id.clone(),
         ts: now(),
         body: "Публичное изображение".into(),
         media: vec![attachment],
         now: now(),
     }).unwrap();
+    let published_id = post.id.clone();
     println!("MEDIA_POST id={} attachments={}", post.id, post.media.len());
     let report = social_ffi::sync_public_channel_for_test(&state, social_ffi::SyncPublicChannelRequest {
         v: API_VERSION,
-        channel_id: std::env::var("SFERA_SYNC_CHANNEL").unwrap(),
+        channel_id: channel_id.clone(),
         base_url: std::env::var("SFERA_SYNC_URL").unwrap(),
         upload_token: std::env::var("SFERA_SYNC_TOKEN").unwrap(),
     }).unwrap();
     println!("MEDIA_SYNC inserted={} duplicates={} posts={}", report.inserted, report.duplicates, report.posts);
+    let stored_feed = PublicFeed::load_from(&feed_path).unwrap().unwrap();
+    let post = stored_feed.posts.last().expect("published post must be stored").clone();
+    assert_eq!(social_public::comment::post_ref(&post).unwrap().to_hex(), published_id);
+    let target = social_public::comment::post_ref(&post).unwrap().to_hex();
+    println!("COMMENT_LOCAL_CHECK target={target}");
+    let comment = social_ffi::submit_public_comment_for_test(&state, social_ffi::PublicCommentRequest {
+        v: API_VERSION,
+        channel_id: channel_id.clone(),
+        post,
+        parent_id: None,
+        ts: now(),
+        body: "Комментарий читателя".into(),
+        base_url: std::env::var("SFERA_SYNC_URL").unwrap(),
+    }).unwrap();
+    println!("PUBLIC_COMMENT id={} target={}", comment.comment.id, comment.comment.target.post_id.to_hex());
 }

@@ -18,6 +18,8 @@ export const COMMANDS = Object.freeze({
   publishPublicPost: 'social_publish_public_post',
   syncPublicChannel: 'social_sync_public_channel',
   uploadPublicMedia: 'social_upload_public_media',
+  submitPublicComment: 'social_submit_public_comment',
+  publicComments: 'social_public_comments',
   contacts: 'social_contacts',
   setContactRole: 'social_set_contact_role',
   roleOptions: 'social_role_options',
@@ -105,6 +107,14 @@ export function createBridge(invoke) {
 
     uploadPublicMedia(req) {
       return invoke(COMMANDS.uploadPublicMedia, { req });
+    },
+
+    submitPublicComment(req) {
+      return invoke(COMMANDS.submitPublicComment, { req });
+    },
+
+    publicComments(channelId, postId, baseUrl) {
+      return invoke(COMMANDS.publicComments, { channelId, postId, baseUrl });
     },
 
     contacts() {

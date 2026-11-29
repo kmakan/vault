@@ -99,7 +99,7 @@ const bridge = {
   publicChannel: async (id) => ({
     v: 7,
     channel: { v: 7, id, title: 'Новости', description: '', creator_fp: 'aa:bb', created_at: 1, posts: 1, latest_ts: 1000 },
-    posts: [{ id: 'pub1', ts: 1000, body: 'публичный пост' }],
+    posts: [{ id: 'pub1', ts: 1000, body: 'публичный пост', signed: { post: { author: { fp: 'aa:bb' } }, sig: 'pubsig' } }],
   }),
   createPublicChannel: async (req) => {
     calls.push({ command: 'create-channel', ...req });
@@ -120,6 +120,14 @@ const bridge = {
   uploadPublicMedia: async (req) => {
     calls.push({ command: 'upload-public-media', ...req });
     return { blob_id: 'a'.repeat(64), mime: 'image/png', size: 12 };
+  },
+  submitPublicComment: async (req) => {
+    calls.push({ command: 'submit-public-comment', ...req });
+    return { comment: { id: 'comment-1', target: { post_id: { to_hex: () => 'post-1' } }, body: req.body } };
+  },
+  publicComments: async (channelId, postId, baseUrl) => {
+    calls.push({ command: 'public-comments', channelId, postId, baseUrl });
+    return [{ comment: { id: 'comment-1', body: 'Комментарий' } }];
   },
 };
 
@@ -314,6 +322,12 @@ check(publicUpload.blob_id === 'encrypted-local-id' && publicUpload.upload_token
 const withMedia = await api.publishPublicPost('news', 'с изображением', [publicAttachment]);
 check(withMedia.id === 'pub2', 'public post with media created');
 check(calls.filter((c) => c.command === 'publish-public').at(-1).media[0].blob_id === publicAttachment.blob_id, 'public media is attached to post');
+
+await api.submitPublicComment('news', channelView.posts[0], 'Комментарий читателя', 'http://127.0.0.1:8095');
+check(s.publicComments['news/post-1'].length === 1, 'public comments refreshed after submission');
+const commentCall = calls.find((c) => c.command === 'submit-public-comment');
+check(commentCall.v === 7 && commentCall.channel_id === 'news' && commentCall.post.sig === 'pubsig', 'comment carries the signed post, not the display DTO');
+check(calls.some((c) => c.command === 'public-comments' && c.baseUrl === 'http://127.0.0.1:8095'), 'comments are read from public relay');
 
 failFeed = true;
 const loaded = await api.loadFeed();

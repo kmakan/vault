@@ -1,14 +1,23 @@
 import { createSSRApp } from 'vue'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { renderToString } from '@vue/server-renderer'
 import ChannelView from './pages/ChannelView.vue'
+import { postId } from './public-post.js'
+
+const fixture = JSON.parse(readFileSync(new URL('../../../../sfera/crates/social-post/tests/fixtures/post-contract.json', import.meta.url), 'utf8'))
+const expectedRef = createHash('sha256').update(fixture.canonical_post).digest('hex')
+if (postId(fixture.post) !== expectedRef) throw new Error('SSR PostRef differs from canonical Rust JSON')
 
 const base = {
   site: { locale: 'ru' },
+  comments: {},
   channel: {
     channel: { id: 'accept-public', title: 'Тест', description: '' },
     posts: [
       { post: {
-        id: 'post-1', ts: 1795850124, body: 'Подписанная публикация',
+        v: 1, type: 'social_post',
+        author: { fp: 'aa:bb', pub_key: 'test-key' }, ts: 1795850124, body: 'Подписанная публикация',
         media: [
           { blob_id: 'a'.repeat(64), mime: 'image/png', size: 12 },
           { blob_id: 'b'.repeat(64), mime: 'video/mp4', size: 24 },
@@ -20,6 +29,13 @@ const base = {
 }
 
 const signedHtml = await renderToString(createSSRApp(ChannelView, { state: base }))
+base.comments[postId(base.channel.posts[0].post)] = {
+  comments: [{ comment: { id: 'comment-1', ts: 1795850125, body: 'Комментарий читателя' } }],
+}
+const commentedHtml = await renderToString(createSSRApp(ChannelView, { state: base }))
+if (!commentedHtml.includes('Комментарий читателя')) {
+  throw new Error('Public comment was not rendered')
+}
 if (!signedHtml.includes('Подписанная публикация') || !signedHtml.includes('2026-')
   || !signedHtml.includes(`/api/v1/public/media/${'a'.repeat(64)}/`)
   || !signedHtml.includes('<video')
@@ -29,6 +45,7 @@ if (!signedHtml.includes('Подписанная публикация') || !sign
 }
 
 const flat = structuredClone(base)
+flat.comments = {}
 flat.channel.posts = [{ id: 'post-2', ts: 1795850124, body: 'Плоская публикация' }]
 const flatHtml = await renderToString(createSSRApp(ChannelView, { state: flat }))
 if (!flatHtml.includes('Плоская публикация') || !flatHtml.includes('2026-')) {

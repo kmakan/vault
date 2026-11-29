@@ -13,6 +13,7 @@ const editTitle = ref('');
 const editDescription = ref('');
 const postBody = ref('');
 const attachment = ref(null);
+const commentDrafts = ref({});
 const relayUrl = ref('https://vault-msg.ru');
 const relayToken = ref('');
 const busy = ref(false);
@@ -29,6 +30,7 @@ async function openChannel(id) {
   const view = await props.api.loadPublicChannel(id);
   editTitle.value = view.channel.title;
   editDescription.value = view.channel.description;
+  await Promise.all(view.posts.map((post) => props.api.loadPublicComments(id, post.id, relayUrl.value.trim()).catch(() => [])));
 }
 
 async function saveProfile() {
@@ -106,6 +108,23 @@ async function syncChannel() {
   }
 }
 
+async function comment(post) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    await props.api.submitPublicComment(selected.value, post, commentDrafts.value[post.id] ?? '', relayUrl.value.trim());
+    commentDrafts.value[post.id] = '';
+  } catch (error) {
+    props.state.error = String(error?.message ?? error);
+  } finally {
+    busy.value = false;
+  }
+}
+
+function comments(postId) {
+  return props.state.publicComments?.[`${selected.value}/${postId}`] ?? [];
+}
+
 function mediaUrl(blobId) {
   return `${relayUrl.value.trim().replace(/\/$/, '')}/sfera/public/media/${blobId}`;
 }
@@ -168,6 +187,17 @@ function when(ts) {
             />
             <a :href="mediaUrl(media.blob_id)" target="_blank" rel="noopener noreferrer">{{ api.t('channels_media_open') }}</a>
           </div>
+          <section class="public-comments">
+            <p v-for="item in comments(post.id)" :key="item.comment.id" class="card comment">
+              <small class="muted">{{ when(item.comment.ts) }}</small>
+              {{ item.comment.body }}
+            </p>
+            <p v-if="!comments(post.id).length" class="muted">{{ api.t('channels_no_comments') }}</p>
+            <form class="comment-form" @submit.prevent="comment(post)">
+              <textarea v-model="commentDrafts[post.id]" :placeholder="api.t('channels_comment_placeholder')" rows="2" required />
+              <button type="submit" class="secondary" :disabled="busy">{{ api.t('channels_comment') }}</button>
+            </form>
+          </section>
         </article>
         <p v-if="!current.posts.length" class="muted">{{ api.t('channels_no_posts') }}</p>
 
@@ -227,6 +257,9 @@ function when(ts) {
 .public-media img { max-width: 100%; max-height: 480px; object-fit: contain; }
 .public-media video { width: 100%; max-height: 480px; }
 .public-media audio { width: 100%; }
+.public-comments { margin-top: 12px; display: grid; gap: 8px; }
+.comment { padding: 10px; white-space: pre-wrap; }
+.comment-form { display: grid; gap: 8px; }
 @media (max-width: 720px) {
   .channel-layout { grid-template-columns: 1fr; }
 }

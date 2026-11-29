@@ -117,6 +117,21 @@ class PublicMediaView(APIView):
             return Response(status=502)
 
 
+class PublicCommentsView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request, channel_id: str, post_id: str):
+        if not CHANNEL_ID.fullmatch(channel_id) or not MEDIA_ID.fullmatch(post_id):
+            return Response(status=404)
+        if configured_source() is None:
+            return Response(status=404)
+        try:
+            return Response(fetch_verified(f"/sfera/public/comments/{quote(channel_id, safe='')}/{post_id}"))
+        except (LookupError, ConnectionError):
+            return unavailable()
+
+
 class PublicChannelView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]

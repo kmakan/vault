@@ -3749,6 +3749,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "social-discussion",
+ "social-model",
  "social-paid",
  "social-post",
  "social-rights",
@@ -3756,6 +3758,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tower",
+ "ureq",
 ]
 
 [[package]]

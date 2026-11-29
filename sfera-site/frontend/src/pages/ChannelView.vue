@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { postId } from '../public-post.js'
 
 const props = defineProps({ state: { type: Object, required: true } })
 const isEn = computed(() => props.state.site?.locale === 'en')
@@ -7,6 +8,7 @@ const channel = computed(() => props.state.channel?.channel ?? {})
 const posts = computed(() => (props.state.channel?.posts ?? []).map((signed) => ({
   ...signed.post,
   sig: signed.sig ?? signed.post?.sig,
+  ref_id: signed.post ? postId(signed.post) : null,
   // Legacy flattened fixtures and older proxies are still accepted.
   ...(signed.post ? {} : signed),
 })))
@@ -17,6 +19,10 @@ function when(ts) {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(ts * 1000))
+}
+
+function comments(postId) {
+  return props.state.comments?.[postId]?.comments ?? []
 }
 
 function isoDate(ts) {
@@ -62,6 +68,12 @@ function isoDate(ts) {
               rel="noopener noreferrer"
             >{{ isEn ? 'Open file' : 'Открыть файл' }}</a>
           </div>
+          <section v-if="comments(post.ref_id).length" class="public-comments">
+            <article v-for="comment in comments(post.ref_id)" :key="comment.comment.id" class="card public-comment">
+              <time class="muted" :datetime="isoDate(comment.comment.ts)">{{ when(comment.comment.ts) }}</time>
+              <p class="post-body">{{ comment.comment.body }}</p>
+            </article>
+          </section>
         </article>
         <p v-if="!posts.length" class="card">
           {{ isEn ? 'There are no posts in this channel yet.' : 'В этом канале пока нет постов.' }}
@@ -84,5 +96,7 @@ function isoDate(ts) {
 .public-media img { max-width: 100%; max-height: 640px; object-fit: contain; }
 .public-media video { width: 100%; max-height: 640px; }
 .public-media audio { width: 100%; }
+.public-comments { display: grid; gap: 10px; margin-top: 14px; }
+.public-comment { padding: 12px; }
 .signature-note { font-size: 0.9rem; }
 </style>

@@ -1328,6 +1328,9 @@ pub struct PublicPostDto {
     pub id: String,
     pub ts: u64,
     pub body: String,
+    /// Подписанный оригинал нужен для последующего комментария. Публичный
+    /// пост не содержит E2E-ключа; приёмник всё равно проверяет подпись.
+    pub signed: social_post::SignedPost,
     #[serde(default)]
     pub media: Vec<social_public::attachment::PublicAttachment>,
 }
@@ -1424,6 +1427,107 @@ fn social_update_public_channel_impl(
     Ok(summary_of(&feed))
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PublicCommentRequest {
+    pub v: u8,
+    pub channel_id: String,
+    pub post: social_post::SignedPost,
+    pub parent_id: Option<String>,
+    pub ts: u64,
+    pub body: String,
+    pub base_url: String,
+}
+
+#[tauri::command]
+fn social_submit_public_comment(
+    state: tauri::State<'_, SferaState>,
+    req: PublicCommentRequest,
+) -> Result<social_discussion::SignedComment, CommandError> {
+    check(req.v)?;
+    social_submit_public_comment_impl(&state, req)
+}
+
+#[doc(hidden)]
+pub fn submit_public_comment_for_test(
+    state: &SferaState,
+    req: PublicCommentRequest,
+) -> Result<social_discussion::SignedComment, CommandError> {
+    check(req.v)?;
+    social_submit_public_comment_impl(state, req)
+}
+
+fn social_submit_public_comment_impl(
+    state: &SferaState,
+    req: PublicCommentRequest,
+) -> Result<social_discussion::SignedComment, CommandError> {
+    if req.body.trim().is_empty() { return Err(CommandError::input("comment must not be empty")); }
+    if !(req.base_url.starts_with("https://") || req.base_url.starts_with("http://")) {
+        return Err(CommandError::input("public relay URL must be HTTP(S)"));
+    }
+    if !social_paid::is_valid_channel_id(&req.channel_id) {
+        return Err(CommandError::input("invalid public channel id"));
+    }
+    let feed = social_paid::PublicFeed::load_from(&public_root(state).join(format!("{}.json", req.channel_id)))
+        .map_err(|e| CommandError::backend(e.to_string()))?
+        .ok_or_else(|| CommandError::input("unknown public channel"))?;
+    let post = feed.posts.iter().find(|known| known.sig == req.post.sig)
+        .ok_or_else(|| CommandError::input("public comment target is not in the local channel"))?;
+    social_public::comment::post_ref(post).map_err(|e| CommandError::input(e.to_string()))?;
+    if post.post != req.post.post {
+        return Err(CommandError::input("public comment target differs from the signed post"));
+    }
+    let post = post.clone();
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let comment = social_discussion::compose_comment(
+        &seed,
+        &social_discussion::new_comment_id().map_err(|e| CommandError::input(e.to_string()))?,
+        social_discussion::DiscussionTarget {
+            post_id: social_public::comment::post_ref(&post).map_err(|e| CommandError::input(e.to_string()))?,
+            post_author: feed.channel.creator.fp.clone(),
+            audience: post.post.audience.clone(),
+        },
+        req.parent_id,
+        req.ts,
+        &req.body,
+        vec![],
+    ).map_err(|e| CommandError::input(e.to_string()))?;
+    social_public::comment::verify_for_post(&feed, &post, &comment).map_err(|e| CommandError::input(e.to_string()))?;
+    let url = format!(
+        "{}/sfera/public/comments/{}/{}",
+        req.base_url.trim_end_matches('/'), req.channel_id, comment.comment.target.post_id.to_hex(),
+    );
+    let response = ureq::post(&url)
+        .header("Content-Type", "application/json")
+        .send_json(&comment);
+    match response {
+        Ok(_) => Ok(comment),
+        Err(ureq::Error::StatusCode(status)) => {
+            Err(CommandError::input(format!("public comment rejected by relay: HTTP {status}")))
+        }
+        Err(e) => Err(CommandError::new("transport", format!("public comment failed: {e}"))),
+    }
+}
+
+#[tauri::command]
+fn social_public_comments(
+    _state: tauri::State<'_, SferaState>,
+    channel_id: String,
+    post_id: String,
+    base_url: String,
+) -> Result<Vec<social_discussion::SignedComment>, CommandError> {
+    if !social_paid::is_valid_channel_id(&channel_id) || post_id.len() != 64 || !post_id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(CommandError::input("invalid public comment target"));
+    }
+    if !(base_url.starts_with("https://") || base_url.starts_with("http://")) {
+        return Err(CommandError::input("public relay URL must be HTTP(S)"));
+    }
+    let url = format!("{}/sfera/public/comments/{channel_id}/{post_id}", base_url.trim_end_matches('/'));
+    let mut response = ureq::get(&url).call().map_err(|e| CommandError::new("transport", format!("public comments failed: {e}")))?;
+    #[derive(Deserialize)]
+    struct CommentsResponse { comments: Vec<social_discussion::SignedComment> }
+    Ok(response.body_mut().read_json::<CommentsResponse>().map_err(|e| CommandError::new("transport", format!("invalid comments response: {e}")))?.comments)
+}
+
 #[tauri::command]
 fn social_public_channels(
     state: tauri::State<'_, SferaState>,
@@ -1452,6 +1556,7 @@ fn social_public_channel(
                 id,
                 ts: p.post.ts,
                 body: p.post.body.clone(),
+                signed: p.clone(),
                 media: social_public::attachment::validate_post_media(&p.post.media)
                     .map_err(CommandError::backend)?,
             })
@@ -1536,7 +1641,8 @@ fn social_publish_public_post_impl(
     Ok(PublicPostDto {
         id,
         ts: post.post.ts,
-        body: post.post.body,
+        body: post.post.body.clone(),
+        signed: post.clone(),
         media: social_public::attachment::validate_post_media(&post.post.media)
             .map_err(CommandError::input)?,
     })
@@ -1646,6 +1752,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_publish_public_post,
         social_sync_public_channel,
         social_upload_public_media,
+        social_submit_public_comment,
+        social_public_comments,
     ]
 }
 

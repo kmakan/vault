@@ -22,6 +22,8 @@ use social_paid::{is_valid_channel_id, PublicFeed, PublicFeedError, PUBLIC_FEED_
 use social_post::SignedPost;
 
 pub mod attachment;
+pub mod comment;
+pub mod comment_store;
 pub mod media;
 pub mod server;
 
