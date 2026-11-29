@@ -121,6 +121,29 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(remember_at(dir.path(), "a@example", "nope").is_err());
         assert!(remember_at(dir.path(), "", KEY).is_err());
+        // 64 символа, но не hex: длина не заменяет проверку алфавита.
+        assert!(remember_at(dir.path(), "a@example", &"z".repeat(64)).is_err());
+    }
+
+    #[test]
+    fn future_version_is_rejected_not_guessed() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(FILE),
+            format!(r#"{{"v":2,"contacts":{{"a@example":"{KEY}"}}}}"#),
+        )
+        .unwrap();
+        assert!(load_at(dir.path()).is_err());
+    }
+
+    /// Ключ с мусором не считается подписью контакта, даже если запись есть.
+    #[test]
+    fn has_signing_key_checks_the_key_shape() {
+        let mut map = BTreeMap::new();
+        map.insert("a@example".to_string(), "nope".to_string());
+        assert!(!has_signing_key(&map, "a@example"));
+        map.insert("a@example".to_string(), KEY.to_string());
+        assert!(has_signing_key(&map, "a@example"));
     }
 
     #[test]

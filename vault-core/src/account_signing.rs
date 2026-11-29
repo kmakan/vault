@@ -145,6 +145,8 @@ mod tests {
     fn broken_seed_is_rejected() {
         assert!(public_key_hex("not-hex").is_err());
         assert!(public_key_hex("00").is_err());
+        // 64 символа, но не hex: длина не заменяет проверку алфавита.
+        assert!(public_key_hex(&"z".repeat(64)).is_err());
     }
 
     #[test]
@@ -153,6 +155,28 @@ mod tests {
         std::fs::write(dir.path().join(FILE), r#"{"v":1,"seed":"nope"}"#).unwrap();
         assert!(load_at(dir.path()).is_err());
         assert!(load_or_create_at(dir.path()).is_err());
+    }
+
+    #[test]
+    fn future_version_is_rejected_not_guessed() {
+        let dir = tempfile::tempdir().unwrap();
+        let seed = "0100000000000000000000000000000000000000000000000000000000000000";
+        std::fs::write(dir.path().join(FILE), format!(r#"{{"v":2,"seed":"{seed}"}}"#)).unwrap();
+        assert!(load_at(dir.path()).is_err());
+        assert!(load_or_create_at(dir.path()).is_err());
+    }
+
+    /// Длина seed не заменяет алфавит: файл с 64 символами мусора обязан
+    /// отвергаться при ЧТЕНИИ, а не всплывать позже «невалидным ключом».
+    #[test]
+    fn file_with_non_hex_seed_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(FILE),
+            format!(r#"{{"v":1,"seed":"{}"}}"#, "z".repeat(64)),
+        )
+        .unwrap();
+        assert!(load_at(dir.path()).is_err());
     }
 
     #[cfg(unix)]

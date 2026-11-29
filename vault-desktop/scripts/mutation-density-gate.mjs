@@ -72,6 +72,7 @@ const EXEMPT = new Map([
   ['vault-desktop/src-tauri/src/key_escrow.rs', 'реэкспорт ядрового формата восстановления (vault::key_escrow) — решений нет, мера у ядра: набор rust-key-escrow'],
   ['vault-desktop/src-tauri/src/voicenote.rs', '56 строк, одно ветвление — тонкая обвязка сохранения, решений нет'],
   ['vault-relay/src/lib.rs', 'объявления модулей и реэкспорты — без логики'],
+  ['vault-desktop/src-tauri/src/sfera_link.rs', 'Tauri-команда «Связать Sfera»: собирает bundle ядром (`vault_link_export`) и отдаёт DTO. Решения о содержимом bundle, подписи и отпечатке — в social_link и vault-core::account_signing (мерится набором rust-account-signing); здесь только путь к каталогу ключей'],
   ['vault-relay/src/bin/gen_token.rs', 'CLI-генератор токенов, не путь обслуживания; форма токена меряется в tokens.rs (в очереди)'],
   ['vault-relay/src/bin/vault-npd-receipts.rs', 'точка входа плановой сверки чеков: разбор --check, обход платежей и вызовы провайдера. Решения вынесены в npd.rs (день, пара «платёж ↔ чек», коды выхода) и меряются набором rust-npd; сам проход и счётчик неудач проверяются живым прогоном на ЛКФЛ'],
 ]);

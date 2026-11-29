@@ -165,6 +165,11 @@ pub struct AppState {
     /// (см. docs/CALL-DELIVERY-INCIDENT-2026-10-12.md), поэтому выключатель
     /// нужен, если решим не поддерживать заявку в проде.
     pub keep_claim: std::sync::atomic::AtomicBool,
+    /// Использованные nonce запросов лицензии (защита от повтора в окне
+    /// метки времени). In-memory: после рестарта единственной защитой
+    /// остаётся 5-минутное окно `license::CLOCK_SKEW_SECS` — повтор даёт тот
+    /// же токен тому же аккаунту, а не чужой.
+    pub license_nonces: std::sync::Mutex<vault_relay::license::NonceCache>,
 }
 
 impl AppState {
@@ -272,6 +277,7 @@ impl AppState {
                     .unwrap_or(true),
             ),
             turn: vault_relay::turn::TurnConfig::from_env(),
+            license_nonces: std::sync::Mutex::new(vault_relay::license::NonceCache::default()),
         }
     }
 
@@ -305,6 +311,9 @@ impl AppState {
                     paid_until,
                     revoked: false,
                     token: token.to_string(),
+                    // Привязка к аккаунту — отдельным шагом (`bind_subscription_account`):
+                    // при покупке релей знает только устройство-покупателя.
+                    account_pub: String::new(),
                 },
             );
         }
@@ -483,6 +492,89 @@ impl AppState {
             .filter_map(|(k, s)| Some((k.parse::<u64>().ok()?, s)))
             .max_by_key(|(id, _)| *id)
             .map(|(id, s)| (id, s.plan.clone(), s.paid_until, s.token.clone()))
+    }
+
+    /// Живая подписка, привязанная к АККАУНТУ (лицензия проекта).
+    ///
+    /// Ключ — публичный ключ аккаунта, а не устройство: одна оплата обязана
+    /// работать во всех приложениях человека. Несколько записей на аккаунт
+    /// (продления) — берём самую свежую по сроку.
+    pub fn subscription_for_account(&self, account_pub: &str) -> Option<(u64, persist::Subscription)> {
+        let key = account_pub.trim().to_ascii_lowercase();
+        if key.is_empty() {
+            return None;
+        }
+        let subs = self.subscriptions.lock().expect("subscriptions lock");
+        subs.iter()
+            .filter(|(_, s)| {
+                s.account_pub.trim().eq_ignore_ascii_case(&key) && !s.revoked && s.paid_until > now()
+            })
+            .filter_map(|(k, s)| Some((k.parse::<u64>().ok()?, s.clone())))
+            .max_by_key(|(_, s)| s.paid_until)
+    }
+
+    /// Привязать подписку к аккаунту. `false` — уже привязана к ДРУГОМУ
+    /// аккаунту (перепривязка не разрешена: иначе украденный токен уводил бы
+    /// лицензию на чужой ключ, а владелец терял бы доступ молча).
+    pub fn bind_subscription_account(&self, sub: u64, account_pub: &str) -> bool {
+        let key = account_pub.trim().to_ascii_lowercase();
+        if key.is_empty() {
+            return false;
+        }
+        let mut ok = false;
+        {
+            let mut subs = self.subscriptions.lock().expect("subscriptions lock");
+            if let Some(s) = subs.get_mut(&sub.to_string()) {
+                if s.account_pub.trim().is_empty() {
+                    s.account_pub = key;
+                    ok = true;
+                } else {
+                    ok = s.account_pub.trim().eq_ignore_ascii_case(&key);
+                }
+            }
+        }
+        if ok {
+            self.persist();
+        }
+        ok
+    }
+
+    /// Токен, уже выданный ЭТОМУ устройству в этой подписке.
+    ///
+    /// Нужен для идемпотентности: приложение спрашивает лицензию на каждом
+    /// старте, и каждый ответ не должен менять адрес очереди (иначе
+    /// сообщения, отправленные на прежний адрес, терялись бы).
+    pub fn device_token_for_sub(&self, sub: u64, fp: &str) -> Option<String> {
+        let map = self.fp_tokens.lock().expect("fp_tokens lock");
+        let rec = map.get(fp)?;
+        let t = vault_relay::parse(&self.keys, &rec.token)?;
+        (t.sub == sub).then_some(rec.token.clone())
+    }
+
+    /// Закрепить токен за устройством (fp → токен), не понижая платный вид.
+    ///
+    /// Тем же путём, что активация токена: карта fp→токен — точка
+    /// восстановления после переустановки. Бесплатным токеном платную запись
+    /// не перезаписываем.
+    pub fn bind_fp_token(&self, fp: &str, token: &str) {
+        let Some(t) = vault_relay::parse(&self.keys, token) else {
+            return;
+        };
+        let mut rec = FpToken {
+            token: token.to_string(),
+            kind: Kind::of(&t).as_str().to_string(),
+            exp: t.expiry,
+        };
+        {
+            let mut map = self.fp_tokens.lock().expect("fp_tokens lock");
+            if let Some(old) = map.get(fp) {
+                if old.kind == "paid" && rec.kind != "paid" {
+                    rec = old.clone();
+                }
+            }
+            map.insert(fp.to_string(), rec);
+        }
+        self.persist();
     }
 
     /// Отметить попытку опроса: счётчик живёт в записи (диагностика «почему
@@ -2911,6 +3003,254 @@ async fn relay_tokens_info(
         .into_response()
 }
 
+// ── Лицензия проекта: одна оплата — все приложения аккаунта ─────────────
+//
+// Лицензия принадлежит аккаунту (Ed25519-ключ подписи), а не устройству:
+// человек платит один раз и пользуется Vault и Sfera на всех своих
+// устройствах. Доказательство права говорить за аккаунт — подпись ключом
+// аккаунта (Vault) либо сертификатом устройства, выданным аккаунтом (Sfera,
+// где приватный ключ аккаунта не копируется). Проверка обоих способов —
+// `vault_relay::license`, одно правило на два приложения.
+
+/// Публичный ключ аккаунта: 32 байта hex, нижний регистр.
+fn norm_account_pub(raw: &str) -> Option<String> {
+    let key = raw.trim().to_ascii_lowercase();
+    (key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit())).then_some(key)
+}
+
+/// Запрос лицензии.
+#[derive(Deserialize)]
+pub struct LicenseReq {
+    /// Публичный ключ аккаунта-владельца лицензии (hex, 32 байта).
+    account_pub: String,
+    /// Когда подписан запрос (unix-сек): окно ±5 минут от часов сервера.
+    ts: u64,
+    /// Одноразовый nonce: повтор в окне отвергается.
+    nonce: String,
+    /// fingerprint устройства, которому нужен токен.
+    fp: String,
+    /// Подпись сообщения `license::challenge(...)`.
+    sig: String,
+    /// Сертификат устройства (Sfera). Нет — подписывает сам аккаунт (Vault).
+    #[serde(default)]
+    device_cert: Option<vault_relay::license::DeviceCert>,
+}
+
+/// Общая проверка доказательства для `license` и `license/bind`.
+///
+/// Возвращает нормализованные (аккаунт, fp) либо готовый ответ-отказ: обе
+/// дороги обязаны проверять ОДНО И ТО ЖЕ, иначе одна из них стала бы дырой.
+fn license_proof(
+    app: &Arc<AppState>,
+    account_pub: &str,
+    ts: u64,
+    nonce: &str,
+    fp: &str,
+    sig: &str,
+    cert: Option<&vault_relay::license::DeviceCert>,
+) -> Result<(String, String), Response> {
+    use vault_relay::license;
+    let Some(account) = norm_account_pub(account_pub) else {
+        return Err(err(StatusCode::UNPROCESSABLE_ENTITY, "bad account key"));
+    };
+    let Some(fp) = norm_fp(Some(fp)) else {
+        return Err(err(StatusCode::UNPROCESSABLE_ENTITY, "bad fp"));
+    };
+    if !license::fresh(ts, now()) {
+        return Err(err(StatusCode::BAD_REQUEST, "stale request"));
+    }
+    if license::verify_proof(&account, ts, nonce, &fp, sig, cert).is_err() {
+        return Err(err(StatusCode::UNAUTHORIZED, "bad proof"));
+    }
+    // nonce сжигается только после проверки подписи: иначе мусорный запрос
+    // мог бы выжечь nonce, который клиент ещё не отправил по-настоящему.
+    if !app
+        .license_nonces
+        .lock()
+        .expect("license_nonces lock")
+        .accept(nonce, ts, now())
+    {
+        return Err(err(StatusCode::BAD_REQUEST, "replayed nonce"));
+    }
+    Ok((account, fp))
+}
+
+/// Read-токен устройства в подписке: тот же, что уже выдан этому устройству,
+/// иначе новый — с учётом лимита устройств.
+///
+/// Одна функция на обе дороги (`license` и `license/bind`): правило выдачи
+/// обязано быть одно, иначе миграционная дорога выдавала бы токен в обход
+/// лимита.
+fn device_license_token(
+    app: &Arc<AppState>,
+    sub: u64,
+    plan: vault_relay::tokens::Plan,
+    paid_until: u64,
+    fp: &str,
+) -> Result<String, Response> {
+    if let Some(existing) = app.device_token_for_sub(sub, fp) {
+        return Ok(existing);
+    }
+    if app.subscription_devices(&sub.to_string()) >= MAX_DEVICES {
+        return Err(err(StatusCode::CONFLICT, "device_limit"));
+    }
+    let fresh = vault_relay::tokens::issue_v2(
+        &app.keys,
+        vault_relay::tokens::Scope::Read,
+        plan,
+        sub,
+        paid_until as u32,
+    );
+    // Токен закрепляем за устройством сразу: это и учёт устройств подписки,
+    // и путь восстановления (регистрация вернёт платный токен, а не бесплатный).
+    if let Some(parsed) = vault_relay::parse(&app.keys, &fresh) {
+        app.register_sub_token(&sub.to_string(), &parsed.hash);
+    }
+    app.bind_fp_token(fp, &fresh);
+    Ok(fresh)
+}
+
+/// Ответ «лицензия жива»: та же форма, что у покупки и получки
+/// (`token_body`), чтобы клиент разбирал один конверт, а не три.
+fn license_body(
+    app: &Arc<AppState>,
+    token: &str,
+    plan_name: &str,
+    paid_until: u64,
+    sub: u64,
+) -> serde_json::Value {
+    let topic = vault_relay::parse(&app.keys, token)
+        .map(|t| t.hash)
+        .unwrap_or_default();
+    let mut body = token_body(token, topic, plan_name.to_string(), paid_until, sub);
+    body["status"] = serde_json::json!("active");
+    body["max_devices"] = serde_json::json!(MAX_DEVICES);
+    body
+}
+
+/// POST /relay/license — статус лицензии и read-токен для этого устройства.
+///
+/// Ответ 402 «no active license» — не ошибка клиента, а честное «не оплачено»:
+/// экран подписки показывает покупку, а не «попробуйте позже».
+async fn relay_license(State(app): State<Arc<AppState>>, Json(req): Json<LicenseReq>) -> Response {
+    let (account, fp) = match license_proof(
+        &app,
+        &req.account_pub,
+        req.ts,
+        &req.nonce,
+        &req.fp,
+        &req.sig,
+        req.device_cert.as_ref(),
+    ) {
+        Ok(pair) => pair,
+        Err(resp) => return resp,
+    };
+    let Some((sub, saved)) = app.subscription_for_account(&account) else {
+        return err(StatusCode::PAYMENT_REQUIRED, "no active license");
+    };
+    let Some(plan) = paid_plan(&saved.plan) else {
+        // Запись с неизвестным тарифом — не лицензия: не выдаём по ней токен.
+        return err(StatusCode::PAYMENT_REQUIRED, "no active license");
+    };
+    let token = match device_license_token(&app, sub, plan, saved.paid_until, &fp) {
+        Ok(token) => token,
+        Err(resp) => return resp,
+    };
+    (
+        StatusCode::OK,
+        AxumJson(license_body(&app, &token, &saved.plan, saved.paid_until, sub)),
+    )
+        .into_response()
+}
+
+/// Запрос привязки лицензии к аккаунту (для покупок до её появления).
+#[derive(Deserialize)]
+pub struct LicenseBindReq {
+    /// Токен подписки — доказательство владения лицензией.
+    token: String,
+    /// Публичный ключ аккаунта, к которому привязываем (hex, 32 байта).
+    account_pub: String,
+    /// Когда подписан запрос (unix-сек).
+    ts: u64,
+    /// Одноразовый nonce.
+    nonce: String,
+    /// fingerprint устройства, выполняющего привязку.
+    fp: String,
+    /// Подпись сообщения `license::challenge(...)`.
+    sig: String,
+    /// Сертификат устройства (Sfera). Нет — подписывает сам аккаунт (Vault).
+    #[serde(default)]
+    device_cert: Option<vault_relay::license::DeviceCert>,
+}
+
+/// POST /relay/license/bind — привязать уже купленную подписку к аккаунту.
+///
+/// Нужно для лицензий, купленных до появления привязки: приложение, у
+/// которого лежит токен, подтверждает и токен, и ключ аккаунта. Перепривязка
+/// к другому аккаунту запрещена.
+async fn relay_license_bind(
+    State(app): State<Arc<AppState>>,
+    Json(req): Json<LicenseBindReq>,
+) -> Response {
+    let (account, fp) = match license_proof(
+        &app,
+        &req.account_pub,
+        req.ts,
+        &req.nonce,
+        &req.fp,
+        &req.sig,
+        req.device_cert.as_ref(),
+    ) {
+        Ok(pair) => pair,
+        Err(resp) => return resp,
+    };
+    let Some(t) = vault_relay::parse(&app.keys, &req.token) else {
+        return err(StatusCode::BAD_REQUEST, "bad token");
+    };
+    let paid = matches!(
+        t.plan,
+        vault_relay::tokens::Plan::Pro | vault_relay::tokens::Plan::Business
+    );
+    if !paid {
+        return err(StatusCode::PAYMENT_REQUIRED, "not a paid token");
+    }
+    let sub = t.sub;
+    let saved = {
+        let subs = app.subscriptions.lock().expect("subscriptions lock");
+        subs.get(&sub.to_string()).cloned()
+    };
+    let Some(saved) = saved else {
+        return err(StatusCode::NOT_FOUND, "unknown subscription");
+    };
+    if saved.revoked || saved.paid_until <= now() {
+        return err(StatusCode::PAYMENT_REQUIRED, "no active license");
+    }
+    // Предъявленный токен обязан быть токеном ЭТОЙ подписки: иначе привязка
+    // привязывала бы подписку по чужому (или поддельному) токену.
+    let same = vault_relay::parse(&app.keys, &saved.token)
+        .map(|s| s.hash == t.hash)
+        .unwrap_or(false);
+    if !same {
+        return err(StatusCode::CONFLICT, "token_mismatch");
+    }
+    if !app.bind_subscription_account(sub, &account) {
+        return err(StatusCode::CONFLICT, "bound_to_another");
+    }
+    // Устройство, выполнившее привязку, получает токен сразу — по тому же
+    // правилу, что обычный запрос лицензии (иначе миграция обходила бы лимит
+    // устройств). Неизвестный тариф сюда не дошёл: токен платный.
+    let plan = paid_plan(&saved.plan).unwrap_or(vault_relay::tokens::Plan::Pro);
+    let token = match device_license_token(&app, sub, plan, saved.paid_until, &fp) {
+        Ok(token) => token,
+        Err(resp) => return resp,
+    };
+    (
+        StatusCode::OK,
+        AxumJson(license_body(&app, &token, &saved.plan, saved.paid_until, sub)),
+    )
+        .into_response()
+}
+
 /// GET /relay/turn — ВРЕМЕННЫЕ TURN-креды (звонки вне одной подсети).
 ///
 /// Без relay-кандидата ICE собирается только на host/srflx, и звонок живёт
@@ -3749,6 +4089,9 @@ async fn main() {
         .route("/pay-return/:id", get(pay_return))
         .route("/relay/tokens/activate", post(relay_tokens_activate))
         .route("/relay/tokens/info", get(relay_tokens_info))
+        // Лицензия проекта: одна оплата — все приложения аккаунта.
+        .route("/relay/license", post(relay_license))
+        .route("/relay/license/bind", post(relay_license_bind))
         // TURN REST: временные креды для звонков вне одной подсети.
         .route("/relay/turn", get(relay_turn))
         .route("/relay/poll", get(relay_poll))
@@ -6231,10 +6574,331 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::PAYMENT_REQUIRED);
     }
 
+    // ── Лицензия проекта: одна оплата на аккаунт ────────────────────────
+
+    const ACCOUNT_SEED: &str = "1100000000000000000000000000000000000000000000000000000000000000";
+    const OTHER_SEED: &str = "3300000000000000000000000000000000000000000000000000000000000000";
+    const DEVICE_SEED: &str = "2200000000000000000000000000000000000000000000000000000000000000";
+
+    /// Публичный ключ из seed (hex).
+    fn pub_of(seed: &str) -> String {
+        let raw = hex::decode(seed).expect("seed hex");
+        let sk = ed25519_dalek::SigningKey::from_bytes(
+            raw.as_slice().try_into().expect("32 bytes"),
+        );
+        hex::encode(sk.verifying_key().to_bytes())
+    }
+
+    /// Подпись сообщения ключом из seed (hex).
+    fn sig_of(seed: &str, msg: &[u8]) -> String {
+        use ed25519_dalek::Signer as _;
+        let raw = hex::decode(seed).expect("seed hex");
+        let sk = ed25519_dalek::SigningKey::from_bytes(
+            raw.as_slice().try_into().expect("32 bytes"),
+        );
+        hex::encode(sk.sign(msg).to_bytes())
+    }
+
+    /// Запрос лицензии, подписанный ключом аккаунта.
+    fn license_req(account_seed: &str, fp: &str) -> LicenseReq {
+        let account = pub_of(account_seed);
+        let ts = now();
+        let nonce = format!("n-{:016x}", rand::random::<u64>());
+        let sig = sig_of(
+            account_seed,
+            &vault_relay::license::challenge(&account, ts, &nonce, fp),
+        );
+        LicenseReq {
+            account_pub: account,
+            ts,
+            nonce,
+            fp: fp.to_string(),
+            sig,
+            device_cert: None,
+        }
+    }
+
+    /// Живая подписка с сохранённым токеном (как после покупки).
+    fn seed_paid_sub(app: &Arc<AppState>, sub: u64, fp: &str, paid_until: u64) -> String {
+        let token = vault_relay::tokens::issue_v2(
+            &app.keys,
+            Scope::Read,
+            vault_relay::tokens::Plan::Pro,
+            sub,
+            paid_until as u32,
+        );
+        app.save_subscription(
+            sub,
+            vault_relay::tokens::Plan::Pro,
+            fp,
+            paid_until,
+            &token,
+        );
+        token
+    }
+
+    /// Лицензия по ключу аккаунта: 200, токен этой подписки, устройство учтено.
+    #[tokio::test]
+    async fn license_issues_token_for_the_account() {
+        let app = app_state(keys());
+        let saved = seed_paid_sub(&app, 7, "fp-vault", now() + 30 * 86400);
+        assert!(app.bind_subscription_account(7, &pub_of(ACCOUNT_SEED)));
+
+        let resp = relay_license(
+            State(app.clone()),
+            Json(license_req(ACCOUNT_SEED, "fp-vault")),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = body_json(resp).await;
+        assert_eq!(body["plan"], "pro");
+        assert_eq!(body["sub"], 7);
+        assert_eq!(body["status"], "active");
+        assert_eq!(body["max_devices"], 3);
+        // Токен — той же подписки, но свой у устройства: лимит устройств
+        // считается по токенам, а не по «одному общему на всех».
+        let token = body["token"].as_str().expect("token");
+        assert_ne!(token, saved);
+        let parsed = vault_relay::parse(&app.keys, token).expect("token parses");
+        assert_eq!(parsed.sub, 7);
+        assert_eq!(app.subscription_devices("7"), 1);
+    }
+
+    /// Повторный запрос с того же устройства — тот же токен: адрес очереди
+    /// не должен меняться на каждом старте приложения.
+    #[tokio::test]
+    async fn license_is_idempotent_for_the_same_device() {
+        let app = app_state(keys());
+        seed_paid_sub(&app, 7, "fp-vault", now() + 30 * 86400);
+        app.bind_subscription_account(7, &pub_of(ACCOUNT_SEED));
+
+        let first = body_json(
+            relay_license(State(app.clone()), Json(license_req(ACCOUNT_SEED, "fp-vault"))).await,
+        )
+        .await;
+        let second = body_json(
+            relay_license(State(app.clone()), Json(license_req(ACCOUNT_SEED, "fp-vault"))).await,
+        )
+        .await;
+        assert_eq!(first["token"], second["token"]);
+        assert_eq!(app.subscription_devices("7"), 1, "повтор не добавляет устройство");
+    }
+
+    /// Подпись чужим ключом не даёт лицензию.
+    #[tokio::test]
+    async fn license_rejects_foreign_signature() {
+        let app = app_state(keys());
+        seed_paid_sub(&app, 7, "fp-vault", now() + 30 * 86400);
+        app.bind_subscription_account(7, &pub_of(ACCOUNT_SEED));
+
+        let mut req = license_req(OTHER_SEED, "fp-vault");
+        req.account_pub = pub_of(ACCOUNT_SEED);
+        let resp = relay_license(State(app), Json(req)).await;
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    /// Повтор nonce в окне — отказ, даже с валидной подписью.
+    #[tokio::test]
+    async fn license_rejects_replayed_nonce() {
+        let app = app_state(keys());
+        seed_paid_sub(&app, 7, "fp-vault", now() + 30 * 86400);
+        app.bind_subscription_account(7, &pub_of(ACCOUNT_SEED));
+
+        let req = license_req(ACCOUNT_SEED, "fp-vault");
+        let again = LicenseReq {
+            account_pub: req.account_pub.clone(),
+            ts: req.ts,
+            nonce: req.nonce.clone(),
+            fp: req.fp.clone(),
+            sig: req.sig.clone(),
+            device_cert: None,
+        };
+        assert_eq!(
+            relay_license(State(app.clone()), Json(req)).await.status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            relay_license(State(app), Json(again)).await.status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    /// Нет подписки у аккаунта — 402 «не оплачено», а не 500 и не токен.
+    #[tokio::test]
+    async fn license_without_subscription_is_payment_required() {
+        let app = app_state(keys());
+        let resp = relay_license(
+            State(app),
+            Json(license_req(ACCOUNT_SEED, "fp-vault")),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::PAYMENT_REQUIRED);
+    }
+
+    /// Лимит устройств подписки: четвёртое — 409.
+    #[tokio::test]
+    async fn license_enforces_device_limit() {
+        let app = app_state(keys());
+        seed_paid_sub(&app, 7, "fp-vault", now() + 30 * 86400);
+        app.bind_subscription_account(7, &pub_of(ACCOUNT_SEED));
+        for i in 0..3 {
+            let resp = relay_license(
+                State(app.clone()),
+                Json(license_req(ACCOUNT_SEED, &format!("fp-device-{i}"))),
+            )
+            .await;
+            assert_eq!(resp.status(), StatusCode::OK, "устройство {i}");
+        }
+        let resp = relay_license(
+            State(app.clone()),
+            Json(license_req(ACCOUNT_SEED, "fp-device-4")),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::CONFLICT);
+    }
+
+    /// Sfera: сертификат устройства, подписанный аккаунтом, даёт лицензию.
+    #[tokio::test]
+    async fn license_accepts_certified_device() {
+        use vault_relay::license::{DeviceCert, DeviceCertPayload};
+        let app = app_state(keys());
+        seed_paid_sub(&app, 7, "fp-vault", now() + 30 * 86400);
+        app.bind_subscription_account(7, &pub_of(ACCOUNT_SEED));
+
+        let payload = DeviceCertPayload {
+            account_fp: "11:00:00:00:00:00:00:00:****".to_string(),
+            device_pub_key: pub_of(DEVICE_SEED),
+            seq: 1,
+            revoked: false,
+        };
+        let json = serde_jcs::to_vec(&payload).expect("jcs");
+        let mut input = vault_relay::license::DEVICE_DOMAIN.to_vec();
+        input.extend_from_slice(&json);
+        let cert = DeviceCert {
+            payload,
+            sig_hex: sig_of(ACCOUNT_SEED, &input),
+        };
+
+        let account = pub_of(ACCOUNT_SEED);
+        let ts = now();
+        let nonce = "n-device-1".to_string();
+        let fp = "fp-sfera";
+        let sig = sig_of(
+            DEVICE_SEED,
+            &vault_relay::license::challenge(&account, ts, &nonce, fp),
+        );
+        let resp = relay_license(
+            State(app.clone()),
+            Json(LicenseReq {
+                account_pub: account,
+                ts,
+                nonce,
+                fp: fp.to_string(),
+                sig,
+                device_cert: Some(cert),
+            }),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(body_json(resp).await["sub"], 7);
+    }
+
+    /// Привязка купленной раньше лицензии: до привязки 402, после — 200.
+    #[tokio::test]
+    async fn license_bind_attaches_existing_subscription() {
+        let app = app_state(keys());
+        let token = seed_paid_sub(&app, 7, "fp-vault", now() + 30 * 86400);
+        // Привязки нет — лицензия не находится.
+        assert_eq!(
+            relay_license(State(app.clone()), Json(license_req(ACCOUNT_SEED, "fp-vault")))
+                .await
+                .status(),
+            StatusCode::PAYMENT_REQUIRED
+        );
+
+        let account = pub_of(ACCOUNT_SEED);
+        let ts = now();
+        let nonce = "n-bind-1".to_string();
+        let sig = sig_of(
+            ACCOUNT_SEED,
+            &vault_relay::license::challenge(&account, ts, &nonce, "fp-vault"),
+        );
+        let resp = relay_license_bind(
+            State(app.clone()),
+            Json(LicenseBindReq {
+                token: token.clone(),
+                account_pub: account.clone(),
+                ts,
+                nonce,
+                fp: "fp-vault".to_string(),
+                sig,
+                device_cert: None,
+            }),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(body_json(resp).await["sub"], 7);
+
+        // Теперь лицензия видна по ключу аккаунта.
+        assert_eq!(
+            relay_license(State(app.clone()), Json(license_req(ACCOUNT_SEED, "fp-vault")))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+    }
+
+    /// Перепривязка к другому аккаунту запрещена (409).
+    #[tokio::test]
+    async fn license_bind_refuses_another_account() {
+        let app = app_state(keys());
+        let token = seed_paid_sub(&app, 7, "fp-vault", now() + 30 * 86400);
+        app.bind_subscription_account(7, &pub_of(ACCOUNT_SEED));
+
+        let account = pub_of(OTHER_SEED);
+        let ts = now();
+        let nonce = "n-bind-2".to_string();
+        let sig = sig_of(
+            OTHER_SEED,
+            &vault_relay::license::challenge(&account, ts, &nonce, "fp-vault"),
+        );
+        let resp = relay_license_bind(
+            State(app),
+            Json(LicenseBindReq {
+                token,
+                account_pub: account,
+                ts,
+                nonce,
+                fp: "fp-vault".to_string(),
+                sig,
+                device_cert: None,
+            }),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::CONFLICT);
+    }
+
+    /// Отозванная подписка лицензией не считается.
+    #[tokio::test]
+    async fn license_ignores_revoked_subscription() {
+        let app = app_state(keys());
+        seed_paid_sub(&app, 7, "fp-vault", now() + 30 * 86400);
+        app.bind_subscription_account(7, &pub_of(ACCOUNT_SEED));
+        {
+            let mut subs = app.subscriptions.lock().expect("subscriptions lock");
+            subs.get_mut("7").expect("sub").revoked = true;
+        }
+        let resp = relay_license(
+            State(app),
+            Json(license_req(ACCOUNT_SEED, "fp-vault")),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::PAYMENT_REQUIRED);
+    }
+
     /// /tokens/info: без токена — 401; с платным — план, лимиты, устройства.
     #[tokio::test]
-    async fn tokens_info_requires_token_and_reports_plan() {
-        let k = keys();
+    async fn tokens_info_requires_token_and_reports_plan() {        let k = keys();
         let app = pay_app_state(
             ServerKeys::new([7u8; 32]),
             Some(Arc::new(vault_relay::payments::TestProvider::new())),

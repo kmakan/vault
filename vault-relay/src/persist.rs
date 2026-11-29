@@ -193,6 +193,15 @@ pub struct Subscription {
     /// на прежний адрес. Пусто у записей, созданных до 15.11.2026.
     #[serde(default)]
     pub token: String,
+    /// Публичный ключ аккаунта-владельца лицензии (hex, 32 байта).
+    ///
+    /// Лицензия принадлежит АККАУНТУ, а не устройству: одна оплата — все
+    /// приложения человека (Vault и Sfera) и все его устройства. Привязка
+    /// появляется при покупке (клиент присылает ключ) или отдельным
+    /// подтверждением токеном (`/relay/license/bind`) для лицензий, купленных
+    /// до её появления. Пусто — лицензия ещё не привязана к аккаунту.
+    #[serde(default)]
+    pub account_pub: String,
 }
 
 /// Запись «fp аккаунта → выданный ему read-токен».
@@ -555,6 +564,7 @@ mod tests {
                 paid_until: 1_800_000_000,
                 revoked: false,
                 token: String::new(),
+                account_pub: String::new(),
             },
         );
         let st = PersistedState::snapshot(
@@ -708,6 +718,7 @@ mod tests {
                 paid_until: 1_800_000_000,
                 revoked: true,
                 token: String::new(),
+                account_pub: String::new(),
             },
         );
         let st = PersistedState::snapshot(
