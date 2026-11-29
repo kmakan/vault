@@ -172,11 +172,27 @@ pub struct CreatorPlan {
 }
 
 /// Витрина автора: кому продаём и какие периоды есть.
+///
+/// `sig` подписывает сам создатель: цены и сроки идут через релей, и без
+/// подписи посредник мог бы подменить сумму, оставив подпись права валидной.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreatorCatalog {
     pub creator: Fingerprint,
     pub plans: Vec<CreatorPlan>,
+    #[serde(default)]
+    pub sig: String,
 }
+
+impl CreatorCatalog {
+    /// Копия без подписи — ровно то, что подписывается и проверяется.
+    #[must_use]
+    pub fn unsigned(&self) -> Self {
+        Self { sig: String::new(), ..self.clone() }
+    }
+}
+
+/// Домен подписи отделяет витрину тарифов от права и от поста.
+pub const CATALOG_DOMAIN: &[u8] = b"sfera-creator-catalog:v1\0";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CreatorCatalogError {
@@ -186,6 +202,9 @@ pub enum CreatorCatalogError {
     BadMonths,
     NonPositivePrice,
     EmptyCurrency,
+    NotCreator,
+    WrongCreator,
+    BadSignature,
 }
 
 impl std::fmt::Display for CreatorCatalogError {
@@ -197,6 +216,9 @@ impl std::fmt::Display for CreatorCatalogError {
             Self::BadMonths => "creator plan period must be positive",
             Self::NonPositivePrice => "creator plan price must be positive",
             Self::EmptyCurrency => "creator plan currency is empty",
+            Self::NotCreator => "catalog signer is not the catalog creator",
+            Self::WrongCreator => "catalog creator differs from the expected creator",
+            Self::BadSignature => "creator catalog signature is invalid",
         })
     }
 }
@@ -205,6 +227,9 @@ impl std::error::Error for CreatorCatalogError {}
 
 /// Проверить витрину до показа. Кривой каталог не должен превращаться в
 /// бесплатную подписку или в тариф с нулевым сроком.
+///
+/// Подпись не проверяется: для неё есть `verify_catalog`, у которой есть
+/// публичный ключ создателя. Здесь — только форма.
 pub fn validate_creator_catalog(catalog: &CreatorCatalog) -> Result<(), CreatorCatalogError> {
     if catalog.plans.is_empty() {
         return Err(CreatorCatalogError::Empty);
@@ -226,6 +251,49 @@ pub fn validate_creator_catalog(catalog: &CreatorCatalog) -> Result<(), CreatorC
         if !seen.insert((plan.plan.as_str(), plan.months)) {
             return Err(CreatorCatalogError::DuplicatePlan);
         }
+    }
+    Ok(())
+}
+
+/// Подписать витрину ключом создателя. Проверяется, что ключ действительно
+/// принадлежит указанному в каталоге создателю: иначе автор мог бы подписать
+/// витрину чужим отпечатком.
+pub fn sign_creator_catalog(
+    catalog: &CreatorCatalog,
+    creator_seed_hex: &str,
+) -> Result<CreatorCatalog, CreatorCatalogError> {
+    let pub_key =
+        signing::public_key_hex(creator_seed_hex).map_err(|_| CreatorCatalogError::BadSignature)?;
+    let derived =
+        Fingerprint::from_public_key_hex(&pub_key).map_err(|_| CreatorCatalogError::BadSignature)?;
+    if !derived.same(&catalog.creator) {
+        return Err(CreatorCatalogError::NotCreator);
+    }
+    let mut signed = catalog.unsigned();
+    signed.sig = signing::sign_with_domain(CATALOG_DOMAIN, creator_seed_hex, &signed.unsigned())
+        .map_err(|_| CreatorCatalogError::BadSignature)?;
+    Ok(signed)
+}
+
+/// Проверить подпись витрины публичным ключом создателя.
+///
+/// Каталог приходит с релея, поэтому клиент обязан проверить подпись ДО
+/// показа цены: иначе посредник подменит сумму, а право останется валидным.
+pub fn verify_creator_catalog(
+    catalog: &CreatorCatalog,
+    creator: &Author,
+) -> Result<(), CreatorCatalogError> {
+    validate_creator_catalog(catalog)?;
+    if !creator.fp.same(&catalog.creator) {
+        return Err(CreatorCatalogError::WrongCreator);
+    }
+    if !signing::verify_with_domain(
+        CATALOG_DOMAIN,
+        &catalog.unsigned(),
+        creator,
+        &catalog.sig,
+    ) {
+        return Err(CreatorCatalogError::BadSignature);
     }
     Ok(())
 }
@@ -353,6 +421,7 @@ mod tests {
                 kopecks: 29_900,
                 currency: "RUB".into(),
             }],
+            sig: String::new(),
         }
     }
 
