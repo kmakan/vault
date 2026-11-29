@@ -393,7 +393,7 @@ export function createAppState({
         throw new Error('channel, subscriber, plan and months required');
       }
       if (state.apiVersion == null) throw new Error('bridge not initialized');
-      const bundle = await bridge.grantPaidAccess({
+      const granted = await bridge.grantPaidAccess({
         v: state.apiVersion,
         channel_id: channelId,
         subject,
@@ -401,8 +401,8 @@ export function createAppState({
         months: Number(months),
         now: clock(),
       });
-      state.paidBundles[channelId] = bundle;
-      return bundle;
+      state.paidBundles[channelId] = granted.bundle;
+      return granted;
     },
 
     async importPaidBundle(bundle) {
@@ -500,6 +500,7 @@ export function createAppState({
       await load('feed', () => bridge.feed());
       await loadThumbs();
       await loadSync();
+      await load('paidInbox', () => bridge.paidInbox());
       await loadAllDiscussions();
       return report;
     },

@@ -14,6 +14,7 @@ const grantPlan = ref('monthly');
 const grantMonths = ref('1');
 const postBody = ref('');
 const bundleText = ref('');
+const deliveryStatus = ref('');
 const importText = ref('');
 const busy = ref(false);
 
@@ -50,6 +51,7 @@ async function openChannel(id) {
     await props.api.loadPaidChannel(id);
     await props.api.loadPaidOwnPosts(id);
     bundleText.value = '';
+    deliveryStatus.value = '';
   });
 }
 
@@ -62,6 +64,7 @@ function createChannel() {
     await props.api.loadPaidChannel(created.id);
     await props.api.loadPaidOwnPosts(created.id);
     bundleText.value = '';
+    deliveryStatus.value = '';
   });
 }
 
@@ -85,10 +88,13 @@ function publish() {
 
 function grant() {
   return run(async () => {
-    const bundle = await props.api.grantPaidAccess(
+    const granted = await props.api.grantPaidAccess(
       selected.value, grantSubject.value.trim(), grantPlan.value.trim(), grantMonths.value,
     );
-    bundleText.value = JSON.stringify(bundle, null, 2);
+    bundleText.value = JSON.stringify(granted.bundle, null, 2);
+    deliveryStatus.value = granted.delivery === 'queued'
+      ? props.api.t('paid_delivery_queued', { address: granted.address })
+      : props.api.t('paid_delivery_manual');
   });
 }
 
@@ -186,6 +192,7 @@ function until(ts) {
           <input v-model="grantMonths" type="number" min="1" max="36" :placeholder="api.t('paid_months')" required />
           <button type="submit" class="primary" :disabled="busy || !grantSubject">{{ api.t('paid_grant_action') }}</button>
           <template v-if="bundleText">
+            <p class="muted">{{ deliveryStatus }}</p>
             <p class="muted">{{ api.t('paid_bundle_ready') }}</p>
             <textarea :value="bundleText" rows="6" readonly @focus="$event.target.select()" />
           </template>

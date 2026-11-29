@@ -180,12 +180,17 @@ const bridge = {
     calls.push({ command: 'grant-paid', ...req });
     return {
       v: 1,
-      channel_id: req.channel_id,
-      title: 'Платные',
-      creator: { fp: 'aa:bb', pub_key: '00' },
-      token: { v: 1, kind: 'channel', creator: 'aa:bb', subject: req.subject, plan: req.plan, key_id: 'k1', period_start: 1000, period_end: 2000, issued_at: 1000, payment_id: '', sig: 'sig' },
-      wrapped: { audience_id: `paid:${req.channel_id}`, epoch: 1, from_x25519: 'aa', wire: 'bb', header: {} },
-      posts: [],
+      delivery: 'queued',
+      address: 'peer@example.org',
+      bundle: {
+        v: 1,
+        channel_id: req.channel_id,
+        title: 'Платные',
+        creator: { fp: 'aa:bb', pub_key: '00' },
+        token: { v: 1, kind: 'channel', creator: 'aa:bb', subject: req.subject, plan: req.plan, key_id: 'k1', period_start: 1000, period_end: 2000, issued_at: 1000, payment_id: '', sig: 'sig' },
+        wrapped: { audience_id: `paid:${req.channel_id}`, epoch: 1, from_x25519: 'aa', wire: 'bb', header: {} },
+        posts: [],
+      },
     };
   },
   importPaidBundle: async (req) => {
@@ -433,10 +438,15 @@ check(
   'paid publish carries body and clock, encryption stays in Rust',
 );
 
-const bundle = await api.grantPaidAccess('paid-news', 'peer:fp', 'monthly', 1);
+const granted = await api.grantPaidAccess('paid-news', 'peer:fp', 'monthly', 1);
+const bundle = granted.bundle;
 check(
   bundle.token.subject === 'peer:fp' && s.paidBundles['paid-news'].token.subject === 'peer:fp',
   'granted bundle stored for hand-off',
+);
+check(
+  granted.delivery === 'queued' && granted.address === 'peer@example.org',
+  'grant reports automatic delivery without hiding the bundle',
 );
 const grantCall = calls.find((c) => c.command === 'grant-paid');
 check(

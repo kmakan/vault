@@ -538,6 +538,19 @@ impl SferaApp {
         &self.outbox
     }
 
+    /// Положить готовый адресный конверт в исходящую очередь. Что за payload
+    /// и кому — решает вызывающий слой; корень только хранит и отправляет.
+    pub fn enqueue_envelope(
+        &mut self,
+        id: impl Into<String>,
+        address: impl Into<String>,
+        wire: impl Into<String>,
+        now: u64,
+    ) -> Result<(), AppError> {
+        self.outbox.enqueue_envelope(id, address, wire, false, now)?;
+        Ok(())
+    }
+
     pub fn store(&self) -> &Arc<dyn BlobStore> {
         &self.store
     }

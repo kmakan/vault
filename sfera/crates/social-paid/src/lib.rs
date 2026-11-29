@@ -1077,6 +1077,51 @@ impl PaidBundle {
     }
 }
 
+/// Домен payload'а в адресном конверте. Получатель отличает пакет доступа
+/// от поста, комментария и профиля по нему, а не по порядку разбора.
+pub const PAID_BUNDLE_DOMAIN: &str = "sfera-paid-bundle:v1";
+
+#[derive(Serialize, Deserialize)]
+struct PaidBundleWire {
+    domain: String,
+    bundle: PaidBundle,
+}
+
+/// Собрать payload для адресного конверта. Открытых ключей здесь нет: пакет
+/// уже содержит только подписанное право и обёрнутый ключ эпохи.
+pub fn bundle_wire_json(bundle: &PaidBundle) -> Result<String, serde_json::Error> {
+    serde_json::to_string(&PaidBundleWire {
+        domain: PAID_BUNDLE_DOMAIN.to_string(),
+        bundle: bundle.clone(),
+    })
+}
+
+/// Разобрать payload. Чужой домен и битая форма — отказ: произвольный JSON
+/// нельзя молча принять за пакет доступа.
+pub fn parse_bundle_wire_json(plaintext: &str) -> Result<PaidBundle, PaidBundleError> {
+    let wire: PaidBundleWire =
+        serde_json::from_str(plaintext).map_err(|_| PaidBundleError::ForeignPayload)?;
+    if wire.domain != PAID_BUNDLE_DOMAIN {
+        return Err(PaidBundleError::ForeignPayload);
+    }
+    wire.bundle.verify_shape()?;
+    Ok(wire.bundle)
+}
+
+/// Идемпотентный id доставки: повторная выдача того же пакета не создаёт
+/// второй конверт в исходящей очереди.
+#[must_use]
+pub fn bundle_delivery_id(bundle: &PaidBundle) -> String {
+    let mut digest = Sha256::new();
+    digest.update(b"paid-bundle-delivery:v1");
+    digest.update(bundle.channel_id.as_bytes());
+    digest.update(bundle.token.subject.as_str().as_bytes());
+    digest.update(bundle.token.key_id.as_bytes());
+    digest.update(bundle.token.period_end.to_be_bytes());
+    digest.update(bundle.token.sig.as_bytes());
+    format!("paid-bundle-{}", hex::encode(&digest.finalize()[..16]))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PaidBundleError {
     UnsupportedVersion,
@@ -1085,6 +1130,7 @@ pub enum PaidBundleError {
     WrongCreator,
     WrongEpoch,
     BadPost,
+    ForeignPayload,
 }
 
 impl fmt::Display for PaidBundleError {
@@ -1096,6 +1142,7 @@ impl fmt::Display for PaidBundleError {
             Self::WrongCreator => f.write_str("paid bundle signer is not the channel creator"),
             Self::WrongEpoch => f.write_str("paid bundle post epoch differs from the key epoch"),
             Self::BadPost => f.write_str("paid bundle post signature is invalid"),
+            Self::ForeignPayload => f.write_str("payload is not a paid bundle"),
         }
     }
 }
@@ -2175,5 +2222,58 @@ mod tests {
             let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600, "права и обёрнутые ключи не читаются другими");
         }
+    }
+
+    fn bundle() -> PaidBundle {
+        let creator = Author::from_public_key_hex(&signing::public_key_hex(CREATOR_SEED).unwrap())
+            .unwrap();
+        serde_json::from_value(bundle_value(
+            &creator,
+            &fp(SUBJECT_SEED),
+            "chan-1",
+            1,
+            vec![signed_post("chan-1", 1, 1_000, "ciphertext")],
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn bundle_wire_roundtrip_keeps_the_bundle() {
+        let bundle = bundle();
+        let wire = bundle_wire_json(&bundle).unwrap();
+        assert!(wire.contains(PAID_BUNDLE_DOMAIN));
+        let parsed = parse_bundle_wire_json(&wire).unwrap();
+        assert_eq!(parsed.channel_id, bundle.channel_id);
+        assert_eq!(parsed.token.subject, bundle.token.subject);
+        assert_eq!(parsed.posts.len(), 1);
+    }
+
+    #[test]
+    fn foreign_or_tampered_payload_is_not_a_bundle() {
+        assert_eq!(
+            parse_bundle_wire_json(r#"{"domain":"something-else","bundle":{}}"#).unwrap_err(),
+            PaidBundleError::ForeignPayload
+        );
+        assert_eq!(
+            parse_bundle_wire_json(r#"{"hello":"world"}"#).unwrap_err(),
+            PaidBundleError::ForeignPayload
+        );
+        let mut wire: serde_json::Value =
+            serde_json::from_str(&bundle_wire_json(&bundle()).unwrap()).unwrap();
+        wire["bundle"]["channel_id"] = serde_json::json!("chan-2");
+        assert_eq!(
+            parse_bundle_wire_json(&wire.to_string()).unwrap_err(),
+            PaidBundleError::WrongChannel,
+            "подмена канала внутри payload отклоняется формой пакета"
+        );
+    }
+
+    #[test]
+    fn delivery_id_is_stable_and_changes_with_the_period() {
+        let bundle = bundle();
+        assert_eq!(bundle_delivery_id(&bundle), bundle_delivery_id(&bundle));
+        let mut renewed = bundle.clone();
+        renewed.token.period_end += 86_400;
+        assert_ne!(bundle_delivery_id(&bundle), bundle_delivery_id(&renewed));
     }
 }

@@ -208,17 +208,28 @@ impl SferaState {
         now: u64,
     ) -> Result<OutcomeDto, CommandError> {
         let encryption = self.encryption()?;
+        let plaintext = social_delivery::open_payload(
+            envelope, encryption.x25519_private_hex(), &envelope.from_x25519,
+            encryption.pq_seed_hex(),
+        ).map_err(|e| {
+            if social_delivery::is_retryable_delivery_error(&e) {
+                CommandError::new("retryable", e.to_string())
+            } else {
+                CommandError::input(e)
+            }
+        })?;
+        // Пакет доступа приходит тем же адресным конвертом, что пост и
+        // профиль: домен payload'а решает, куда его принять.
+        if let Ok(bundle) = social_paid::parse_bundle_wire_json(&plaintext) {
+            let (_, replaced) = import_paid_bundle_checked(self, bundle, now)?;
+            return self.mutate(|_| Ok(OutcomeDto {
+                v: API_VERSION,
+                kind: Some("paid_bundle".to_string()),
+                event: Some("paid_bundle".to_string()),
+                outcome: if replaced { "updated" } else { "inserted" }.to_string(),
+            }));
+        }
         let (kind, event, outcome, profile_id, manifest) = self.call(|app| {
-            let plaintext = social_delivery::open_payload(
-                envelope, encryption.x25519_private_hex(), &envelope.from_x25519,
-                encryption.pq_seed_hex(),
-            ).map_err(|e| {
-                if social_delivery::is_retryable_delivery_error(&e) {
-                    CommandError::new("retryable", e.to_string())
-                } else {
-                    CommandError::input(e)
-                }
-            })?;
             if let Ok(post) = social_post::parse_post_envelope_json(&plaintext) {
                 let outcome = app.receive_post_payload(post, now)?;
                 if outcome == social_discussion::EventOutcome::Inserted {
@@ -2186,13 +2197,25 @@ pub struct GrantPaidAccessRequest {
 
 const PAID_ACCESS_MONTH_SECS: u64 = 30 * 86_400;
 
-/// Выдать доступ: подписать право, обернуть ключ текущей эпохи и собрать
-/// пакет с постами этой эпохи. Возвращённый пакет автор передаёт подписчику.
+/// Итог выдачи: пакет и что с ним стало. `queued` — адресный конверт уже в
+/// исходящей очереди и уйдёт почтой; `manual` — адреса доставки нет, пакет
+/// передаётся человеку вручную.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct GrantPaidAccessResult {
+    pub v: u8,
+    pub bundle: social_paid::PaidBundle,
+    pub delivery: String,
+    #[serde(default)]
+    pub address: String,
+}
+
+/// Выдать доступ: подписать право, обернуть ключ текущей эпохи, собрать пакет
+/// с постами этой эпохи и поставить адресный конверт в очередь доставки.
 #[tauri::command]
 fn social_grant_paid_access(
     state: tauri::State<'_, SferaState>,
     req: GrantPaidAccessRequest,
-) -> Result<social_paid::PaidBundle, CommandError> {
+) -> Result<GrantPaidAccessResult, CommandError> {
     check(req.v)?;
     social_grant_paid_access_impl(&state, req)
 }
@@ -2201,7 +2224,7 @@ fn social_grant_paid_access(
 pub fn grant_paid_access_for_test(
     state: &SferaState,
     req: GrantPaidAccessRequest,
-) -> Result<social_paid::PaidBundle, CommandError> {
+) -> Result<GrantPaidAccessResult, CommandError> {
     check(req.v)?;
     social_grant_paid_access_impl(state, req)
 }
@@ -2209,7 +2232,7 @@ pub fn grant_paid_access_for_test(
 fn social_grant_paid_access_impl(
     state: &SferaState,
     req: GrantPaidAccessRequest,
-) -> Result<social_paid::PaidBundle, CommandError> {
+) -> Result<GrantPaidAccessResult, CommandError> {
     if !social_paid::is_valid_channel_id(&req.channel_id) {
         return Err(CommandError::input("invalid paid channel id"));
     }
@@ -2249,6 +2272,12 @@ fn social_grant_paid_access_impl(
     let wrapped = channel
         .wrap_current_key(&sender, &material)
         .map_err(|e| CommandError::input(e.to_string()))?;
+    // `LinkedContact.fp` — идентичность аккаунта Ed25519, а адрес E2E —
+    // отпечаток X25519-ключа. Конверт адресуется второму, как в рассылке постов;
+    // членство в канале уже проверено выше по идентичности аккаунта.
+    let mut envelope_material = material.clone();
+    envelope_material.fp = Fingerprint::from_public_key_hex(&envelope_material.x25519_public_hex)
+        .map_err(|_| CommandError::input("subscriber delivery key is invalid"))?;
     let token = CreatorEntitlement {
         v: sfera_billing::creator::ENTITLEMENT_VERSION,
         kind: EntitlementKind::Channel,
@@ -2283,7 +2312,32 @@ fn social_grant_paid_access_impl(
     bundle
         .verify_shape()
         .map_err(|e| CommandError::input(e.to_string()))?;
-    Ok(bundle)
+    let plaintext = social_paid::bundle_wire_json(&bundle)
+        .map_err(|e| CommandError::backend(format!("paid bundle payload: {e}")))?;
+    let envelope = social_delivery::seal_payload(&plaintext, &sender, &envelope_material)
+        .map_err(|e| CommandError::input(e.to_string()))?;
+    let wire = serde_json::to_string(&envelope)
+        .map_err(|e| CommandError::backend(format!("paid bundle envelope: {e}")))?;
+    let address = link.address.trim().to_string();
+    if address.is_empty() {
+        return Ok(GrantPaidAccessResult {
+            v: API_VERSION,
+            bundle,
+            delivery: "manual".into(),
+            address: String::new(),
+        });
+    }
+    let delivery_id = social_paid::bundle_delivery_id(&bundle);
+    state.call(|app| {
+        app.enqueue_envelope(delivery_id, address.clone(), wire, req.now)?;
+        Ok(())
+    })?;
+    Ok(GrantPaidAccessResult {
+        v: API_VERSION,
+        bundle,
+        delivery: "queued".into(),
+        address,
+    })
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2361,7 +2415,16 @@ fn social_import_paid_bundle_impl(
     state: &SferaState,
     req: ImportPaidBundleRequest,
 ) -> Result<PaidInboxChannelDto, CommandError> {
-    let bundle = req.bundle;
+    import_paid_bundle_checked(state, req.bundle, req.now).map(|(summary, _)| summary)
+}
+
+/// Общий путь импорта для команды и для приёма почты: второй элемент —
+/// пакет заменил уже лежавший (повторная доставка), а не добавил новый.
+fn import_paid_bundle_checked(
+    state: &SferaState,
+    bundle: social_paid::PaidBundle,
+    now: u64,
+) -> Result<(PaidInboxChannelDto, bool), CommandError> {
     bundle
         .verify_shape()
         .map_err(|e| CommandError::input(e.to_string()))?;
@@ -2374,7 +2437,7 @@ fn social_import_paid_bundle_impl(
         &bundle.creator,
         &bundle.creator.fp,
         &own,
-        req.now,
+        now,
     )
     .map_err(|e| CommandError::input(e.to_string()))?;
     let encryption = state.encryption()?;
@@ -2390,9 +2453,9 @@ fn social_import_paid_bundle_impl(
     }
     let summary = inbox_summary(&bundle);
     let mut inbox = load_paid_inbox(state)?;
-    inbox.upsert(bundle);
+    let replaced = inbox.upsert(bundle).is_some();
     save_paid_inbox(state, &inbox)?;
-    Ok(summary)
+    Ok((summary, replaced))
 }
 
 #[tauri::command]
@@ -3287,7 +3350,7 @@ mod tests {
         let feed_text = String::from_utf8_lossy(&feed_bytes);
         assert!(!feed_text.contains("Только для подписчиков"), "лента не хранит открытый текст");
 
-        let bundle = grant_paid_access_for_test(
+        let granted = grant_paid_access_for_test(
             &author_state,
             GrantPaidAccessRequest {
                 v: API_VERSION,
@@ -3299,9 +3362,55 @@ mod tests {
                 now: 1_200,
             },
         ).unwrap();
+        assert_eq!(granted.delivery, "queued", "адрес известен — пакет уходит почтой");
+        assert_eq!(granted.address, "subscriber@example.org");
+        let bundle = granted.bundle;
         assert_eq!(bundle.posts.len(), 1);
         let bundle_json = serde_json::to_string(&bundle).unwrap();
         assert!(!bundle_json.contains("Только для подписчиков"), "пакет не содержит открытый текст");
+
+        // Автоматическая доставка: конверт из очереди автора принимается
+        // подписчиком тем же путём, что и почта, без ручного импорта.
+        let envelope: social_delivery::SealedEnvelope = author_state
+            .call(|app| {
+                let item = app
+                    .outbox()
+                    .due(1_200)
+                    .into_iter()
+                    .find(|item| item.to.as_deref() == Some("subscriber@example.org"))
+                    .ok_or_else(|| CommandError::backend("paid bundle envelope is not queued"))?;
+                serde_json::from_str(item.envelope.as_deref().unwrap_or_default())
+                    .map_err(|e| CommandError::backend(e.to_string()))
+            })
+            .unwrap();
+        let received = subscriber_state.receive_envelope_at(&envelope, 1_250).unwrap();
+        assert_eq!(received.kind.as_deref(), Some("paid_bundle"));
+        assert_eq!(received.outcome, "inserted");
+        assert_eq!(
+            load_paid_inbox(&subscriber_state).unwrap().iter().count(),
+            1,
+            "пакет принят из почты без ручного импорта"
+        );
+
+        // Повторная выдача того же пакета не создаёт второй конверт.
+        let again = grant_paid_access_for_test(
+            &author_state,
+            GrantPaidAccessRequest {
+                v: API_VERSION,
+                channel_id: "paid-news".into(),
+                subject: subscriber_fp.as_str().to_string(),
+                plan: "monthly".into(),
+                months: 1,
+                payment_id: "external-payment-1".into(),
+                now: 1_200,
+            },
+        ).unwrap();
+        assert_eq!(again.delivery, "queued");
+        assert_eq!(
+            author_state.call(|app| Ok(app.outbox().due(1_200).len())).unwrap(),
+            1,
+            "повторная выдача не дублирует конверт"
+        );
 
         let imported = import_paid_bundle_for_test(
             &subscriber_state,
@@ -3362,6 +3471,39 @@ mod tests {
             ImportPaidBundleRequest { v: API_VERSION, bundle: foreign, now: 1_300 },
         ).unwrap_err();
         assert_eq!(denied.code, "input", "пакет чужому не импортируется");
+
+        // Без адреса доставки пакет не теряется: он возвращается автору для
+        // ручной передачи, а очередь остаётся прежней.
+        author_state.call(|app| {
+            app.set_link_contacts(vec![social_link::LinkedContact {
+                fp: subscriber_fp.clone(),
+                pub_key: String::new(),
+                label: String::new(),
+                x25519_pub: subscriber_enc.x25519_public_hex().into(),
+                pq_ek: subscriber_enc.pq_ek_b64().into(),
+                address: String::new(),
+            }]);
+            Ok(())
+        }).unwrap();
+        let manual = grant_paid_access_for_test(
+            &author_state,
+            GrantPaidAccessRequest {
+                v: API_VERSION,
+                channel_id: "paid-news".into(),
+                subject: subscriber_fp.as_str().to_string(),
+                plan: "monthly".into(),
+                months: 2,
+                payment_id: "external-payment-2".into(),
+                now: 1_260,
+            },
+        ).unwrap();
+        assert_eq!(manual.delivery, "manual");
+        assert!(manual.address.is_empty());
+        assert_eq!(
+            author_state.call(|app| Ok(app.outbox().due(1_260).len())).unwrap(),
+            1,
+            "без адреса новый конверт не ставится"
+        );
     }
 
     #[test]
