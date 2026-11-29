@@ -42,6 +42,7 @@ class PublicChannelApiTests(TestCase):
 
     def test_public_media_is_bounded_and_uses_safe_headers(self):
         class Upstream:
+            status = 200
             headers = {"Content-Type": "image/png"}
 
             def __enter__(self):
@@ -60,6 +61,35 @@ class PublicChannelApiTests(TestCase):
         self.assertEqual(response["X-Content-Type-Options"], "nosniff")
         self.assertIn("sandbox", response["Content-Security-Policy"])
         fetch.assert_called_once()
+
+    def test_public_media_forwards_byte_range(self):
+        class Upstream:
+            status = 206
+            headers = {
+                "Content-Type": "video/mp4",
+                "Content-Range": "bytes 2-5/10",
+                "Content-Length": "4",
+            }
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, _limit):
+                return b"2345"
+
+        with patch("apps.public_channels.views.urllib.request.urlopen", return_value=Upstream()) as fetch:
+            response = self.client.get(
+                f"/api/v1/public/media/{'a' * 64}/",
+                HTTP_RANGE="bytes=2-5",
+            )
+        self.assertEqual(response.status_code, 206)
+        self.assertEqual(response.content, b"2345")
+        self.assertEqual(response["Content-Range"], "bytes 2-5/10")
+        self.assertEqual(response["Accept-Ranges"], "bytes")
+        self.assertEqual(fetch.call_args.args[0].headers["Range"], "bytes=2-5")
 
     def test_media_rejects_unsafe_id_and_missing_upstream(self):
         self.assertEqual(self.client.get("/api/v1/public/media/not-a-hash/").status_code, 404)

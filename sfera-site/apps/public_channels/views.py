@@ -84,8 +84,12 @@ class PublicMediaView(APIView):
         if source is None:
             return Response(status=404)
         url = f"{source.base_url.rstrip('/')}/sfera/public/media/{blob_id}"
+        headers = {}
+        if request.headers.get("Range"):
+            headers["Range"] = request.headers["Range"]
+        upstream_request = urllib.request.Request(url, headers=headers)
         try:
-            with urllib.request.urlopen(url, timeout=source.timeout_seconds) as upstream:
+            with urllib.request.urlopen(upstream_request, timeout=source.timeout_seconds) as upstream:
                 content_type = upstream.headers.get("Content-Type", "application/octet-stream")
                 # Never reflect an active document into the site's origin.
                 if content_type.lower().startswith(("text/html", "application/xhtml", "image/svg")):
@@ -93,12 +97,23 @@ class PublicMediaView(APIView):
                 data = upstream.read(8 * 1024 * 1024 + 1)
                 if len(data) > 8 * 1024 * 1024:
                     return Response(status=502)
-                response = HttpResponse(data, content_type=content_type)
+                response = HttpResponse(data, content_type=content_type, status=upstream.status)
                 response["X-Content-Type-Options"] = "nosniff"
                 response["Content-Security-Policy"] = "default-src 'none'; sandbox"
                 response["Cache-Control"] = "public, max-age=31536000, immutable"
+                response["Accept-Ranges"] = "bytes"
+                for name in ("Content-Range", "Content-Length"):
+                    if upstream.headers.get(name):
+                        response[name] = upstream.headers[name]
                 return response
-        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError, OSError):
+        except urllib.error.HTTPError as error:
+            if error.code == 416:
+                response = HttpResponse(status=416)
+                if error.headers.get("Content-Range"):
+                    response["Content-Range"] = error.headers["Content-Range"]
+                return response
+            return Response(status=502)
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
             return Response(status=502)
 
 

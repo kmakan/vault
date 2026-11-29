@@ -66,7 +66,8 @@ async fn dispatch(State(state): State<PublicServerState>, req: Request) -> Respo
         }
     } else if is_media && (req.method() == axum::http::Method::GET || req.method() == axum::http::Method::HEAD) {
         let id = path.strip_prefix("/sfera/public/media/").unwrap_or_default();
-        let mut response = crate::media::get(&state.root, id);
+        let range = req.headers().get(header::RANGE).and_then(|value| value.to_str().ok());
+        let mut response = crate::media::get_with_range(&state.root, id, range);
         if req.method() == axum::http::Method::HEAD {
             *response.body_mut() = axum::body::Body::empty();
         }

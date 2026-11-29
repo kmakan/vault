@@ -29,10 +29,17 @@ async fn main() {
         let channel = PublicChannel::create(&channel_id, &seed, "Приёмка медиа", "Только изолированный тест", now()).unwrap();
         PublicFeed::new(channel).unwrap().create_to(&feed_path).unwrap();
     }
-    let png = base64::engine::general_purpose::STANDARD.decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF4EAAAAASUVORK5CYII="
-    ).unwrap();
-    let upload = social_ffi::upload_media_for_test(&state, "image/png".into(), base64::engine::general_purpose::STANDARD.encode(&png)).await.unwrap();
+    let png = if let Ok(path) = std::env::var("SFERA_MEDIA_FILE") {
+        let mime = std::env::var("SFERA_MEDIA_MIME").unwrap();
+        let bytes = std::fs::read(path).unwrap();
+        (mime, bytes)
+    } else {
+        ("image/png".into(), base64::engine::general_purpose::STANDARD.decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF4EAAAAASUVORK5CYII="
+        ).unwrap())
+    };
+    let (mime, png) = png;
+    let upload = social_ffi::upload_media_for_test(&state, mime, base64::engine::general_purpose::STANDARD.encode(&png)).await.unwrap();
     let attachment = social_ffi::upload_public_media_for_test(&state, social_ffi::UploadPublicMediaRequest {
         v: API_VERSION,
         blob_id: upload.blob_id.clone(),

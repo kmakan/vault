@@ -152,7 +152,20 @@ function when(ts) {
           <time class="muted">{{ when(post.ts) }}</time>
           <p class="post-body">{{ post.body }}</p>
           <div v-for="media in post.media ?? []" :key="media.blob_id" class="public-media">
-            <img v-if="media.mime.startsWith('image/')" :src="mediaUrl(media.blob_id)" :alt="media.mime" loading="lazy" />
+            <img v-if="media.mime?.startsWith('image/')" :src="mediaUrl(media.blob_id)" :alt="media.mime" loading="lazy" />
+            <audio
+              v-else-if="media.mime?.startsWith('audio/')"
+              :src="mediaUrl(media.blob_id)"
+              controls
+              preload="metadata"
+            />
+            <video
+              v-else-if="media.mime?.startsWith('video/')"
+              :src="mediaUrl(media.blob_id)"
+              controls
+              playsinline
+              preload="metadata"
+            />
             <a :href="mediaUrl(media.blob_id)" target="_blank" rel="noopener noreferrer">{{ api.t('channels_media_open') }}</a>
           </div>
         </article>
@@ -168,7 +181,7 @@ function when(ts) {
         <form class="card channel-form" @submit.prevent="publish">
           <textarea v-model="postBody" :placeholder="api.t('channels_post_placeholder')" rows="3" required />
           <label>{{ api.t('channels_media') }}
-            <input type="file" accept="image/*" :disabled="busy" @change="attachPublicMedia" />
+            <input type="file" accept="image/*,video/*,audio/*" :disabled="busy" @change="attachPublicMedia" />
           </label>
           <p v-if="attachment" class="muted">{{ api.t('channels_media_attached', attachment) }}</p>
           <button type="submit" class="primary" :disabled="busy">{{ api.t('channels_publish') }}</button>
@@ -212,6 +225,8 @@ function when(ts) {
 .post-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .public-media { display: grid; gap: 8px; }
 .public-media img { max-width: 100%; max-height: 480px; object-fit: contain; }
+.public-media video { width: 100%; max-height: 480px; }
+.public-media audio { width: 100%; }
 @media (max-width: 720px) {
   .channel-layout { grid-template-columns: 1fr; }
 }

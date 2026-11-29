@@ -25,6 +25,10 @@ pub fn metadata(state_root: &Path, id: &str) -> Option<PublicAttachment> {
 }
 
 pub fn get(state_root: &Path, id: &str) -> Response {
+    get_with_range(state_root, id, None)
+}
+
+pub fn get_with_range(state_root: &Path, id: &str, range: Option<&str>) -> Response {
     let Some(attachment) = metadata(state_root, id) else {
         return (StatusCode::NOT_FOUND, "not found").into_response();
     };
@@ -35,12 +39,33 @@ pub fn get(state_root: &Path, id: &str) -> Response {
     if attachment.verify(&bytes).is_err() {
         return (StatusCode::SERVICE_UNAVAILABLE, "media integrity failure").into_response();
     }
-    let mut response = bytes.into_response();
+    let (status, start, end) = match range {
+        None => (StatusCode::OK, 0, bytes.len()),
+        Some(value) => match parse_range(value, bytes.len()) {
+            Some((start, end)) => (StatusCode::PARTIAL_CONTENT, start, end),
+            None => {
+                let mut response = (StatusCode::RANGE_NOT_SATISFIABLE).into_response();
+                response.headers_mut().insert(
+                    header::CONTENT_RANGE,
+                    HeaderValue::from_str(&format!("bytes */{}", bytes.len())).unwrap(),
+                );
+                return response;
+            }
+        },
+    };
+    let mut response = (status, bytes[start..end].to_vec()).into_response();
     let Ok(mime) = HeaderValue::from_str(&attachment.mime) else {
         return (StatusCode::SERVICE_UNAVAILABLE, "media metadata failure").into_response();
     };
     response.headers_mut().insert(header::CONTENT_TYPE, mime);
-    response.headers_mut().insert(header::CONTENT_LENGTH, HeaderValue::from(attachment.size));
+    response.headers_mut().insert(header::CONTENT_LENGTH, HeaderValue::from(end - start));
+    response.headers_mut().insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    if status == StatusCode::PARTIAL_CONTENT {
+        response.headers_mut().insert(
+            header::CONTENT_RANGE,
+            HeaderValue::from_str(&format!("bytes {start}-{}/{}", end - 1, bytes.len())).unwrap(),
+        );
+    }
     response.headers_mut().insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     response.headers_mut().insert(
         header::CONTENT_SECURITY_POLICY,
@@ -48,6 +73,24 @@ pub fn get(state_root: &Path, id: &str) -> Response {
     );
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
     response
+}
+
+/// Один байтовый диапазон. Несколько ranges и multipart не нужны плееру и не
+/// расширяют атаку на память. start/end — half-open; suffix bytes=-N учтён.
+fn parse_range(value: &str, size: usize) -> Option<(usize, usize)> {
+    let spec = value.strip_prefix("bytes=")?;
+    if spec.contains(',') || size == 0 { return None; }
+    let (start, end) = spec.split_once('-')?;
+    if start.is_empty() {
+        let suffix = end.parse::<usize>().ok()?;
+        if suffix == 0 { return None; }
+        let start = size.saturating_sub(suffix);
+        return Some((start, size));
+    }
+    let start = start.parse::<usize>().ok()?;
+    let end = if end.is_empty() { size - 1 } else { end.parse::<usize>().ok()? };
+    if start >= size || start > end { return None; }
+    Some((start, (end + 1).min(size)))
 }
 
 pub fn put(state_root: &Path, metadata: PublicAttachment, bytes: Bytes) -> Result<MediaReceipt, StatusCode> {
@@ -99,5 +142,22 @@ mod tests {
         assert_eq!(get(dir.path(), "../secret").status(), StatusCode::NOT_FOUND);
         assert_eq!(get(dir.path(), &metadata.blob_id).status(), StatusCode::OK);
         assert!(super::metadata(dir.path(), &metadata.blob_id).unwrap().verify(b"public image").is_ok());
+    }
+
+    #[test]
+    fn range_returns_requested_slice_and_rejects_invalid_ranges() {
+        let dir = tempfile::tempdir().unwrap();
+        let metadata = PublicAttachment::from_plaintext("video/mp4", b"0123456789").unwrap();
+        put(dir.path(), metadata.clone(), Bytes::from_static(b"0123456789")).unwrap();
+        let response = get_with_range(dir.path(), &metadata.blob_id, Some("bytes=2-5"));
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(response.headers()[header::CONTENT_RANGE], "bytes 2-5/10");
+        assert_eq!(response.headers()[header::ACCEPT_RANGES], "bytes");
+        let response = get_with_range(dir.path(), &metadata.blob_id, Some("bytes=-3"));
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(response.headers()[header::CONTENT_RANGE], "bytes 7-9/10");
+        assert_eq!(get_with_range(dir.path(), &metadata.blob_id, Some("bytes=20-")).status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(get_with_range(dir.path(), &metadata.blob_id, Some("bytes=0-1,4-5")).status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(get_with_range(dir.path(), &metadata.blob_id, Some("bytes=6-3")).status(), StatusCode::RANGE_NOT_SATISFIABLE);
     }
 }

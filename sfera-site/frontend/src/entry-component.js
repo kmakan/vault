@@ -9,7 +9,11 @@ const base = {
     posts: [
       { post: {
         id: 'post-1', ts: 1795850124, body: 'Подписанная публикация',
-        media: [{ blob_id: 'a'.repeat(64), mime: 'image/png', size: 12 }],
+        media: [
+          { blob_id: 'a'.repeat(64), mime: 'image/png', size: 12 },
+          { blob_id: 'b'.repeat(64), mime: 'video/mp4', size: 24 },
+          { blob_id: 'c'.repeat(64), mime: 'audio/ogg', size: 36 },
+        ],
       }, sig: 'sig-1' },
     ],
   },
@@ -17,7 +21,10 @@ const base = {
 
 const signedHtml = await renderToString(createSSRApp(ChannelView, { state: base }))
 if (!signedHtml.includes('Подписанная публикация') || !signedHtml.includes('2026-')
-  || !signedHtml.includes(`/api/v1/public/media/${'a'.repeat(64)}/`)) {
+  || !signedHtml.includes(`/api/v1/public/media/${'a'.repeat(64)}/`)
+  || !signedHtml.includes('<video')
+  || !signedHtml.includes('<audio')
+  || !signedHtml.includes('preload="metadata"')) {
   throw new Error(`SignedPost was not rendered correctly: ${signedHtml}`)
 }
 

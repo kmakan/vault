@@ -43,6 +43,19 @@ function isoDate(ts) {
               :alt="media.mime"
               loading="lazy"
             />
+            <audio
+              v-else-if="media.mime?.startsWith('audio/')"
+              :src="`/api/v1/public/media/${media.blob_id}/`"
+              controls
+              preload="metadata"
+            />
+            <video
+              v-else-if="media.mime?.startsWith('video/')"
+              :src="`/api/v1/public/media/${media.blob_id}/`"
+              controls
+              playsinline
+              preload="metadata"
+            />
             <a
               :href="`/api/v1/public/media/${media.blob_id}/`"
               target="_blank"
@@ -69,5 +82,7 @@ function isoDate(ts) {
 .post-body { white-space: pre-wrap; line-height: 1.65; }
 .public-media { display: grid; gap: 8px; margin-top: 12px; }
 .public-media img { max-width: 100%; max-height: 640px; object-fit: contain; }
+.public-media video { width: 100%; max-height: 640px; }
+.public-media audio { width: 100%; }
 .signature-note { font-size: 0.9rem; }
 </style>
