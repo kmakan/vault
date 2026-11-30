@@ -142,6 +142,16 @@ const bridge = {
     calls.push({ command: 'public-comments', channelId, postId, baseUrl });
     return [{ comment: { id: 'comment-1', body: 'Комментарий' } }];
   },
+  licenseRequest: async (req) => {
+    calls.push({ command: 'license-request', ...req });
+    return { account_pub: 'aa'.repeat(32), ts: req.ts, nonce: req.nonce, fp: req.device_fp, sig: 's1' };
+  },
+  licenseGrant: async (status, body) => {
+    calls.push({ command: 'license-grant', status });
+    return { v: 1, token: 't1', plan: 'pro', paid_until: 2000, sub: 7 };
+  },
+  licenseActive: async () => true,
+  license: async () => ({ v: 1, token: 't1', plan: 'pro', paid_until: 2000, sub: 7 }),
   paidChannels: async () => [{
     v: 7, id: 'paid-news', title: 'Платные', creator: 'aa:bb', epoch: 1, key_id: 'k1', subscribers: 1,
   }],
@@ -484,6 +494,17 @@ check(s.publicComments['news/post-1'].length === 1, 'public comments refreshed a
 const commentCall = calls.find((c) => c.command === 'submit-public-comment');
 check(commentCall.v === 7 && commentCall.channel_id === 'news' && commentCall.post.sig === 'pubsig', 'comment carries the signed post, not the display DTO');
 check(calls.some((c) => c.command === 'public-comments' && c.baseUrl === 'http://127.0.0.1:8095'), 'comments are read from public relay');
+
+// Лицензия: запрос подписывается устройством, грант сохраняется в состоянии.
+const licReq = await api.requestLicense('02'.repeat(32), 'fp-1', 1000, 'n-1', null);
+check(licReq.account_pub.length === 64 && licReq.fp === 'fp-1', 'license request carries device fingerprint');
+const licCall = calls.find((c) => c.command === 'license-request');
+check(licCall.device_seed === '02'.repeat(32) && licCall.device_fp === 'fp-1', 'license request passes device material');
+const licGrant = await api.grantLicense(200, '{}');
+check(licGrant.plan === 'pro' && s.license.plan === 'pro' && s.licenseActive === true, 'license grant stored and active');
+check(calls.some((c) => c.command === 'license-grant' && c.status === 200), 'license grant called with relay status');
+const licCurrent = await api.loadLicense();
+check(licCurrent.token === 't1', 'current license loaded from Rust');
 
 failFeed = true;
 const loaded = await api.loadFeed();

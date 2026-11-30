@@ -36,6 +36,8 @@ tauri = { version = "2", default-features = false }
 social-sync = { path = "../social-sync" }
 storage-local = { path = "../storage-local" }
 social-model = { path = "../social-model" }
+social-license = { path = "../social-license" }
+social-device = { path = "../social-device" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]

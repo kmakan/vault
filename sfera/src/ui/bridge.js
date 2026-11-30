@@ -33,6 +33,10 @@ export const COMMANDS = Object.freeze({
   uploadPublicMedia: 'social_upload_public_media',
   submitPublicComment: 'social_submit_public_comment',
   publicComments: 'social_public_comments',
+  licenseRequest: 'social_license_request',
+  licenseGrant: 'social_license_grant',
+  licenseActive: 'social_license_active',
+  license: 'social_license',
   contacts: 'social_contacts',
   setContactRole: 'social_set_contact_role',
   roleOptions: 'social_role_options',
@@ -183,6 +187,22 @@ export function createBridge(invoke) {
 
     publicComments(channelId, postId, baseUrl) {
       return invoke(COMMANDS.publicComments, { channelId, postId, baseUrl });
+    },
+
+    licenseRequest(req) {
+      return invoke(COMMANDS.licenseRequest, { req });
+    },
+
+    licenseGrant(status, body) {
+      return invoke(COMMANDS.licenseGrant, { status, body });
+    },
+
+    licenseActive(now) {
+      return invoke(COMMANDS.licenseActive, { now });
+    },
+
+    license() {
+      return invoke(COMMANDS.license);
     },
 
     contacts() {

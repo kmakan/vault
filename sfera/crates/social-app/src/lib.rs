@@ -92,6 +92,7 @@ pub struct SferaApp {
     encryption: Option<SenderKeyMaterial>,
     own_encryption_public: Option<(String, String)>,
     own_delivery_address: String,
+    license: Option<social_license::LicenseGrant>,
 }
 
 impl std::fmt::Debug for SferaApp {
@@ -127,6 +128,7 @@ impl SferaApp {
             encryption: None,
             own_encryption_public: None,
             own_delivery_address: String::new(),
+            license: None,
         }
     }
 
@@ -710,5 +712,44 @@ impl SferaApp {
     /// чем именно отправляется конверт.
     pub fn sync_outbox(&mut self, now: u64, send: impl FnMut(&OutboxItem) -> bool) -> DrainReport {
         self.outbox.drain_due(now, send)
+    }
+
+    /// Текущая лицензия проекта (Pro/Business), если релей выдал.
+    pub fn license(&self) -> Option<&social_license::LicenseGrant> {
+        self.license.as_ref()
+    }
+
+    /// Сохранить лицензию после успешного ответа релея.
+    pub fn set_license(&mut self, grant: social_license::LicenseGrant) {
+        self.license = Some(grant);
+    }
+
+    /// Жива ли лицензия на момент `now` (по серверному сроку).
+    pub fn license_active(&self, now: u64) -> bool {
+        self.license
+            .as_ref()
+            .is_some_and(|grant| social_license::is_active(grant.paid_until, now))
+    }
+
+    /// Собрать запрос лицензии для этого устройства. `device_cert` — из
+    /// bundle связывания (аккаунт разрешил это устройство).
+    pub fn license_request(
+        &self,
+        device_seed_hex: &str,
+        device_fp: &str,
+        ts: u64,
+        nonce: &str,
+        device_cert: Option<social_device::DeviceCert>,
+    ) -> Result<social_license::LicenseRequest, String> {
+        let account_pub = social_model::post::public_key_hex(self.identity.signing_seed())
+            .map_err(|e| format!("account pub: {e}"))?;
+        social_license::LicenseRequest::build(
+            device_seed_hex,
+            &account_pub,
+            device_fp,
+            ts,
+            nonce,
+            device_cert,
+        )
     }
 }

@@ -42,6 +42,8 @@ export function createAppState({
     publicChannelViews: {},
     publicComments: {},
     publicSyncReports: {},
+    license: null,
+    licenseActive: false,
     // Платные каналы: ключи, права и расшифровка остаются в Rust. Пакет
     // доступа — только транспорт для передачи подписчику, открытого ключа
     // в нём нет.
@@ -331,6 +333,27 @@ export function createAppState({
 
     loadPaidChannels: () => load('paidChannels', () => bridge.paidChannels()),
     loadPaidInbox: () => load('paidInbox', () => bridge.paidInbox(clock())),
+    loadLicense: () => load('license', () => bridge.license()),
+    loadLicenseActive: () => load('licenseActive', () => bridge.licenseActive(clock())),
+
+    async requestLicense(deviceSeed, deviceFp, ts, nonce, deviceCert) {
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      return bridge.licenseRequest({
+        v: state.apiVersion,
+        device_seed: deviceSeed,
+        device_fp: deviceFp,
+        ts,
+        nonce,
+        device_cert: deviceCert,
+      });
+    },
+
+    async grantLicense(status, body) {
+      const grant = await bridge.licenseGrant(status, body);
+      state.license = grant;
+      state.licenseActive = await bridge.licenseActive(clock());
+      return grant;
+    },
 
     async loadPaidChannel(id) {
       const view = await bridge.paidChannel(id);

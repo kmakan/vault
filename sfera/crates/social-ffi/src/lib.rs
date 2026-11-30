@@ -2683,6 +2683,81 @@ fn social_submit_public_comment_impl(
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LicenseRequestDto {
+    pub v: u8,
+    pub device_seed: String,
+    pub device_fp: String,
+    pub ts: u64,
+    pub nonce: String,
+    pub device_cert: Option<social_device::DeviceCert>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LicenseGrantDto {
+    pub v: u8,
+    pub token: String,
+    pub plan: String,
+    pub paid_until: u64,
+    pub sub: u64,
+}
+
+#[tauri::command]
+fn social_license_request(
+    state: tauri::State<'_, SferaState>,
+    req: LicenseRequestDto,
+) -> Result<serde_json::Value, CommandError> {
+    check(req.v)?;
+    state.call(|app| {
+        let request = app.license_request(
+            &req.device_seed,
+            &req.device_fp,
+            req.ts,
+            &req.nonce,
+            req.device_cert,
+        ).map_err(CommandError::input)?;
+        serde_json::to_value(request).map_err(CommandError::input)
+    })
+}
+
+#[tauri::command]
+fn social_license_grant(
+    state: tauri::State<'_, SferaState>,
+    status: u16,
+    body: String,
+) -> Result<LicenseGrantDto, CommandError> {
+    let grant = social_license::parse_grant(status, &body)
+        .map_err(|e| CommandError::new("license", format!("{e:?}")))?;
+    state.call(|app| {
+        app.set_license(grant.clone());
+        Ok(LicenseGrantDto {
+            v: API_VERSION,
+            token: grant.token,
+            plan: grant.plan,
+            paid_until: grant.paid_until,
+            sub: grant.sub,
+        })
+    })
+}
+
+#[tauri::command]
+fn social_license_active(state: tauri::State<'_, SferaState>, now: u64) -> Result<bool, CommandError> {
+    state.call(|app| Ok(app.license_active(now)))
+}
+
+#[tauri::command]
+fn social_license(state: tauri::State<'_, SferaState>) -> Result<Option<LicenseGrantDto>, CommandError> {
+    state.call(|app| {
+        Ok(app.license().map(|grant| LicenseGrantDto {
+            v: API_VERSION,
+            token: grant.token.clone(),
+            plan: grant.plan.clone(),
+            paid_until: grant.paid_until,
+            sub: grant.sub,
+        }))
+    })
+}
+
 #[tauri::command]
 fn social_public_comments(
     _state: tauri::State<'_, SferaState>,
@@ -2967,6 +3042,10 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_upload_public_media,
         social_submit_public_comment,
         social_public_comments,
+        social_license_request,
+        social_license_grant,
+        social_license_active,
+        social_license,
     ]
 }
 
