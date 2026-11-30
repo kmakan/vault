@@ -37,6 +37,7 @@ export const COMMANDS = Object.freeze({
   licenseGrant: 'social_license_grant',
   licenseActive: 'social_license_active',
   license: 'social_license',
+  fetchLicense: 'social_fetch_license',
   contacts: 'social_contacts',
   setContactRole: 'social_set_contact_role',
   roleOptions: 'social_role_options',
@@ -203,6 +204,10 @@ export function createBridge(invoke) {
 
     license() {
       return invoke(COMMANDS.license);
+    },
+
+    fetchLicense(req) {
+      return invoke(COMMANDS.fetchLicense, { req });
     },
 
     contacts() {

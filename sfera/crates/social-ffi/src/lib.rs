@@ -2758,6 +2758,65 @@ fn social_license(state: tauri::State<'_, SferaState>) -> Result<Option<LicenseG
     })
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FetchLicenseRequest {
+    pub v: u8,
+    pub base_url: String,
+    pub device_seed: String,
+    pub device_fp: String,
+    pub ts: u64,
+    pub nonce: String,
+    pub device_cert: Option<social_device::DeviceCert>,
+}
+
+/// Запросить лицензию у релея: подпись в social-license, HTTP здесь.
+/// Ответ разбирается parse_grant; живая лицензия сохраняется в app.
+#[tauri::command]
+fn social_fetch_license(
+    state: tauri::State<'_, SferaState>,
+    req: FetchLicenseRequest,
+) -> Result<LicenseGrantDto, CommandError> {
+    check(req.v)?;
+    if !(req.base_url.starts_with("https://") || req.base_url.starts_with("http://")) {
+        return Err(CommandError::input("relay URL must be HTTP(S)"));
+    }
+    let request = state.call(|app| {
+        app.license_request(
+            &req.device_seed,
+            &req.device_fp,
+            req.ts,
+            &req.nonce,
+            req.device_cert,
+        ).map_err(CommandError::input)
+    })?;
+    let url = format!("{}/relay/license", req.base_url.trim_end_matches('/'));
+    let mut response = ureq::post(&url)
+        .header("Content-Type", "application/json")
+        .send_json(&request)
+        .map_err(|e| {
+            let status = match &e {
+                ureq::Error::StatusCode(code) => *code,
+                _ => 0,
+            };
+            CommandError::new("transport", format!("license request failed ({status}): {e}"))
+        })?;
+    let status = response.status();
+    let body = response.body_mut().read_to_string()
+        .map_err(|e| CommandError::new("transport", format!("license body read: {e}")))?;
+    let grant = social_license::parse_grant(status.as_u16(), &body)
+        .map_err(|e| CommandError::new("license", format!("{e:?}")))?;
+    state.call(|app| {
+        app.set_license(grant.clone());
+        Ok(LicenseGrantDto {
+            v: API_VERSION,
+            token: grant.token,
+            plan: grant.plan,
+            paid_until: grant.paid_until,
+            sub: grant.sub,
+        })
+    })
+}
+
 #[tauri::command]
 fn social_public_comments(
     _state: tauri::State<'_, SferaState>,
@@ -3042,6 +3101,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_upload_public_media,
         social_submit_public_comment,
         social_public_comments,
+        social_fetch_license,
         social_license_request,
         social_license_grant,
         social_license_active,

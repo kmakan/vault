@@ -355,6 +355,22 @@ export function createAppState({
       return grant;
     },
 
+    async fetchLicense(baseUrl, deviceSeed, deviceFp, ts, nonce, deviceCert) {
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      const grant = await bridge.fetchLicense({
+        v: state.apiVersion,
+        base_url: baseUrl,
+        device_seed: deviceSeed,
+        device_fp: deviceFp,
+        ts,
+        nonce,
+        device_cert: deviceCert,
+      });
+      state.license = grant;
+      state.licenseActive = await bridge.licenseActive(clock());
+      return grant;
+    },
+
     async loadPaidChannel(id) {
       const view = await bridge.paidChannel(id);
       state.paidChannelViews[id] = view;
