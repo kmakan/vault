@@ -258,6 +258,8 @@ export function createAppState({
         load('audiences', () => bridge.audiences()),
         load('caps', () => bridge.storeCaps()),
         load('library', () => bridge.libraryItems()),
+        load('license', () => bridge.license()),
+        load('licenseActive', () => bridge.licenseActive(clock())),
       ]);
       await loadThumbs();
       await loadSync();
@@ -355,13 +357,11 @@ export function createAppState({
       return grant;
     },
 
-    async fetchLicense(baseUrl, deviceSeed, deviceFp, ts, nonce, deviceCert) {
+    async fetchLicense(baseUrl, ts, nonce, deviceCert) {
       if (state.apiVersion == null) throw new Error('bridge not initialized');
       const grant = await bridge.fetchLicense({
         v: state.apiVersion,
         base_url: baseUrl,
-        device_seed: deviceSeed,
-        device_fp: deviceFp,
         ts,
         nonce,
         device_cert: deviceCert,

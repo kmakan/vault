@@ -10,6 +10,9 @@ const props = defineProps({ state: Object, api: Object });
 const locales = availableLocales();
 const themes = Object.keys(THEMES);
 const linkUri = ref('');
+const licenseBusy = ref(false);
+const licenseStatus = ref('');
+const licenseRelayUrl = ref('');
 const name = ref('');
 const bio = ref('');
 const links = ref([]);
@@ -96,6 +99,29 @@ async function acceptLink() {
   await props.api.acceptLink(linkUri.value.trim());
   linkUri.value = '';
 }
+
+function nonce() {
+  return `n-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+}
+
+async function fetchLicense() {
+  if (licenseBusy.value) return;
+  licenseBusy.value = true;
+  licenseStatus.value = '';
+  try {
+    const url = licenseRelayUrl.value.trim();
+    if (!url) throw new Error('relay URL required');
+    const ts = Math.floor(Date.now() / 1000);
+    const grant = await props.api.fetchLicense(url, ts, nonce(), null);
+    licenseStatus.value = props.api.t('license_grant_ok')
+      .replace('{plan}', grant.plan)
+      .replace('{until}', when(grant.paid_until));
+  } catch (e) {
+    licenseStatus.value = props.api.t('license_grant_fail') + ': ' + (e?.message ?? e);
+  } finally {
+    licenseBusy.value = false;
+  }
+}
 </script>
 
 <template>
@@ -157,6 +183,31 @@ async function acceptLink() {
         <p class="wall-body">{{ post.post?.post?.body }}</p>
         <time class="muted">{{ when(post.post?.post?.ts) }}</time>
       </article>
+    </div>
+
+    <div class="card">
+      <h2>{{ api.t('license_title') }}</h2>
+      <p class="muted hint">{{ api.t('license_hint') }}</p>
+      <div class="row">
+        <span class="muted">{{ api.t('license_status') }}</span>
+        <span v-if="state.licenseActive && state.license">
+          {{ api.t('license_active') }} {{ when(state.license.paid_until) }}
+        </span>
+        <span v-else class="muted">{{ api.t('license_inactive') }}</span>
+      </div>
+      <div v-if="state.license" class="row detail">
+        <span class="muted">{{ api.t('license_plan') }}</span>
+        <span>{{ state.license.plan }}</span>
+      </div>
+      <div class="row">
+        <input v-model="licenseRelayUrl" class="link-input" placeholder="https://relay.example.org"
+               autocomplete="off" spellcheck="false" />
+        <button class="btn" :disabled="licenseBusy || !licenseRelayUrl.trim()" @click="fetchLicense">
+          {{ licenseBusy ? api.t('create_encrypting') : api.t('license_request') }}
+        </button>
+      </div>
+      <p class="muted hint">{{ api.t('license_request_hint') }}</p>
+      <p v-if="licenseStatus" class="muted">{{ licenseStatus }}</p>
     </div>
 
     <div class="card">

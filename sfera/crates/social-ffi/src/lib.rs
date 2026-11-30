@@ -2762,15 +2762,13 @@ fn social_license(state: tauri::State<'_, SferaState>) -> Result<Option<LicenseG
 pub struct FetchLicenseRequest {
     pub v: u8,
     pub base_url: String,
-    pub device_seed: String,
-    pub device_fp: String,
     pub ts: u64,
     pub nonce: String,
     pub device_cert: Option<social_device::DeviceCert>,
 }
 
-/// Запросить лицензию у релея: подпись в social-license, HTTP здесь.
-/// Ответ разбирается parse_grant; живая лицензия сохраняется в app.
+/// Запросить лицензию у релея: подпись ключом устройства (identity в app),
+/// fingerprint вычисляется из того же ключа. HTTP здесь, форма — social-license.
 #[tauri::command]
 fn social_fetch_license(
     state: tauri::State<'_, SferaState>,
@@ -2781,9 +2779,12 @@ fn social_fetch_license(
         return Err(CommandError::input("relay URL must be HTTP(S)"));
     }
     let request = state.call(|app| {
+        let device_seed = app.identity().signing_seed().to_string();
+        let device_fp = social_model::post::public_key_hex(&device_seed)
+            .map_err(CommandError::input)?;
         app.license_request(
-            &req.device_seed,
-            &req.device_fp,
+            &device_seed,
+            &device_fp,
             req.ts,
             &req.nonce,
             req.device_cert,
