@@ -1,0 +1,13 @@
+{
+  "message": "sfera-license:v1\u0000{\"account\":\"cecc1507dc1ddd7295951c290888f095adb9044d1b73d696e6df065d683bd4fc\",\"device\":\"fp-1\",\"nonce\":\"n-contract-1\",\"ts\":1764400000,\"v\":1}",
+  "note": "Контракт формы запроса лицензии: домен + канонический JSON (JCS). Читается тестами релея и Sfera — обе стороны обязаны подписывать одни и те же байты.",
+  "payload": {
+    "account": "cecc1507dc1ddd7295951c290888f095adb9044d1b73d696e6df065d683bd4fc",
+    "device": "fp-1",
+    "nonce": "n-contract-1",
+    "ts": 1764400000,
+    "v": 1
+  },
+  "seed": "0100000000000000000000000000000000000000000000000000000000000000",
+  "sig": "01719af833aa188b1b4dd98f5fc2dbbcff3a7cd6629cfdeedcb509704323c2b727a50c6cd8150b9a23311fa0f59239a2a9ab308b047e27328fdd63c3dd00890d"
+}

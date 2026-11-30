@@ -18,6 +18,7 @@ members = [
     "crates/social-upload",
     "crates/social-library",
     "crates/social-device",
+    "crates/social-license",
     "crates/social-link",
     "crates/social-repo",
     "crates/social-history",

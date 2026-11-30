@@ -8,11 +8,12 @@
 // сломанной проверке.
 //
 // Мутируем: обе границы окна метки времени, одноразовость nonce и его чистку,
-// отзыв и домен сертификата, привязку подписи к аккаунту/устройству/времени,
-// а также то, что подписывает именно ключ УСТРОЙСТВА из сертификата.
+// отзыв и домен сертификата, версию формы, состав подписываемого сообщения
+// (домен, JSON, нормализация полей) и то, что подписывает именно ключ
+// УСТРОЙСТВА из сертификата.
 //
 // Что осталось неизмеримым осознанно: сравнение `device_pub` с ключом аккаунта
-// (`ForeignDevice`) — это защита от бессмысленного сертификата «сам себе», а не
+// (`ForeignDevice`) — защита от бессмысленного сертификата «сам себе», а не
 // граница доступа: подпись аккаунта и так проходит по первой ветке. Форма
 // ключей (`BadKey`) — её ловит сам парсер, а не тест-сценарий.
 export default {
@@ -41,21 +42,27 @@ export default {
       replacement: '    if paid_until <= now {' },
     { name: 'устройство проверяется ключом аккаунта (сертификат ничего не разрешает)',
       pattern: '            verify_signature(&device_pub, &message, sig_hex)?;',
-      replacement: '            verify_signature(account_pub, &message, sig_hex)?;' },
+      replacement: '            verify_signature(&payload.account, &message, sig_hex)?;' },
     { name: 'отозванный сертификат устройства принимается',
       pattern: '        if self.payload.revoked {',
       replacement: '        if false {' },
     { name: 'сертификат проверяется доменом лицензии (подписи двух протоколов смешались)',
       pattern: '        input.extend_from_slice(DEVICE_DOMAIN);',
       replacement: '        input.extend_from_slice(LICENSE_DOMAIN);' },
-    { name: 'подпись не привязана к устройству (fp не входит в сообщение)',
-      pattern: '    buf.extend_from_slice(device_fp.trim().to_ascii_lowercase().as_bytes());',
-      replacement: '    buf.push(0);' },
-    { name: 'подпись не привязана к аккаунту (одной подписью можно назваться другим)',
-      pattern: '    buf.extend_from_slice(account_pub.trim().to_ascii_lowercase().as_bytes());',
-      replacement: '    buf.push(0);' },
-    { name: 'метка времени не входит в сообщение (свежесть проверять не на чем)',
-      pattern: '    buf.extend_from_slice(ts.to_string().as_bytes());',
-      replacement: '    buf.push(0);' },
+    { name: 'версия формы не проверяется (запрос чужой версии разбирается наугад)',
+      pattern: '    if payload.v != LICENSE_VERSION {',
+      replacement: '    if false {' },
+    { name: 'домен не входит в сообщение (подпись лицензии = подпись любого другого запроса)',
+      pattern: '    buf.extend_from_slice(LICENSE_DOMAIN);',
+      replacement: '    buf.clear();' },
+    { name: 'полезная нагрузка не входит в сообщение (подписывается пустота)',
+      pattern: '    buf.extend_from_slice(&json);',
+      replacement: '    let _ = &json;' },
+    { name: 'ключ аккаунта не нормализуется (тот же аккаунт в верхнем регистре — другая форма)',
+      pattern: '            account: account.trim().to_ascii_lowercase(),',
+      replacement: '            account: account.trim().to_string(),' },
+    { name: 'устройство не нормализуется (fp в другом регистре не проходит)',
+      pattern: '            device: device.trim().to_ascii_lowercase(),',
+      replacement: '            device: device.trim().to_string(),' },
   ],
 };

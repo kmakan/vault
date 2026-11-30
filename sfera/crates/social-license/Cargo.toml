@@ -1,0 +1,17 @@
+[package]
+name = "social-license"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Vault Sfera: лицензия проекта — запрос к релею по сертификату устройства"
+
+[dependencies]
+social-model = { path = "../social-model" }
+social-device = { path = "../social-device" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+# Фикстура контракта читается из docs/ — это данные, а не зависимость.
+hex = "0.4"

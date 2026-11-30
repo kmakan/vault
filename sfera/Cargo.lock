@@ -3614,6 +3614,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "social-license"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "social-device",
+ "social-model",
+]
+
+[[package]]
 name = "social-link"
 version = "0.1.0"
 dependencies = [

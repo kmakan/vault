@@ -59,24 +59,56 @@ pub enum LicenseError {
     RevokedDevice,
     /// Сертификат подписан другим аккаунтом или подменяет ключ устройства.
     ForeignDevice,
+    /// Версия формы запроса неизвестна.
+    BadVersion,
 }
 
-/// Что подписывает клиент. Поля — части одного сообщения, а не JSON: формат
-/// должен быть воспроизводим и на клиенте, и здесь без общего сериализатора.
+/// Версия формы запроса. Неизвестная версия — отказ, а не «попробуем
+/// разобрать как получится»: подпись проверяется по известной форме.
+pub const LICENSE_VERSION: u8 = 1;
+
+/// Что подписывает клиент.
 ///
-/// Разделитель NUL: `nonce` и `fp` валидируются так, что NUL в них не
-/// попадает, поэтому склейка не даёт двух разных сообщений с одними байтами.
+/// Форма — канонический JSON (JCS, RFC 8785) с доменом, как у поста, профиля
+/// и сертификата устройства. Это принципиально: клиент подписывает ТУ ЖЕ форму
+/// (`social_model::post::sign_with_domain`), и порядок полей, пробелы и
+/// реализация сериализатора не могут разойтись между приложениями.
+/// Контракт закреплён фикстурой `docs/design/license-contract.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LicensePayload {
+    /// Версия формы (сейчас 1).
+    pub v: u8,
+    /// Публичный ключ аккаунта-владельца лицензии (hex, 32 байта).
+    pub account: String,
+    /// Когда подписан запрос (unix-сек).
+    pub ts: u64,
+    /// Одноразовый nonce.
+    pub nonce: String,
+    /// fingerprint устройства, которому нужен токен.
+    pub device: String,
+}
+
+impl LicensePayload {
+    /// Собрать payload с нормализованными полями (ключи — нижний регистр).
+    #[must_use]
+    pub fn new(account: &str, ts: u64, nonce: &str, device: &str) -> Self {
+        Self {
+            v: LICENSE_VERSION,
+            account: account.trim().to_ascii_lowercase(),
+            ts,
+            nonce: nonce.trim().to_string(),
+            device: device.trim().to_ascii_lowercase(),
+        }
+    }
+}
+
+/// Байты, которые подписываются: домен лицензии ‖ канонический JSON payload.
 #[must_use]
-pub fn challenge(account_pub: &str, ts: u64, nonce: &str, device_fp: &str) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(64 + account_pub.len() + nonce.len() + device_fp.len() + 32);
+pub fn message(payload: &LicensePayload) -> Vec<u8> {
+    let json = serde_jcs::to_vec(payload).unwrap_or_default();
+    let mut buf = Vec::with_capacity(LICENSE_DOMAIN.len() + json.len());
     buf.extend_from_slice(LICENSE_DOMAIN);
-    buf.extend_from_slice(account_pub.trim().to_ascii_lowercase().as_bytes());
-    buf.push(0);
-    buf.extend_from_slice(ts.to_string().as_bytes());
-    buf.push(0);
-    buf.extend_from_slice(nonce.trim().as_bytes());
-    buf.push(0);
-    buf.extend_from_slice(device_fp.trim().to_ascii_lowercase().as_bytes());
+    buf.extend_from_slice(&json);
     buf
 }
 
@@ -165,23 +197,23 @@ pub enum Signer {
 /// Сертификат есть — подпись обязана быть ключом УСТРОЙСТВА из сертификата
 /// (Sfera): иначе сертификат был бы не нужен вовсе.
 pub fn verify_proof(
-    account_pub: &str,
-    ts: u64,
-    nonce: &str,
-    device_fp: &str,
+    payload: &LicensePayload,
     sig_hex: &str,
     device_cert: Option<&DeviceCert>,
 ) -> Result<Signer, LicenseError> {
-    key_bytes(account_pub)?;
-    let message = challenge(account_pub, ts, nonce, device_fp);
+    if payload.v != LICENSE_VERSION {
+        return Err(LicenseError::BadVersion);
+    }
+    key_bytes(&payload.account)?;
+    let message = message(payload);
     match device_cert {
         None => {
-            verify_signature(account_pub, &message, sig_hex)?;
+            verify_signature(&payload.account, &message, sig_hex)?;
             Ok(Signer::Account)
         }
         Some(cert) => {
-            let device_pub = cert.verify(account_pub)?;
-            if device_pub.trim().eq_ignore_ascii_case(account_pub.trim()) {
+            let device_pub = cert.verify(&payload.account)?;
+            if device_pub.trim().eq_ignore_ascii_case(payload.account.trim()) {
                 // Сертификат, выданный самому аккаунту, ничего не добавляет и
                 // маскирует ошибку клиента: пусть подписывает как аккаунт.
                 return Err(LicenseError::ForeignDevice);
@@ -281,110 +313,142 @@ mod tests {
         DeviceCert { payload, sig_hex: sign(account_seed, &input) }
     }
 
+    fn payload(ts: u64, nonce: &str, device: &str) -> LicensePayload {
+        LicensePayload::new(&public(ACCOUNT), ts, nonce, device)
+    }
+
     #[test]
-    fn challenge_binds_account_clock_nonce_and_device() {
-        let base = challenge(&public(ACCOUNT), 1_000, "abc", "fp-1");
-        assert_ne!(base, challenge(&public(OTHER), 1_000, "abc", "fp-1"));
-        assert_ne!(base, challenge(&public(ACCOUNT), 1_001, "abc", "fp-1"));
-        assert_ne!(base, challenge(&public(ACCOUNT), 1_000, "abd", "fp-1"));
-        assert_ne!(base, challenge(&public(ACCOUNT), 1_000, "abc", "fp-2"));
+    fn message_binds_account_clock_nonce_and_device() {
+        let base = message(&payload(1_000, "abc", "fp-1"));
+        assert_ne!(base, message(&LicensePayload::new(&public(OTHER), 1_000, "abc", "fp-1")));
+        assert_ne!(base, message(&payload(1_001, "abc", "fp-1")));
+        assert_ne!(base, message(&payload(1_000, "abd", "fp-1")));
+        assert_ne!(base, message(&payload(1_000, "abc", "fp-2")));
         assert!(base.starts_with(LICENSE_DOMAIN));
+        // Регистр ключа и устройства не создаёт второй формы: клиент может
+        // прислать hex в верхнем регистре, подпись обязана сойтись.
+        assert_eq!(
+            base,
+            message(&LicensePayload::new(
+                &public(ACCOUNT).to_uppercase(),
+                1_000,
+                " abc ",
+                "FP-1"
+            ))
+        );
+    }
+
+    /// Форма сообщения — канонический JSON, а не склейка строк: подпись,
+    /// посчитанная ядром Sfera (`social_model::post`), обязана сходиться.
+    /// Фикстура — общий контракт обоих приложений.
+    #[test]
+    fn message_matches_the_shared_contract_fixture() {
+        let raw = std::fs::read_to_string("../docs/design/license-contract.json")
+            .expect("contract fixture");
+        let doc: serde_json::Value = serde_json::from_str(&raw).expect("fixture json");
+        let p: LicensePayload =
+            serde_json::from_value(doc["payload"].clone()).expect("fixture payload");
+        assert_eq!(
+            String::from_utf8(message(&p)).unwrap(),
+            doc["message"].as_str().expect("fixture message")
+        );
+        let seed = doc["seed"].as_str().expect("fixture seed");
+        let sig = doc["sig"].as_str().expect("fixture sig");
+        assert_eq!(sign(seed, &message(&p)), sig, "подпись фикстуры");
+        assert_eq!(verify_proof(&p, sig, None), Ok(Signer::Account));
     }
 
     #[test]
     fn account_signature_is_accepted() {
-        let account = public(ACCOUNT);
-        let msg = challenge(&account, 1_000, "nonce-1", "fp-1");
-        let sig = sign(ACCOUNT, &msg);
-        assert_eq!(
-            verify_proof(&account, 1_000, "nonce-1", "fp-1", &sig, None),
-            Ok(Signer::Account)
-        );
+        let p = payload(1_000, "nonce-1", "fp-1");
+        let sig = sign(ACCOUNT, &message(&p));
+        assert_eq!(verify_proof(&p, &sig, None), Ok(Signer::Account));
+    }
+
+    #[test]
+    fn unknown_version_is_rejected() {
+        let mut p = payload(1_000, "nonce-1", "fp-1");
+        p.v = 2;
+        let sig = sign(ACCOUNT, &message(&p));
+        assert_eq!(verify_proof(&p, &sig, None), Err(LicenseError::BadVersion));
     }
 
     #[test]
     fn foreign_key_cannot_sign_for_the_account() {
-        let account = public(ACCOUNT);
-        let msg = challenge(&account, 1_000, "nonce-1", "fp-1");
-        let sig = sign(OTHER, &msg);
+        let p = payload(1_000, "nonce-1", "fp-1");
+        let sig = sign(OTHER, &message(&p));
         assert_eq!(
-            verify_proof(&account, 1_000, "nonce-1", "fp-1", &sig, None),
+            verify_proof(&p, &sig, None),
             Err(LicenseError::BadSignature)
         );
     }
 
     #[test]
     fn device_certificate_authorises_the_device_key_only() {
-        let account = public(ACCOUNT);
+        let p = payload(1_000, "nonce-1", "fp-1");
         let cert = cert(ACCOUNT, DEVICE);
-        let msg = challenge(&account, 1_000, "nonce-1", "fp-1");
-        let by_device = sign(DEVICE, &msg);
-        assert_eq!(
-            verify_proof(&account, 1_000, "nonce-1", "fp-1", &by_device, Some(&cert)),
-            Ok(Signer::Device)
-        );
+        let by_device = sign(DEVICE, &message(&p));
+        assert_eq!(verify_proof(&p, &by_device, Some(&cert)), Ok(Signer::Device));
         // Подпись ключом аккаунта при предъявленном сертификате не проходит:
         // сертификат затем и нужен, чтобы подписывало устройство.
-        let by_account = sign(ACCOUNT, &msg);
+        let by_account = sign(ACCOUNT, &message(&p));
         assert_eq!(
-            verify_proof(&account, 1_000, "nonce-1", "fp-1", &by_account, Some(&cert)),
+            verify_proof(&p, &by_account, Some(&cert)),
             Err(LicenseError::BadSignature)
         );
         // Другой ключ устройства — тоже нет.
-        let by_other = sign(OTHER, &msg);
+        let by_other = sign(OTHER, &message(&p));
         assert_eq!(
-            verify_proof(&account, 1_000, "nonce-1", "fp-1", &by_other, Some(&cert)),
+            verify_proof(&p, &by_other, Some(&cert)),
             Err(LicenseError::BadSignature)
         );
     }
 
     #[test]
     fn certificate_of_another_account_is_rejected() {
-        let account = public(ACCOUNT);
+        let p = payload(1_000, "nonce-1", "fp-1");
         let cert = cert(OTHER, DEVICE);
-        let msg = challenge(&account, 1_000, "nonce-1", "fp-1");
-        let sig = sign(DEVICE, &msg);
+        let sig = sign(DEVICE, &message(&p));
         assert_eq!(
-            verify_proof(&account, 1_000, "nonce-1", "fp-1", &sig, Some(&cert)),
+            verify_proof(&p, &sig, Some(&cert)),
             Err(LicenseError::BadSignature)
         );
     }
 
     #[test]
     fn revoked_certificate_is_rejected() {
-        let account = public(ACCOUNT);
+        let p = payload(1_000, "nonce-1", "fp-1");
         let mut cert = cert(ACCOUNT, DEVICE);
         cert.payload.revoked = true;
         let json = serde_jcs::to_vec(&cert.payload).unwrap();
         let mut input = DEVICE_DOMAIN.to_vec();
         input.extend_from_slice(&json);
         cert.sig_hex = sign(ACCOUNT, &input);
-        let msg = challenge(&account, 1_000, "nonce-1", "fp-1");
-        let sig = sign(DEVICE, &msg);
+        let sig = sign(DEVICE, &message(&p));
         assert_eq!(
-            verify_proof(&account, 1_000, "nonce-1", "fp-1", &sig, Some(&cert)),
+            verify_proof(&p, &sig, Some(&cert)),
             Err(LicenseError::RevokedDevice)
         );
     }
 
     #[test]
     fn certificate_for_the_account_itself_is_not_a_device_proof() {
-        let account = public(ACCOUNT);
+        let p = payload(1_000, "nonce-1", "fp-1");
         let cert = cert(ACCOUNT, ACCOUNT);
-        let msg = challenge(&account, 1_000, "nonce-1", "fp-1");
-        let sig = sign(ACCOUNT, &msg);
+        let sig = sign(ACCOUNT, &message(&p));
         assert_eq!(
-            verify_proof(&account, 1_000, "nonce-1", "fp-1", &sig, Some(&cert)),
+            verify_proof(&p, &sig, Some(&cert)),
             Err(LicenseError::ForeignDevice)
         );
     }
 
     #[test]
     fn signature_is_bound_to_device_fp() {
-        let account = public(ACCOUNT);
-        let sig = sign(ACCOUNT, &challenge(&account, 1_000, "nonce-1", "fp-1"));
+        let p = payload(1_000, "nonce-1", "fp-1");
+        let sig = sign(ACCOUNT, &message(&p));
+        let other_device = payload(1_000, "nonce-1", "fp-2");
         assert_eq!(
-            verify_proof(&account, 1_000, "nonce-1", "fp-2", &sig, None),
+            verify_proof(&other_device, &sig, None),
             Err(LicenseError::BadSignature)
         );
     }
@@ -424,3 +488,5 @@ mod tests {
         assert_eq!(status("pro", 2_000, true, 1_000), None);
     }
 }
+
+

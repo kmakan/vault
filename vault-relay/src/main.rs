@@ -3059,7 +3059,8 @@ fn license_proof(
     if !license::fresh(ts, now()) {
         return Err(err(StatusCode::BAD_REQUEST, "stale request"));
     }
-    if license::verify_proof(&account, ts, nonce, &fp, sig, cert).is_err() {
+    let payload = license::LicensePayload::new(&account, ts, nonce, &fp);
+    if license::verify_proof(&payload, sig, cert).is_err() {
         return Err(err(StatusCode::UNAUTHORIZED, "bad proof"));
     }
     // nonce сжигается только после проверки подписи: иначе мусорный запрос
@@ -6599,15 +6600,20 @@ mod tests {
         hex::encode(sk.sign(msg).to_bytes())
     }
 
+    /// Байты запроса лицензии — та же форма, что подписывает клиент
+    /// (домен + канонический JSON payload).
+    fn lic_message(account: &str, ts: u64, nonce: &str, fp: &str) -> Vec<u8> {
+        vault_relay::license::message(&vault_relay::license::LicensePayload::new(
+            account, ts, nonce, fp,
+        ))
+    }
+
     /// Запрос лицензии, подписанный ключом аккаунта.
     fn license_req(account_seed: &str, fp: &str) -> LicenseReq {
         let account = pub_of(account_seed);
         let ts = now();
         let nonce = format!("n-{:016x}", rand::random::<u64>());
-        let sig = sig_of(
-            account_seed,
-            &vault_relay::license::challenge(&account, ts, &nonce, fp),
-        );
+        let sig = sig_of(account_seed, &lic_message(&account, ts, &nonce, fp));
         LicenseReq {
             account_pub: account,
             ts,
@@ -6783,10 +6789,7 @@ mod tests {
         let ts = now();
         let nonce = "n-device-1".to_string();
         let fp = "fp-sfera";
-        let sig = sig_of(
-            DEVICE_SEED,
-            &vault_relay::license::challenge(&account, ts, &nonce, fp),
-        );
+        let sig = sig_of(DEVICE_SEED, &lic_message(&account, ts, &nonce, fp));
         let resp = relay_license(
             State(app.clone()),
             Json(LicenseReq {
@@ -6819,10 +6822,7 @@ mod tests {
         let account = pub_of(ACCOUNT_SEED);
         let ts = now();
         let nonce = "n-bind-1".to_string();
-        let sig = sig_of(
-            ACCOUNT_SEED,
-            &vault_relay::license::challenge(&account, ts, &nonce, "fp-vault"),
-        );
+        let sig = sig_of(ACCOUNT_SEED, &lic_message(&account, ts, &nonce, "fp-vault"));
         let resp = relay_license_bind(
             State(app.clone()),
             Json(LicenseBindReq {
@@ -6858,10 +6858,7 @@ mod tests {
         let account = pub_of(OTHER_SEED);
         let ts = now();
         let nonce = "n-bind-2".to_string();
-        let sig = sig_of(
-            OTHER_SEED,
-            &vault_relay::license::challenge(&account, ts, &nonce, "fp-vault"),
-        );
+        let sig = sig_of(OTHER_SEED, &lic_message(&account, ts, &nonce, "fp-vault"));
         let resp = relay_license_bind(
             State(app),
             Json(LicenseBindReq {
