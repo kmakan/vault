@@ -74,4 +74,23 @@ for (const method of staffAppMethods) {
   }
 }
 
-console.log('OK: заказы и сотрудники — bridge + app контракт соблюдён');
+// 5. Доставка постов: аналитика — единственное место, где автор узнаёт,
+//    что часть книги контактов пост не получит. Без команды в мосте экран
+//    молча показывает «всё доставлено».
+const deliveryCommands = ['deliveryReports', 'deliveryReport', 'deliverySetDetailed', 'deliveryEnabled'];
+for (const cmd of deliveryCommands) {
+  if (!bridgeSrc.includes(`${cmd}:`)) {
+    fail(`команда ${cmd} отсутствует в bridge.js COMMANDS`);
+  }
+  if (!bridgeSrc.includes(`${cmd}(`)) {
+    fail(`метод bridge ${cmd}( не найден`);
+  }
+}
+const deliveryAppMethods = ['loadDeliveryReports(', 'loadDeliveryReport(', 'setDeliveryDetailed('];
+for (const method of deliveryAppMethods) {
+  if (!appSrc.includes(method)) {
+    fail(`метод app ${method} не найден`);
+  }
+}
+
+console.log('OK: заказы, сотрудники и доставка — bridge + app контракт соблюдён');

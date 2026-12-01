@@ -21,6 +21,7 @@ mod profile_publish;
 mod profile_receive;
 mod discussion;
 mod post_delivery;
+mod delivery_report;
 use social_sync::{ingest, DrainReport, Outbox, Quota, QuotaError, RetryPolicy};
 use storage_api::BlobStore;
 
@@ -34,6 +35,7 @@ pub use social_post::{MediaRef, PostAudience, SignedPost};
 pub use social_profile::{AvatarRef, ProfileLink, SignedProfile};
 pub use social_profile::UpsertOutcome as ProfileUpsertOutcome;
 pub use social_rights::{Access, Audience, Role};
+pub use delivery_report::{DeliveryBook, DeliveryReport, RecipientOutcome, RecipientStatus};
 pub use social_sync::{OutboxItem, SyncReport};
 pub use storage_api::{StoreCaps, StoreKind};
 
@@ -99,6 +101,8 @@ pub struct SferaApp {
     staff: social_staff::StaffBook,
     audit: Vec<social_staff::SignedAuditEntry>,
     receipts: Vec<social_receipt::SignedPaymentReceipt>,
+    /// Отчёт о доставке собственных постов: только знание отправителя.
+    delivery: DeliveryBook,
     /// Требовать квитанцию провайдера для выполнения заказа.
     ///
     /// По умолчанию выключено: личная продажа «наличными» закрывается
@@ -147,6 +151,7 @@ impl SferaApp {
             staff: social_staff::StaffBook::new(),
             audit: Vec::new(),
             receipts: Vec::new(),
+            delivery: DeliveryBook::new(),
             require_receipt: false,
         }
     }
@@ -1081,6 +1086,40 @@ impl SferaApp {
             self.receipts.push(receipt);
         }
         Ok(())
+    }
+
+    /// Включить/выключить поимённую аналитику доставки (opt-in).
+    ///
+    /// Выключение стирает уже собранные имена: согласие, действующее только
+    /// на будущее, оставляет у продавца всё, что собрано раньше.
+    pub fn set_delivery_analytics(&mut self, detailed: bool) {
+        self.delivery.set_detailed(detailed);
+    }
+
+    #[must_use]
+    pub fn delivery_analytics_enabled(&self) -> bool {
+        self.delivery.detailed()
+    }
+
+    /// Отчёты о доставке собственных постов, свежие первыми.
+    #[must_use]
+    pub fn delivery_reports(&self) -> Vec<DeliveryReport> {
+        self.delivery.reports()
+    }
+
+    #[must_use]
+    pub fn delivery_report(&self, post_id: &str) -> Option<DeliveryReport> {
+        self.delivery.report(post_id)
+    }
+
+    /// Итог: (поставлено в очередь, без материала, ошибок).
+    #[must_use]
+    pub fn delivery_totals(&self) -> (usize, usize, usize) {
+        self.delivery.totals()
+    }
+
+    pub(crate) fn record_delivery(&mut self, report: DeliveryReport) {
+        self.delivery.record(report);
     }
 
     /// Отметить выполнение (Fulfilled) продавцом.

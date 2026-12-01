@@ -152,6 +152,7 @@ impl SferaState {
             app.audit_snapshot(),
             app.receipts_snapshot(),
             app.require_receipt_enabled(),
+            app.delivery_analytics_enabled(),
         )
         .map_err(CommandError::from)
     }
@@ -3049,6 +3050,78 @@ fn social_staff_seats(
     })
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DeliveryRecipientDto {
+    pub fp: String,
+    pub outcome: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DeliveryReportDto {
+    pub v: u8,
+    pub post_id: String,
+    pub ts: u64,
+    pub sealed: usize,
+    pub skipped: usize,
+    pub failed: usize,
+    pub delivered_percent: Option<u32>,
+    pub has_problems: bool,
+    /// Пуст, если поимённая аналитика выключена.
+    pub recipients: Vec<DeliveryRecipientDto>,
+}
+
+fn delivery_report_dto(report: social_app::DeliveryReport) -> DeliveryReportDto {
+    DeliveryReportDto {
+        v: API_VERSION,
+        delivered_percent: report.delivered_percent(),
+        has_problems: report.has_problems(),
+        post_id: report.post_id,
+        ts: report.ts,
+        sealed: report.sealed,
+        skipped: report.skipped,
+        failed: report.failed,
+        recipients: report
+            .recipients
+            .into_iter()
+            .map(|r| DeliveryRecipientDto {
+                fp: r.fp,
+                outcome: r.outcome.as_str().to_string(),
+            })
+            .collect(),
+    }
+}
+
+#[tauri::command]
+fn social_delivery_reports(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<DeliveryReportDto>, CommandError> {
+    state.call(|app| Ok(app.delivery_reports().into_iter().map(delivery_report_dto).collect()))
+}
+
+#[tauri::command]
+fn social_delivery_report(
+    state: tauri::State<'_, SferaState>,
+    post_id: String,
+) -> Result<Option<DeliveryReportDto>, CommandError> {
+    state.call(|app| Ok(app.delivery_report(&post_id).map(delivery_report_dto)))
+}
+
+#[tauri::command]
+fn social_delivery_set_detailed(
+    state: tauri::State<'_, SferaState>,
+    enabled: bool,
+) -> Result<bool, CommandError> {
+    state.call(|app| {
+        app.set_delivery_analytics(enabled);
+        Ok(app.delivery_analytics_enabled())
+    })
+}
+
+#[tauri::command]
+fn social_delivery_enabled(state: tauri::State<'_, SferaState>) -> Result<bool, CommandError> {
+    state.call(|app| Ok(app.delivery_analytics_enabled()))
+}
+
 #[tauri::command]
 fn social_order_attach_receipt(
     state: tauri::State<'_, SferaState>,
@@ -3563,6 +3636,10 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_staff_role,
         social_staff_seats,
         social_audit_log,
+        social_delivery_reports,
+        social_delivery_report,
+        social_delivery_set_detailed,
+        social_delivery_enabled,
     ]
 }
 
@@ -4398,7 +4475,7 @@ mod tests {
             ).unwrap(),
         ).unwrap();
         st.call(|app| { app.receive_profile(signed.clone())?; Ok(()) }).unwrap();
-        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false).unwrap();
+        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false, false).unwrap();
         assert!(dir.path().join(persistence::FILE).exists());
 
         let restored = SferaState::new(

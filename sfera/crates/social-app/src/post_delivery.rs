@@ -30,6 +30,9 @@ pub fn publish(
             let plaintext = social_post::post_envelope_json(&post)
                 .map_err(|e| AppError::Canonical(e.to_string()))?;
             let batch = social_bridge::seal_for_contacts(&plaintext, sender, &recipients);
+            let skipped_fps = batch.skipped.clone();
+            let mut outcomes = Vec::new();
+            let mut sealed = 0usize;
             for item in batch.sealed {
                 let id = social_post::post_publication_id(&post, &item.to)
                     .map_err(|e| AppError::Canonical(e.to_string()))?;
@@ -38,10 +41,31 @@ pub fn publish(
                 if !item.address.trim().is_empty() {
                     app.outbox_mut().enqueue_envelope(id, item.address, wire, false, now)?;
                 }
+                sealed += 1;
+                outcomes.push(crate::RecipientStatus {
+                    fp: item.to.as_str().to_string(),
+                    outcome: crate::RecipientOutcome::Sealed,
+                });
             }
-            if !batch.skipped.is_empty() {
-                eprintln!("sfera: post recipients without delivery material: {}", batch.skipped.len());
+            for fp in skipped_fps {
+                outcomes.push(crate::RecipientStatus {
+                    fp: fp.as_str().to_string(),
+                    outcome: crate::RecipientOutcome::SkippedNoMaterial,
+                });
             }
+            // Отчёт собирается всегда: даже без согласия на имена автор должен
+            // видеть, что часть книги контактов пост не получит.
+            let post_id = crate::PostId::from_post(&post.post)
+                .map(|id| id.to_hex())
+                .unwrap_or_default();
+            app.record_delivery(crate::DeliveryReport {
+                post_id,
+                ts: now,
+                sealed,
+                skipped: recipients.len().saturating_sub(sealed),
+                failed: 0,
+                recipients: outcomes,
+            });
         }
         // Свой пост виден локально независимо от наличия сети. Входящий путь
         // всё равно проверит подпись и дедупликацию, без особой «доверенной» вставки.

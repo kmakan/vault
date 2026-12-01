@@ -50,6 +50,9 @@ export function createAppState({
     staff: [],
     staffRole: null,
     auditLog: [],
+    // Отчёты о доставке: счётчики всегда, имена — только при согласии.
+    delivery: [],
+    deliveryEnabled: false,
     // Платные каналы: ключи, права и расшифровка остаются в Rust. Пакет
     // доступа — только транспорт для передачи подписчику, открытого ключа
     // в нём нет.
@@ -458,6 +461,26 @@ export function createAppState({
       const receipt = await bridge.orderReceipt(orderId);
       state.receipts = { ...(state.receipts || {}), [orderId]: receipt };
       return receipt;
+    },
+
+    // --- Доставка постов: только знание отправителя, без подтверждений прочтения ---
+
+    async loadDeliveryReports() {
+      state.delivery = await bridge.deliveryReports();
+      state.deliveryEnabled = await bridge.deliveryEnabled();
+      return state.delivery;
+    },
+
+    async loadDeliveryReport(postId) {
+      return bridge.deliveryReport(postId);
+    },
+
+    // Согласие на поимённый разбор. Отзыв стирает уже собранные имена —
+    // это делает ядро, а не UI.
+    async setDeliveryDetailed(enabled) {
+      state.deliveryEnabled = await bridge.deliverySetDetailed(enabled);
+      state.delivery = await bridge.deliveryReports();
+      return state.deliveryEnabled;
     },
 
     async fulfillOrder(orderId, ts) {

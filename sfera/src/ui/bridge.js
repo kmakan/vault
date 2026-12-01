@@ -50,6 +50,10 @@ export const COMMANDS = Object.freeze({
   orderAttachReceipt: 'social_order_attach_receipt',
   orderSetRequireReceipt: 'social_order_set_require_receipt',
   orderReceipt: 'social_order_receipt',
+  deliveryReports: 'social_delivery_reports',
+  deliveryReport: 'social_delivery_report',
+  deliverySetDetailed: 'social_delivery_set_detailed',
+  deliveryEnabled: 'social_delivery_enabled',
   orderFulfill: 'social_order_fulfill',
   orderCancel: 'social_order_cancel',
   orderList: 'social_order_list',
@@ -284,6 +288,22 @@ export function createBridge(invoke) {
 
     orderReceipt(orderId) {
       return invoke(COMMANDS.orderReceipt, { orderId });
+    },
+
+    deliveryReports() {
+      return invoke(COMMANDS.deliveryReports);
+    },
+
+    deliveryReport(postId) {
+      return invoke(COMMANDS.deliveryReport, { postId });
+    },
+
+    deliverySetDetailed(enabled) {
+      return invoke(COMMANDS.deliverySetDetailed, { enabled });
+    },
+
+    deliveryEnabled() {
+      return invoke(COMMANDS.deliveryEnabled);
     },
 
     orderFulfill(orderId, ts) {
