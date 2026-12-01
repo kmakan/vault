@@ -239,3 +239,68 @@ fn headless_event_cannot_seed_an_order() {
     assert_eq!(status, social_orders::OrderStatus::Requested);
     assert_eq!(outcome, social_discussion::EventOutcome::Inserted);
 }
+
+fn signed_accept(order_id: &str, prev: &str, ts: u64) -> social_orders::SignedOrderEvent {
+    social_orders::OrderEventV1::accept(
+        Identity::from_seed(SELLER_SEED).unwrap().author().clone(),
+        order_id.to_string(),
+        ts,
+        vec![],
+        None,
+        prev.to_string(),
+    )
+    .unwrap()
+    .sign(SELLER_SEED)
+    .unwrap()
+}
+
+fn signed_request_from_client(ts: u64) -> social_orders::SignedOrderEvent {
+    social_orders::OrderEventV1::request(
+        Identity::from_seed(CLIENT_SEED).unwrap().author().clone(),
+        None,
+        ts,
+        items(),
+        None,
+        None,
+    )
+    .unwrap()
+    .sign(CLIENT_SEED)
+    .unwrap()
+}
+
+/// «История не доехала» и «цепочка разошлась» — разные диагнозы: первое
+/// лечится догрузкой истории, второе отказом. Оба должны отличаться от
+/// «повтор уже принятого».
+#[test]
+fn missing_predecessor_and_fork_are_distinguished() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seller = app(SELLER_SEED, dir.path());
+
+    let request = signed_request_from_client(1_000);
+    let order_id = request.event.order_id.clone();
+    let request_id = request.id();
+    seller.receive_order_event(request).unwrap();
+
+    // Ссылка на событие, которого получатель никогда не видел.
+    let orphan = signed_accept(&order_id, &"00".repeat(32), 1_050);
+    let err = seller.receive_order_event(orphan).unwrap_err().to_string();
+    assert!(
+        err.contains("unknown predecessor"),
+        "ожидали догрузку истории, получили: {err}"
+    );
+
+    // Первая ветка принимается.
+    let first = signed_accept(&order_id, &request_id, 1_100);
+    seller.receive_order_event(first.clone()).unwrap();
+
+    // Вторая ветка от того же предшественника — расхождение цепочки.
+    let second = signed_accept(&order_id, &request_id, 1_200);
+    let err = seller.receive_order_event(second).unwrap_err().to_string();
+    assert!(err.contains("fork"), "ожидали fork, получили: {err}");
+
+    // Повтор уже принятого события — не ошибка.
+    let (status, outcome) = seller.receive_order_event(first).unwrap();
+    assert_eq!(status, social_orders::OrderStatus::Accepted);
+    assert_eq!(outcome, social_discussion::EventOutcome::Duplicate);
+    assert_eq!(seller.order_history(&order_id).len(), 2, "ветка не разрослась");
+}

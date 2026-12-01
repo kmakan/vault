@@ -126,6 +126,12 @@ pub enum OrderError {
         from: OrderStatus,
         to: OrderStatus,
     },
+    /// Событие ссылается на предшественника, которого у получателя нет:
+    /// лечится догрузкой истории, а не повторной отправкой.
+    MissingPredecessor { expected: String },
+    /// Две разные ветки от одного предшественника: цепочка разошлась,
+    /// и выбор «правильной» — не дело получателя.
+    Fork { prev: String },
     Canonical(String),
 }
 
@@ -141,6 +147,10 @@ impl std::fmt::Display for OrderError {
             Self::BadAuthor(m) => write!(f, "bad author key: {m}"),
             Self::Sign(m) => write!(f, "sign failed: {m}"),
             Self::InvalidSignature => f.write_str("order event signature is invalid"),
+            Self::MissingPredecessor { expected } => {
+                write!(f, "order chain: unknown predecessor {expected}")
+            }
+            Self::Fork { prev } => write!(f, "order chain: fork after {prev}"),
             Self::InvalidTransition { from, to } => {
                 write!(f, "invalid order transition: {from:?} → {to:?}")
             }
@@ -447,6 +457,21 @@ impl OrderQueue {
     /// Добавить событие в очередь.
     pub fn push(&mut self, event: SignedOrderEvent) {
         self.events.push(event);
+    }
+
+    /// Есть ли такое событие в очереди (по id).
+    #[must_use]
+    pub fn knows(&self, event_id: &str) -> bool {
+        self.events.iter().any(|event| event.id() == event_id)
+    }
+
+    /// Есть ли уже событие этого заказа, ссылающееся на `prev`.
+    #[must_use]
+    pub fn has_child_of(&self, order_id: &str, prev: &str) -> bool {
+        self.events.iter().any(|event| {
+            event.event.order_id == order_id
+                && event.event.prev_event_id.as_deref() == Some(prev)
+        })
     }
 
     /// Заявки по метке.

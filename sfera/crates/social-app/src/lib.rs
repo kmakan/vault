@@ -1091,21 +1091,49 @@ impl SferaApp {
         &mut self,
         signed: social_orders::SignedOrderEvent,
     ) -> Result<(social_orders::OrderStatus, social_discussion::EventOutcome), AppError> {
-        if let Some(latest) = self.orders.latest(&signed.event.order_id).cloned() {
-            if latest.id() == signed.id() {
-                return Ok((latest.event.status, social_discussion::EventOutcome::Duplicate));
+        let order_id = signed.event.order_id.clone();
+        // Повтор уже известного события — не ошибка: доставка повторяемая.
+        if self.orders.knows(&signed.id()) {
+            let status = self
+                .orders
+                .latest(&order_id)
+                .map_or(signed.event.status, |latest| latest.event.status);
+            return Ok((status, social_discussion::EventOutcome::Duplicate));
+        }
+        match signed.event.prev_event_id.clone() {
+            None if signed.event.status == social_orders::OrderStatus::Requested => {}
+            None => {
+                // Цепочка начинается только с заявки: подписанный «оплачено»
+                // без заявки выглядел бы как заказ.
+                return Err(AppError::Canonical(
+                    "order chain: unknown predecessor".into(),
+                ));
             }
-            social_orders::verify_transition(&latest, &signed)
-                .map_err(|e| AppError::Canonical(e.to_string()))?;
-        } else if signed.event.status != social_orders::OrderStatus::Requested
-            || signed.event.prev_event_id.is_some()
-        {
-            // Цепочка начинается только с заявки, и заявка не имеет
-            // предшественника. Иначе подписанный «оплачено» без заявки
-            // выглядел бы как заказ, а prev_event_id ссылался бы в пустоту.
-            return Err(AppError::Canonical(
-                "order chain: unknown predecessor".into(),
-            ));
+            Some(prev) => {
+                let Some(latest) = self.orders.latest(&order_id).cloned() else {
+                    return Err(AppError::Canonical(
+                        "order chain: unknown predecessor".into(),
+                    ));
+                };
+                if prev != latest.id() {
+                    // Предшественник есть, но не последний: либо на него уже
+                    // выросла другая ветка (цепочка разошлась), либо наша
+                    // история не доехала до этого события.
+                    if self.orders.has_child_of(&order_id, &prev) {
+                        return Err(AppError::Canonical(
+                            social_orders::OrderError::Fork { prev }.to_string(),
+                        ));
+                    }
+                    return Err(AppError::Canonical(
+                        social_orders::OrderError::MissingPredecessor {
+                            expected: latest.id(),
+                        }
+                        .to_string(),
+                    ));
+                }
+                social_orders::verify_transition(&latest, &signed)
+                    .map_err(|e| AppError::Canonical(e.to_string()))?;
+            }
         }
         let status = signed.event.status;
         self.orders.push(signed);
