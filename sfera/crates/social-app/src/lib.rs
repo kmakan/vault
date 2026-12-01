@@ -98,6 +98,13 @@ pub struct SferaApp {
     orders: social_orders::OrderQueue,
     staff: social_staff::StaffBook,
     audit: Vec<social_staff::SignedAuditEntry>,
+    receipts: Vec<social_receipt::SignedPaymentReceipt>,
+    /// Требовать квитанцию провайдера для выполнения заказа.
+    ///
+    /// По умолчанию выключено: личная продажа «наличными» закрывается
+    /// словом продавца. Включается там, где продавец не хочет верить
+    /// подписи клиента «я оплатил».
+    require_receipt: bool,
 }
 
 impl std::fmt::Debug for SferaApp {
@@ -139,6 +146,8 @@ impl SferaApp {
             orders: social_orders::OrderQueue::new(),
             staff: social_staff::StaffBook::new(),
             audit: Vec::new(),
+            receipts: Vec::new(),
+            require_receipt: false,
         }
     }
 
@@ -955,6 +964,125 @@ impl SferaApp {
         Ok(signed)
     }
 
+    /// Принять квитанцию провайдера и подтвердить оплату заказа.
+    ///
+    /// Квитанция проверяется ключом провайдера, известным снаружи
+    /// (`provider`), и сверяется со счётом: заказ, продавец, сумма. Клиент
+    /// может сколько угодно подписывать «я оплатил» — права это не даёт;
+    /// платёж подтверждает только принявший деньги.
+    pub fn attach_payment_proof(
+        &mut self,
+        order_id: String,
+        receipt: social_receipt::SignedPaymentReceipt,
+        provider: &Author,
+        ts: u64,
+    ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        let invoice = self
+            .orders
+            .history(&order_id)
+            .into_iter()
+            .filter(|e| e.event.status == social_orders::OrderStatus::Invoiced)
+            .next_back()
+            .ok_or_else(|| AppError::Canonical("order has no invoice".into()))?;
+        let invoiced = invoice
+            .event
+            .amount_kopecks
+            .ok_or_else(|| AppError::Canonical("invoice without amount".into()))?;
+        let seller_fp = invoice.event.author.fp.clone();
+        receipt
+            .verify_for_invoice(provider, &order_id, &seller_fp, invoiced)
+            .map_err(|e| AppError::Canonical(format!("payment receipt: {e}")))?;
+
+        // Повтор той же квитанции не должен плодить события.
+        let id = receipt.receipt.receipt_id();
+        if self
+            .receipts
+            .iter()
+            .any(|known| known.receipt.receipt_id() == id)
+        {
+            if let Some(latest) = self.orders.latest(&order_id) {
+                return Ok(latest.clone());
+            }
+        }
+        self.receipts.push(receipt.clone());
+
+        let prev = self
+            .orders
+            .latest(&order_id)
+            .ok_or_else(|| AppError::Canonical("unknown order".into()))?
+            .clone();
+        if prev.event.status == social_orders::OrderStatus::Paid {
+            return Ok(prev);
+        }
+        self.require_transition(&order_id, social_orders::OrderStatus::Paid)?;
+        let mut event = social_orders::OrderEventV1::payment(
+            self.identity.author().clone(),
+            order_id.clone(),
+            ts,
+            invoiced,
+            prev.id(),
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        event.note = Some(format!(
+            "receipt {} {}:{}",
+            receipt.receipt.provider_ref, receipt.receipt.currency, invoiced
+        ));
+        let signed = event
+            .sign(self.identity.signing_seed())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.orders.push(signed.clone());
+        self.log_action(
+            "order.payment",
+            order_id,
+            ts,
+            Some(format!("provider_ref={}", receipt.receipt.provider_ref)),
+        );
+        Ok(signed)
+    }
+
+    /// Требовать квитанцию провайдера для выполнения заказа.
+    pub fn set_require_receipt(&mut self, enabled: bool) {
+        self.require_receipt = enabled;
+    }
+
+    #[must_use]
+    pub fn require_receipt_enabled(&self) -> bool {
+        self.require_receipt
+    }
+
+    /// Квитанция, принятая по этому заказу.
+    #[must_use]
+    pub fn receipt_for(&self, order_id: &str) -> Option<&social_receipt::SignedPaymentReceipt> {
+        self.receipts
+            .iter()
+            .rev()
+            .find(|r| r.receipt.order_id == order_id)
+    }
+
+    /// Snapshot квитанций для персистентности.
+    #[must_use]
+    pub fn receipts_snapshot(&self) -> Vec<social_receipt::SignedPaymentReceipt> {
+        self.receipts.clone()
+    }
+
+    /// Восстановить квитанции из снимка.
+    ///
+    /// Здесь проверяется только форма: подпись требует ключа провайдера,
+    /// которого в снимке нет. Доверие установлено в момент `attach`; снимок
+    /// лишь хранит уже принятое, чтобы продавец видел, чем оплачен заказ.
+    pub fn restore_receipts(
+        &mut self,
+        receipts: Vec<social_receipt::SignedPaymentReceipt>,
+    ) -> Result<(), AppError> {
+        for receipt in receipts {
+            receipt
+                .verify_shape()
+                .map_err(|e| AppError::Canonical(format!("stored receipt: {e}")))?;
+            self.receipts.push(receipt);
+        }
+        Ok(())
+    }
+
     /// Отметить выполнение (Fulfilled) продавцом.
     pub fn fulfill_order(
         &mut self,
@@ -963,6 +1091,13 @@ impl SferaApp {
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
         self.require_order_right(social_staff::StaffAction::Fulfill)?;
         self.require_transition(&order_id, social_orders::OrderStatus::Fulfilled)?;
+        // Если продавец требует квитанцию провайдера, слово клиента «я оплатил»
+        // закрыть заказ не даёт: нужно принятое доказательство оплаты.
+        if self.require_receipt && self.receipt_for(&order_id).is_none() {
+            return Err(AppError::Canonical(
+                "order has no verified payment receipt".into(),
+            ));
+        }
         let prev = self
             .orders
             .latest(&order_id)

@@ -47,6 +47,9 @@ export const COMMANDS = Object.freeze({
   orderAccept: 'social_order_accept',
   orderInvoice: 'social_order_invoice',
   orderPay: 'social_order_pay',
+  orderAttachReceipt: 'social_order_attach_receipt',
+  orderSetRequireReceipt: 'social_order_set_require_receipt',
+  orderReceipt: 'social_order_receipt',
   orderFulfill: 'social_order_fulfill',
   orderCancel: 'social_order_cancel',
   orderList: 'social_order_list',
@@ -262,6 +265,25 @@ export function createBridge(invoke) {
 
     orderPay(orderId, ts, amountKopecks) {
       return invoke(COMMANDS.orderPay, { orderId, ts, amountKopecks });
+    },
+
+    // Квитанция провайдера: принимает её Rust, сверяя ключ провайдера
+    // и сумму со счётом. JS передаёт только то, что получил от провайдера.
+    orderAttachReceipt(orderId, receiptJson, providerPubKeyHex, ts) {
+      return invoke(COMMANDS.orderAttachReceipt, {
+        orderId,
+        receiptJson,
+        providerPubKeyHex,
+        ts,
+      });
+    },
+
+    orderSetRequireReceipt(enabled) {
+      return invoke(COMMANDS.orderSetRequireReceipt, { enabled });
+    },
+
+    orderReceipt(orderId) {
+      return invoke(COMMANDS.orderReceipt, { orderId });
     },
 
     orderFulfill(orderId, ts) {

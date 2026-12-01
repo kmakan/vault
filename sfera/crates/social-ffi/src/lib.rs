@@ -150,6 +150,8 @@ impl SferaState {
             app.business_card().cloned(),
             app.staff_snapshot(),
             app.audit_snapshot(),
+            app.receipts_snapshot(),
+            app.require_receipt_enabled(),
         )
         .map_err(CommandError::from)
     }
@@ -2997,6 +2999,76 @@ fn social_order_pay(
     })
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ReceiptDto {
+    pub v: u8,
+    pub order_id: String,
+    pub provider_ref: String,
+    pub amount_kopecks: u64,
+    pub currency: String,
+    pub paid_at: u64,
+    pub issuer_fp: String,
+    /// Подпись квитанции остаётся в конверте: UI её не проверяет, но
+    /// показывает, что квитанция пришла целиком.
+    pub signed: serde_json::Value,
+}
+
+fn receipt_dto(signed: &social_receipt::SignedPaymentReceipt) -> ReceiptDto {
+    ReceiptDto {
+        v: API_VERSION,
+        order_id: signed.receipt.order_id.clone(),
+        provider_ref: signed.receipt.provider_ref.clone(),
+        amount_kopecks: signed.receipt.amount_kopecks,
+        currency: signed.receipt.currency.clone(),
+        paid_at: signed.receipt.paid_at,
+        issuer_fp: signed.receipt.issuer.fp.as_str().to_string(),
+        signed: serde_json::to_value(signed).unwrap_or(serde_json::Value::Null),
+    }
+}
+
+#[tauri::command]
+fn social_order_attach_receipt(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    receipt_json: String,
+    provider_pub_key_hex: String,
+    ts: u64,
+) -> Result<OrderEventDto, CommandError> {
+    let receipt: social_receipt::SignedPaymentReceipt = serde_json::from_str(&receipt_json)
+        .map_err(|e| CommandError::from(social_app::AppError::Canonical(format!(
+            "payment receipt json: {e}"
+        ))))?;
+    let provider = social_app::Author::from_public_key_hex(&provider_pub_key_hex)
+        .map_err(|e| CommandError::from(social_app::AppError::Canonical(format!(
+            "payment provider key: {e}"
+        ))))?;
+    state.mutate(|app| {
+        let signed = app
+            .attach_payment_proof(order_id, receipt, &provider, ts)
+            .map_err(CommandError::from)?;
+        order_dto(&signed)
+    })
+}
+
+#[tauri::command]
+fn social_order_set_require_receipt(
+    state: tauri::State<'_, SferaState>,
+    enabled: bool,
+) -> Result<bool, CommandError> {
+    state.mutate(|app| {
+        app.set_require_receipt(enabled);
+        Ok(app.require_receipt_enabled())
+    })
+}
+
+#[tauri::command]
+fn social_order_receipt(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+) -> Result<Option<ReceiptDto>, CommandError> {
+    state.call(|app| Ok(app.receipt_for(&order_id).map(receipt_dto)))
+}
+
 #[tauri::command]
 fn social_order_fulfill(
     state: tauri::State<'_, SferaState>,
@@ -3455,6 +3527,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_order_accept,
         social_order_invoice,
         social_order_pay,
+        social_order_attach_receipt,
+        social_order_set_require_receipt,
+        social_order_receipt,
         social_order_fulfill,
         social_order_cancel,
         social_order_list,
@@ -4299,7 +4374,7 @@ mod tests {
             ).unwrap(),
         ).unwrap();
         st.call(|app| { app.receive_profile(signed.clone())?; Ok(()) }).unwrap();
-        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![]).unwrap();
+        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false).unwrap();
         assert!(dir.path().join(persistence::FILE).exists());
 
         let restored = SferaState::new(

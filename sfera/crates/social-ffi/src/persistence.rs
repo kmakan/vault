@@ -39,6 +39,10 @@ struct Stored {
     staff: Vec<SignedStaffGrant>,
     #[serde(default)]
     audit: Vec<SignedAuditEntry>,
+    #[serde(default)]
+    receipts: Vec<social_receipt::SignedPaymentReceipt>,
+    #[serde(default)]
+    require_receipt: bool,
 }
 
 fn path(keys_dir: &Path) -> PathBuf { keys_dir.join(FILE) }
@@ -115,6 +119,8 @@ pub fn load_discussion_at(keys_dir: &Path, app: &mut SferaApp) -> Result<(), App
     app.restore_business_card(stored.business_card);
     app.restore_staff(stored.staff)?;
     app.restore_audit(stored.audit);
+    app.restore_receipts(stored.receipts)?;
+    app.set_require_receipt(stored.require_receipt);
     Ok(())
 }
 
@@ -131,6 +137,8 @@ pub fn save_at(
     business_card: Option<social_business::SignedBusinessCard>,
     staff: Vec<SignedStaffGrant>,
     audit: Vec<SignedAuditEntry>,
+    receipts: Vec<social_receipt::SignedPaymentReceipt>,
+    require_receipt: bool,
 ) -> Result<(), AppError> {
     std::fs::create_dir_all(keys_dir).map_err(|e| AppError::Canonical(e.to_string()))?;
     let path = path(keys_dir);
@@ -147,6 +155,8 @@ pub fn save_at(
         business_card,
         staff,
         audit,
+        receipts,
+        require_receipt,
     })
     .map_err(|e| AppError::Canonical(e.to_string()))?;
     let mut file = std::fs::File::create(&tmp).map_err(|e| AppError::Canonical(e.to_string()))?;

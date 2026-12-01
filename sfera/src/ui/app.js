@@ -437,6 +437,29 @@ export function createAppState({
       return event;
     },
 
+    /** Принять квитанцию провайдера: сумму и ключ сверяет Rust. */
+    async attachPaymentProof(orderId, receiptJson, providerPubKeyHex, ts) {
+      const event = await bridge.orderAttachReceipt(
+        orderId,
+        receiptJson,
+        providerPubKeyHex,
+        ts,
+      );
+      await load('orders', () => bridge.orderList(null, null));
+      return event;
+    },
+
+    async setRequireReceipt(enabled) {
+      state.requireReceipt = await bridge.orderSetRequireReceipt(enabled);
+      return state.requireReceipt;
+    },
+
+    async loadReceipt(orderId) {
+      const receipt = await bridge.orderReceipt(orderId);
+      state.receipts = { ...(state.receipts || {}), [orderId]: receipt };
+      return receipt;
+    },
+
     async fulfillOrder(orderId, ts) {
       const event = await bridge.orderFulfill(orderId, ts);
       await load('orders', () => bridge.orderList(null, null));

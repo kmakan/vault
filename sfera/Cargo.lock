@@ -3394,6 +3394,7 @@ dependencies = [
  "social-orders",
  "social-post",
  "social-profile",
+ "social-receipt",
  "social-rights",
  "social-staff",
  "social-sync",
@@ -3535,6 +3536,7 @@ dependencies = [
  "social-post",
  "social-profile",
  "social-public",
+ "social-receipt",
  "social-rights",
  "social-staff",
  "social-sync",
@@ -3806,6 +3808,17 @@ dependencies = [
  "tokio",
  "tower",
  "ureq",
+]
+
+[[package]]
+name = "social-receipt"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "social-model",
 ]
 
 [[package]]

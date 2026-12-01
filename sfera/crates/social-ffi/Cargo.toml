@@ -41,6 +41,7 @@ social-device = { path = "../social-device" }
 social-business = { path = "../social-business" }
 social-orders = { path = "../social-orders" }
 social-staff = { path = "../social-staff" }
+social-receipt = { path = "../social-receipt" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
