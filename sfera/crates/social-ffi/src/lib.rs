@@ -3052,6 +3052,10 @@ pub struct OrderRequestDto {
     pub items: Vec<social_orders::OrderItem>,
     pub slot: Option<social_orders::TimeSlot>,
     pub note: Option<String>,
+    /// Кому адресована заявка. Без адресата заказ остаётся локальным
+    /// черновиком: `deliver_order` не найдёт вторую сторону.
+    #[serde(default)]
+    pub to: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -3091,17 +3095,35 @@ fn order_dto(
     })
 }
 
+/// Создать заявку из DTO. Отдельная функция, а не тело команды: адресат
+/// (`to`) должен проверяться тестом без `tauri::State`, иначе забытое поле
+/// снова сделает заказ локальным черновиком.
+fn create_order_from_dto(
+    app: &mut SferaApp,
+    req: OrderRequestDto,
+) -> Result<OrderEventDto, CommandError> {
+    check(req.v)?;
+    let OrderRequestDto {
+        v: _,
+        ts,
+        items,
+        slot,
+        note,
+        to,
+    } = req;
+    let to = to.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let signed = app
+        .create_order_to(ts, items, slot, note, to)
+        .map_err(CommandError::from)?;
+    order_dto(app, &signed)
+}
+
 #[tauri::command]
 fn social_order_create(
     state: tauri::State<'_, SferaState>,
     req: OrderRequestDto,
 ) -> Result<OrderEventDto, CommandError> {
-    check(req.v)?;
-    state.mutate(|app| {
-        let signed = app.create_order(req.ts, req.items, req.slot, req.note)
-            .map_err(CommandError::from)?;
-        order_dto(app, &signed)
-    })
+    state.mutate(|app| create_order_from_dto(app, req))
 }
 
 #[tauri::command]
@@ -4064,6 +4086,33 @@ mod tests {
             Quota::new(60, 10_000, 10, 0),
         );
         SferaState::new(app, None)
+    }
+
+    #[test]
+    fn order_request_keeps_addressee() {
+        let st = state();
+        let seller = "aa:bb:cc:dd:ee:ff:00:11:****";
+        let dto = st
+            .mutate(|app| {
+                create_order_from_dto(
+                    app,
+                    OrderRequestDto {
+                        v: API_VERSION,
+                        ts: 1_000,
+                        items: vec![social_orders::OrderItem {
+                            sku: "coffee-1".into(),
+                            quantity: 2,
+                        }],
+                        slot: None,
+                        note: Some("без сахара".into()),
+                        to: Some(seller.into()),
+                    },
+                )
+            })
+            .unwrap();
+        assert_eq!(dto.signed["event"]["to"], seller);
+        assert_eq!(dto.signed["event"]["note"], "без сахара");
+        assert_eq!(dto.items[0].quantity, 2);
     }
 
     #[test]

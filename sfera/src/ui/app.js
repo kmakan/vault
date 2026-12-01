@@ -423,9 +423,11 @@ export function createAppState({
     },
 
     // ── Заявки / заказы / брони ──────────────────────────────────────────
-    async createOrder(items, slot, note, ts) {
+    // `to` — отпечаток продавца: без него заказ остаётся локальным черновиком
+    // и `deliverOrder` не найдёт вторую сторону.
+    async createOrder(items, slot, note, ts, to = null) {
       if (state.apiVersion == null) throw new Error('bridge not initialized');
-      const event = await bridge.orderCreate({ v: state.apiVersion, ts, items, slot, note });
+      const event = await bridge.orderCreate({ v: state.apiVersion, ts, items, slot, note, to });
       await load('orders', () => bridge.orderList(null, null));
       return event;
     },

@@ -236,6 +236,13 @@ const bridge = {
       signed: {},
     }];
   },
+  orderCreate: async (req) => {
+    calls.push({ command: 'order-create', ...req });
+    return {
+      order_id: 'order-new', ts: req.ts, status: 'Requested',
+      amount_kopecks: null, items: req.items, labels: [], allowed: ['deliver', 'history'], signed: {},
+    };
+  },
   orderAccept: async (orderId, ts, labels, autoReply) => {
     calls.push({ command: 'order-accept', orderId, ts, labels, autoReply });
     return { order_id: orderId, status: 'Accepted' };
@@ -607,6 +614,20 @@ check(
 );
 const orderHistory = await api.loadOrderHistory('order-1');
 check(orderHistory[0].status === 'Requested', 'order history comes from Rust');
+const createdOrder = await api.createOrder(
+  [{ sku: 'coffee-1', quantity: 2 }], null, 'без сахара', 1300, 'peer:fp',
+);
+const createCall = calls.find((c) => c.command === 'order-create');
+check(
+  createCall.v === 7 && createCall.to === 'peer:fp',
+  'order creation carries the addressee, not a local draft',
+);
+check(
+  createCall.items[0].sku === 'coffee-1' && createCall.items[0].quantity === 2,
+  'order items passed through',
+);
+check(createCall.note === 'без сахара' && createCall.ts === 1300, 'order note and clock passed through');
+check(createdOrder.order_id === 'order-new', 'created order returned by Rust');
 await api.acceptOrder('order-1', 1200, ['vip'], 'Спасибо');
 let orderCall = calls.find((c) => c.command === 'order-accept');
 check(

@@ -23,9 +23,14 @@ const providerKeySetting = ref('');
 const autoReplyLabel = ref('');
 const autoReplyText = ref('');
 const autoReplies = ref([]);
+const newSeller = ref('');
+const newSku = ref('');
+const newQty = ref('1');
+const newNote = ref('');
 
 const statusFilters = ['Requested', 'Accepted', 'Invoiced', 'Paid', 'Fulfilled', 'Cancelled'];
 const orders = computed(() => props.state.orders ?? []);
+const contacts = computed(() => props.state.contacts ?? []);
 const current = computed(() => orders.value.find((o) => o.order_id === selected.value) ?? null);
 const receipt = computed(() => (selected.value ? props.state.receipts?.[selected.value] : null));
 
@@ -105,6 +110,30 @@ function run(action) {
 
 function now() {
   return Math.floor(Date.now() / 1000);
+}
+
+// Заявка уходит выбранному контакту. SKU и количество — данные формы; цена и
+// допустимость шага остаются за ядром.
+function createRequest() {
+  return run(async () => {
+    const quantity = Number(newQty.value);
+    if (!newSeller.value || !newSku.value.trim() || !Number.isInteger(quantity) || quantity < 1) {
+      return;
+    }
+    const event = await props.api.createOrder(
+      [{ sku: newSku.value.trim(), quantity }],
+      null,
+      newNote.value.trim() || null,
+      now(),
+      newSeller.value,
+    );
+    newSku.value = '';
+    newQty.value = '1';
+    newNote.value = '';
+    selected.value = event.order_id;
+    deliveryReport.value = await props.api.deliverOrder(event.order_id, now());
+    await refresh();
+  });
 }
 
 function accept() {
@@ -237,6 +266,27 @@ function saveAutoReply() {
             {{ api.t('orders_refresh') }}
           </button>
         </div>
+        <form class="card order-form" @submit.prevent="createRequest">
+          <h4>{{ api.t('orders_create_title') }}</h4>
+          <p class="muted">{{ api.t('orders_create_hint') }}</p>
+          <p v-if="!contacts.length" class="muted">{{ api.t('orders_create_no_contacts') }}</p>
+          <select v-model="newSeller" :disabled="!contacts.length">
+            <option value="">{{ api.t('orders_create_seller') }}</option>
+            <option v-for="contact in contacts" :key="contact.fp" :value="contact.fp">
+              {{ contact.fp }}
+            </option>
+          </select>
+          <input v-model="newSku" :placeholder="api.t('orders_create_sku')" />
+          <input v-model="newQty" type="number" min="1" :placeholder="api.t('orders_create_qty')" />
+          <input v-model="newNote" :placeholder="api.t('orders_create_note')" />
+          <button
+            type="submit"
+            class="primary"
+            :disabled="busy || !newSeller || !newSku.trim() || Number(newQty) < 1"
+          >
+            {{ api.t('orders_create_action') }}
+          </button>
+        </form>
         <p v-if="!orders.length" class="muted">{{ api.t('orders_empty') }}</p>
         <button
           v-for="order in orders"
