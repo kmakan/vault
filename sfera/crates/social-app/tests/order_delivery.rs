@@ -190,3 +190,52 @@ fn forged_order_is_rejected_on_receive() {
         "подделка не попала в очередь"
     );
 }
+
+/// Очередь не начинается с середины цепочки: событие, у которого нет
+/// предшественника в истории, — не «первое», а подделка или потерянная
+/// история. Иначе подписанный «оплачено» без заявки выглядел бы заказом.
+#[test]
+fn headless_event_cannot_seed_an_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seller = app(SELLER_SEED, dir.path());
+
+    let accepted = social_orders::OrderEventV1::accept(
+        Identity::from_seed(SELLER_SEED).unwrap().author().clone(),
+        "ab".repeat(32),
+        1_000,
+        vec!["торт".into()],
+        None,
+        "00".repeat(32),
+    )
+    .unwrap()
+    .sign(SELLER_SEED)
+    .unwrap();
+    let err = seller.receive_order_event(accepted).unwrap_err();
+    assert!(
+        format!("{err}").contains("unknown predecessor"),
+        "ожидали отказ по предшественнику, получили: {err}"
+    );
+
+    // Заявка с указанным предшественником — тоже не начало цепочки.
+    let request = social_orders::OrderEventV1::request(
+        Identity::from_seed(CLIENT_SEED).unwrap().author().clone(),
+        None,
+        1_000,
+        items(),
+        None,
+        None,
+    )
+    .unwrap()
+    .sign(CLIENT_SEED)
+    .unwrap();
+    let mut with_prev = request.clone();
+    with_prev.event.prev_event_id = Some("00".repeat(32));
+    // Подпись становится неверной — событие обязано отвалиться на разборе.
+    let parsed = social_orders::parse_envelope_json(&serde_json::to_string(&with_prev).unwrap());
+    assert!(parsed.is_err(), "подмена prev_event_id ломает подпись");
+
+    // А чистая заявка без предшественника — законное начало.
+    let (status, outcome) = seller.receive_order_event(request).unwrap();
+    assert_eq!(status, social_orders::OrderStatus::Requested);
+    assert_eq!(outcome, social_discussion::EventOutcome::Inserted);
+}

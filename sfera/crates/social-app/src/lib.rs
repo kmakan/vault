@@ -1097,6 +1097,15 @@ impl SferaApp {
             }
             social_orders::verify_transition(&latest, &signed)
                 .map_err(|e| AppError::Canonical(e.to_string()))?;
+        } else if signed.event.status != social_orders::OrderStatus::Requested
+            || signed.event.prev_event_id.is_some()
+        {
+            // Цепочка начинается только с заявки, и заявка не имеет
+            // предшественника. Иначе подписанный «оплачено» без заявки
+            // выглядел бы как заказ, а prev_event_id ссылался бы в пустоту.
+            return Err(AppError::Canonical(
+                "order chain: unknown predecessor".into(),
+            ));
         }
         let status = signed.event.status;
         self.orders.push(signed);
