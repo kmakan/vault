@@ -252,6 +252,21 @@ impl SferaState {
                 }
                 return Ok(("post".to_string(), "post".to_string(), outcome, String::new(), None));
             }
+            // Событие заказа приходит тем же адресным конвертом. Без этой
+            // ветки его пытались бы принять как профиль и теряли бы.
+            if let Ok(order) = social_orders::parse_envelope_json(&plaintext) {
+                let (_, outcome) = app.receive_order_event(order)?;
+                if outcome == social_discussion::EventOutcome::Inserted {
+                    self.persist_received_profiles(app)?;
+                }
+                return Ok((
+                    "order".to_string(),
+                    "order".to_string(),
+                    outcome,
+                    String::new(),
+                    None,
+                ));
+            }
             if let Ok(payload) = social_discussion::parse_envelope_json(&plaintext) {
                 let event = match &payload {
                     social_discussion::DiscussionPayload::SocialComment(_)
@@ -4802,6 +4817,81 @@ mod tests {
         let st = state();
         let r: Result<(), CommandError> = st.call(|_| panic!("boom"));
         assert_eq!(r.unwrap_err().code, "panic");
+    }
+
+    /// Общий inbox обязан распознавать конверт заказа. Иначе событие
+    /// проваливается в приём профиля и теряется с чужой ошибкой.
+    #[test]
+    fn order_envelope_is_recognised_by_generic_inbox() {
+        let client_dir = tempfile::tempdir().unwrap();
+        let seller_dir = tempfile::tempdir().unwrap();
+        let seller_seed = "0200000000000000000000000000000000000000000000000000000000000002";
+        let seller_pub = social_model::post::public_key_hex(seller_seed).unwrap();
+        let seller_fp = social_model::Fingerprint::from_public_key_hex(&seller_pub).unwrap();
+        let seller_enc = social_keys::EncryptionIdentity::generate([2u8; 32]).unwrap();
+        let client_enc = social_keys::EncryptionIdentity::generate([1u8; 32]).unwrap();
+        social_keys::save_at(seller_dir.path(), &seller_enc).unwrap();
+
+        let client = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed(SEED).unwrap(),
+                Arc::new(LocalStore::new(client_dir.path()).unwrap()),
+                RetryPolicy::default(),
+                Quota::new(60, 10_000, 10, 0),
+            ),
+            None,
+        )
+        .with_keys_dir(client_dir.path().to_path_buf());
+        let seller = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed(seller_seed).unwrap(),
+                Arc::new(LocalStore::new(seller_dir.path()).unwrap()),
+                RetryPolicy::default(),
+                Quota::new(60, 10_000, 10, 0),
+            ),
+            None,
+        )
+        .with_keys_dir(seller_dir.path().to_path_buf());
+
+        let envelope = client
+            .call(|app| {
+                app.set_encryption_identity(client_enc.sender_material());
+                app.merge_link_contacts([social_link::LinkedContact {
+                    fp: seller_fp.clone(),
+                    pub_key: seller_pub.clone(),
+                    label: String::new(),
+                    x25519_pub: seller_enc.x25519_public_hex().to_string(),
+                    pq_ek: seller_enc.pq_ek_b64().to_string(),
+                    address: "seller@example.org".into(),
+                }]);
+                let request = app.create_order_to(
+                    1_000,
+                    vec![social_orders::OrderItem {
+                        sku: "coffee-1".into(),
+                        quantity: 1,
+                    }],
+                    None,
+                    None,
+                    Some(seller_fp.as_str()),
+                )?;
+                app.deliver_order(&request.event.order_id, 1_050)?;
+                let wire = app
+                    .outbox()
+                    .due(1_050)
+                    .first()
+                    .and_then(|item| item.envelope.clone())
+                    .ok_or_else(|| CommandError::input("no order envelope"))?;
+                Ok(serde_json::from_str(&wire).unwrap())
+            })
+            .unwrap();
+
+        let first = seller.receive_envelope_at(&envelope, 1_060).unwrap();
+        assert_eq!(first.kind.as_deref(), Some("order"));
+        assert_eq!(first.event.as_deref(), Some("order"));
+        assert_eq!(first.outcome, "inserted");
+
+        let again = seller.receive_envelope_at(&envelope, 1_070).unwrap();
+        assert_eq!(again.outcome, "duplicate", "повтор не меняет очередь");
     }
 
     /// Отчёт о доставке должен переживать рестарт: иначе автор после каждого

@@ -387,6 +387,17 @@ impl SignedOrderEvent {
     }
 }
 
+/// Разобрать конверт заказа и проверить его до доменного приёма.
+///
+/// Нужен общему inbox: без него событие заказа пытались бы принять как
+/// профиль и теряли бы с понятной ошибкой «это не профиль».
+pub fn parse_envelope_json(plaintext: &str) -> Result<SignedOrderEvent, OrderError> {
+    let signed: SignedOrderEvent =
+        serde_json::from_str(plaintext).map_err(|e| OrderError::Canonical(e.to_string()))?;
+    signed.verify()?;
+    Ok(signed)
+}
+
 /// Проверить допустимость перехода статуса.
 #[must_use]
 pub fn valid_transition(from: OrderStatus, to: OrderStatus) -> bool {

@@ -1075,21 +1075,28 @@ impl SferaApp {
             recipient_pq_seed_hex,
         )
         .map_err(|e| AppError::Canonical(e.to_string()))?;
-        let signed: social_orders::SignedOrderEvent = serde_json::from_str(&plaintext)
+        let signed = social_orders::parse_envelope_json(&plaintext)
             .map_err(|e| AppError::Canonical(format!("order envelope: {e}")))?;
-        signed
-            .verify()
-            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let (status, _) = self.receive_order_event(signed)?;
+        Ok(status)
+    }
+
+    /// Доменный приём уже разобранного события заказа: подпись проверяется
+    /// ещё в `parse_envelope_json`, здесь — место в цепочке и дубль.
+    pub fn receive_order_event(
+        &mut self,
+        signed: social_orders::SignedOrderEvent,
+    ) -> Result<(social_orders::OrderStatus, social_discussion::EventOutcome), AppError> {
         if let Some(latest) = self.orders.latest(&signed.event.order_id).cloned() {
             if latest.id() == signed.id() {
-                return Ok(latest.event.status);
+                return Ok((latest.event.status, social_discussion::EventOutcome::Duplicate));
             }
             social_orders::verify_transition(&latest, &signed)
                 .map_err(|e| AppError::Canonical(e.to_string()))?;
         }
         let status = signed.event.status;
         self.orders.push(signed);
-        Ok(status)
+        Ok((status, social_discussion::EventOutcome::Inserted))
     }
     pub fn accept_order(
         &mut self,
