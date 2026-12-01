@@ -2891,8 +2891,29 @@ fn social_business_storefront(state: tauri::State<'_, SferaState>, exported_at: 
 fn social_business_storefront_html(
     state: tauri::State<'_, SferaState>,
     exported_at: u64,
+    avatar_mime: Option<String>,
+    avatar_base64: Option<String>,
 ) -> Result<String, CommandError> {
-    state.call(|app| app.storefront_html(exported_at).map_err(CommandError::from))
+    // Аватар необязателен: без него страница просто без картинки. Битый
+    // base64 — ошибка, а не «молча экспортируем без аватара».
+    let avatar = match (avatar_mime, avatar_base64) {
+        (Some(mime), Some(encoded)) => {
+            let bytes = base64::Engine::decode(
+                &base64::engine::general_purpose::STANDARD,
+                encoded.as_bytes(),
+            )
+            .map_err(|e| CommandError::input(format!("avatar base64: {e}")))?;
+            Some((mime, bytes))
+        }
+        _ => None,
+    };
+    state.call(|app| {
+        app.storefront_html_with_avatar(
+            exported_at,
+            avatar.as_ref().map(|(mime, bytes)| (mime.as_str(), bytes.as_slice())),
+        )
+        .map_err(CommandError::from)
+    })
 }
 
 #[tauri::command]

@@ -495,8 +495,8 @@ export function createAppState({
     // побеждает шаблон, иначе берётся шаблон метки, иначе — без меток.
     // Готовая страница витрины для статического хостинга: экранирование и
     // запрет не-https ссылок делает ядро, UI только отдаёт файл.
-    async storefrontHtml(exportedAt) {
-      return bridge.storefrontHtml(exportedAt);
+    async storefrontHtml(exportedAt, avatar = null) {
+      return bridge.storefrontHtml(exportedAt, avatar);
     },
 
     async setAutoReply(label, text) {

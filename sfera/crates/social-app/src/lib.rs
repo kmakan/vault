@@ -908,6 +908,17 @@ impl SferaApp {
     /// хостинга. Экранирование и запрет не-https ссылок — в social-business,
     /// чтобы шаблон не мог «забыть» про них.
     pub fn storefront_html(&self, exported_at: u64) -> Result<String, AppError> {
+        self.storefront_html_with_avatar(exported_at, None)
+    }
+
+    /// Та же витрина, но с аватаром внутри страницы: байты даёт вызывающий
+    /// (ядро не ходит в blob-хранилище синхронно), а безопасность встраивания
+    /// решает `social-business` — тип и размер проверяются там.
+    pub fn storefront_html_with_avatar(
+        &self,
+        exported_at: u64,
+        avatar: Option<(&str, &[u8])>,
+    ) -> Result<String, AppError> {
         let Some(card) = self.business_card.clone() else {
             return Err(AppError::Canonical("no business card".into()));
         };
@@ -915,7 +926,7 @@ impl SferaApp {
             return Err(AppError::Canonical("no own profile".into()));
         };
         social_business::Storefront::new(profile, card, exported_at)
-            .to_html()
+            .to_html_with_avatar(avatar)
             .map_err(|e| AppError::Canonical(e.to_string()))
     }
 

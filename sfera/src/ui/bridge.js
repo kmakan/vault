@@ -261,8 +261,12 @@ export function createBridge(invoke) {
       return invoke(COMMANDS.businessStorefront, { exportedAt });
     },
 
-    storefrontHtml(exportedAt) {
-      return invoke(COMMANDS.businessStorefrontHtml, { exportedAt });
+    storefrontHtml(exportedAt, avatar) {
+      return invoke(COMMANDS.businessStorefrontHtml, {
+        exportedAt,
+        avatarMime: avatar?.mime ?? null,
+        avatarBase64: avatar?.base64 ?? null,
+      });
     },
 
     orderCreate(req) {

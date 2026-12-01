@@ -10,6 +10,8 @@ description = "Vault Sfera: коммерческая карточка орган
 social-model = { path = "../social-model" }
 social-profile = { path = "../social-profile" }
 serde = { version = "1", features = ["derive"] }
+# Встраивание аватара в самодостаточную страницу витрины.
+base64 = "0.22"
 serde_json = "1"
 sha2 = "0.10"
 hex = "0.4"

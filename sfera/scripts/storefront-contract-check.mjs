@@ -39,12 +39,13 @@ for (const [command, constant] of [
   );
 }
 
+// Второй параметр (аватар) необязателен: проверяем имя метода и первый аргумент.
 require(
-  /storefrontHtml\(exportedAt\)\s*\{/.test(bridge),
+  /storefrontHtml\(exportedAt[,)]/.test(bridge),
   'bridge.js: нет метода storefrontHtml(exportedAt)',
 );
 require(
-  /async storefrontHtml\(exportedAt\)\s*\{/.test(app),
+  /async storefrontHtml\(exportedAt[,)]/.test(app),
   'app.js: нет метода storefrontHtml(exportedAt)',
 );
 

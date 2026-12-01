@@ -331,6 +331,18 @@ impl Storefront {
     ///    Проверка DNS живёт отдельно, и экспорт не имеет права писать
     ///    «домен подтверждён».
     pub fn to_html(&self) -> Result<String, BusinessError> {
+        self.to_html_with_avatar(None)
+    }
+
+    /// Та же страница с аватаром внутри (data URI).
+    ///
+    /// Ограничения осознанные: только известные image-типы и не больше
+    /// `AVATAR_EMBED_LIMIT` байт. Иначе экспорт «одного файла» превращается в
+    /// страницу на десять мегабайт, а SVG/HTML в data URI — в вектор атаки.
+    pub fn to_html_with_avatar(
+        &self,
+        avatar: Option<(&str, &[u8])>,
+    ) -> Result<String, BusinessError> {
         // Экспорт не имеет права выпустить страницу, которая утверждает
         // «подпись можно проверить», но сама подпись не проходит.
         if !social_profile::verify_profile(&self.profile) {
@@ -348,9 +360,17 @@ impl Storefront {
         out.push_str(
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
         );
-        out.push_str(
-            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">",
-        );
+        let avatar = avatar.filter(|(mime, bytes)| {
+            is_image_mime(mime) && !bytes.is_empty() && bytes.len() <= AVATAR_EMBED_LIMIT
+        });
+        let csp = if avatar.is_some() {
+            "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+        } else {
+            "default-src 'none'; style-src 'unsafe-inline'"
+        };
+        out.push_str("<meta http-equiv=\"Content-Security-Policy\" content=\"");
+        out.push_str(csp);
+        out.push_str("\">");
         out.push_str("<title>");
         out.push_str(&title);
         out.push_str("</title><style>");
@@ -360,7 +380,17 @@ impl Storefront {
              .muted{color:#555}table{border-collapse:collapse}td{padding:.15rem 1rem .15rem 0}\
              .sig{font-family:ui-monospace,monospace;font-size:.75rem;color:#555;word-break:break-all}",
         );
-        out.push_str("</style></head><body><h1>");
+        out.push_str("</style></head><body>");
+        if let Some((mime, bytes)) = avatar {
+            const ENGINE: base64::engine::general_purpose::GeneralPurpose =
+                base64::engine::general_purpose::STANDARD;
+            out.push_str("<img alt=\"\" width=\"96\" height=\"96\" style=\"border-radius:8px;object-fit:cover\" src=\"data:");
+            out.push_str(&esc(mime));
+            out.push_str(";base64,");
+            out.push_str(&base64::Engine::encode(&ENGINE, bytes));
+            out.push_str("\">");
+        }
+        out.push_str("<h1>");
         out.push_str(&title);
         out.push_str("</h1>");
         if !profile.bio.trim().is_empty() {
@@ -460,6 +490,17 @@ impl Storefront {
         out.push_str("</p></body></html>\n");
         Ok(out)
     }
+}
+
+/// Сколько байт аватара готовы встроить в страницу.
+pub const AVATAR_EMBED_LIMIT: usize = 64 * 1024;
+
+/// Типы, которые браузер покажет как картинку и не исполнит как документ.
+fn is_image_mime(mime: &str) -> bool {
+    matches!(
+        mime.trim().to_ascii_lowercase().as_str(),
+        "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/avif"
+    )
 }
 
 /// Экранировать текст для HTML. Одна функция на всю страницу, чтобы не
@@ -687,6 +728,37 @@ mod html_tests {
         assert!(html.contains("299 ₽"), "29 900 копеек");
         assert!(html.contains("310,50 ₽"), "31 050 копеек");
         assert!(html.contains("нет</td></tr>"), "нет в наличии");
+    }
+
+    /// Аватар встраивается только как известный image-тип и только в разумном
+    /// размере: иначе «один файл» станет тяжёлым, а data: со SVG/HTML — дырой.
+    #[test]
+    fn avatar_is_embedded_only_when_safe() {
+        let store = storefront(profile("Кафе", "", vec![]), card(vec![]));
+        let png = [0x89u8, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
+
+        let html = store.to_html_with_avatar(Some(("image/png", &png))).unwrap();
+        assert!(html.contains("img-src data:"), "CSP должен разрешать data: только с картинкой");
+        let encoded = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, png);
+        assert!(html.contains(&format!("src=\"data:image/png;base64,{encoded}\"")));
+
+        // Без аватара — и в CSP нет img-src.
+        let plain = store.to_html().unwrap();
+        assert!(!plain.contains("img-src"));
+        assert!(!plain.contains("data:image"));
+
+        // SVG — документ, а не картинка: не встраиваем.
+        let svg = b"<svg onload=alert(1)>";
+        let html = store
+            .to_html_with_avatar(Some(("image/svg+xml", svg)))
+            .unwrap();
+        assert!(!html.contains("data:image"), "svg в data: не встраивается");
+
+        // Слишком большой файл — не встраиваем, страница остаётся лёгкой.
+        let big = vec![0u8; AVATAR_EMBED_LIMIT + 1];
+        let html = store.to_html_with_avatar(Some(("image/png", &big))).unwrap();
+        assert!(!html.contains("data:image"));
+        assert!(html.len() < AVATAR_EMBED_LIMIT, "страница не потянула лишнее");
     }
 
     /// Страница утверждает «подпись можно проверить» — значит экспорт обязан
