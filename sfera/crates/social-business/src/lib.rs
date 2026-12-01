@@ -114,6 +114,8 @@ pub enum BusinessError {
     BadAuthor(String),
     Sign(String),
     InvalidSignature,
+    /// Подпись профиля не сходится с владельцем карточки.
+    ProfileSignature,
     Canonical(String),
 }
 
@@ -131,6 +133,7 @@ impl std::fmt::Display for BusinessError {
             Self::BadAuthor(m) => write!(f, "bad author key: {m}"),
             Self::Sign(m) => write!(f, "sign failed: {m}"),
             Self::InvalidSignature => f.write_str("business card signature is invalid"),
+            Self::ProfileSignature => f.write_str("profile signature is invalid"),
             Self::Canonical(m) => write!(f, "canonical business card failed: {m}"),
         }
     }
@@ -293,7 +296,9 @@ pub fn verify_txt_response(_domain: &str, fp: &Fingerprint, response: &str) -> b
 /// Экспорт витрины: профиль + карточка в одном JSON для статического сайта.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Storefront {
-    pub profile: ProfileV1,
+    /// Именно подписанный профиль: третий участник должен уметь проверить
+    /// обе подписи, а не верить хостеру страницы на слово.
+    pub profile: social_profile::SignedProfile,
     pub card: SignedBusinessCard,
     /// Дата экспорта (unix-сек).
     pub exported_at: u64,
@@ -301,7 +306,11 @@ pub struct Storefront {
 
 impl Storefront {
     /// Собрать витрину из профиля и подписанной карточки.
-    pub fn new(profile: ProfileV1, card: SignedBusinessCard, exported_at: u64) -> Self {
+    pub fn new(
+        profile: social_profile::SignedProfile,
+        card: SignedBusinessCard,
+        exported_at: u64,
+    ) -> Self {
         Self { profile, card, exported_at }
     }
 
@@ -321,12 +330,19 @@ impl Storefront {
     /// 4. про домен страница говорит ровно то, что знает: он указан в карточке.
     ///    Проверка DNS живёт отдельно, и экспорт не имеет права писать
     ///    «домен подтверждён».
-    pub fn to_html(&self) -> String {
+    pub fn to_html(&self) -> Result<String, BusinessError> {
+        // Экспорт не имеет права выпустить страницу, которая утверждает
+        // «подпись можно проверить», но сама подпись не проходит.
+        if !social_profile::verify_profile(&self.profile) {
+            return Err(BusinessError::ProfileSignature);
+        }
+        self.card.verify()?;
+        let profile = &self.profile.profile;
         let mut out = String::with_capacity(4096);
-        let title = if self.profile.display_name.trim().is_empty() {
+        let title = if profile.display_name.trim().is_empty() {
             "Витрина".to_string()
         } else {
-            esc(&self.profile.display_name)
+            esc(&profile.display_name)
         };
         out.push_str("<!DOCTYPE html>\n<html lang=\"ru\"><head><meta charset=\"utf-8\">");
         out.push_str(
@@ -347,9 +363,9 @@ impl Storefront {
         out.push_str("</style></head><body><h1>");
         out.push_str(&title);
         out.push_str("</h1>");
-        if !self.profile.bio.trim().is_empty() {
+        if !profile.bio.trim().is_empty() {
             out.push_str("<p>");
-            out.push_str(&esc(&self.profile.bio));
+            out.push_str(&esc(&profile.bio));
             out.push_str("</p>");
         }
 
@@ -436,11 +452,13 @@ impl Storefront {
                       Подпись проверяется публичным ключом владельца — он указан ниже; \
                       приложение Sfera делает это само.</p>");
         out.push_str("<p class=\"sig\">");
-        out.push_str(&esc(self.profile.author.fp.as_str()));
+        out.push_str(&esc(profile.author.fp.as_str()));
+        out.push_str("<br>");
+        out.push_str(&esc(&self.profile.sig));
         out.push_str("<br>");
         out.push_str(&esc(&self.card.sig));
         out.push_str("</p></body></html>\n");
-        out
+        Ok(out)
     }
 }
 
@@ -563,15 +581,8 @@ mod tests {
 
     #[test]
     fn storefront_exports_json() {
-        let profile = ProfileV1::new(
-            author(),
-            1_000,
-            "Кафе",
-            "Лучший кофе",
-            None,
-            vec![],
-        )
-        .unwrap();
+        let profile = social_profile::compose(SEED, 1_000, "Кафе", "Лучший кофе", None, vec![])
+            .unwrap();
         let signed = card().sign(SEED).unwrap();
         let store = Storefront::new(profile, signed, 2_000);
         let json = store.to_json().unwrap();
@@ -599,12 +610,12 @@ mod html_tests {
         Author::from_public_key_hex(&public_key_hex(SEED).unwrap()).unwrap()
     }
 
-    fn storefront(profile: ProfileV1, card: BusinessCardV1) -> Storefront {
+    fn storefront(profile: social_profile::SignedProfile, card: BusinessCardV1) -> Storefront {
         Storefront::new(profile, card.sign(SEED).unwrap(), 2_000)
     }
 
-    fn profile(name: &str, bio: &str, links: Vec<ProfileLink>) -> ProfileV1 {
-        ProfileV1::new(author(), 1_000, name, bio, None, links).unwrap()
+    fn profile(name: &str, bio: &str, links: Vec<ProfileLink>) -> social_profile::SignedProfile {
+        social_profile::compose(SEED, 1_000, name, bio, None, links).unwrap()
     }
 
     fn card(links: Vec<ProfileLink>) -> BusinessCardV1 {
@@ -634,7 +645,8 @@ mod html_tests {
             profile("<script>alert(1)</script>", "био & <b>жирно</b>", vec![]),
             card(vec![]),
         )
-        .to_html();
+        .to_html()
+        .unwrap();
         assert!(!html.contains("<script"), "скрипт не должен попасть в разметку");
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(html.contains("био &amp; &lt;b&gt;жирно&lt;/b&gt;"));
@@ -642,7 +654,7 @@ mod html_tests {
 
     #[test]
     fn page_is_self_contained() {
-        let html = storefront(profile("Кафе", "", vec![]), card(vec![])).to_html();
+        let html = storefront(profile("Кафе", "", vec![]), card(vec![])).to_html().unwrap();
         assert!(html.contains("Content-Security-Policy"));
         assert!(html.contains("default-src 'none'"));
         assert!(!html.contains("<script"));
@@ -659,7 +671,8 @@ mod html_tests {
                 ProfileLink { label: "плохая".into(), url: "javascript:alert(1)".into() },
             ]),
         )
-        .to_html();
+        .to_html()
+        .unwrap();
         assert!(html.contains("href=\"https://cafe.example.org/menu\""));
         assert!(
             !html.contains("href=\"javascript:"),
@@ -670,17 +683,51 @@ mod html_tests {
 
     #[test]
     fn prices_are_rendered_from_kopecks_without_floats() {
-        let html = storefront(profile("Кафе", "", vec![]), card(vec![])).to_html();
+        let html = storefront(profile("Кафе", "", vec![]), card(vec![])).to_html().unwrap();
         assert!(html.contains("299 ₽"), "29 900 копеек");
         assert!(html.contains("310,50 ₽"), "31 050 копеек");
         assert!(html.contains("нет</td></tr>"), "нет в наличии");
+    }
+
+    /// Страница утверждает «подпись можно проверить» — значит экспорт обязан
+    /// сам её проверить. Подменённый профиль и подменённая карточка отбиваются.
+    #[test]
+    fn export_refuses_broken_signatures() {
+        let signed_profile = profile("Кафе", "", vec![]);
+        let mut tampered_profile = signed_profile.clone();
+        tampered_profile.profile.bio = "другое био".into();
+        let err = Storefront::new(
+            tampered_profile,
+            card(vec![]).sign(SEED).unwrap(),
+            2_000,
+        )
+        .to_html()
+        .unwrap_err();
+        assert!(format!("{err}").contains("profile signature"));
+
+        let mut tampered_card = card(vec![]).sign(SEED).unwrap();
+        tampered_card.card.contacts.phone = Some("+7-000".into());
+        let err = Storefront::new(signed_profile, tampered_card, 2_000)
+            .to_html()
+            .unwrap_err();
+        assert!(format!("{err}").contains("business card signature"));
+    }
+
+    /// JSON-экспорт обязан нести обе подписи: иначе получатель не сможет
+    /// проверить ничего, кроме собственных слов хостера.
+    #[test]
+    fn json_export_carries_both_signatures() {
+        let store = storefront(profile("Кафе", "", vec![]), card(vec![]));
+        let json = store.to_json().unwrap();
+        assert!(json.contains("\"sig\""), "подписи в JSON");
+        assert_eq!(json.matches("\"sig\"").count(), 2, "профиль и карточка");
     }
 
     /// Экспорт не имеет права утверждать проверку домена: DNS-проверка живёт
     /// отдельно от карточки, и «подтверждён» здесь было бы ложью.
     #[test]
     fn domain_is_stated_as_claimed_not_verified() {
-        let html = storefront(profile("Кафе", "", vec![]), card(vec![])).to_html();
+        let html = storefront(profile("Кафе", "", vec![]), card(vec![])).to_html().unwrap();
         assert!(html.contains("cafe.example.org"));
         assert!(html.contains("проверяется отдельно"));
         assert!(!html.to_lowercase().contains("домен подтверждён"));

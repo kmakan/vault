@@ -898,7 +898,7 @@ impl SferaApp {
         let Some(profile) = self.profiles.get(self.identity.fingerprint()).cloned() else {
             return Err(AppError::Canonical("no own profile".into()));
         };
-        let store = social_business::Storefront::new(profile.profile, card, exported_at);
+        let store = social_business::Storefront::new(profile, card, exported_at);
         store.to_json().map_err(|e| AppError::Canonical(e.to_string()))
     }
 
@@ -912,7 +912,9 @@ impl SferaApp {
         let Some(profile) = self.profiles.get(self.identity.fingerprint()).cloned() else {
             return Err(AppError::Canonical("no own profile".into()));
         };
-        Ok(social_business::Storefront::new(profile.profile, card, exported_at).to_html())
+        social_business::Storefront::new(profile, card, exported_at)
+            .to_html()
+            .map_err(|e| AppError::Canonical(e.to_string()))
     }
 
     /// Проверить, что переход из текущего статуса заказа в новый допустим.
