@@ -2311,8 +2311,25 @@ fn social_grant_channel_access_for_order(
     order_id: String,
     now: u64,
 ) -> Result<GrantPaidAccessResult, CommandError> {
+    grant_channel_access_for_order_impl(&state, &order_id, now)
+}
+
+#[doc(hidden)]
+pub fn grant_channel_access_for_order_for_test(
+    state: &SferaState,
+    order_id: &str,
+    now: u64,
+) -> Result<GrantPaidAccessResult, CommandError> {
+    grant_channel_access_for_order_impl(state, order_id, now)
+}
+
+fn grant_channel_access_for_order_impl(
+    state: &SferaState,
+    order_id: &str,
+    now: u64,
+) -> Result<GrantPaidAccessResult, CommandError> {
     let purchase = state
-        .call(|app| Ok(app.channel_purchase(&order_id)))?
+        .call(|app| Ok(app.channel_purchase(order_id)))?
         .ok_or_else(|| {
             CommandError::input(
                 "order is not a paid channel purchase (needs Paid + accepted receipt + channel sku)",
@@ -2321,7 +2338,7 @@ fn social_grant_channel_access_for_order(
 
     // Канал должен принадлежать этому устройству: иначе покупка на чужом
     // канале выдавала бы право от чужого имени.
-    let mut book = load_paid_book(&state)?;
+    let mut book = load_paid_book(state)?;
     let channel = book
         .get(&purchase.channel_id)
         .ok_or_else(|| CommandError::input("unknown paid channel"))?;
@@ -2336,18 +2353,18 @@ fn social_grant_channel_access_for_order(
         if let Some(channel) = book.get_mut(&purchase.channel_id) {
             channel.subscribe(&purchase.buyer);
         }
-        save_paid_book(&state, &book)?;
+        save_paid_book(state, &book)?;
     }
 
     social_grant_paid_access_impl(
-        &state,
+        state,
         GrantPaidAccessRequest {
             v: API_VERSION,
             channel_id: purchase.channel_id,
             subject: purchase.buyer.as_str().to_string(),
             plan: "order".to_string(),
             months: purchase.months,
-            payment_id: order_id,
+            payment_id: order_id.to_string(),
             now,
         },
     )
@@ -3514,6 +3531,62 @@ fn social_order_history(
     })
 }
 
+/// Оплаченные заказы, по которым доступ к каналу ещё не выдан. Форму SKU и
+/// признаки покупки (`Paid` + принятая квитанция) решает ядро: JS не разбирает
+/// `channel:<id>:<months>` и не гадает, оплачен ли заказ.
+#[tauri::command]
+fn social_channel_purchase_orders(
+    state: tauri::State<'_, SferaState>,
+    channel_id: String,
+) -> Result<Vec<OrderEventDto>, CommandError> {
+    channel_purchase_orders_impl(&state, &channel_id)
+}
+
+#[doc(hidden)]
+pub fn channel_purchase_orders_for_test(
+    state: &SferaState,
+    channel_id: &str,
+) -> Result<Vec<OrderEventDto>, CommandError> {
+    channel_purchase_orders_impl(state, channel_id)
+}
+
+fn channel_purchase_orders_impl(
+    state: &SferaState,
+    channel_id: &str,
+) -> Result<Vec<OrderEventDto>, CommandError> {
+    let book = load_paid_book(state)?;
+    let granted: Vec<&str> = book
+        .get(channel_id)
+        .map(|channel| channel.entitlements().map(|token| token.payment_id.as_str()).collect())
+        .unwrap_or_default();
+    state.call(|app| {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut out = Vec::new();
+        for event in app.orders().snapshot() {
+            let id = event.event.order_id.clone();
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let Some(purchase) = app.channel_purchase(&id) else {
+                continue;
+            };
+            if purchase.channel_id != channel_id {
+                continue;
+            }
+            // Выданное право помнит заказ: второй раз та же покупка не
+            // предлагается, иначе кнопка «выдать» продлевала бы срок молча.
+            if granted.iter().any(|payment| *payment == id) {
+                continue;
+            }
+            if let Some(latest) = app.orders().latest(&id) {
+                out.push(order_dto(latest)?);
+            }
+        }
+        out.sort_by_key(|order| std::cmp::Reverse(order.ts));
+        Ok(out)
+    })
+}
+
 // ── Сотрудники бизнеса и аудит ──────────────────────────────────────────
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -3915,6 +3988,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_order_cancel,
         social_order_list,
         social_order_history,
+        social_channel_purchase_orders,
         social_staff_grant,
         social_staff_revoke,
         social_staff_list,
@@ -4566,6 +4640,178 @@ mod tests {
             author_state.call(|app| Ok(app.outbox().due(1_260).len())).unwrap(),
             2,
             "без адреса новый конверт не ставится"
+        );
+    }
+
+    /// Покупка канала проходит весь путь без ручной выдачи: покупатель
+    /// оформляет заказ с позицией `channel:<id>:<months>`, продавец доводит его
+    /// до `Paid` с квитанцией, а команда выдачи (та же, что зовёт интерфейс)
+    /// делает покупателя подписчиком, подписывает право и ставит пакет в
+    /// адресную очередь. Неоплаченный заказ права не даёт.
+    #[test]
+    fn paid_channel_purchase_grant_flows_end_to_end() {
+        const BUYER_SEED: &str = "0200000000000000000000000000000000000000000000000000000000000002";
+        const PROVIDER_SEED: &str = "0400000000000000000000000000000000000000000000000000000000000004";
+        const SKU: &str = "channel:paid-news:1";
+
+        let author_dir = tempfile::tempdir().unwrap();
+        let buyer_dir = tempfile::tempdir().unwrap();
+        let author_enc = social_keys::EncryptionIdentity::generate([11; 32]).unwrap();
+        let buyer_enc = social_keys::EncryptionIdentity::generate([22; 32]).unwrap();
+        social_keys::save_at(&author_dir.path().join("keys"), &author_enc).unwrap();
+        social_keys::save_at(&buyer_dir.path().join("keys"), &buyer_enc).unwrap();
+
+        let author_state = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed(SEED).unwrap(),
+                Arc::new(LocalStore::new(author_dir.path().join("blobs")).unwrap()),
+                RetryPolicy::default(),
+                Quota::new(60, 200_000, 10, 0),
+            ),
+            None,
+        ).with_keys_dir(author_dir.path().join("keys"));
+        let buyer_state = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed(BUYER_SEED).unwrap(),
+                Arc::new(LocalStore::new(buyer_dir.path().join("blobs")).unwrap()),
+                RetryPolicy::default(),
+                Quota::new(60, 10_000, 10, 0),
+            ),
+            None,
+        ).with_keys_dir(buyer_dir.path().join("keys"));
+
+        let author_fp = author_state.call(|app| Ok(app.identity().fingerprint().clone())).unwrap();
+        let buyer_fp = buyer_state.call(|app| Ok(app.identity().fingerprint().clone())).unwrap();
+
+        author_state.call(|app| {
+            app.set_link_contacts(vec![social_link::LinkedContact {
+                fp: buyer_fp.clone(),
+                pub_key: String::new(),
+                label: String::new(),
+                x25519_pub: buyer_enc.x25519_public_hex().into(),
+                pq_ek: buyer_enc.pq_ek_b64().into(),
+                address: "buyer@example.org".into(),
+            }]);
+            Ok(())
+        }).unwrap();
+        create_paid_channel_for_test(
+            &author_state,
+            CreatePaidChannelRequest {
+                v: API_VERSION,
+                id: "paid-news".into(),
+                title: "Платные новости".into(),
+            },
+        ).unwrap();
+
+        let order = buyer_state.call(|app| {
+            app.create_order_to(
+                1_000,
+                vec![social_orders::OrderItem { sku: SKU.into(), quantity: 1 }],
+                None,
+                Some("подписка".into()),
+                Some(author_fp.as_str()),
+            ).map_err(CommandError::from)
+        }).unwrap();
+        let order_id = order.event.order_id.clone();
+        author_state.call(|app| {
+            app.receive_order_event(order).map_err(CommandError::from)?;
+            Ok(())
+        }).unwrap();
+
+        // Заявка ещё не оплачена — права нет, и отказ объясняет, чего не хватает.
+        let unpaid = grant_channel_access_for_order_for_test(&author_state, &order_id, 1_100)
+            .unwrap_err();
+        assert_eq!(unpaid.code, "input");
+        assert!(unpaid.message.contains("not a paid channel purchase"), "{}", unpaid.message);
+
+        let provider = Identity::from_seed(PROVIDER_SEED).unwrap().author().clone();
+        author_state.call(|app| {
+            app.set_payment_provider(provider.clone());
+            app.accept_order(order_id.clone(), 1_100, vec!["подписка".into()], None)
+                .map_err(CommandError::from)?;
+            app.invoice_order(
+                order_id.clone(),
+                1_200,
+                14_900,
+                vec![social_orders::OrderItem { sku: SKU.into(), quantity: 1 }],
+            ).map_err(CommandError::from)?;
+            app.pay_order(order_id.clone(), 1_300, 14_900).map_err(CommandError::from)?;
+            Ok(())
+        }).unwrap();
+        let receipt = social_receipt::PaymentReceiptV1::new(
+            order_id.clone(),
+            author_fp.as_str(),
+            "yk-e2e-1",
+            14_900,
+            social_receipt::DEFAULT_CURRENCY,
+            1_300,
+            provider.clone(),
+        ).unwrap().sign(PROVIDER_SEED).unwrap();
+        author_state.call(|app| {
+            app.attach_payment_proof(order_id.clone(), receipt, &provider, 1_310)
+                .map_err(CommandError::from)?;
+            Ok(())
+        }).unwrap();
+
+        // Интерфейс не разбирает SKU: список оплаченных покупок канала считает
+        // ядро. До выдачи заказ в нём есть, после — уже нет.
+        let offers = channel_purchase_orders_for_test(&author_state, "paid-news").unwrap();
+        assert_eq!(offers.len(), 1);
+        assert_eq!(offers[0].order_id, order_id);
+        assert_eq!(offers[0].status, "Paid");
+
+        let granted = grant_channel_access_for_order_for_test(&author_state, &order_id, 1_400)
+            .unwrap();
+        assert_eq!(granted.delivery, "queued", "адрес известен — пакет уходит почтой");
+        assert_eq!(granted.address, "buyer@example.org");
+        assert_eq!(granted.bundle.channel_id, "paid-news");
+        assert_eq!(
+            granted.bundle.token.subject.as_str(),
+            buyer_fp.as_str(),
+            "право получает тот, кто заплатил"
+        );
+        assert_eq!(granted.bundle.token.period_start, 1_400);
+
+        let book = load_paid_book(&author_state).unwrap();
+        let channel = book.get("paid-news").unwrap();
+        assert!(channel.is_subscriber(&buyer_fp), "покупка делает покупателя подписчиком");
+        assert_eq!(
+            channel.subscriber_count(),
+            2,
+            "в канале ровно два места: автор и покупатель"
+        );
+        assert!(channel.entitlement_for(&buyer_fp).is_some(), "право сохранено у автора");
+
+        // Пакет едет адресным конвертом и принимается как обычная почта.
+        let envelope: social_delivery::SealedEnvelope = author_state.call(|app| {
+            let item = app
+                .outbox()
+                .due(1_400)
+                .into_iter()
+                .find(|item| item.to.as_deref() == Some("buyer@example.org"))
+                .ok_or_else(|| CommandError::backend("paid bundle envelope is not queued"))?;
+            serde_json::from_str(item.envelope.as_deref().unwrap_or_default())
+                .map_err(|e| CommandError::backend(e.to_string()))
+        }).unwrap();
+        let received = buyer_state.receive_envelope_at(&envelope, 1_450).unwrap();
+        assert_eq!(received.kind.as_deref(), Some("paid_bundle"));
+
+        // Повторная выдача по тому же заказу — продление: срок растёт, место
+        // в канале остаётся одно.
+        let renewed = grant_channel_access_for_order_for_test(&author_state, &order_id, 1_400)
+            .unwrap();
+        assert_eq!(
+            renewed.bundle.token.period_end,
+            granted.bundle.token.period_end + PAID_ACCESS_MONTH_SECS
+        );
+        assert_eq!(
+            load_paid_book(&author_state).unwrap().get("paid-news").unwrap().subscriber_count(),
+            2,
+            "продление не добавляет места"
+        );
+        assert!(
+            channel_purchase_orders_for_test(&author_state, "paid-news").unwrap().is_empty(),
+            "выданный заказ больше не предлагается к выдаче"
         );
     }
 

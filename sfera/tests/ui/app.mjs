@@ -223,9 +223,41 @@ const bridge = {
       },
     };
   },
-  importPaidBundle: async (req) => {
-    calls.push({ command: 'import-paid', ...req });
+  channelPurchaseOrders: async (channelId) => {
+    calls.push({ command: 'channel-purchase-orders', channelId });
+    return [{
+      v: 7,
+      order_id: 'order-1',
+      ts: 1000,
+      status: 'Paid',
+      amount_kopecks: 14900,
+      items: [{ sku: 'channel:paid-news:1', quantity: 1 }],
+      labels: [],
+      signed: {},
+    }];
+  },
+  orderList: async (status, label) => {
+    calls.push({ command: 'order-list', status, label });
+    return [];
+  },
+  orderGrantChannelAccess: async (orderId, now) => {
+    calls.push({ command: 'grant-channel-order', orderId, now });
     return {
+      v: 1,
+      delivery: 'manual',
+      address: '',
+      bundle: {
+        v: 1,
+        channel_id: 'paid-news',
+        title: 'Платные',
+        token: { v: 1, kind: 'channel', subject: 'peer:fp', key_id: 'k1', period_start: 1000, period_end: 2000, payment_id: 'order-1', sig: 'sig' },
+        wrapped: { audience_id: 'paid:paid-news', epoch: 1, from_x25519: 'aa', wire: 'bb', header: {} },
+        posts: [],
+      },
+    };
+  },
+  importPaidBundle: async (req) => {
+    calls.push({ command: 'import-paid', ...req });    return {
       v: 7,
       id: req.bundle.channel_id,
       title: 'Платные',
@@ -492,8 +524,28 @@ check(
   'grant uses current version, subscriber and clock',
 );
 
-const importedPaid = await api.importPaidBundle(bundle);
-check(importedPaid.posts[0].id === 'paidpost1', 'imported bundle summarized by Rust');
+// Покупка по заказу: список оплаченных заказов считает ядро, JS не разбирает
+// SKU и не решает, оплачен ли заказ.
+const offers = await api.loadChannelPurchaseOrders('paid-news');
+check(
+  offers.length === 1 && offers[0].order_id === 'order-1'
+    && s.channelOrders['paid-news'][0].order_id === 'order-1',
+  'channel purchase orders come from Rust',
+);
+check(
+  calls.find((c) => c.command === 'channel-purchase-orders').channelId === 'paid-news',
+  'channel orders asked for the open channel',
+);
+const byOrder = await api.grantChannelAccessForOrder('order-1', 1100);
+check(byOrder.delivery === 'manual', 'grant by order returned by Rust');
+const byOrderCall = calls.find((c) => c.command === 'grant-channel-order');
+check(
+  byOrderCall.orderId === 'order-1' && byOrderCall.now === 1100,
+  'grant by order passes the chosen order and clock',
+);
+check(calls.at(-1).command === 'order-list', 'orders refreshed after granting by order');
+
+const importedPaid = await api.importPaidBundle(bundle);check(importedPaid.posts[0].id === 'paidpost1', 'imported bundle summarized by Rust');
 check(calls.find((c) => c.command === 'import-paid').bundle === bundle, 'bundle passed to Rust unchanged');
 const openedPaid = await api.openPaidInboxPost('paid-news', 'paidpost1');
 check(openedPaid.body === 'Платный текст', 'paid post body decrypted by Rust');

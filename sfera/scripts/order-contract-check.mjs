@@ -98,6 +98,7 @@ const orderPaymentCommands = [
   'orderRefund',
   'orderRefundReceipt',
   'orderGrantChannelAccess',
+  'channelPurchaseOrders',
 ];
 for (const cmd of orderTransportCommands) {
   if (!bridgeSrc.includes(`${cmd}:`)) {
@@ -126,6 +127,7 @@ for (const method of [
   'refundOrder(',
   'loadRefundReceipt(',
   'grantChannelAccessForOrder(',
+  'loadChannelPurchaseOrders(',
 ]) {
   if (!appSrc.includes(method)) {
     fail(`метод app ${method} не найден`);

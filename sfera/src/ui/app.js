@@ -47,6 +47,9 @@ export function createAppState({
     businessCard: null,
     businessDomainVerified: false,
     orders: [],
+    // Оплаченные заказы, по которым доступ к каналу ещё не выдан. Список
+    // считает Rust: форму SKU и признаки покупки JS не разбирает.
+    channelOrders: {},
     staff: [],
     staffRole: null,
     auditLog: [],
@@ -489,6 +492,14 @@ export function createAppState({
       const result = await bridge.orderGrantChannelAccess(orderId, now);
       await load('orders', () => bridge.orderList(null, null));
       return result;
+    },
+
+    // Что можно выдать по каналу: только оплаченные и ещё не выданные заказы,
+    // отобранные ядром. UI рисует список, не проверяя ни SKU, ни квитанцию.
+    async loadChannelPurchaseOrders(channelId) {
+      const orders = await bridge.channelPurchaseOrders(channelId);
+      state.channelOrders = { ...state.channelOrders, [channelId]: orders };
+      return orders;
     },
 
     // Возврат по оплаченному заказу: квитанция возврата проверяется ядром,

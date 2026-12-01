@@ -21,6 +21,9 @@ const busy = ref(false);
 const channels = computed(() => props.state.paidChannels ?? []);
 const current = computed(() => props.state.paidChannelViews?.[selected.value] ?? null);
 const posts = computed(() => props.state.paidOwnPosts?.[selected.value] ?? []);
+// Оплаченные заказы канала, отобранные ядром: ни SKU, ни квитанция в JS
+// не разбираются.
+const orders = computed(() => props.state.channelOrders?.[selected.value] ?? []);
 const inbox = computed(() => props.state.paidInbox ?? []);
 const peers = computed(() =>
   (props.state.contacts ?? []).filter((contact) => contact.fp !== props.state.identity?.fp));
@@ -50,6 +53,7 @@ async function openChannel(id) {
   await run(async () => {
     await props.api.loadPaidChannel(id);
     await props.api.loadPaidOwnPosts(id);
+    await props.api.loadChannelPurchaseOrders(id);
     bundleText.value = '';
     deliveryStatus.value = '';
   });
@@ -63,6 +67,7 @@ function createChannel() {
     selected.value = created.id;
     await props.api.loadPaidChannel(created.id);
     await props.api.loadPaidOwnPosts(created.id);
+    await props.api.loadChannelPurchaseOrders(created.id);
     bundleText.value = '';
     deliveryStatus.value = '';
   });
@@ -98,6 +103,21 @@ function grant() {
   });
 }
 
+// Выдать доступ по оплаченному заказу: покупку распознаёт ядро, здесь только
+// выбор заказа человеком и показ результата.
+function grantByOrder(orderId) {
+  return run(async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const granted = await props.api.grantChannelAccessForOrder(orderId, now);
+    bundleText.value = JSON.stringify(granted.bundle, null, 2);
+    deliveryStatus.value = granted.delivery === 'queued'
+      ? props.api.t('paid_delivery_queued', { address: granted.address })
+      : props.api.t('paid_delivery_manual');
+    await props.api.loadPaidChannel(selected.value);
+    await props.api.loadChannelPurchaseOrders(selected.value);
+  });
+}
+
 function importBundle() {
   return run(async () => {
     const bundle = JSON.parse(importText.value);
@@ -116,6 +136,10 @@ function openedBody(channelId, postId) {
 
 function when(ts) {
   return ts ? new Date(ts * 1000).toLocaleString() : '—';
+}
+
+function price(kopecks, currency = 'RUB') {
+  return `${(kopecks / 100).toFixed(2)} ${currency}`;
 }
 
 function until(ts) {
@@ -188,6 +212,26 @@ function grantFor(fp) {
           <button type="button" class="secondary" :disabled="busy || !subscriberFp" @click="addSubscriber">
             {{ api.t('paid_add') }}
           </button>
+        </section>
+
+        <section class="card channel-form">
+          <h3>{{ api.t('paid_orders_title') }}</h3>
+          <p class="muted">{{ api.t('paid_orders_hint') }}</p>
+          <p v-if="!orders.length" class="muted">{{ api.t('paid_orders_empty') }}</p>
+          <ul v-else class="order-list">
+            <li v-for="order in orders" :key="order.order_id">
+              <code>{{ order.order_id }}</code>
+              <span v-if="order.amount_kopecks != null" class="muted">
+                · {{ price(order.amount_kopecks) }}
+              </span>
+              <button
+                type="button"
+                class="primary"
+                :disabled="busy"
+                @click="grantByOrder(order.order_id)"
+              >{{ api.t('paid_order_grant') }}</button>
+            </li>
+          </ul>
         </section>
 
         <form class="card channel-form" @submit.prevent="grant">
@@ -277,6 +321,9 @@ function grantFor(fp) {
 .member-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .member-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .member-list code { overflow-wrap: anywhere; }
+.order-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.order-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.order-list code { overflow-wrap: anywhere; }
 .post-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .inbox { margin-top: 16px; }
 .inbox-post { display: grid; gap: 6px; padding: 8px 0; }

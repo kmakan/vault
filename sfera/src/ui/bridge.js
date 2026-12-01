@@ -67,6 +67,7 @@ export const COMMANDS = Object.freeze({
   orderCancel: 'social_order_cancel',
   orderList: 'social_order_list',
   orderHistory: 'social_order_history',
+  channelPurchaseOrders: 'social_channel_purchase_orders',
   staffGrant: 'social_staff_grant',
   staffRevoke: 'social_staff_revoke',
   staffList: 'social_staff_list',
@@ -378,6 +379,10 @@ export function createBridge(invoke) {
 
     orderHistory(orderId) {
       return invoke(COMMANDS.orderHistory, { orderId });
+    },
+
+    channelPurchaseOrders(channelId) {
+      return invoke(COMMANDS.channelPurchaseOrders, { channelId });
     },
 
     staffGrant(staffFp, role, label, ts) {
