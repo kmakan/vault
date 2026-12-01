@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test:contract": "node scripts/contract-check.mjs && node scripts/blob-contract-check.mjs && node scripts/rights-contract-check.mjs && node scripts/post-contract-check.mjs && node scripts/profile-contract-check.mjs && node scripts/crate-boundary-check.mjs && node tests/ui/locales-themes.mjs && node tests/ui/shell.mjs && node tests/ui/bridge.mjs && node tests/ui/app.mjs",
+    "test:contract": "node scripts/contract-check.mjs && node scripts/blob-contract-check.mjs && node scripts/rights-contract-check.mjs && node scripts/post-contract-check.mjs && node scripts/profile-contract-check.mjs && node scripts/order-contract-check.mjs && node scripts/storefront-contract-check.mjs && node scripts/crate-boundary-check.mjs && node tests/ui/locales-themes.mjs && node tests/ui/shell.mjs && node tests/ui/bridge.mjs && node tests/ui/app.mjs",
+    "test:order-contract": "node scripts/order-contract-check.mjs",
+    "test:storefront-contract": "node scripts/storefront-contract-check.mjs",
     "test:ui": "node tests/ui/locales-themes.mjs",
     "test:boundary": "node scripts/crate-boundary-check.mjs",
     "test:blob-contract": "node scripts/blob-contract-check.mjs",
