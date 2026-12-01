@@ -44,6 +44,8 @@ export function createAppState({
     publicSyncReports: {},
     license: null,
     licenseActive: false,
+    businessCard: null,
+    businessDomainVerified: false,
     // Платные каналы: ключи, права и расшифровка остаются в Rust. Пакет
     // доступа — только транспорт для передачи подписчику, открытого ключа
     // в нём нет.
@@ -368,6 +370,41 @@ export function createAppState({
       state.license = grant;
       state.licenseActive = await bridge.licenseActive(clock());
       return grant;
+    },
+
+    async setBusinessCard(category, hours, contacts, catalog, links, domain, ts) {
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      const card = await bridge.setBusinessCard({
+        v: state.apiVersion,
+        category,
+        hours,
+        contacts,
+        catalog,
+        links,
+        domain,
+        ts,
+      });
+      state.businessCard = card;
+      return card;
+    },
+
+    async loadBusinessCard() {
+      state.businessCard = await bridge.businessCard();
+      return state.businessCard;
+    },
+
+    async businessExpectedTxt() {
+      return bridge.businessExpectedTxt();
+    },
+
+    async verifyBusinessDomain(response) {
+      const verified = await bridge.businessVerifyDomain(response);
+      state.businessDomainVerified = verified;
+      return verified;
+    },
+
+    async exportStorefront(exportedAt) {
+      return bridge.businessStorefront(exportedAt);
     },
 
     async loadPaidChannel(id) {

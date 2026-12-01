@@ -38,6 +38,11 @@ export const COMMANDS = Object.freeze({
   licenseActive: 'social_license_active',
   license: 'social_license',
   fetchLicense: 'social_fetch_license',
+  businessCard: 'social_business_card',
+  setBusinessCard: 'social_set_business_card',
+  businessExpectedTxt: 'social_business_expected_txt',
+  businessVerifyDomain: 'social_business_verify_domain',
+  businessStorefront: 'social_business_storefront',
   contacts: 'social_contacts',
   setContactRole: 'social_set_contact_role',
   roleOptions: 'social_role_options',
@@ -208,6 +213,26 @@ export function createBridge(invoke) {
 
     fetchLicense(req) {
       return invoke(COMMANDS.fetchLicense, { req });
+    },
+
+    businessCard() {
+      return invoke(COMMANDS.businessCard);
+    },
+
+    setBusinessCard(req) {
+      return invoke(COMMANDS.setBusinessCard, { req });
+    },
+
+    businessExpectedTxt() {
+      return invoke(COMMANDS.businessExpectedTxt);
+    },
+
+    businessVerifyDomain(response) {
+      return invoke(COMMANDS.businessVerifyDomain, { response });
+    },
+
+    businessStorefront(exportedAt) {
+      return invoke(COMMANDS.businessStorefront, { exportedAt });
     },
 
     contacts() {

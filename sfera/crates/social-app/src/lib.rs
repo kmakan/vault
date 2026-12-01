@@ -94,6 +94,7 @@ pub struct SferaApp {
     own_delivery_address: String,
     license: Option<social_license::LicenseGrant>,
     link_device_cert: Option<social_device::DeviceCert>,
+    business_card: Option<social_business::SignedBusinessCard>,
 }
 
 impl std::fmt::Debug for SferaApp {
@@ -131,6 +132,7 @@ impl SferaApp {
             own_delivery_address: String::new(),
             license: None,
             link_device_cert: None,
+            business_card: None,
         }
     }
 
@@ -742,6 +744,46 @@ impl SferaApp {
         self.license
             .as_ref()
             .is_some_and(|grant| social_license::is_active(grant.paid_until, now))
+    }
+
+    /// Коммерческая карточка организации, если задана.
+    pub fn business_card(&self) -> Option<&social_business::SignedBusinessCard> {
+        self.business_card.as_ref()
+    }
+
+    /// Сохранить подписанную карточку после проверки.
+    pub fn set_business_card(&mut self, card: social_business::SignedBusinessCard) {
+        self.business_card = Some(card);
+    }
+
+    /// Ожидаемая TXT-запись для верификации домена этой карточки.
+    pub fn expected_domain_txt(&self) -> Option<String> {
+        self.business_card
+            .as_ref()
+            .map(|_| social_business::expected_txt_record(self.identity.fingerprint()))
+    }
+
+    /// Проверить TXT-ответ DNS: совпадает ли с ожидаемым отпечатком.
+    pub fn verify_domain(&self, response: &str) -> bool {
+        let Some(card) = self.business_card.as_ref() else {
+            return false;
+        };
+        let Some(domain) = card.card.domain.as_deref() else {
+            return false;
+        };
+        social_business::verify_txt_response(domain, self.identity.fingerprint(), response)
+    }
+
+    /// Собрать витрину: профиль + карточка в статический JSON.
+    pub fn storefront_json(&self, exported_at: u64) -> Result<String, AppError> {
+        let Some(card) = self.business_card.clone() else {
+            return Err(AppError::Canonical("no business card".into()));
+        };
+        let Some(profile) = self.profiles.get(self.identity.fingerprint()).cloned() else {
+            return Err(AppError::Canonical("no own profile".into()));
+        };
+        let store = social_business::Storefront::new(profile.profile, card, exported_at);
+        store.to_json().map_err(|e| AppError::Canonical(e.to_string()))
     }
 
     /// Собрать запрос лицензии для этого устройства. `device_cert` — из

@@ -38,6 +38,7 @@ storage-local = { path = "../storage-local" }
 social-model = { path = "../social-model" }
 social-license = { path = "../social-license" }
 social-device = { path = "../social-device" }
+social-business = { path = "../social-business" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]

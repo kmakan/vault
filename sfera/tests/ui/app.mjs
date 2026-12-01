@@ -156,6 +156,20 @@ const bridge = {
     calls.push({ command: 'fetch-license', ...req });
     return { v: 1, token: 't1', plan: 'pro', paid_until: 2000, sub: 7 };
   },
+  businessCard: async () => null,
+  setBusinessCard: async (req) => {
+    calls.push({ command: 'set-business-card', ...req });
+    return { card: { v: 1, type: 'social_business', category: req.category, domain: req.domain }, sig: 's1' };
+  },
+  businessExpectedTxt: async () => 'v=sf1; fp=aa',
+  businessVerifyDomain: async (response) => {
+    calls.push({ command: 'verify-domain', response });
+    return response === 'v=sf1; fp=aa';
+  },
+  businessStorefront: async (exportedAt) => {
+    calls.push({ command: 'storefront', exportedAt });
+    return '{"profile":{},"card":{},"exported_at":2000}';
+  },
   paidChannels: async () => [{
     v: 7, id: 'paid-news', title: 'Платные', creator: 'aa:bb', epoch: 1, key_id: 'k1', subscribers: 1,
   }],
@@ -513,6 +527,19 @@ const fetched = await api.fetchLicense('http://127.0.0.1:8095', 1000, 'n-1');
 check(fetched.plan === 'pro' && s.license.plan === 'pro' && s.licenseActive === true, 'fetch license stores grant and refreshes active');
 const fetchCall = calls.find((c) => c.command === 'fetch-license');
 check(fetchCall.base_url === 'http://127.0.0.1:8095' && fetchCall.nonce, 'fetch license passes relay url and nonce');
+
+// Коммерческая карточка: создание, верификация домена, экспорт витрины.
+const card = await api.setBusinessCard('cafe', [], { phone: '+7-999' }, [], [], 'cafe.example.org', 1000);
+check(card.card.category === 'cafe' && card.card.domain === 'cafe.example.org', 'business card created with category and domain');
+const setCall = calls.find((c) => c.command === 'set-business-card');
+check(setCall.v === 7 && setCall.category === 'cafe' && setCall.domain === 'cafe.example.org', 'set business card passes form to Rust');
+const txt = await api.businessExpectedTxt();
+check(txt === 'v=sf1; fp=aa', 'expected txt record from Rust');
+const verified = await api.verifyBusinessDomain('v=sf1; fp=aa');
+check(verified === true && s.businessDomainVerified === true, 'domain verified flag stored');
+const storefront = await api.exportStorefront(2000);
+check(storefront.includes('exported_at'), 'storefront exported as JSON');
+check(calls.some((c) => c.command === 'storefront' && c.exportedAt === 2000), 'storefront called with export timestamp');
 
 failFeed = true;
 const loaded = await api.loadFeed();

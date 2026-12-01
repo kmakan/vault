@@ -3379,6 +3379,7 @@ dependencies = [
  "social-account",
  "social-audience",
  "social-bridge",
+ "social-business",
  "social-contacts",
  "social-delivery",
  "social-device",
@@ -3426,6 +3427,18 @@ dependencies = [
  "social-model",
  "social-repo",
  "social-rights",
+]
+
+[[package]]
+name = "social-business"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "social-model",
+ "social-profile",
 ]
 
 [[package]]
@@ -3503,6 +3516,7 @@ dependencies = [
  "serde_json",
  "sfera-billing",
  "social-app",
+ "social-business",
  "social-contacts",
  "social-delivery",
  "social-device",

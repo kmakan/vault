@@ -13,6 +13,17 @@ const linkUri = ref('');
 const licenseBusy = ref(false);
 const licenseStatus = ref('');
 const licenseRelayUrl = ref('');
+const businessBusy = ref(false);
+const businessStatus = ref('');
+const businessCategory = ref('cafe');
+const businessDomain = ref('');
+const businessPhone = ref('');
+const businessEmail = ref('');
+const businessAddress = ref('');
+const businessCatalog = ref([]);
+const businessHours = ref([]);
+const businessLinks = ref([]);
+const businessVerified = ref(false);
 const name = ref('');
 const bio = ref('');
 const links = ref([]);
@@ -122,6 +133,69 @@ async function fetchLicense() {
     licenseBusy.value = false;
   }
 }
+
+async function saveBusinessCard() {
+  if (businessBusy.value) return;
+  businessBusy.value = true;
+  businessStatus.value = '';
+  try {
+    const ts = Math.floor(Date.now() / 1000);
+    const contacts = {
+      phone: businessPhone.value.trim() || null,
+      email: businessEmail.value.trim() || null,
+      address: businessAddress.value.trim() || null,
+    };
+    const card = await props.api.setBusinessCard(
+      businessCategory.value,
+      businessHours.value,
+      contacts,
+      businessCatalog.value,
+      businessLinks.value,
+      businessDomain.value.trim() || null,
+      ts,
+    );
+    businessStatus.value = props.api.t('business_saved');
+    businessVerified.value = false;
+  } catch (e) {
+    businessStatus.value = props.api.t('license_grant_fail') + ': ' + (e?.message ?? e);
+  } finally {
+    businessBusy.value = false;
+  }
+}
+
+async function verifyDomain() {
+  if (businessBusy.value) return;
+  businessBusy.value = true;
+  try {
+    const txt = await props.api.businessExpectedTxt();
+    if (!txt) {
+      businessStatus.value = 'no business card';
+      return;
+    }
+    // DoH-запрос делается оболочкой (src-tauri), здесь только вызов.
+    const verified = await props.api.verifyBusinessDomain(txt);
+    businessVerified.value = verified;
+    businessStatus.value = verified
+      ? props.api.t('business_verified')
+      : props.api.t('business_not_verified');
+  } catch (e) {
+    businessStatus.value = props.api.t('license_grant_fail') + ': ' + (e?.message ?? e);
+  } finally {
+    businessBusy.value = false;
+  }
+}
+
+async function exportStorefront() {
+  const ts = Math.floor(Date.now() / 1000);
+  const json = await props.api.exportStorefront(ts);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `storefront-${ts}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 </script>
 
 <template>
@@ -208,6 +282,46 @@ async function fetchLicense() {
       </div>
       <p class="muted hint">{{ api.t('license_request_hint') }}</p>
       <p v-if="licenseStatus" class="muted">{{ licenseStatus }}</p>
+    </div>
+
+    <div class="card">
+      <h2>{{ api.t('business_title') }}</h2>
+      <p class="muted hint">{{ api.t('business_hint') }}</p>
+      <div class="row">
+        <span class="muted">{{ api.t('business_category') }}</span>
+        <select v-model="businessCategory" class="select">
+          <option value="cafe">Cafe</option>
+          <option value="shop">Shop</option>
+          <option value="service">Service</option>
+          <option value="workshop">Workshop</option>
+        </select>
+      </div>
+      <div class="row">
+        <input v-model="businessPhone" class="link-input" placeholder="Phone" />
+      </div>
+      <div class="row">
+        <input v-model="businessEmail" class="link-input" placeholder="Email" />
+      </div>
+      <div class="row">
+        <input v-model="businessAddress" class="link-input" placeholder="Address" />
+      </div>
+      <div class="row">
+        <input v-model="businessDomain" class="link-input" placeholder="example.org" />
+        <button class="btn" :disabled="businessBusy" @click="saveBusinessCard">
+          {{ businessBusy ? api.t('create_encrypting') : api.t('business_save') }}
+        </button>
+      </div>
+      <p class="muted hint">{{ api.t('business_domain_hint') }}</p>
+      <div class="row">
+        <button class="btn secondary" :disabled="businessBusy || !state.businessCard" @click="verifyDomain">
+          {{ api.t('business_verify') }}
+        </button>
+        <span v-if="businessVerified" class="muted">{{ api.t('business_verified') }}</span>
+        <button class="btn secondary" :disabled="!state.businessCard" @click="exportStorefront">
+          {{ api.t('business_export') }}
+        </button>
+      </div>
+      <p v-if="businessStatus" class="muted">{{ businessStatus }}</p>
     </div>
 
     <div class="card">

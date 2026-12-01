@@ -2775,6 +2775,74 @@ pub struct FetchLicenseRequest {
 
 /// Запросить лицензию у релея: подпись ключом устройства (identity в app),
 /// fingerprint и сертификат — из того же состояния (link bundle). HTTP здесь.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BusinessCardDto {
+    pub v: u8,
+    pub category: String,
+    pub hours: Vec<social_business::BusinessHours>,
+    pub contacts: social_business::BusinessContacts,
+    pub catalog: Vec<social_business::CatalogItem>,
+    pub links: Vec<social_profile::ProfileLink>,
+    pub domain: Option<String>,
+    pub ts: u64,
+}
+
+#[tauri::command]
+fn social_business_card(state: tauri::State<'_, SferaState>) -> Result<Option<serde_json::Value>, CommandError> {
+    state.call(|app| {
+        Ok(app.business_card().map(|card| {
+            serde_json::to_value(card).map_err(CommandError::input)
+        }).transpose()?)
+    })
+}
+
+#[tauri::command]
+fn social_set_business_card(
+    state: tauri::State<'_, SferaState>,
+    req: BusinessCardDto,
+) -> Result<serde_json::Value, CommandError> {
+    check(req.v)?;
+    state.call(|app| {
+        let category = match req.category.as_str() {
+            "cafe" => social_business::BusinessCategory::Cafe,
+            "shop" => social_business::BusinessCategory::Shop,
+            "service" => social_business::BusinessCategory::Service,
+            "workshop" => social_business::BusinessCategory::Workshop,
+            other => social_business::BusinessCategory::Other(other.to_string()),
+        };
+        let card = social_business::BusinessCardV1::new(
+            app.identity().author().clone(),
+            req.ts,
+            category,
+            req.hours,
+            req.contacts,
+            req.catalog,
+            req.links,
+            req.domain,
+        ).map_err(|e| CommandError::input(format!("{e}")))?;
+        let signed = card.sign(app.identity().signing_seed())
+            .map_err(|e| CommandError::input(format!("{e}")))?;
+        signed.verify().map_err(|e| CommandError::input(format!("{e}")))?;
+        app.set_business_card(signed.clone());
+        serde_json::to_value(signed).map_err(CommandError::input)
+    })
+}
+
+#[tauri::command]
+fn social_business_expected_txt(state: tauri::State<'_, SferaState>) -> Result<Option<String>, CommandError> {
+    state.call(|app| Ok(app.expected_domain_txt()))
+}
+
+#[tauri::command]
+fn social_business_verify_domain(state: tauri::State<'_, SferaState>, response: String) -> Result<bool, CommandError> {
+    state.call(|app| Ok(app.verify_domain(&response)))
+}
+
+#[tauri::command]
+fn social_business_storefront(state: tauri::State<'_, SferaState>, exported_at: u64) -> Result<String, CommandError> {
+    state.call(|app| app.storefront_json(exported_at).map_err(CommandError::from))
+}
+
 #[tauri::command]
 fn social_fetch_license(
     state: tauri::State<'_, SferaState>,
@@ -3110,6 +3178,11 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_submit_public_comment,
         social_public_comments,
         social_fetch_license,
+        social_business_card,
+        social_set_business_card,
+        social_business_expected_txt,
+        social_business_verify_domain,
+        social_business_storefront,
         social_license_request,
         social_license_grant,
         social_license_active,
