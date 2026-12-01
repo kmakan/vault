@@ -341,6 +341,7 @@ function saveAutoReply() {
           @click="openOrder(order)"
         >
           <strong>{{ api.t(`order_status_${order.status.toLowerCase()}`) }}</strong>
+          <span v-if="order.counterparty" class="muted">{{ contactLabel(order.counterparty) }}</span>
           <span class="muted">{{ order.order_id }}</span>
           <span class="muted">{{ price(order.amount_kopecks) }} · {{ when(order.ts) }}</span>
         </button>
