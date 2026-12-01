@@ -902,6 +902,19 @@ impl SferaApp {
         store.to_json().map_err(|e| AppError::Canonical(e.to_string()))
     }
 
+    /// Та же витрина одной самодостаточной HTML-страницей для статического
+    /// хостинга. Экранирование и запрет не-https ссылок — в social-business,
+    /// чтобы шаблон не мог «забыть» про них.
+    pub fn storefront_html(&self, exported_at: u64) -> Result<String, AppError> {
+        let Some(card) = self.business_card.clone() else {
+            return Err(AppError::Canonical("no business card".into()));
+        };
+        let Some(profile) = self.profiles.get(self.identity.fingerprint()).cloned() else {
+            return Err(AppError::Canonical("no own profile".into()));
+        };
+        Ok(social_business::Storefront::new(profile.profile, card, exported_at).to_html())
+    }
+
     /// Проверить, что переход из текущего статуса заказа в новый допустим.
     ///
     /// Без этой проверки `fulfill` проходил прямо из `Invoiced`: цепочка

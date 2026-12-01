@@ -485,6 +485,12 @@ export function createAppState({
 
     // Шаблон автоответа CRM. Текст выбирает ядро: явный текст человека
     // побеждает шаблон, иначе берётся шаблон метки, иначе — без меток.
+    // Готовая страница витрины для статического хостинга: экранирование и
+    // запрет не-https ссылок делает ядро, UI только отдаёт файл.
+    async storefrontHtml(exportedAt) {
+      return bridge.storefrontHtml(exportedAt);
+    },
+
     async setAutoReply(label, text) {
       const rules = await bridge.orderAutoReplySet(label, text);
       this.autoReplies = rules;

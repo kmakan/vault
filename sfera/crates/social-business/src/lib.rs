@@ -309,6 +309,180 @@ impl Storefront {
     pub fn to_json(&self) -> Result<String, BusinessError> {
         serde_json::to_string_pretty(self).map_err(|e| BusinessError::Canonical(e.to_string()))
     }
+
+    /// Одна самодостаточная HTML-страница витрины.
+    ///
+    /// Правила, которые держит этот экспорт (и которые легко нарушить шаблоном):
+    /// 1. всё динамическое экранируется — имя, адрес каталога и ссылки приходят
+    ///    от пользователя;
+    /// 2. страница не тянет внешних ресурсов (ни шрифтов, ни скриптов);
+    /// 3. ссылкой становится только `https://`; `javascript:` и прочее
+    ///    остаётся текстом;
+    /// 4. про домен страница говорит ровно то, что знает: он указан в карточке.
+    ///    Проверка DNS живёт отдельно, и экспорт не имеет права писать
+    ///    «домен подтверждён».
+    pub fn to_html(&self) -> String {
+        let mut out = String::with_capacity(4096);
+        let title = if self.profile.display_name.trim().is_empty() {
+            "Витрина".to_string()
+        } else {
+            esc(&self.profile.display_name)
+        };
+        out.push_str("<!DOCTYPE html>\n<html lang=\"ru\"><head><meta charset=\"utf-8\">");
+        out.push_str(
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+        );
+        out.push_str(
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">",
+        );
+        out.push_str("<title>");
+        out.push_str(&title);
+        out.push_str("</title><style>");
+        out.push_str(
+            "body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:2rem;max-width:46rem;\
+             color:#111}h1{font-size:1.6rem;margin:0 0 .25rem}h2{font-size:1.1rem;margin:2rem 0 .5rem}\
+             .muted{color:#555}table{border-collapse:collapse}td{padding:.15rem 1rem .15rem 0}\
+             .sig{font-family:ui-monospace,monospace;font-size:.75rem;color:#555;word-break:break-all}",
+        );
+        out.push_str("</style></head><body><h1>");
+        out.push_str(&title);
+        out.push_str("</h1>");
+        if !self.profile.bio.trim().is_empty() {
+            out.push_str("<p>");
+            out.push_str(&esc(&self.profile.bio));
+            out.push_str("</p>");
+        }
+
+        let card = &self.card.card;
+        if let Some(domain) = card.domain.as_deref().filter(|d| !d.trim().is_empty()) {
+            out.push_str(
+                "<p class=\"muted\">Домен из карточки: ",
+            );
+            out.push_str(&esc(domain));
+            out.push_str("; подтверждение домена проверяется отдельно.</p>");
+        }
+
+        if !card.catalog.is_empty() {
+            out.push_str("<h2>Каталог</h2><table><thead><tr><th>Товар</th><th>Цена</th><th></th></tr></thead><tbody>");
+            for item in &card.catalog {
+                out.push_str("<tr><td>");
+                out.push_str(&esc(&item.title));
+                out.push_str("</td><td>");
+                out.push_str(&price(item.price_kopecks));
+                out.push_str("</td><td class=\"muted\">");
+                out.push_str(if item.in_stock { "в наличии" } else { "нет" });
+                out.push_str("</td></tr>");
+            }
+            out.push_str("</tbody></table>");
+        }
+
+        if !card.hours.is_empty() {
+            out.push_str("<h2>Часы работы</h2><table>");
+            for hours in &card.hours {
+                out.push_str("<tr><td>");
+                out.push_str(weekday(hours.weekday));
+                out.push_str("</td><td>");
+                out.push_str(&esc(&hours.open));
+                out.push_str("–");
+                out.push_str(&esc(&hours.close));
+                out.push_str("</td></tr>");
+            }
+            out.push_str("</table>");
+        }
+
+        let contacts = &card.contacts;
+        if contacts.phone.is_some() || contacts.email.is_some() || contacts.address.is_some() {
+            out.push_str("<h2>Контакты</h2><table>");
+            for (label, value) in [
+                ("Телефон", contacts.phone.as_deref()),
+                ("Почта", contacts.email.as_deref()),
+                ("Адрес", contacts.address.as_deref()),
+            ] {
+                if let Some(value) = value.map(str::trim).filter(|v| !v.is_empty()) {
+                    out.push_str("<tr><td class=\"muted\">");
+                    out.push_str(label);
+                    out.push_str("</td><td>");
+                    out.push_str(&esc(value));
+                    out.push_str("</td></tr>");
+                }
+            }
+            out.push_str("</table>");
+        }
+
+        if !card.links.is_empty() {
+            out.push_str("<h2>Ссылки</h2><ul>");
+            for link in &card.links {
+                out.push_str("<li>");
+                out.push_str(&esc(if link.label.trim().is_empty() {
+                    &link.url
+                } else {
+                    &link.label
+                }));
+                // Ссылкой становится только https: остальные схемы
+                // (javascript:, data:) остаются текстом.
+                if link.url.trim().starts_with("https://") {
+                    out.push_str(" — <a rel=\"noopener noreferrer nofollow\" href=\"");
+                    out.push_str(&esc(link.url.trim()));
+                    out.push_str("\">");
+                    out.push_str(&esc(link.url.trim()));
+                    out.push_str("</a>");
+                }
+                out.push_str("</li>");
+            }
+            out.push_str("</ul>");
+        }
+
+        out.push_str("<h2>Как проверить</h2><p class=\"muted\">Страница собрана из подписанных профиля и карточки. \
+                      Подпись проверяется публичным ключом владельца — он указан ниже; \
+                      приложение Sfera делает это само.</p>");
+        out.push_str("<p class=\"sig\">");
+        out.push_str(&esc(self.profile.author.fp.as_str()));
+        out.push_str("<br>");
+        out.push_str(&esc(&self.card.sig));
+        out.push_str("</p></body></html>\n");
+        out
+    }
+}
+
+/// Экранировать текст для HTML. Одна функция на всю страницу, чтобы не
+/// появилось «в этом месте забыли».
+fn esc(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Копейки → рубли без float: «299», «299,50».
+fn price(kopecks: u64) -> String {
+    let rubles = kopecks / 100;
+    let cents = kopecks % 100;
+    if cents == 0 {
+        format!("{rubles} ₽")
+    } else {
+        format!("{rubles},{cents:02} ₽")
+    }
+}
+
+fn weekday(day: u8) -> &'static str {
+    match day {
+        0 => "Пн",
+        1 => "Вт",
+        2 => "Ср",
+        3 => "Чт",
+        4 => "Пт",
+        5 => "Сб",
+        6 => "Вс",
+        _ => "?",
+    }
 }
 
 #[cfg(test)]
@@ -411,5 +585,105 @@ mod tests {
         let b = card().card_id();
         assert_eq!(a, b);
         assert_eq!(a.len(), 64);
+    }
+}
+
+#[cfg(test)]
+mod html_tests {
+    use super::*;
+    use social_model::post::public_key_hex;
+
+    const SEED: &str = "0100000000000000000000000000000000000000000000000000000000000000";
+
+    fn author() -> Author {
+        Author::from_public_key_hex(&public_key_hex(SEED).unwrap()).unwrap()
+    }
+
+    fn storefront(profile: ProfileV1, card: BusinessCardV1) -> Storefront {
+        Storefront::new(profile, card.sign(SEED).unwrap(), 2_000)
+    }
+
+    fn profile(name: &str, bio: &str, links: Vec<ProfileLink>) -> ProfileV1 {
+        ProfileV1::new(author(), 1_000, name, bio, None, links).unwrap()
+    }
+
+    fn card(links: Vec<ProfileLink>) -> BusinessCardV1 {
+        BusinessCardV1::new(
+            author(),
+            1_000,
+            BusinessCategory::Cafe,
+            vec![BusinessHours { weekday: 0, open: "09:00".into(), close: "18:00".into() }],
+            BusinessContacts {
+                phone: Some("+7-999-123-45-67".into()),
+                email: None,
+                address: None,
+            },
+            vec![
+                CatalogItem { sku: "coffee-1".into(), title: "Капучино".into(), price_kopecks: 29_900, in_stock: true },
+                CatalogItem { sku: "coffee-2".into(), title: "Латте".into(), price_kopecks: 31_050, in_stock: false },
+            ],
+            links,
+            Some("cafe.example.org".into()),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn user_text_is_escaped_everywhere() {
+        let html = storefront(
+            profile("<script>alert(1)</script>", "био & <b>жирно</b>", vec![]),
+            card(vec![]),
+        )
+        .to_html();
+        assert!(!html.contains("<script"), "скрипт не должен попасть в разметку");
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(html.contains("био &amp; &lt;b&gt;жирно&lt;/b&gt;"));
+    }
+
+    #[test]
+    fn page_is_self_contained() {
+        let html = storefront(profile("Кафе", "", vec![]), card(vec![])).to_html();
+        assert!(html.contains("Content-Security-Policy"));
+        assert!(html.contains("default-src 'none'"));
+        assert!(!html.contains("<script"));
+        assert!(!html.contains("<link"), "внешние стили не тянутся");
+        assert!(!html.contains("src="));
+    }
+
+    #[test]
+    fn only_https_links_become_anchors() {
+        let html = storefront(
+            profile("Кафе", "", vec![]),
+            card(vec![
+                ProfileLink { label: "сайт".into(), url: "https://cafe.example.org/menu".into() },
+                ProfileLink { label: "плохая".into(), url: "javascript:alert(1)".into() },
+            ]),
+        )
+        .to_html();
+        assert!(html.contains("href=\"https://cafe.example.org/menu\""));
+        assert!(
+            !html.contains("href=\"javascript:"),
+            "javascript: не должно становиться ссылкой"
+        );
+        assert!(html.contains("rel=\"noopener noreferrer nofollow\""));
+    }
+
+    #[test]
+    fn prices_are_rendered_from_kopecks_without_floats() {
+        let html = storefront(profile("Кафе", "", vec![]), card(vec![])).to_html();
+        assert!(html.contains("299 ₽"), "29 900 копеек");
+        assert!(html.contains("310,50 ₽"), "31 050 копеек");
+        assert!(html.contains("нет</td></tr>"), "нет в наличии");
+    }
+
+    /// Экспорт не имеет права утверждать проверку домена: DNS-проверка живёт
+    /// отдельно от карточки, и «подтверждён» здесь было бы ложью.
+    #[test]
+    fn domain_is_stated_as_claimed_not_verified() {
+        let html = storefront(profile("Кафе", "", vec![]), card(vec![])).to_html();
+        assert!(html.contains("cafe.example.org"));
+        assert!(html.contains("проверяется отдельно"));
+        assert!(!html.to_lowercase().contains("домен подтверждён"));
+        assert!(!html.to_lowercase().contains("verified"));
     }
 }

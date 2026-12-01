@@ -2874,6 +2874,16 @@ fn social_business_storefront(state: tauri::State<'_, SferaState>, exported_at: 
     state.call(|app| app.storefront_json(exported_at).map_err(CommandError::from))
 }
 
+/// Та же витрина готовой страницей: статическому хостингу не нужен JS,
+/// чтобы показать карточку и подписи.
+#[tauri::command]
+fn social_business_storefront_html(
+    state: tauri::State<'_, SferaState>,
+    exported_at: u64,
+) -> Result<String, CommandError> {
+    state.call(|app| app.storefront_html(exported_at).map_err(CommandError::from))
+}
+
 #[tauri::command]
 fn social_fetch_license(
     state: tauri::State<'_, SferaState>,
@@ -3711,6 +3721,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_business_expected_txt,
         social_business_verify_domain,
         social_business_storefront,
+        social_business_storefront_html,
         social_license_request,
         social_license_grant,
         social_license_active,

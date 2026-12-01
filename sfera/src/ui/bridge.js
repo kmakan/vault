@@ -43,6 +43,7 @@ export const COMMANDS = Object.freeze({
   businessExpectedTxt: 'social_business_expected_txt',
   businessVerifyDomain: 'social_business_verify_domain',
   businessStorefront: 'social_business_storefront',
+  businessStorefrontHtml: 'social_business_storefront_html',
   orderCreate: 'social_order_create',
   orderAccept: 'social_order_accept',
   orderInvoice: 'social_order_invoice',
@@ -257,6 +258,10 @@ export function createBridge(invoke) {
 
     businessStorefront(exportedAt) {
       return invoke(COMMANDS.businessStorefront, { exportedAt });
+    },
+
+    storefrontHtml(exportedAt) {
+      return invoke(COMMANDS.businessStorefrontHtml, { exportedAt });
     },
 
     orderCreate(req) {
