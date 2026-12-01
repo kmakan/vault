@@ -46,18 +46,48 @@ pub struct RecipientStatus {
     pub outcome: RecipientOutcome,
 }
 
-/// Отчёт по одной публикации.
+/// Что именно доставлялось. Отчёт про пост и отчёт про комментарий — разные
+/// события: у них разные ключи и разная аудитория.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeliveryKind {
+    Post,
+    Comment,
+    Reaction,
+}
+
+impl DeliveryKind {
+    #[must_use]
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Post => "post",
+            Self::Comment => "comment",
+            Self::Reaction => "reaction",
+        }
+    }
+}
+
+/// Отчёт по одной отправке: пост, комментарий или реакция.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DeliveryReport {
-    /// ID поста (публикации); ключ отчёта.
-    pub post_id: String,
-    /// Когда опубликовано (unix-сек).
+    /// ID отправленного элемента; ключ отчёта. Для реакции — ID поста:
+    /// несколько реакций на один пост не должны вытеснять отчёты о постах.
+    #[serde(alias = "post_id")]
+    pub id: String,
+    /// Тип элемента. `serde(default)` — снимок прежней версии был только о постах.
+    #[serde(default = "default_kind")]
+    pub kind: DeliveryKind,
+    /// Когда отправлено (unix-сек).
     pub ts: u64,
     pub sealed: usize,
     pub skipped: usize,
     pub failed: usize,
     /// Поимённый разбор; пуст, если аналитика выключена.
     pub recipients: Vec<RecipientStatus>,
+}
+
+fn default_kind() -> DeliveryKind {
+    DeliveryKind::Post
 }
 
 impl DeliveryReport {
@@ -127,7 +157,7 @@ impl DeliveryBook {
         if let Some(existing) = self
             .reports
             .iter_mut()
-            .find(|known| known.post_id == report.post_id)
+            .find(|known| known.id == report.id)
         {
             // Повторная публикация того же ID заменяет отчёт, а не дублирует.
             *existing = report;
@@ -149,10 +179,10 @@ impl DeliveryBook {
     }
 
     #[must_use]
-    pub fn report(&self, post_id: &str) -> Option<DeliveryReport> {
+    pub fn report(&self, id: &str) -> Option<DeliveryReport> {
         self.reports
             .iter()
-            .find(|report| report.post_id == post_id)
+            .find(|report| report.id == id)
             .cloned()
     }
 
@@ -191,12 +221,12 @@ impl DeliveryBook {
                 report.recipients.clear();
             }
         }
-        // Дубликаты по post_id схлопываем: последний в снимке считается свежим.
+        // Дубликаты по id схлопываем: последний в снимке считается свежим.
         let mut restored: Vec<DeliveryReport> = Vec::with_capacity(reports.len());
         for report in reports {
             if let Some(index) = restored
                 .iter()
-                .position(|known| known.post_id == report.post_id)
+                .position(|known| known.id == report.id)
             {
                 restored[index] = report;
             } else {
@@ -231,7 +261,8 @@ mod tests {
             });
         }
         DeliveryReport {
-            post_id: post_id.to_string(),
+            id: post_id.to_string(),
+            kind: DeliveryKind::Post,
             ts: 1,
             sealed,
             skipped,
@@ -295,7 +326,8 @@ mod tests {
         assert_eq!(healthy.delivered_percent(), Some(90));
         assert!(healthy.has_problems());
         let empty = DeliveryReport {
-            post_id: "p2".into(),
+            id: "p2".into(),
+            kind: DeliveryKind::Post,
             ts: 1,
             sealed: 0,
             skipped: 0,
@@ -345,7 +377,7 @@ mod tests {
         assert_eq!(
             book.report("p1").unwrap().sealed,
             5,
-            "дубликат по post_id схлопнут в свежий отчёт"
+            "дубликат по id схлопнут в свежий отчёт"
         );
     }
 }

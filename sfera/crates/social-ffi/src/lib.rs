@@ -3060,7 +3060,10 @@ pub struct DeliveryRecipientDto {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DeliveryReportDto {
     pub v: u8,
-    pub post_id: String,
+    /// ID отправленного элемента (пост, комментарий) или поста для реакции.
+    pub id: String,
+    /// `post` | `comment` | `reaction`.
+    pub kind: String,
     pub ts: u64,
     pub sealed: usize,
     pub skipped: usize,
@@ -3076,7 +3079,8 @@ fn delivery_report_dto(report: social_app::DeliveryReport) -> DeliveryReportDto 
         v: API_VERSION,
         delivered_percent: report.delivered_percent(),
         has_problems: report.has_problems(),
-        post_id: report.post_id,
+        id: report.id,
+        kind: report.kind.as_str().to_string(),
         ts: report.ts,
         sealed: report.sealed,
         skipped: report.skipped,
@@ -3102,9 +3106,9 @@ fn social_delivery_reports(
 #[tauri::command]
 fn social_delivery_report(
     state: tauri::State<'_, SferaState>,
-    post_id: String,
+    id: String,
 ) -> Result<Option<DeliveryReportDto>, CommandError> {
-    state.call(|app| Ok(app.delivery_report(&post_id).map(delivery_report_dto)))
+    state.call(|app| Ok(app.delivery_report(&id).map(delivery_report_dto)))
 }
 
 #[tauri::command]

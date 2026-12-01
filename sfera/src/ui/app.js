@@ -471,8 +471,8 @@ export function createAppState({
       return state.delivery;
     },
 
-    async loadDeliveryReport(postId) {
-      return bridge.deliveryReport(postId);
+    async loadDeliveryReport(id) {
+      return bridge.deliveryReport(id);
     },
 
     // Согласие на поимённый разбор. Отзыв стирает уже собранные имена —

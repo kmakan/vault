@@ -59,7 +59,8 @@ pub fn publish(
                 .map(|id| id.to_hex())
                 .unwrap_or_default();
             app.record_delivery(crate::DeliveryReport {
-                post_id,
+                id: post_id,
+                kind: crate::DeliveryKind::Post,
                 ts: now,
                 sealed,
                 skipped: recipients.len().saturating_sub(sealed),

@@ -189,14 +189,50 @@ fn report_is_keyed_by_post() {
     let dir = tempfile::tempdir().unwrap();
     let mut author = app(AUTHOR_SEED, dir.path());
     add_unreachable_peer(&mut author, PEER_A_SEED);
-    author.publish_post(
-        1_000,
-        "Пост",
-        audience(&[PEER_A_SEED]),
-        vec![],
-        1_000,
-    )
-    .unwrap();
+    author
+        .publish_post(1_000, "Пост", audience(&[PEER_A_SEED]), vec![], 1_000)
+        .unwrap();
     assert!(author.delivery_report("нет-такого-поста").is_none());
     assert_eq!(author.delivery_reports().len(), 1);
+}
+
+/// Ответы не должны исчезать молча, пока отчёт умеет говорить только о постах.
+#[test]
+fn comment_and_reaction_delivery_are_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut author = app(AUTHOR_SEED, dir.path());
+    add_unreachable_peer(&mut author, PEER_A_SEED);
+    add_unreachable_peer(&mut author, PEER_B_SEED);
+    let post = author
+        .publish_post(
+            1_000,
+            "Пост",
+            audience(&[PEER_A_SEED, PEER_B_SEED]),
+            vec![],
+            1_000,
+        )
+        .unwrap();
+    let id = social_app::PostId::from_post(&post.post).unwrap();
+
+    let comment = author
+        .comment_on_post(&id, None, 1_100, "Ответ", vec![], 1_100)
+        .unwrap();
+    let comment_report = author
+        .delivery_report(&format!("comment:{}", comment.comment.id))
+        .expect("отчёт по комментарию");
+    assert_eq!(comment_report.kind, social_app::DeliveryKind::Comment);
+    assert_eq!(comment_report.skipped, 2, "никто из двоих не получил ответ");
+
+    author.react_to_post(&id, "👍", false, 1_200).unwrap();
+    let reaction_report = author
+        .delivery_report(&format!("reaction:{}", id.to_hex()))
+        .expect("отчёт по реакции привязан к посту");
+    assert_eq!(reaction_report.kind, social_app::DeliveryKind::Reaction);
+    assert_eq!(reaction_report.skipped, 2);
+
+    // Три отчёта в книге: пост, ответ и реакция — пост не вытеснен.
+    assert_eq!(author.delivery_reports().len(), 3);
+    assert!(author
+        .delivery_report(&id.to_hex())
+        .is_some_and(|report| report.kind == social_app::DeliveryKind::Post));
 }

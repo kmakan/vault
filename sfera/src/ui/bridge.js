@@ -294,8 +294,8 @@ export function createBridge(invoke) {
       return invoke(COMMANDS.deliveryReports);
     },
 
-    deliveryReport(postId) {
-      return invoke(COMMANDS.deliveryReport, { postId });
+    deliveryReport(id) {
+      return invoke(COMMANDS.deliveryReport, { id });
     },
 
     deliverySetDetailed(enabled) {

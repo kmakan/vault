@@ -35,7 +35,7 @@ pub use social_post::{MediaRef, PostAudience, SignedPost};
 pub use social_profile::{AvatarRef, ProfileLink, SignedProfile};
 pub use social_profile::UpsertOutcome as ProfileUpsertOutcome;
 pub use social_rights::{Access, Audience, Role};
-pub use delivery_report::{DeliveryBook, DeliveryReport, RecipientOutcome, RecipientStatus};
+pub use delivery_report::{DeliveryBook, DeliveryKind, DeliveryReport, RecipientOutcome, RecipientStatus};
 pub use social_sync::{OutboxItem, SyncReport};
 pub use storage_api::{StoreCaps, StoreKind};
 
@@ -79,6 +79,17 @@ impl From<ProfileError> for AppError { fn from(e: ProfileError) -> Self { Self::
 impl From<social_discussion::DiscussionError> for AppError { fn from(e: social_discussion::DiscussionError) -> Self { Self::Discussion(e) } }
 impl From<QuotaError> for AppError { fn from(e: QuotaError) -> Self { Self::Quota(e) } }
 impl From<social_feed::FeedError> for AppError { fn from(e: social_feed::FeedError) -> Self { Self::Feed(e.to_string()) } }
+
+/// Результат шифрования события обсуждения: что поставить в очередь и что
+/// записать в отчёт о доставке. Одно значение, чтобы вызывающий не мог взять
+/// конверты и забыть про недоступных получателей.
+#[derive(Debug, Default)]
+struct SealedDiscussion {
+    entries: Vec<(String, String, String)>,
+    sealed: usize,
+    skipped: usize,
+    recipients: Vec<RecipientStatus>,
+}
 
 /// Сборка приложения. Ничего не шифрует и не решает — только держит порты.
 pub struct SferaApp {
@@ -290,9 +301,21 @@ impl SferaApp {
         } else {
             social_discussion::DiscussionPayload::CommentSubmission { comment: signed.clone(), post: post.clone() }
         };
-        let entries = self.seal_discussion(&post, &payload)?;
+        let sealed = self.seal_discussion(&post, &payload)?;
         self.discussion.insert_comment(signed.clone())?;
-        self.enqueue_discussion(entries, now)?;
+        self.enqueue_discussion(sealed.entries, now)?;
+        // Комментарий не должен исчезать молча у части аудитории: тот же
+        // отчёт, что и у поста, иначе «аналитика доставки» врёт про посты
+        // и молчит про ответы.
+        self.record_delivery(DeliveryReport {
+            id: format!("comment:{comment_id}"),
+            kind: DeliveryKind::Comment,
+            ts: now,
+            sealed: sealed.sealed,
+            skipped: sealed.skipped,
+            failed: 0,
+            recipients: sealed.recipients,
+        });
         Ok(signed)
     }
 
@@ -316,32 +339,77 @@ impl SferaApp {
         } else {
             social_discussion::DiscussionPayload::ReactionSubmission { reaction: signed.clone(), post: post.clone() }
         };
-        let entries = self.seal_discussion(&post, &payload)?;
+        let sealed = self.seal_discussion(&post, &payload)?;
         self.discussion.insert_reaction(signed.clone())?;
-        self.enqueue_discussion(entries, now)?;
+        self.enqueue_discussion(sealed.entries, now)?;
+        // Один отчёт на пост, а не на каждое нажатие: иначе реакции вытесняют
+        // из книги отчёты о постах (REPORT_LIMIT).
+        self.record_delivery(DeliveryReport {
+            id: format!("reaction:{}", id.to_hex()),
+            kind: DeliveryKind::Reaction,
+            ts: now,
+            sealed: sealed.sealed,
+            skipped: sealed.skipped,
+            failed: 0,
+            recipients: sealed.recipients,
+        });
         Ok(signed)
     }
 
     fn seal_discussion(
         &self, post: &SignedPost, payload: &social_discussion::DiscussionPayload,
-    ) -> Result<Vec<(String, String, String)>, AppError> {
+    ) -> Result<SealedDiscussion, AppError> {
         let own_post = post.post.author.fp.same(self.identity.fingerprint());
         let Some(sender) = self.encryption.as_ref() else {
-            if own_post { return Ok(Vec::new()); }
+            if own_post { return Ok(SealedDiscussion::default()); }
             return Err(social_discussion::DiscussionError::DeliveryUnavailable(
                 "sender encryption identity is unavailable".into()).into());
         };
+        // Список адресатов нужен ДО шифрования: из `SealReport` видно только
+        // тех, кому конверт не построен, а имя поставленного в очередь
+        // получателя берётся отсюда. Адрес и содержимое в отчёт не попадают.
+        let targets: Vec<social_link::LinkedContact> = if own_post {
+            discussion::recipients(post, &self.contacts, &self.peers)
+        } else {
+            self.peers
+                .iter()
+                .find(|peer| peer.fp.same(&post.post.author.fp))
+                .cloned()
+                .into_iter()
+                .collect()
+        };
         let report = if own_post {
-            discussion::seal_to(&discussion::recipients(post, &self.contacts, &self.peers), sender, payload)?
+            discussion::seal_to(&targets, sender, payload)?
         } else {
             discussion::seal_submission_to_author(post, &self.peers, sender, payload)?
         };
-        if !report.skipped.is_empty() {
-            // До отдельного DTO состояния доставки недоступность хотя бы не
-            // теряется в логе; адрес и содержимое конверта сюда не попадают.
-            eprintln!("sfera: discussion recipients without delivery material: {}", report.skipped.len());
-        }
-        Ok(report.entries.into_iter().filter(|(_, address, _)| !address.trim().is_empty()).collect())
+        // Недоступность получателей больше не уходит в stderr: её читает
+        // отчёт о доставке, тем же путём, что и для постов.
+        let outcomes = targets
+            .iter()
+            .map(|peer| RecipientStatus {
+                fp: peer.fp.as_str().to_string(),
+                outcome: if report
+                    .skipped
+                    .iter()
+                    .any(|skipped| skipped == peer.fp.as_str())
+                {
+                    RecipientOutcome::SkippedNoMaterial
+                } else {
+                    RecipientOutcome::Sealed
+                },
+            })
+            .collect();
+        Ok(SealedDiscussion {
+            sealed: report.entries.len(),
+            skipped: report.skipped.len(),
+            recipients: outcomes,
+            entries: report
+                .entries
+                .into_iter()
+                .filter(|(_, address, _)| !address.trim().is_empty())
+                .collect(),
+        })
     }
 
     fn enqueue_discussion(&mut self, entries: Vec<(String, String, String)>, now: u64) -> Result<(), AppError> {
@@ -378,7 +446,7 @@ impl SferaApp {
             let post = self.feed.get(&id).expect("checked post").post.clone();
             let recipients = discussion::recipients(&post, &self.contacts, &self.peers);
             let entries = self.seal_discussion(&post, &payload)?;
-            self.enqueue_discussion(entries, ts)?;
+            self.enqueue_discussion(entries.entries, ts)?;
             if let Some(link) = self.peers.iter().find(|peer| peer.fp.same(actor)).cloned() {
                 let owner = self.own_delivery_material()?;
                 let author = social_model::Author::from_public_key_hex(&link.pub_key)
