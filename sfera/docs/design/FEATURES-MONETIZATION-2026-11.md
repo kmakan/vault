@@ -299,8 +299,10 @@ CreatorEntitlement {
    HTTP-витрина `social-public` отдаёт `GET /health`,
    `GET /sfera/public/channels` и `GET /sfera/public/channels/{id}?limit=N`
    (read-only, `SFERA_PUBLIC_ROOT`/`SFERA_PUBLIC_BIND`), не зная ключей.
-   Ссылка-приглашение готова (`ChannelInvite`). Осталось: UI публичного
-   канала и публикация постов из приложения.
+   Ссылка-приглашение готова (`ChannelInvite`). UI тоже готов и больше не
+   «остаток»: `src/views/ChannelsView.vue` зарегистрирован в `App.vue`, а
+   `src/ui/app.js` даёт `publishPublicPost`, `submitPublicComment` и
+   `syncPublicChannel` поверх соответствующих команд моста.
 4. Платные каналы: по умолчанию выключены. Опционально — «автор собирает
    сам»: ссылка на оплату автора, автор сам подписывает право, платформа
    0% и денег не касается. Готово: подписанная витрина тарифов
