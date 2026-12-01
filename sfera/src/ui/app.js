@@ -483,6 +483,23 @@ export function createAppState({
       return report;
     },
 
+    // Возврат по оплаченному заказу: квитанция возврата проверяется ядром,
+    // UI передаёт документ провайдера и обновляет очередь.
+    async refundOrder(orderId, refundJson, providerPubKeyHex, ts) {
+      const event = await bridge.orderRefund(
+        orderId,
+        refundJson,
+        providerPubKeyHex,
+        ts,
+      );
+      await load('orders', () => bridge.orderList(null, null));
+      return event;
+    },
+
+    async loadRefundReceipt(orderId) {
+      return bridge.orderRefundReceipt(orderId);
+    },
+
     // Доверенный ключ платёжного провайдера: без него квитанции в конверте
     // события «оплачено» не принимаются, хотя само событие принимается.
     async setPaymentProvider(providerPubKeyHex) {

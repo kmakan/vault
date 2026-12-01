@@ -641,9 +641,14 @@ fn only_the_right_side_moves_the_status() {
         .to_string();
     assert!(err.contains("must be signed"), "получили: {err}");
 
-    // Продавец отменяет оплаченный (возврат) — можно.
+    // Продавец тоже не закрывает оплаченный заказ простой отменой: нужен
+    // документ возврата (`refund_order`, отдельный тест).
     let seller_cancel = seller
         .cancel_order(order_id.clone(), 1_420, Some("возврат по карте".into()))
-        .unwrap();
-    assert_eq!(seller_cancel.event.status, social_orders::OrderStatus::Cancelled);
+        .unwrap_err()
+        .to_string();
+    assert!(
+        seller_cancel.contains("refund receipt"),
+        "получили: {seller_cancel}"
+    );
 }

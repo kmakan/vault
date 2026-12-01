@@ -93,7 +93,7 @@ const deliveryAppMethods = ['loadDeliveryReports(', 'loadDeliveryReport(', 'setD
 //    стороны моста.
 const orderTransportCommands = ['orderDeliver', 'orderReceive'];
 const orderCrmCommands = ['orderAutoReplySet', 'orderAutoReplies'];
-const orderPaymentCommands = ['orderSetPaymentProvider'];
+const orderPaymentCommands = ['orderSetPaymentProvider', 'orderRefund', 'orderRefundReceipt'];
 for (const cmd of orderTransportCommands) {
   if (!bridgeSrc.includes(`${cmd}:`)) {
     fail(`команда ${cmd} отсутствует в bridge.js COMMANDS`);
@@ -118,6 +118,8 @@ for (const method of [
   'setAutoReply(',
   'loadAutoReplies(',
   'setPaymentProvider(',
+  'refundOrder(',
+  'loadRefundReceipt(',
 ]) {
   if (!appSrc.includes(method)) {
     fail(`метод app ${method} не найден`);

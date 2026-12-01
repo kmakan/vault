@@ -101,6 +101,9 @@ pub const MAX_RECEIPTS: usize = 200;
 /// без предела один контакт заполняет память устройства своими заказами.
 pub const MAX_ORDERS: usize = 1_000;
 
+/// Сколько квитанций возврата держим — по той же причине, что и квитанции.
+pub const MAX_REFUNDS: usize = 200;
+
 pub struct SferaApp {
     identity: Identity,
     feed: Feed,
@@ -123,6 +126,7 @@ pub struct SferaApp {
     audit: Vec<social_staff::SignedAuditEntry>,
     receipts: Vec<social_receipt::SignedPaymentReceipt>,
     payment_provider: Option<Author>,
+    refunds: Vec<social_receipt::SignedRefundReceipt>,
     /// Отчёт о доставке собственных постов: только знание отправителя.
     delivery: DeliveryBook,
     /// Требовать квитанцию провайдера для выполнения заказа.
@@ -175,6 +179,7 @@ impl SferaApp {
             audit: Vec::new(),
             receipts: Vec::new(),
             payment_provider: None,
+            refunds: Vec::new(),
             delivery: DeliveryBook::new(),
             require_receipt: false,
         }
@@ -1208,14 +1213,20 @@ impl SferaApp {
         // сторона иначе видит незнакомый ключ и не может отличить сотрудника
         // от подделки.
         let actor_grant = self.own_staff_grant();
-        let payload = social_orders::envelope_json(
-            event.clone(),
-            &chain,
-            receipt.clone(),
-            actor_grant,
-            social_orders::CHAIN_TAIL_LIMIT,
-        )
-        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        // Возврат едет вместе с событием отмены — по той же причине, что
+        // квитанция с оплатой: без документа это слово, а не возврат.
+        let refund = if event.event.status == social_orders::OrderStatus::Cancelled {
+            self.refund_for(order_id).cloned()
+        } else {
+            None
+        };
+        let payload = social_orders::OrderEnvelope::new(event.clone())
+            .with_chain(&chain, social_orders::CHAIN_TAIL_LIMIT)
+            .with_receipt(receipt)
+            .with_refund(refund)
+            .with_grant(actor_grant)
+            .to_json()
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
         let batch = social_bridge::seal_for_contacts(&payload, sender, std::slice::from_ref(&peer));
         let mut sealed = 0usize;
         let mut recipients = Vec::new();
@@ -1296,6 +1307,9 @@ impl SferaApp {
         // ключ провайдера и она совпадает с местным счётом.
         if let Some(receipt) = receipt {
             self.accept_payment_receipt_logged(receipt);
+        }
+        if let Some(refund) = wire.refund {
+            self.accept_refund_receipt_logged(refund);
         }
         Ok(status)
     }
@@ -1673,6 +1687,176 @@ impl SferaApp {
         Some((invoice.event.amount_kopecks?, invoice.event.author.fp.clone()))
     }
 
+    /// Вернуть деньги и закрыть заказ: квитанция возврата обязательна.
+    ///
+    /// Проверки те же, что у оплаты, но с обратным знаком: доверенный ключ
+    /// провайдера, тот же заказ, тот же продавец, та же сумма, что была
+    /// оплачена. Без документа возврат был бы словом.
+    pub fn refund_order(
+        &mut self,
+        order_id: String,
+        refund: social_receipt::SignedRefundReceipt,
+        provider: &Author,
+        ts: u64,
+    ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        self.require_order_right(social_staff::StaffAction::Cancel)?;
+        self.require_status_seller(&order_id, "refund")?;
+        self.require_transition(&order_id, social_orders::OrderStatus::Cancelled)?;
+        let Some(trusted) = self.payment_provider.clone() else {
+            return Err(AppError::Canonical(
+                "refund requires a trusted payment provider".into(),
+            ));
+        };
+        if !trusted.fp.same(&provider.fp) {
+            return Err(AppError::Canonical(
+                "refund provider is not the trusted one".into(),
+            ));
+        }
+        let (paid, seller) = self.paid_facts(&order_id).ok_or_else(|| {
+            AppError::Canonical("order has no payment to refund".into())
+        })?;
+        refund
+            .verify_for_payment(&trusted, &order_id, &seller, paid)
+            .map_err(|e| AppError::Canonical(format!("refund receipt: {e}")))?;
+
+        self.store_refund(refund.clone());
+        let prev = self
+            .orders
+            .latest(&order_id)
+            .ok_or_else(|| AppError::Canonical("unknown order".into()))?;
+        let mut event = social_orders::OrderEventV1::cancelled(
+            self.identity.author().clone(),
+            order_id.clone(),
+            ts,
+            Some(format!("refund {}", refund.receipt.provider_ref)),
+            prev.id(),
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        event.note = Some(format!(
+            "refund {} {}:{}",
+            refund.receipt.provider_ref, refund.receipt.currency, paid
+        ));
+        let signed = event
+            .sign(self.identity.signing_seed())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.orders.push(signed.clone());
+        self.log_action(
+            "order.refund",
+            order_id,
+            ts,
+            Some(format!("provider_ref={}", refund.receipt.provider_ref)),
+        );
+        Ok(signed)
+    }
+
+    /// Сколько было оплачено и кому — по событию `Paid` этого заказа.
+    fn paid_facts(&self, order_id: &str) -> Option<(u64, Fingerprint)> {
+        // Ищем последний `Paid` в истории, а не «последнее событие»: получатель
+        // проверяет квитанцию уже после того, как применил отмену.
+        let paid = self
+            .orders
+            .history(order_id)
+            .into_iter()
+            .filter(|event| event.event.status == social_orders::OrderStatus::Paid)
+            .next_back()?;
+        let seller = self
+            .orders
+            .history(order_id)
+            .into_iter()
+            .filter(|event| event.event.status == social_orders::OrderStatus::Invoiced)
+            .next_back()?
+            .event
+            .author
+            .fp
+            .clone();
+        Some((paid.event.amount_kopecks?, seller))
+    }
+
+    fn store_refund(&mut self, refund: social_receipt::SignedRefundReceipt) {
+        let id = refund.receipt.refund_id();
+        if self
+            .refunds
+            .iter()
+            .any(|known| known.receipt.refund_id() == id)
+        {
+            return;
+        }
+        self.refunds.push(refund);
+        if self.refunds.len() > MAX_REFUNDS {
+            let excess = self.refunds.len() - MAX_REFUNDS;
+            self.refunds.drain(0..excess);
+        }
+    }
+
+    /// Квитанция возврата по заказу.
+    #[must_use]
+    pub fn refund_for(&self, order_id: &str) -> Option<&social_receipt::SignedRefundReceipt> {
+        self.refunds
+            .iter()
+            .rev()
+            .find(|refund| refund.receipt.order_id == order_id)
+    }
+
+    #[must_use]
+    pub fn refunds_snapshot(&self) -> Vec<social_receipt::SignedRefundReceipt> {
+        self.refunds.clone()
+    }
+
+    /// Восстановление книги возвратов: каждая квитанция проверяется по форме
+    /// (подпись провайдера сверяется доверенным ключом при использовании).
+    pub fn restore_refunds(
+        &mut self,
+        refunds: Vec<social_receipt::SignedRefundReceipt>,
+    ) -> Result<(), AppError> {
+        for refund in refunds {
+            refund
+                .verify_shape()
+                .map_err(|e| AppError::Canonical(format!("stored refund: {e}")))?;
+            self.store_refund(refund);
+        }
+        Ok(())
+    }
+
+    /// Принять чужой возврат: доверенный провайдер + совпадение с оплатой.
+    pub fn accept_refund_receipt(
+        &mut self,
+        refund: social_receipt::SignedRefundReceipt,
+    ) -> bool {
+        let Some(provider) = self.payment_provider.clone() else {
+            return false;
+        };
+        let order_id = refund.receipt.order_id.clone();
+        let Some((paid, seller)) = self.paid_facts(&order_id) else {
+            return false;
+        };
+        if refund
+            .verify_for_payment(&provider, &order_id, &seller, paid)
+            .is_err()
+        {
+            return false;
+        }
+        self.store_refund(refund);
+        true
+    }
+
+    /// То же с записью отказа в аудит.
+    pub fn accept_refund_receipt_logged(
+        &mut self,
+        refund: social_receipt::SignedRefundReceipt,
+    ) -> bool {
+        let order_id = refund.receipt.order_id.clone();
+        let accepted = self.accept_refund_receipt(refund);
+        if !accepted {
+            self.log_action(
+                "order.refund.rejected",
+                order_id,
+                0,
+                Some("untrusted provider or payment mismatch".into()),
+            );
+        }
+        accepted
+    }
+
     /// Требовать квитанцию провайдера для выполнения заказа.
     pub fn set_require_receipt(&mut self, enabled: bool) {
         self.require_receipt = enabled;
@@ -1808,6 +1992,17 @@ impl SferaApp {
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
         self.require_order_right(social_staff::StaffAction::Cancel)?;
         self.require_transition(&order_id, social_orders::OrderStatus::Cancelled)?;
+        // Оплаченный заказ закрывается отменой только вместе с документом
+        // возврата: иначе деньги у покупателя списаны, а заказ просто исчез.
+        if self
+            .orders
+            .latest(&order_id)
+            .is_some_and(|latest| latest.event.status == social_orders::OrderStatus::Paid)
+        {
+            return Err(AppError::Canonical(
+                "paid order can be cancelled only with a refund receipt (refund_order)".into(),
+            ));
+        }
         let prev = self
             .orders
             .latest(&order_id)

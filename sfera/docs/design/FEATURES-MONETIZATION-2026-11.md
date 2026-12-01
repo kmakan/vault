@@ -416,8 +416,14 @@ CreatorEntitlement {
    пишется в аудит `order.receipt.rejected` — тихий отказ выглядел бы как
    «квитанции не было». Команда `social_order_set_payment_provider`, тесты
    `payment_receipt_travels_with_the_paid_event` и
-   `receipt_is_dropped_without_a_trusted_provider`. Остаток — подключить
-   конкретного провайдера (ЮKassa) на стороне приложения.
+   `receipt_is_dropped_without_a_trusted_provider`. Оплаченный заказ
+   закрывается отменой только с квитанцией возврата (`RefundReceiptV1`, свой
+   домен подписи `sfera-refund:v1\0`): та же сверка с оплатой (заказ,
+   продавец, сумма) и тот же доверенный ключ провайдера; без документа
+   `cancel_order` отказывает, а `refund_order` пишет аудит. Квитанция возврата
+   едет к покупателю тем же конвертом, что и отмена (4 теста в
+   `tests/refunds.rs`). Остаток — подключить конкретного провайдера (ЮKassa)
+   на стороне приложения.
 3. CRM-lite: очередь, метки, автоответ. Очередь (`orders_by_status`,
    `orders_by_label`) и метки в событии `Accepted` были; автоответ стал
    правилом: `OrderCrm` (`order_crm.rs`, 5 модульных тестов) выбирает текст в

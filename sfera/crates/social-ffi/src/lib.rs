@@ -156,6 +156,7 @@ impl SferaState {
             app.delivery_snapshot(),
             app.auto_reply_rules(),
             app.payment_provider().map(|a| a.pub_key.as_str()),
+            app.refunds_snapshot(),
         )
         .map_err(CommandError::from)
     }
@@ -272,6 +273,9 @@ impl SferaState {
                 // провайдера; без него событие всё равно принимается.
                 if let Some(receipt) = wire.receipt {
                     app.accept_payment_receipt_logged(receipt);
+                }
+                if let Some(refund) = wire.refund {
+                    app.accept_refund_receipt_logged(refund);
                 }
                 if outcome == social_discussion::EventOutcome::Inserted {
                     self.persist_received_profiles(app)?;
@@ -3307,6 +3311,70 @@ fn social_order_set_payment_provider(
     })
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RefundDto {
+    pub v: u8,
+    pub order_id: String,
+    pub provider_ref: String,
+    pub amount_kopecks: u64,
+    pub currency: String,
+    pub refunded_at: u64,
+    pub issuer_fp: String,
+    /// Подписанная квитанция целиком: UI её не разбирает, но может передать
+    /// дальше (архив, спор, сверка).
+    pub signed: serde_json::Value,
+}
+
+fn refund_dto(signed: &social_receipt::SignedRefundReceipt) -> RefundDto {
+    RefundDto {
+        v: API_VERSION,
+        order_id: signed.receipt.order_id.clone(),
+        provider_ref: signed.receipt.provider_ref.clone(),
+        amount_kopecks: signed.receipt.amount_kopecks,
+        currency: signed.receipt.currency.clone(),
+        refunded_at: signed.receipt.refunded_at,
+        issuer_fp: signed.receipt.issuer.fp.as_str().to_string(),
+        signed: serde_json::to_value(signed).unwrap_or(serde_json::Value::Null),
+    }
+}
+
+/// Вернуть деньги по оплаченному заказу: без квитанции возврата отмена
+/// оплаченного заказа запрещена.
+#[tauri::command]
+fn social_order_refund(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    refund_json: String,
+    provider_pub_key_hex: String,
+    ts: u64,
+) -> Result<OrderEventDto, CommandError> {
+    let refund: social_receipt::SignedRefundReceipt = serde_json::from_str(&refund_json)
+        .map_err(|e| {
+            CommandError::from(social_app::AppError::Canonical(format!(
+                "refund receipt json: {e}"
+            )))
+        })?;
+    let provider = social_app::Author::from_public_key_hex(&provider_pub_key_hex).map_err(|e| {
+        CommandError::from(social_app::AppError::Canonical(format!(
+            "payment provider key: {e}"
+        )))
+    })?;
+    state.mutate(|app| {
+        let signed = app
+            .refund_order(order_id, refund, &provider, ts)
+            .map_err(CommandError::from)?;
+        order_dto(&signed)
+    })
+}
+
+#[tauri::command]
+fn social_order_refund_receipt(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+) -> Result<Option<RefundDto>, CommandError> {
+    state.call(|app| Ok(app.refund_for(&order_id).map(refund_dto)))
+}
+
 #[tauri::command]
 fn social_order_set_require_receipt(
     state: tauri::State<'_, SferaState>,
@@ -3788,6 +3856,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_order_attach_receipt,
         social_order_set_require_receipt,
         social_order_set_payment_provider,
+        social_order_refund,
+        social_order_refund_receipt,
         social_order_receipt,
         social_order_fulfill,
         social_order_cancel,
@@ -4642,7 +4712,7 @@ mod tests {
             ).unwrap(),
         ).unwrap();
         st.call(|app| { app.receive_profile(signed.clone())?; Ok(()) }).unwrap();
-        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false, false, vec![], &[], None).unwrap();
+        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false, false, vec![], &[], None, vec![]).unwrap();
         assert!(dir.path().join(persistence::FILE).exists());
 
         let restored = SferaState::new(
@@ -5129,6 +5199,7 @@ mod tests {
             app.delivery_snapshot(),
             app.auto_reply_rules(),
             app.payment_provider().map(|a| a.pub_key.as_str()),
+            app.refunds_snapshot(),
         )
         .unwrap();
 

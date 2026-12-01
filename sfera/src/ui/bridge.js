@@ -58,6 +58,8 @@ export const COMMANDS = Object.freeze({
   orderDeliver: 'social_order_deliver',
   orderReceive: 'social_order_receive',
   orderSetPaymentProvider: 'social_order_set_payment_provider',
+  orderRefund: 'social_order_refund',
+  orderRefundReceipt: 'social_order_refund_receipt',
   orderAutoReplySet: 'social_order_auto_reply_set',
   orderAutoReplies: 'social_order_auto_replies',
   orderFulfill: 'social_order_fulfill',
@@ -330,6 +332,19 @@ export function createBridge(invoke) {
         recipientX25519PrivateHex,
         recipientPqSeedHex,
       });
+    },
+
+    orderRefund(orderId, refundJson, providerPubKeyHex, ts) {
+      return invoke(COMMANDS.orderRefund, {
+        orderId,
+        refundJson,
+        providerPubKeyHex,
+        ts,
+      });
+    },
+
+    orderRefundReceipt(orderId) {
+      return invoke(COMMANDS.orderRefundReceipt, { orderId });
     },
 
     orderSetPaymentProvider(providerPubKeyHex) {

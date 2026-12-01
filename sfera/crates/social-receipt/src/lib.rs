@@ -26,6 +26,10 @@ pub const MAX_FP_CHARS: usize = 128;
 pub const RECEIPT_DOMAIN: &[u8] = b"sfera-payment-receipt:v1\0";
 /// Тип конверта квитанции.
 pub const RECEIPT_KIND: &str = "social_payment_receipt";
+/// Возврат — свой домен подписи. Иначе квитанция оплаты предъявлялась бы как
+/// подтверждение возврата: заказ, сумма и провайдер у них совпадают.
+pub const REFUND_DOMAIN: &[u8] = b"sfera-refund:v1\0";
+pub const REFUND_KIND: &str = "social_refund_receipt";
 /// Валюта по умолчанию: квитанции в копейках той же валюты, что и счёт.
 pub const DEFAULT_CURRENCY: &str = "RUB";
 
@@ -254,6 +258,169 @@ impl SignedPaymentReceipt {
     }
 }
 
+
+/// Квитанция возврата: провайдер подтверждает, что платёж ушёл обратно.
+///
+/// Смысл отдельного типа и домена — не косметика. Возврат без документа
+/// означает, что покупатель отдал деньги, а заказ закрыт отменой: доказать
+/// нечего. С общим доменом квитанция оплаты подошла бы как «возврат».
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefundReceiptV1 {
+    pub v: u8,
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Заказ, по которому вернули деньги.
+    pub order_id: String,
+    /// Кому возвращено — продавец, получивший платёж.
+    pub seller_fp: String,
+    /// Ссылка возврата в системе провайдера.
+    pub provider_ref: String,
+    /// Сколько возвращено, в копейках.
+    pub amount_kopecks: u64,
+    pub currency: String,
+    /// Когда провайдер провёл возврат (unix-сек).
+    pub refunded_at: u64,
+    /// Ключ провайдера, подписавшего квитанцию.
+    pub issuer: Author,
+}
+
+impl RefundReceiptV1 {
+    pub fn new(
+        order_id: impl Into<String>,
+        seller_fp: impl Into<String>,
+        provider_ref: impl Into<String>,
+        amount_kopecks: u64,
+        currency: impl Into<String>,
+        refunded_at: u64,
+        issuer: Author,
+    ) -> Result<Self, ReceiptError> {
+        let receipt = Self {
+            v: FORMAT_VERSION,
+            kind: REFUND_KIND.to_string(),
+            order_id: order_id.into(),
+            seller_fp: seller_fp.into(),
+            provider_ref: provider_ref.into(),
+            amount_kopecks,
+            currency: currency.into(),
+            refunded_at,
+            issuer,
+        };
+        receipt.validate()?;
+        Ok(receipt)
+    }
+
+    pub fn validate(&self) -> Result<(), ReceiptError> {
+        if self.v != FORMAT_VERSION {
+            return Err(ReceiptError::InvalidVersion(self.v));
+        }
+        if self.kind != REFUND_KIND {
+            return Err(ReceiptError::InvalidKind(self.kind.clone()));
+        }
+        if self.order_id.trim().is_empty() {
+            return Err(ReceiptError::EmptyOrderId);
+        }
+        if self.seller_fp.trim().is_empty() {
+            return Err(ReceiptError::EmptySeller);
+        }
+        if self.provider_ref.trim().is_empty() {
+            return Err(ReceiptError::EmptyProviderRef);
+        }
+        if self.amount_kopecks == 0 {
+            return Err(ReceiptError::ZeroAmount);
+        }
+        if self.currency != DEFAULT_CURRENCY {
+            return Err(ReceiptError::BadCurrency(self.currency.clone()));
+        }
+        if self.issuer.pub_key.trim().is_empty() {
+            return Err(ReceiptError::EmptyIssuer);
+        }
+        if self.provider_ref.chars().count() > MAX_PROVIDER_REF_CHARS {
+            return Err(ReceiptError::FieldTooLong("provider_ref"));
+        }
+        if self.order_id.chars().count() > MAX_ID_CHARS {
+            return Err(ReceiptError::FieldTooLong("order_id"));
+        }
+        if self.seller_fp.chars().count() > MAX_FP_CHARS {
+            return Err(ReceiptError::FieldTooLong("seller_fp"));
+        }
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn refund_id(&self) -> String {
+        let mut h = Sha256::new();
+        h.update(REFUND_DOMAIN);
+        h.update(serde_json::to_vec(self).unwrap_or_default());
+        hex::encode(h.finalize())
+    }
+
+    /// Возврат относится к этому заказу, продавцу и сумме платежа.
+    pub fn matches_payment(
+        &self,
+        order_id: &str,
+        seller_fp: &Fingerprint,
+        paid_kopecks: u64,
+    ) -> Result<(), ReceiptError> {
+        if self.order_id != order_id {
+            return Err(ReceiptError::OrderMismatch);
+        }
+        let paid_to = Fingerprint::from_str(self.seller_fp.trim());
+        if !paid_to.same(seller_fp) {
+            return Err(ReceiptError::SellerMismatch);
+        }
+        if self.amount_kopecks != paid_kopecks {
+            return Err(ReceiptError::AmountMismatch {
+                invoiced: paid_kopecks,
+                paid: self.amount_kopecks,
+            });
+        }
+        Ok(())
+    }
+
+    pub fn sign(self, provider_seed_hex: &str) -> Result<SignedRefundReceipt, ReceiptError> {
+        let sig = signing::sign_with_domain(REFUND_DOMAIN, provider_seed_hex, &self)
+            .map_err(ReceiptError::Sign)?;
+        Ok(SignedRefundReceipt { receipt: self, sig })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignedRefundReceipt {
+    pub receipt: RefundReceiptV1,
+    pub sig: String,
+}
+
+impl SignedRefundReceipt {
+    pub fn verify_shape(&self) -> Result<(), ReceiptError> {
+        self.receipt.validate()
+    }
+
+    /// Подпись провайдера. Домен возврата: квитанция оплаты сюда не подойдёт.
+    pub fn verify_with(&self, provider: &Author) -> Result<(), ReceiptError> {
+        self.verify_shape()?;
+        if !provider.fp.same(&self.receipt.issuer.fp) {
+            return Err(ReceiptError::NotProvider);
+        }
+        let ok = signing::verify_with_domain(REFUND_DOMAIN, &self.receipt, provider, &self.sig);
+        if !ok {
+            return Err(ReceiptError::InvalidSignature);
+        }
+        Ok(())
+    }
+
+    pub fn verify_for_payment(
+        &self,
+        provider: &Author,
+        order_id: &str,
+        seller_fp: &Fingerprint,
+        paid_kopecks: u64,
+    ) -> Result<(), ReceiptError> {
+        self.verify_with(provider)?;
+        self.receipt
+            .matches_payment(order_id, seller_fp, paid_kopecks)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,5 +569,70 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(err, ReceiptError::FieldTooLong("order_id")), "{err}");
+    }
+
+    /// Возврат — отдельный домен: квитанция оплаты не предъявляется как
+    /// возврат, хотя заказ, сумма и провайдер совпадают.
+    #[test]
+    fn payment_receipt_cannot_be_replayed_as_a_refund() {
+        let paid = PaymentReceiptV1::new(
+            "ab".repeat(32),
+            seller_fp().as_str(),
+            "yk-1",
+            100,
+            DEFAULT_CURRENCY,
+            1,
+            author(PROVIDER_SEED),
+        )
+        .unwrap()
+        .sign(PROVIDER_SEED)
+        .unwrap();
+
+        // Подписываем «возврат», но подписью, сделанной в домене оплаты.
+        let refund = RefundReceiptV1::new(
+            "ab".repeat(32),
+            seller_fp().as_str(),
+            "yk-1",
+            100,
+            DEFAULT_CURRENCY,
+            2,
+            author(PROVIDER_SEED),
+        )
+        .unwrap();
+        let forged = SignedRefundReceipt {
+            receipt: refund,
+            sig: paid.sig.clone(),
+        };
+        assert!(
+            forged.verify_with(&author(PROVIDER_SEED)).is_err(),
+            "подпись из домена оплаты не подтверждает возврат"
+        );
+
+        // Настоящий возврат проходит и сверяется с платежом.
+        let ok = RefundReceiptV1::new(
+            "ab".repeat(32),
+            seller_fp().as_str(),
+            "yk-1",
+            100,
+            DEFAULT_CURRENCY,
+            2,
+            author(PROVIDER_SEED),
+        )
+        .unwrap()
+        .sign(PROVIDER_SEED)
+        .unwrap();
+        assert!(ok
+            .verify_for_payment(&author(PROVIDER_SEED), &"ab".repeat(32), &seller_fp(), 100)
+            .is_ok());
+        // Другая сумма — не тот возврат.
+        assert!(matches!(
+            ok.verify_for_payment(&author(PROVIDER_SEED), &"ab".repeat(32), &seller_fp(), 99),
+            Err(ReceiptError::AmountMismatch { .. })
+        ));
+        // Чужой провайдер — отказ.
+        assert!(matches!(
+            ok.verify_with(&author(OTHER_PROVIDER_SEED)),
+            Err(ReceiptError::NotProvider)
+        ));
     }
 }

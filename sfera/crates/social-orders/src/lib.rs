@@ -461,6 +461,9 @@ pub struct OrderEnvelope {
     /// продавца поверить на слово: в событии была только строка provider_ref.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receipt: Option<social_receipt::SignedPaymentReceipt>,
+    /// Квитанция возврата к событию отмены оплаченного заказа.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refund: Option<social_receipt::SignedRefundReceipt>,
     /// Грант сотрудника, если статус двигает не сам продавец, а его команда.
     /// Без гранта вторая сторона видела бы событие от незнакомого ключа и не
     /// могла бы отличить сотрудника от подделки.
@@ -468,23 +471,49 @@ pub struct OrderEnvelope {
     pub actor_grant: Option<social_staff::SignedStaffGrant>,
 }
 
-/// Собрать конверт: хвост цепочки обрезается до `limit` перед событием.
-pub fn envelope_json(
-    event: SignedOrderEvent,
-    chain: &[SignedOrderEvent],
-    receipt: Option<social_receipt::SignedPaymentReceipt>,
-    actor_grant: Option<social_staff::SignedStaffGrant>,
-    limit: usize,
-) -> Result<String, OrderError> {
-    let start = chain.len().saturating_sub(limit);
-    let envelope = OrderEnvelope {
-        v: 1,
-        event,
-        chain: chain[start..].to_vec(),
-        receipt,
-        actor_grant,
-    };
-    serde_json::to_string(&envelope).map_err(|e| OrderError::Canonical(e.to_string()))
+impl OrderEnvelope {
+    /// Конверт с одним событием: остальное добавляется по мере надобности.
+    #[must_use]
+    pub fn new(event: SignedOrderEvent) -> Self {
+        Self {
+            v: ENVELOPE_VERSION,
+            event,
+            chain: Vec::new(),
+            receipt: None,
+            refund: None,
+            actor_grant: None,
+        }
+    }
+
+    /// Хвост цепочки (последние `limit` предшественников).
+    #[must_use]
+    pub fn with_chain(mut self, chain: &[SignedOrderEvent], limit: usize) -> Self {
+        let start = chain.len().saturating_sub(limit);
+        self.chain = chain[start..].to_vec();
+        self
+    }
+
+    #[must_use]
+    pub fn with_receipt(mut self, receipt: Option<social_receipt::SignedPaymentReceipt>) -> Self {
+        self.receipt = receipt;
+        self
+    }
+
+    #[must_use]
+    pub fn with_refund(mut self, refund: Option<social_receipt::SignedRefundReceipt>) -> Self {
+        self.refund = refund;
+        self
+    }
+
+    #[must_use]
+    pub fn with_grant(mut self, grant: Option<social_staff::SignedStaffGrant>) -> Self {
+        self.actor_grant = grant;
+        self
+    }
+
+    pub fn to_json(&self) -> Result<String, OrderError> {
+        serde_json::to_string(self).map_err(|e| OrderError::Canonical(e.to_string()))
+    }
 }
 
 /// Разобранный конверт: всё, что пришло, в одном значении.
@@ -493,6 +522,7 @@ pub struct ParsedOrderWire {
     pub chain: Vec<SignedOrderEvent>,
     pub event: SignedOrderEvent,
     pub receipt: Option<social_receipt::SignedPaymentReceipt>,
+    pub refund: Option<social_receipt::SignedRefundReceipt>,
     pub actor_grant: Option<social_staff::SignedStaffGrant>,
 }
 
@@ -520,6 +550,7 @@ pub fn parse_wire_json(plaintext: &str) -> Result<ParsedOrderWire, OrderError> {
             chain: envelope.chain,
             event: envelope.event,
             receipt: envelope.receipt,
+            refund: envelope.refund,
             actor_grant: envelope.actor_grant,
         });
     }
@@ -528,6 +559,7 @@ pub fn parse_wire_json(plaintext: &str) -> Result<ParsedOrderWire, OrderError> {
         chain: Vec::new(),
         event,
         receipt: None,
+        refund: None,
         actor_grant: None,
     })
 }
@@ -858,7 +890,10 @@ mod tests {
         let chain = vec![request.clone()];
 
         // Новая форма: событие + хвост.
-        let wire = envelope_json(request.clone(), &chain, None, None, CHAIN_TAIL_LIMIT).unwrap();
+        let wire = OrderEnvelope::new(request.clone())
+            .with_chain(&chain, CHAIN_TAIL_LIMIT)
+            .to_json()
+            .unwrap();
         let parsed = parse_wire_json(&wire).unwrap();
         assert!(parsed.receipt.is_none());
         assert!(parsed.actor_grant.is_none());
@@ -874,7 +909,10 @@ mod tests {
         // Подмена в хвосте ломает подпись — конверт целиком не проходит.
         let mut tampered = chain.clone();
         tampered[0].event.note = Some("подмена".into());
-        let wire = envelope_json(request.clone(), &tampered, None, None, CHAIN_TAIL_LIMIT).unwrap();
+        let wire = OrderEnvelope::new(request.clone())
+            .with_chain(&tampered, CHAIN_TAIL_LIMIT)
+            .to_json()
+            .unwrap();
         assert!(parse_wire_json(&wire).is_err());
     }
 
@@ -952,21 +990,25 @@ mod tests {
         .sign(seed)
         .unwrap();
 
-        let mut envelope: OrderEnvelope = serde_json::from_str(
-            &envelope_json(first.clone(), &[], None, None, CHAIN_TAIL_LIMIT).unwrap(),
-        )
-        .unwrap();
+        let mut envelope: OrderEnvelope =
+            serde_json::from_str(&OrderEnvelope::new(first.clone()).to_json().unwrap()).unwrap();
         envelope.v = 2;
         let json = serde_json::to_string(&envelope).unwrap();
         assert!(matches!(parse_wire_json(&json), Err(OrderError::InvalidVersion(2))));
 
-        let json = envelope_json(first.clone(), &[other], None, None, CHAIN_TAIL_LIMIT).unwrap();
+        let json = OrderEnvelope::new(first.clone())
+            .with_chain(&[other], CHAIN_TAIL_LIMIT)
+            .to_json()
+            .unwrap();
         assert!(matches!(parse_wire_json(&json), Err(OrderError::WrongChainOrder)));
 
         // Хвост длиннее предела отвергается до верификации: иначе один
         // конверт заставит проверять тысячи подписей.
         let long_chain = vec![first.clone(); MAX_CHAIN_EVENTS + 1];
-        let json = envelope_json(first.clone(), &long_chain, None, None, MAX_CHAIN_EVENTS + 1).unwrap();
+        let json = OrderEnvelope::new(first.clone())
+            .with_chain(&long_chain, MAX_CHAIN_EVENTS + 1)
+            .to_json()
+            .unwrap();
         assert!(matches!(parse_wire_json(&json), Err(OrderError::ChainTooLong(_))));
     }
 }
