@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted } from 'vue';
 import FeedView from './views/FeedView.vue';
 import ContactsView from './views/ContactsView.vue';
 import ChannelsView from './views/ChannelsView.vue';
+import OrdersView from './views/OrdersView.vue';
 import CreateView from './views/CreateView.vue';
 import StorageView from './views/StorageView.vue';
 import ProfileView from './views/ProfileView.vue';
@@ -19,6 +20,7 @@ const VIEWS = {
   feed: FeedView,
   contacts: ContactsView,
   channels: ChannelsView,
+  orders: OrdersView,
   create: CreateView,
   storage: StorageView,
   profile: ProfileView,
@@ -26,7 +28,7 @@ const VIEWS = {
 
 const view = computed(() => VIEWS[props.state.tab] ?? FeedView);
 
-// Десктоп: Ctrl/Cmd+1…5 переключают вкладки. Это навигация, не правило.
+// Десктоп: Ctrl/Cmd+1…7 переключают вкладки. Это навигация, не правило.
 function onKey(event) {
   if (event.key === 'Escape' && props.state.preview) {
     props.api.closePreview();

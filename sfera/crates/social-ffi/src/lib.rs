@@ -3063,10 +3063,17 @@ pub struct OrderEventDto {
     pub amount_kopecks: Option<u64>,
     pub items: Vec<social_orders::OrderItem>,
     pub labels: Vec<String>,
+    /// Шаги, доступные этому устройству, — их считает ядро (правила перехода
+    /// и «чья сторона»), чтобы экран не выводил кнопки из статуса сам.
+    #[serde(default)]
+    pub allowed: Vec<String>,
     pub signed: serde_json::Value,
 }
 
-fn order_dto(signed: &social_orders::SignedOrderEvent) -> Result<OrderEventDto, CommandError> {
+fn order_dto(
+    app: &SferaApp,
+    signed: &social_orders::SignedOrderEvent,
+) -> Result<OrderEventDto, CommandError> {
     Ok(OrderEventDto {
         v: API_VERSION,
         order_id: signed.event.order_id.clone(),
@@ -3075,6 +3082,11 @@ fn order_dto(signed: &social_orders::SignedOrderEvent) -> Result<OrderEventDto, 
         amount_kopecks: signed.event.amount_kopecks,
         items: signed.event.items.clone(),
         labels: signed.event.labels.clone(),
+        allowed: app
+            .order_actions(&signed.event.order_id)
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
         signed: serde_json::to_value(signed).map_err(CommandError::input)?,
     })
 }
@@ -3088,7 +3100,7 @@ fn social_order_create(
     state.mutate(|app| {
         let signed = app.create_order(req.ts, req.items, req.slot, req.note)
             .map_err(CommandError::from)?;
-        order_dto(&signed)
+        order_dto(app, &signed)
     })
 }
 
@@ -3103,7 +3115,7 @@ fn social_order_accept(
     state.mutate(|app| {
         let signed = app.accept_order(order_id, ts, labels, auto_reply)
             .map_err(CommandError::from)?;
-        order_dto(&signed)
+        order_dto(app, &signed)
     })
 }
 
@@ -3118,7 +3130,7 @@ fn social_order_invoice(
     state.mutate(|app| {
         let signed = app.invoice_order(order_id, ts, amount_kopecks, items)
             .map_err(CommandError::from)?;
-        order_dto(&signed)
+        order_dto(app, &signed)
     })
 }
 
@@ -3132,7 +3144,7 @@ fn social_order_pay(
     state.mutate(|app| {
         let signed = app.pay_order(order_id, ts, amount_kopecks)
             .map_err(CommandError::from)?;
-        order_dto(&signed)
+        order_dto(app, &signed)
     })
 }
 
@@ -3357,7 +3369,7 @@ fn social_order_attach_receipt(
         let signed = app
             .attach_payment_proof(order_id, receipt, &provider, ts)
             .map_err(CommandError::from)?;
-        order_dto(&signed)
+        order_dto(app, &signed)
     })
 }
 
@@ -3431,7 +3443,7 @@ fn social_order_refund(
         let signed = app
             .refund_order(order_id, refund, &provider, ts)
             .map_err(CommandError::from)?;
-        order_dto(&signed)
+        order_dto(app, &signed)
     })
 }
 
@@ -3454,6 +3466,24 @@ fn social_order_set_require_receipt(
     })
 }
 
+/// Текущая настройка «требовать квитанцию»: экран заказов показывает её
+/// состояние, а не гадает по умолчанию.
+#[tauri::command]
+fn social_order_require_receipt(
+    state: tauri::State<'_, SferaState>,
+) -> Result<bool, CommandError> {
+    state.call(|app| Ok(app.require_receipt_enabled()))
+}
+
+/// Доверенный ключ платёжного провайдера (если настроен) — только публичная
+/// часть и только для отображения.
+#[tauri::command]
+fn social_order_payment_provider(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Option<String>, CommandError> {
+    state.call(|app| Ok(app.payment_provider().map(|a| a.pub_key.clone())))
+}
+
 #[tauri::command]
 fn social_order_receipt(
     state: tauri::State<'_, SferaState>,
@@ -3471,7 +3501,7 @@ fn social_order_fulfill(
     state.mutate(|app| {
         let signed = app.fulfill_order(order_id, ts)
             .map_err(CommandError::from)?;
-        order_dto(&signed)
+        order_dto(app, &signed)
     })
 }
 
@@ -3485,7 +3515,7 @@ fn social_order_cancel(
     state.mutate(|app| {
         let signed = app.cancel_order(order_id, ts, note)
             .map_err(CommandError::from)?;
-        order_dto(&signed)
+        order_dto(app, &signed)
     })
 }
 
@@ -3517,7 +3547,7 @@ fn social_order_list(
                 .chain(app.orders().by_status(social_orders::OrderStatus::Paid))
                 .collect(),
         };
-        events.into_iter().map(order_dto).collect()
+        events.into_iter().map(|event| order_dto(app, event)).collect()
     })
 }
 
@@ -3527,7 +3557,10 @@ fn social_order_history(
     order_id: String,
 ) -> Result<Vec<OrderEventDto>, CommandError> {
     state.call(|app| {
-        app.order_history(&order_id).into_iter().map(order_dto).collect()
+        app.order_history(&order_id)
+            .into_iter()
+            .map(|event| order_dto(app, event))
+            .collect()
     })
 }
 
@@ -3579,7 +3612,7 @@ fn channel_purchase_orders_impl(
                 continue;
             }
             if let Some(latest) = app.orders().latest(&id) {
-                out.push(order_dto(latest)?);
+                out.push(order_dto(app, latest)?);
             }
         }
         out.sort_by_key(|order| std::cmp::Reverse(order.ts));
@@ -3980,6 +4013,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_order_pay,
         social_order_attach_receipt,
         social_order_set_require_receipt,
+        social_order_require_receipt,
+        social_order_payment_provider,
         social_order_set_payment_provider,
         social_order_refund,
         social_order_refund_receipt,

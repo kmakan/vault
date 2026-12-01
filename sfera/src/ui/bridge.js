@@ -50,6 +50,8 @@ export const COMMANDS = Object.freeze({
   orderPay: 'social_order_pay',
   orderAttachReceipt: 'social_order_attach_receipt',
   orderSetRequireReceipt: 'social_order_set_require_receipt',
+  orderRequireReceipt: 'social_order_require_receipt',
+  orderPaymentProvider: 'social_order_payment_provider',
   orderReceipt: 'social_order_receipt',
   deliveryReports: 'social_delivery_reports',
   deliveryReport: 'social_delivery_report',
@@ -302,6 +304,14 @@ export function createBridge(invoke) {
 
     orderSetRequireReceipt(enabled) {
       return invoke(COMMANDS.orderSetRequireReceipt, { enabled });
+    },
+
+    orderRequireReceipt() {
+      return invoke(COMMANDS.orderRequireReceipt);
+    },
+
+    orderPaymentProvider() {
+      return invoke(COMMANDS.orderPaymentProvider);
     },
 
     orderReceipt(orderId) {

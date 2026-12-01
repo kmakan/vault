@@ -236,6 +236,58 @@ const bridge = {
       signed: {},
     }];
   },
+  orderAccept: async (orderId, ts, labels, autoReply) => {
+    calls.push({ command: 'order-accept', orderId, ts, labels, autoReply });
+    return { order_id: orderId, status: 'Accepted' };
+  },
+  orderInvoice: async (orderId, ts, amountKopecks, items) => {
+    calls.push({ command: 'order-invoice', orderId, ts, amountKopecks, items });
+    return { order_id: orderId, status: 'Invoiced' };
+  },
+  orderPay: async (orderId, ts, amountKopecks) => {
+    calls.push({ command: 'order-pay', orderId, ts, amountKopecks });
+    return { order_id: orderId, status: 'Paid' };
+  },
+  orderAttachReceipt: async (orderId, receiptJson, providerPubKeyHex, ts) => {
+    calls.push({ command: 'order-attach-receipt', orderId, receiptJson, providerPubKeyHex, ts });
+    return { order_id: orderId, status: 'Paid' };
+  },
+  orderRefund: async (orderId, refundJson, providerPubKeyHex, ts) => {
+    calls.push({ command: 'order-refund', orderId, refundJson, providerPubKeyHex, ts });
+    return { order_id: orderId, status: 'Cancelled' };
+  },
+  orderFulfill: async (orderId, ts) => {
+    calls.push({ command: 'order-fulfill', orderId, ts });
+    return { order_id: orderId, status: 'Fulfilled' };
+  },
+  orderCancel: async (orderId, ts, note) => {
+    calls.push({ command: 'order-cancel', orderId, ts, note });
+    return { order_id: orderId, status: 'Cancelled' };
+  },
+  orderDeliver: async (orderId, ts) => {
+    calls.push({ command: 'order-deliver', orderId, ts });
+    return { id: orderId, kind: 'order', ts, sealed: 1, skipped: 0, failed: 0, recipients: [] };
+  },
+  orderHistory: async (orderId) => [{ order_id: orderId, ts: 1000, status: 'Requested' }],
+  orderRequireReceipt: async () => true,
+  orderPaymentProvider: async () => 'ab'.repeat(32),
+  orderSetRequireReceipt: async (enabled) => {
+    calls.push({ command: 'set-require-receipt', enabled });
+    return enabled;
+  },
+  orderSetPaymentProvider: async (providerPubKeyHex) => {
+    calls.push({ command: 'set-payment-provider', providerPubKeyHex });
+    return providerPubKeyHex;
+  },
+  orderAutoReplySet: async (label, text) => {
+    calls.push({ command: 'auto-reply-set', label, text });
+    return [{ label, text }];
+  },
+  orderAutoReplies: async () => [{ label: null, text: 'Спасибо' }],
+  orderReceipt: async (orderId) => ({
+    order_id: orderId, provider_ref: 'r1', amount_kopecks: 14900,
+  }),
+  orderRefundReceipt: async (orderId) => ({ order_id: orderId, provider_ref: 'rf1' }),
   orderList: async (status, label) => {
     calls.push({ command: 'order-list', status, label });
     return [];
@@ -544,6 +596,58 @@ check(
   'grant by order passes the chosen order and clock',
 );
 check(calls.at(-1).command === 'order-list', 'orders refreshed after granting by order');
+
+// Экран заказов: доступные шаги приходят из Rust, JS передаёт только данные
+// формы (метки, сумму, документ) и время.
+const settings = await api.loadOrderSettings();
+check(settings.requireReceipt === true && s.requireReceipt === true, 'require-receipt setting loaded from Rust');
+check(
+  settings.paymentProvider === 'ab'.repeat(32) && s.paymentProvider === 'ab'.repeat(32),
+  'trusted provider key loaded from Rust',
+);
+const orderHistory = await api.loadOrderHistory('order-1');
+check(orderHistory[0].status === 'Requested', 'order history comes from Rust');
+await api.acceptOrder('order-1', 1200, ['vip'], 'Спасибо');
+let orderCall = calls.find((c) => c.command === 'order-accept');
+check(
+  orderCall.ts === 1200 && orderCall.labels.join(',') === 'vip' && orderCall.autoReply === 'Спасибо',
+  'accept passes labels and auto-reply',
+);
+await api.invoiceOrder('order-1', 1201, 14900, [{ sku: 'channel:paid-news:1', quantity: 1 }]);
+orderCall = calls.find((c) => c.command === 'order-invoice');
+check(
+  orderCall.amountKopecks === 14900 && orderCall.items[0].sku === 'channel:paid-news:1',
+  'invoice passes amount and items',
+);
+await api.payOrder('order-1', 1202, 14900);
+check(calls.find((c) => c.command === 'order-pay').amountKopecks === 14900, 'payment amount passed through');
+await api.attachPaymentProof('order-1', '{"r":1}', 'ab'.repeat(32), 1203);
+orderCall = calls.find((c) => c.command === 'order-attach-receipt');
+check(
+  orderCall.receiptJson === '{"r":1}' && orderCall.providerPubKeyHex === 'ab'.repeat(32),
+  'receipt json and provider key passed through',
+);
+await api.deliverOrder('order-1', 1204);
+check(calls.find((c) => c.command === 'order-deliver').ts === 1204, 'delivery carries the clock');
+await api.fulfillOrder('order-1', 1205);
+check(calls.find((c) => c.command === 'order-fulfill').ts === 1205, 'fulfilment carries the clock');
+await api.refundOrder('order-1', '{"rf":1}', 'ab'.repeat(32), 1206);
+check(calls.find((c) => c.command === 'order-refund').refundJson === '{"rf":1}', 'refund document passed through');
+await api.cancelOrder('order-1', 1207, 'no stock');
+check(calls.find((c) => c.command === 'order-cancel').note === 'no stock', 'cancel note passed through');
+check((await api.setRequireReceipt(false)) === false && s.requireReceipt === false, 'require-receipt toggle comes from Rust');
+await api.setPaymentProvider('cd'.repeat(32));
+check(
+  calls.find((c) => c.command === 'set-payment-provider').providerPubKeyHex === 'cd'.repeat(32),
+  'provider key passed through',
+);
+const rules = await api.setAutoReply('vip', 'Спасибо');
+check(rules[0].text === 'Спасибо', 'auto-reply template returned by Rust');
+const receipt = await api.loadReceipt('order-1');
+check(
+  receipt.amount_kopecks === 14900 && s.receipts['order-1'].provider_ref === 'r1',
+  'receipt stored by order',
+);
 
 const importedPaid = await api.importPaidBundle(bundle);check(importedPaid.posts[0].id === 'paidpost1', 'imported bundle summarized by Rust');
 check(calls.find((c) => c.command === 'import-paid').bundle === bundle, 'bundle passed to Rust unchanged');

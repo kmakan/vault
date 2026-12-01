@@ -1,0 +1,442 @@
+<script setup>
+// Заказы: очередь, шаги и настройки. Какие шаги доступны, решает Rust
+// (`allowed` в DTO); здесь только выбор заказа и передача введённых данных.
+import { computed, onMounted, ref } from 'vue';
+
+const props = defineProps({ state: Object, api: Object });
+
+const selected = ref('');
+const filter = ref('');
+const busy = ref(false);
+const labelsDraft = ref('');
+const autoReplyDraft = ref('');
+const invoiceAmount = ref('');
+const payAmount = ref('');
+const receiptJson = ref('');
+const providerKey = ref('');
+const refundJson = ref('');
+const cancelNote = ref('');
+const history = ref([]);
+const deliveryReport = ref(null);
+const refundReceipt = ref(null);
+const providerKeySetting = ref('');
+const autoReplyLabel = ref('');
+const autoReplyText = ref('');
+const autoReplies = ref([]);
+
+const statusFilters = ['Requested', 'Accepted', 'Invoiced', 'Paid', 'Fulfilled', 'Cancelled'];
+const orders = computed(() => props.state.orders ?? []);
+const current = computed(() => orders.value.find((o) => o.order_id === selected.value) ?? null);
+const receipt = computed(() => (selected.value ? props.state.receipts?.[selected.value] : null));
+
+onMounted(async () => {
+  await Promise.all([
+    props.api.loadOrders(filter.value || null, null),
+    props.api.loadOrderSettings(),
+  ]);
+  providerKeySetting.value = props.state.paymentProvider ?? '';
+  autoReplies.value = await props.api.loadAutoReplies();
+});
+
+function can(step) {
+  return Boolean(current.value?.allowed?.includes(step));
+}
+
+function price(kopecks) {
+  return kopecks == null ? '—' : `${(kopecks / 100).toFixed(2)} ₽`;
+}
+
+function when(ts) {
+  return ts ? new Date(ts * 1000).toLocaleString() : '—';
+}
+
+// Ввод цены — граница формы: человек пишет рубли, Rust получает копейки.
+// Решение о допустимой сумме принимает ядро (сверка со счётом).
+function toKopecks(text) {
+  const value = Number(String(text).replace(',', '.').trim());
+  if (!Number.isFinite(value) || value < 0) throw new Error('amount required');
+  return Math.round(value * 100);
+}
+
+function parseLabels(text) {
+  return String(text)
+    .split(',')
+    .map((label) => label.trim())
+    .filter(Boolean);
+}
+
+function resetDrafts() {
+  labelsDraft.value = '';
+  autoReplyDraft.value = '';
+  invoiceAmount.value = '';
+  payAmount.value = '';
+  receiptJson.value = '';
+  providerKey.value = '';
+  refundJson.value = '';
+  cancelNote.value = '';
+  history.value = [];
+  deliveryReport.value = null;
+  refundReceipt.value = null;
+}
+
+async function openOrder(order) {
+  selected.value = order.order_id;
+  resetDrafts();
+  history.value = await props.api.loadOrderHistory(order.order_id);
+}
+
+async function refresh() {
+  await props.api.loadOrders(filter.value || null, null);
+  if (selected.value) history.value = await props.api.loadOrderHistory(selected.value);
+}
+
+function run(action) {
+  if (busy.value) return;
+  busy.value = true;
+  props.state.error = null;
+  return action()
+    .catch((error) => {
+      props.state.error = String(error?.message ?? error);
+    })
+    .finally(() => {
+      busy.value = false;
+    });
+}
+
+function now() {
+  return Math.floor(Date.now() / 1000);
+}
+
+function accept() {
+  return run(async () => {
+    await props.api.acceptOrder(
+      selected.value,
+      now(),
+      parseLabels(labelsDraft.value),
+      autoReplyDraft.value.trim() || null,
+    );
+    await refresh();
+  });
+}
+
+function invoice() {
+  return run(async () => {
+    await props.api.invoiceOrder(
+      selected.value,
+      now(),
+      toKopecks(invoiceAmount.value),
+      current.value.items,
+    );
+    await refresh();
+  });
+}
+
+function pay() {
+  return run(async () => {
+    await props.api.payOrder(selected.value, now(), toKopecks(payAmount.value));
+    await refresh();
+  });
+}
+
+function attachReceipt() {
+  return run(async () => {
+    await props.api.attachPaymentProof(
+      selected.value,
+      receiptJson.value,
+      providerKey.value.trim() || props.state.paymentProvider || '',
+      now(),
+    );
+    await refresh();
+  });
+}
+
+function deliver() {
+  return run(async () => {
+    deliveryReport.value = await props.api.deliverOrder(selected.value, now());
+    await refresh();
+  });
+}
+
+function fulfill() {
+  return run(async () => {
+    await props.api.fulfillOrder(selected.value, now());
+    await refresh();
+  });
+}
+
+function refund() {
+  return run(async () => {
+    await props.api.refundOrder(
+      selected.value,
+      refundJson.value,
+      providerKey.value.trim() || props.state.paymentProvider || '',
+      now(),
+    );
+    await refresh();
+  });
+}
+
+function cancel() {
+  return run(async () => {
+    await props.api.cancelOrder(selected.value, now(), cancelNote.value.trim() || null);
+    await refresh();
+  });
+}
+
+function showReceipt() {
+  return run(() => props.api.loadReceipt(selected.value));
+}
+
+function showRefundReceipt() {
+  return run(async () => {
+    refundReceipt.value = await props.api.loadRefundReceipt(selected.value);
+  });
+}
+
+function toggleRequireReceipt(event) {
+  const enabled = event.target.checked;
+  return run(() => props.api.setRequireReceipt(enabled));
+}
+
+function saveProvider() {
+  return run(async () => {
+    await props.api.setPaymentProvider(providerKeySetting.value.trim());
+    await props.api.loadOrderSettings();
+    providerKeySetting.value = props.state.paymentProvider ?? '';
+  });
+}
+
+function saveAutoReply() {
+  return run(async () => {
+    autoReplies.value = await props.api.setAutoReply(
+      autoReplyLabel.value.trim(),
+      autoReplyText.value.trim(),
+    );
+    autoReplyLabel.value = '';
+    autoReplyText.value = '';
+  });
+}
+</script>
+
+<template>
+  <section class="view orders-view">
+    <h2>{{ api.t('orders_title') }}</h2>
+    <p class="muted">{{ api.t('orders_hint') }}</p>
+    <p v-if="state.error" class="error" role="alert">{{ state.error }}</p>
+
+    <div class="order-layout">
+      <div class="order-queue">
+        <div class="order-toolbar">
+          <select v-model="filter" @change="refresh">
+            <option value="">{{ api.t('orders_filter_all') }}</option>
+            <option v-for="status in statusFilters" :key="status" :value="status">
+              {{ api.t(`order_status_${status.toLowerCase()}`) }}
+            </option>
+          </select>
+          <button type="button" class="secondary" :disabled="busy" @click="refresh">
+            {{ api.t('orders_refresh') }}
+          </button>
+        </div>
+        <p v-if="!orders.length" class="muted">{{ api.t('orders_empty') }}</p>
+        <button
+          v-for="order in orders"
+          :key="order.order_id"
+          type="button"
+          class="card order-card"
+          :class="{ active: selected === order.order_id }"
+          @click="openOrder(order)"
+        >
+          <strong>{{ api.t(`order_status_${order.status.toLowerCase()}`) }}</strong>
+          <span class="muted">{{ order.order_id }}</span>
+          <span class="muted">{{ price(order.amount_kopecks) }} · {{ when(order.ts) }}</span>
+        </button>
+      </div>
+
+      <div v-if="current" class="order-detail">
+        <h3>{{ current.order_id }}</h3>
+        <p class="muted">
+          {{ api.t('order_status') }}: {{ api.t(`order_status_${current.status.toLowerCase()}`) }}
+          · {{ price(current.amount_kopecks) }} · {{ when(current.ts) }}
+        </p>
+        <ul class="order-items">
+          <li v-for="(item, index) in current.items" :key="index">
+            <code>{{ item.sku }}</code> × {{ item.quantity }}
+          </li>
+        </ul>
+        <p v-if="current.labels?.length" class="muted">
+          {{ api.t('order_labels') }}: {{ current.labels.join(', ') }}
+        </p>
+
+        <section v-if="can('accept')" class="card order-form">
+          <h4>{{ api.t('order_accept') }}</h4>
+          <p class="muted">{{ api.t('order_accept_hint') }}</p>
+          <input v-model="labelsDraft" :placeholder="api.t('order_accept_labels')" />
+          <textarea v-model="autoReplyDraft" :placeholder="api.t('order_accept_auto_reply')" rows="2" />
+          <button type="button" class="primary" :disabled="busy" @click="accept">
+            {{ api.t('order_accept_action') }}
+          </button>
+        </section>
+
+        <section v-if="can('invoice')" class="card order-form">
+          <h4>{{ api.t('order_invoice') }}</h4>
+          <p class="muted">{{ api.t('order_invoice_hint') }}</p>
+          <input v-model="invoiceAmount" inputmode="decimal" :placeholder="api.t('order_invoice_amount')" />
+          <button type="button" class="primary" :disabled="busy" @click="invoice">
+            {{ api.t('order_invoice_action') }}
+          </button>
+        </section>
+
+        <section v-if="can('pay')" class="card order-form">
+          <h4>{{ api.t('order_pay') }}</h4>
+          <p class="muted">{{ api.t('order_pay_hint') }}</p>
+          <input v-model="payAmount" inputmode="decimal" :placeholder="api.t('order_pay_amount')" />
+          <button type="button" class="primary" :disabled="busy" @click="pay">
+            {{ api.t('order_pay_action') }}
+          </button>
+        </section>
+
+        <section v-if="can('attach_receipt')" class="card order-form">
+          <h4>{{ api.t('order_attach') }}</h4>
+          <p class="muted">{{ api.t('order_attach_hint') }}</p>
+          <textarea v-model="receiptJson" :placeholder="api.t('order_attach_json')" rows="3" />
+          <input v-model="providerKey" :placeholder="api.t('order_attach_provider')" />
+          <button type="button" class="primary" :disabled="busy" @click="attachReceipt">
+            {{ api.t('order_attach_action') }}
+          </button>
+        </section>
+
+        <section class="card order-form">
+          <h4>{{ api.t('order_history') }}</h4>
+          <p v-if="!history.length" class="muted">{{ api.t('order_history_empty') }}</p>
+          <ol v-else class="order-history">
+            <li v-for="event in history" :key="`${event.ts}:${event.status}`">
+              {{ when(event.ts) }} · {{ api.t(`order_status_${event.status.toLowerCase()}`) }}
+            </li>
+          </ol>
+        </section>
+
+        <section class="card order-form">
+          <button type="button" class="secondary" :disabled="busy" @click="showReceipt">
+            {{ api.t('order_receipt_show') }}
+          </button>
+          <pre v-if="receipt" class="order-json">{{ JSON.stringify(receipt, null, 2) }}</pre>
+          <p v-else class="muted">{{ api.t('order_receipt_empty') }}</p>
+        </section>
+
+        <section v-if="can('deliver')" class="card order-form">
+          <h4>{{ api.t('order_deliver') }}</h4>
+          <button type="button" class="secondary" :disabled="busy" @click="deliver">
+            {{ api.t('order_deliver_action') }}
+          </button>
+          <p v-if="deliveryReport" class="muted">
+            {{ api.t('order_deliver_report', {
+              sealed: deliveryReport.sealed,
+              skipped: deliveryReport.skipped,
+              failed: deliveryReport.failed,
+            }) }}
+          </p>
+        </section>
+
+        <section v-if="can('fulfill')" class="card order-form">
+          <h4>{{ api.t('order_fulfill') }}</h4>
+          <button type="button" class="primary" :disabled="busy" @click="fulfill">
+            {{ api.t('order_fulfill_action') }}
+          </button>
+        </section>
+
+        <section v-if="can('refund')" class="card order-form">
+          <h4>{{ api.t('order_refund') }}</h4>
+          <p class="muted">{{ api.t('order_refund_hint') }}</p>
+          <textarea v-model="refundJson" :placeholder="api.t('order_refund_json')" rows="3" />
+          <input v-model="providerKey" :placeholder="api.t('order_attach_provider')" />
+          <button type="button" class="primary" :disabled="busy" @click="refund">
+            {{ api.t('order_refund_action') }}
+          </button>
+          <button type="button" class="secondary" :disabled="busy" @click="showRefundReceipt">
+            {{ api.t('order_refund_receipt_show') }}
+          </button>
+          <pre v-if="refundReceipt" class="order-json">{{ JSON.stringify(refundReceipt, null, 2) }}</pre>
+        </section>
+
+        <section v-if="can('cancel')" class="card order-form">
+          <h4>{{ api.t('order_cancel') }}</h4>
+          <input v-model="cancelNote" :placeholder="api.t('order_cancel_note')" />
+          <button type="button" class="secondary" :disabled="busy" @click="cancel">
+            {{ api.t('order_cancel_action') }}
+          </button>
+        </section>
+      </div>
+      <p v-else class="muted order-select-hint">{{ api.t('orders_select_hint') }}</p>
+    </div>
+
+    <section class="card order-form order-settings">
+      <h3>{{ api.t('orders_settings') }}</h3>
+      <p class="muted">{{ api.t('orders_settings_hint') }}</p>
+      <label class="order-check">
+        <input
+          type="checkbox"
+          :checked="state.requireReceipt"
+          :disabled="busy"
+          @change="toggleRequireReceipt"
+        />
+        {{ api.t('orders_require_receipt') }}
+      </label>
+      <input v-model="providerKeySetting" :placeholder="api.t('orders_provider_key')" />
+      <p class="muted">
+        {{ state.paymentProvider ? api.t('orders_provider_set') : api.t('orders_provider_none') }}
+      </p>
+      <button type="button" class="secondary" :disabled="busy" @click="saveProvider">
+        {{ api.t('orders_provider_save') }}
+      </button>
+
+      <h4>{{ api.t('orders_auto_reply') }}</h4>
+      <p v-if="!autoReplies.length" class="muted">{{ api.t('orders_auto_reply_empty') }}</p>
+      <ul v-else class="order-items">
+        <li v-for="rule in autoReplies" :key="rule.label ?? ''">
+          <code>{{ rule.label ?? '—' }}</code>: {{ rule.text }}
+        </li>
+      </ul>
+      <input v-model="autoReplyLabel" :placeholder="api.t('orders_auto_reply_label')" />
+      <textarea v-model="autoReplyText" :placeholder="api.t('orders_auto_reply_text')" rows="2" />
+      <button type="button" class="secondary" :disabled="busy" @click="saveAutoReply">
+        {{ api.t('orders_auto_reply_save') }}
+      </button>
+    </section>
+  </section>
+</template>
+
+<style scoped>
+.order-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) 1fr;
+  gap: 16px;
+}
+.order-queue { display: flex; flex-direction: column; gap: 8px; }
+.order-toolbar { display: flex; gap: 8px; }
+.order-card {
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.order-card.active { border-color: var(--accent-primary); }
+.order-detail { display: flex; flex-direction: column; gap: 10px; }
+.order-form { display: flex; flex-direction: column; gap: 8px; }
+.order-form input, .order-form textarea { width: 100%; box-sizing: border-box; }
+.order-items { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.order-history { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.order-check { display: flex; align-items: center; gap: 8px; }
+.order-check input { width: auto; }
+.order-json {
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.order-settings { margin-top: 16px; }
+.order-select-hint { align-self: start; }
+@media (max-width: 720px) {
+  .order-layout { grid-template-columns: 1fr; }
+}
+</style>

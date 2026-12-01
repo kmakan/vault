@@ -54,6 +54,8 @@ const bridge = createBridge(async (name, args) => {
   }
   if (name === COMMANDS.setContactRole) return null;
   if (name === COMMANDS.channelPurchaseOrders) return [{ order_id: 'order-1', status: 'Paid' }];
+  if (name === COMMANDS.orderRequireReceipt) return true;
+  if (name === COMMANDS.orderPaymentProvider) return 'ab'.repeat(32);
   return null;
 });
 
@@ -108,8 +110,12 @@ check(roles[0].value === 'friend' && roles[0].profile === 'full', 'role presets 
 await bridge.setContactRole({ v: 1, fp: 'aa:bb', role: 'friend' });
 const offers = await bridge.channelPurchaseOrders('paid-news');
 check(offers.length === 1 && offers[0].order_id === 'order-1', 'channel purchase orders passed through');
+const requireReceipt = await bridge.orderRequireReceipt();
+check(requireReceipt === true, 'require-receipt setting comes from Rust');
+const provider = await bridge.orderPaymentProvider();
+check(provider === 'ab'.repeat(32), 'trusted provider key comes from Rust');
 
-check(calls.length === 29, `expected 29 invoke calls, got ${calls.length}`);
+check(calls.length === 31, `expected 31 invoke calls, got ${calls.length}`);
 check(calls.every((c) => typeof c.name === 'string'), 'command names');
 check(calls[9].args.deepLinkHandled === true, 'companion arg');
 check(calls[13].args.role === 'viewer', 'org role arg');
@@ -128,6 +134,8 @@ check(calls[25].args.now === 1000, 'sync status time passed through');
 check(calls[26].name === COMMANDS.roleOptions, 'role options command');
 check(calls[27].args.req.role === 'friend' && calls[27].args.req.fp === 'aa:bb', 'role request passed unchanged');
 check(calls[28].name === COMMANDS.channelPurchaseOrders && calls[28].args.channelId === 'paid-news', 'channel orders arg');
+check(calls[29].name === COMMANDS.orderRequireReceipt && calls[29].args === undefined, 'require-receipt command has no args');
+check(calls[30].name === COMMANDS.orderPaymentProvider && calls[30].args === undefined, 'provider command has no args');
 check(calls[6].args.req === req, 'publish request passed unchanged');
 
 let threw = false;

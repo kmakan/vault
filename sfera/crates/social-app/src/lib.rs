@@ -1188,6 +1188,65 @@ impl SferaApp {
         Some((client, seller))
     }
 
+    /// Какие шаги по заказу доступны этому устройству. Интерфейс строит
+    /// кнопки по этому списку: правило перехода и «чья сторона» живут здесь,
+    /// а не в JS — иначе экран сам решал бы, что можно нажать.
+    #[must_use]
+    pub fn order_actions(&self, order_id: &str) -> Vec<&'static str> {
+        use social_orders::{valid_transition, OrderStatus};
+        let Some(latest) = self.orders.latest(order_id) else {
+            return Vec::new();
+        };
+        let status = latest.event.status;
+        let right = |action: social_staff::StaffAction| self.require_order_right(action).is_ok();
+        let seller_step = |action: &str| self.require_status_seller(order_id, action).is_ok();
+        let mut out = Vec::new();
+        if status == OrderStatus::Requested
+            && seller_step("accept")
+            && right(social_staff::StaffAction::AcceptOrder)
+        {
+            out.push("accept");
+        }
+        if status == OrderStatus::Accepted
+            && seller_step("invoice")
+            && right(social_staff::StaffAction::Invoice)
+        {
+            out.push("invoice");
+        }
+        if valid_transition(status, OrderStatus::Paid) {
+            out.push("pay");
+        }
+        // Квитанцию прикладывает та сторона, у которой она есть; без
+        // доверенного ключа провайдера принимать её нечем.
+        if status == OrderStatus::Invoiced && self.payment_provider.is_some() {
+            out.push("attach_receipt");
+        }
+        if status == OrderStatus::Paid
+            && seller_step("fulfill")
+            && right(social_staff::StaffAction::Fulfill)
+        {
+            out.push("fulfill");
+        }
+        // Оплаченный заказ закрывается только документом возврата, поэтому
+        // «отмена» доступна лишь до оплаты.
+        if status != OrderStatus::Paid
+            && valid_transition(status, OrderStatus::Cancelled)
+            && right(social_staff::StaffAction::Cancel)
+        {
+            out.push("cancel");
+        }
+        if status == OrderStatus::Paid
+            && seller_step("refund")
+            && right(social_staff::StaffAction::Cancel)
+            && self.payment_provider.is_some()
+        {
+            out.push("refund");
+        }
+        out.push("deliver");
+        out.push("history");
+        out
+    }
+
     /// Отправить последнее событие заказа второй стороне и записать отчёт.
     ///
     /// Без этого блока заказы — локальный журнал: клиент «оформил», продавец

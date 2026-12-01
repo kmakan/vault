@@ -47,6 +47,11 @@ export function createAppState({
     businessCard: null,
     businessDomainVerified: false,
     orders: [],
+    // Настройки заказов приходят из Rust: «требовать квитанцию» и доверенный
+    // ключ провайдера — состояние книги, а не догадка интерфейса.
+    requireReceipt: false,
+    paymentProvider: null,
+    receipts: {},
     // Оплаченные заказы, по которым доступ к каналу ещё не выдан. Список
     // считает Rust: форму SKU и признаки покупки JS не разбирает.
     channelOrders: {},
@@ -460,6 +465,14 @@ export function createAppState({
       return state.requireReceipt;
     },
 
+    // Текущее состояние настроек заказов: экран показывает факт из Rust,
+    // а не своё представление о том, «как должно быть».
+    async loadOrderSettings() {
+      state.requireReceipt = await bridge.orderRequireReceipt();
+      state.paymentProvider = await bridge.orderPaymentProvider();
+      return { requireReceipt: state.requireReceipt, paymentProvider: state.paymentProvider };
+    },
+
     async loadReceipt(orderId) {
       const receipt = await bridge.orderReceipt(orderId);
       state.receipts = { ...(state.receipts || {}), [orderId]: receipt };
@@ -523,7 +536,7 @@ export function createAppState({
     // события «оплачено» не принимаются, хотя само событие принимается.
     async setPaymentProvider(providerPubKeyHex) {
       const provider = await bridge.orderSetPaymentProvider(providerPubKeyHex);
-      this.paymentProvider = provider;
+      state.paymentProvider = provider;
       return provider;
     },
 

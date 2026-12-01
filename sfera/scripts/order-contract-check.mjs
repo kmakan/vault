@@ -22,7 +22,8 @@ function fail(msg) {
 // 1. Команды заказов присутствуют в COMMANDS.
 const requiredCommands = [
   'orderCreate', 'orderAccept', 'orderInvoice', 'orderPay',
-  'orderAttachReceipt', 'orderSetRequireReceipt', 'orderReceipt',
+  'orderAttachReceipt', 'orderSetRequireReceipt', 'orderRequireReceipt',
+  'orderPaymentProvider', 'orderReceipt',
   'orderFulfill', 'orderCancel', 'orderList', 'orderHistory',
 ];
 for (const cmd of requiredCommands) {
@@ -34,7 +35,8 @@ for (const cmd of requiredCommands) {
 // 2. Методы bridge существуют.
 const requiredMethods = [
   'orderCreate(', 'orderAccept(', 'orderInvoice(', 'orderPay(',
-  'orderAttachReceipt(', 'orderSetRequireReceipt(', 'orderReceipt(',
+  'orderAttachReceipt(', 'orderSetRequireReceipt(', 'orderRequireReceipt(',
+  'orderPaymentProvider(', 'orderReceipt(',
   'orderFulfill(', 'orderCancel(', 'orderList(', 'orderHistory(',
 ];
 for (const method of requiredMethods) {
@@ -47,7 +49,7 @@ for (const method of requiredMethods) {
 const appSrc = readFileSync(join(here, '..', 'src', 'ui', 'app.js'), 'utf8');
 const appMethods = [
   'createOrder(', 'acceptOrder(', 'invoiceOrder(', 'payOrder(',
-  'attachPaymentProof(', 'setRequireReceipt(', 'loadReceipt(',
+  'attachPaymentProof(', 'setRequireReceipt(', 'loadOrderSettings(', 'loadReceipt(',
   'fulfillOrder(', 'cancelOrder(', 'loadOrders(', 'loadOrderHistory(',
 ];
 for (const method of appMethods) {
