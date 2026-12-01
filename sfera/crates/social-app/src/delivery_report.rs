@@ -54,6 +54,9 @@ pub enum DeliveryKind {
     Post,
     Comment,
     Reaction,
+    /// Событие заказа (заявка, счёт, выполнение): уходит адресату отдельным
+    /// конвертом, и молча теряться не должно так же, как пост.
+    Order,
 }
 
 impl DeliveryKind {
@@ -63,6 +66,7 @@ impl DeliveryKind {
             Self::Post => "post",
             Self::Comment => "comment",
             Self::Reaction => "reaction",
+            Self::Order => "order",
         }
     }
 }

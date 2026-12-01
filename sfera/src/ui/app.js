@@ -475,6 +475,26 @@ export function createAppState({
       return bridge.deliveryReport(id);
     },
 
+    // Отправить последнее событие заказа второй стороне. Возвращает отчёт
+    // о доставке: контакт без адресного материала — заказ не ушёл.
+    async deliverOrder(orderId, ts) {
+      const report = await bridge.orderDeliver(orderId, ts);
+      await load('orders', () => bridge.orderList(null, null));
+      return report;
+    },
+
+    // Принять событие заказа из конверта: подпись и место в цепочке проверяет
+    // ядро, JS передаёт только конверт и адресные ключи получателя.
+    async receiveOrder(envelopeJson, recipientX25519PrivateHex, recipientPqSeedHex) {
+      const status = await bridge.orderReceive(
+        envelopeJson,
+        recipientX25519PrivateHex,
+        recipientPqSeedHex,
+      );
+      await load('orders', () => bridge.orderList(null, null));
+      return status;
+    },
+
     // Согласие на поимённый разбор. Отзыв стирает уже собранные имена —
     // это делает ядро, а не UI.
     async setDeliveryDetailed(enabled) {

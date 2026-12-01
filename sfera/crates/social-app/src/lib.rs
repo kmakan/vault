@@ -931,6 +931,7 @@ impl SferaApp {
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
         let event = social_orders::OrderEventV1::request(
             self.identity.author().clone(),
+            None,
             ts,
             items,
             slot,
@@ -944,7 +945,152 @@ impl SferaApp {
         Ok(signed)
     }
 
-    /// Принять заявку (OrderAccepted) продавцом.
+    /// Заявка конкретному продавцу. Адресат входит в подписанное тело: подменить
+    /// его по дороге нельзя, иначе заказ уехал бы другому с валидной подписью.
+    pub fn create_order_to(
+        &mut self,
+        ts: u64,
+        items: Vec<social_orders::OrderItem>,
+        slot: Option<social_orders::TimeSlot>,
+        note: Option<String>,
+        to: Option<&str>,
+    ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        let to = to.map(social_model::Fingerprint::from_str);
+        let event = social_orders::OrderEventV1::request(
+            self.identity.author().clone(),
+            to,
+            ts,
+            items,
+            slot,
+            note,
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let signed = event
+            .sign(self.identity.signing_seed())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.orders.push(signed.clone());
+        Ok(signed)
+    }
+
+    /// С кем идёт этот заказ. Берём первого участника цепочки, который не я:
+    /// для продавца это клиент, для клиента — адресат заявки.
+    #[must_use]
+    pub fn order_counterparty(&self, order_id: &str) -> Option<social_model::Fingerprint> {
+        let history = self.orders.history(order_id);
+        let me = self.identity.fingerprint();
+        history
+            .iter()
+            .find(|event| !event.event.author.fp.same(me))
+            .map(|event| event.event.author.fp.clone())
+            .or_else(|| history.first().and_then(|event| event.event.to.clone()))
+    }
+
+    /// Отправить последнее событие заказа второй стороне и записать отчёт.
+    ///
+    /// Без этого блока заказы — локальный журнал: клиент «оформил», продавец
+    /// ничего не получил. Отчёт нужен по той же причине, что и у постов:
+    /// контакт без адресного материала означает, что заказ не ушёл.
+    pub fn deliver_order(
+        &mut self,
+        order_id: &str,
+        now: u64,
+    ) -> Result<DeliveryReport, AppError> {
+        let event = self
+            .orders
+            .latest(order_id)
+            .cloned()
+            .ok_or_else(|| AppError::Canonical("unknown order".into()))?;
+        let peer_fp = self
+            .order_counterparty(order_id)
+            .ok_or_else(|| AppError::Canonical("order has no counterparty".into()))?;
+        let peer = self
+            .peers
+            .iter()
+            .find(|link| link.fp.same(&peer_fp))
+            .cloned()
+            .ok_or_else(|| {
+                AppError::Canonical(format!("order counterparty {peer_fp} is not linked"))
+            })?;
+        let sender = self.encryption.as_ref().ok_or_else(|| {
+            social_discussion::DiscussionError::DeliveryUnavailable(
+                "sender encryption identity is unavailable".into(),
+            )
+        })?;
+        let payload =
+            serde_json::to_string(&event).map_err(|e| AppError::Canonical(e.to_string()))?;
+        let batch = social_bridge::seal_for_contacts(&payload, sender, std::slice::from_ref(&peer));
+        let mut sealed = 0usize;
+        let mut recipients = Vec::new();
+        for item in batch.sealed {
+            let wire = serde_json::to_string(&item.envelope)
+                .map_err(|e| AppError::Canonical(e.to_string()))?;
+            if !item.address.trim().is_empty() {
+                self.outbox.enqueue_envelope(
+                    format!("order:{}:{}", event.id(), item.to.as_str()),
+                    item.address,
+                    wire,
+                    false,
+                    now,
+                )?;
+            }
+            sealed += 1;
+            recipients.push(RecipientStatus {
+                fp: item.to.as_str().to_string(),
+                outcome: RecipientOutcome::Sealed,
+            });
+        }
+        for fp in &batch.skipped {
+            recipients.push(RecipientStatus {
+                fp: fp.as_str().to_string(),
+                outcome: RecipientOutcome::SkippedNoMaterial,
+            });
+        }
+        let report = DeliveryReport {
+            // Ключ — заказ, а не событие: свежий статус заменяет прежний отчёт,
+            // иначе цепочка из пяти событий вытесняла бы отчёты о постах.
+            id: format!("order:{order_id}"),
+            kind: DeliveryKind::Order,
+            ts: now,
+            sealed,
+            skipped: batch.skipped.len(),
+            failed: 0,
+            recipients,
+        };
+        self.record_delivery(report.clone());
+        Ok(report)
+    }
+
+    /// Принять событие заказа из конверта: расшифровать, проверить подпись и
+    /// место в цепочке. Дубль того же события статус не меняет.
+    pub fn receive_order_envelope(
+        &mut self,
+        envelope: &social_delivery::SealedEnvelope,
+        recipient_x25519_private_hex: &str,
+        recipient_pq_seed_hex: &str,
+    ) -> Result<social_orders::OrderStatus, AppError> {
+        let plaintext = social_delivery::open_payload(
+            envelope,
+            recipient_x25519_private_hex,
+            &envelope.from_x25519,
+            recipient_pq_seed_hex,
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let signed: social_orders::SignedOrderEvent = serde_json::from_str(&plaintext)
+            .map_err(|e| AppError::Canonical(format!("order envelope: {e}")))?;
+        signed
+            .verify()
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        if let Some(latest) = self.orders.latest(&signed.event.order_id).cloned() {
+            if latest.id() == signed.id() {
+                return Ok(latest.event.status);
+            }
+            social_orders::verify_transition(&latest, &signed)
+                .map_err(|e| AppError::Canonical(e.to_string()))?;
+        }
+        let status = signed.event.status;
+        self.orders.push(signed);
+        Ok(status)
+    }
     pub fn accept_order(
         &mut self,
         order_id: String,

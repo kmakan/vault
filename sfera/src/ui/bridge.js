@@ -54,6 +54,8 @@ export const COMMANDS = Object.freeze({
   deliveryReport: 'social_delivery_report',
   deliverySetDetailed: 'social_delivery_set_detailed',
   deliveryEnabled: 'social_delivery_enabled',
+  orderDeliver: 'social_order_deliver',
+  orderReceive: 'social_order_receive',
   orderFulfill: 'social_order_fulfill',
   orderCancel: 'social_order_cancel',
   orderList: 'social_order_list',
@@ -304,6 +306,18 @@ export function createBridge(invoke) {
 
     deliveryEnabled() {
       return invoke(COMMANDS.deliveryEnabled);
+    },
+
+    orderDeliver(orderId, ts) {
+      return invoke(COMMANDS.orderDeliver, { orderId, ts });
+    },
+
+    orderReceive(envelopeJson, recipientX25519PrivateHex, recipientPqSeedHex) {
+      return invoke(COMMANDS.orderReceive, {
+        envelopeJson,
+        recipientX25519PrivateHex,
+        recipientPqSeedHex,
+      });
     },
 
     orderFulfill(orderId, ts) {

@@ -87,6 +87,24 @@ for (const cmd of deliveryCommands) {
   }
 }
 const deliveryAppMethods = ['loadDeliveryReports(', 'loadDeliveryReport(', 'setDeliveryDetailed('];
+
+// 6. Заказ без доставки — локальный журнал: клиент «оформил», продавец не
+//    получил ничего. Команды отправки и приёма обязаны существовать по обе
+//    стороны моста.
+const orderTransportCommands = ['orderDeliver', 'orderReceive'];
+for (const cmd of orderTransportCommands) {
+  if (!bridgeSrc.includes(`${cmd}:`)) {
+    fail(`команда ${cmd} отсутствует в bridge.js COMMANDS`);
+  }
+  if (!bridgeSrc.includes(`${cmd}(`)) {
+    fail(`метод bridge ${cmd}( не найден`);
+  }
+}
+for (const method of ['deliverOrder(', 'receiveOrder(']) {
+  if (!appSrc.includes(method)) {
+    fail(`метод app ${method} не найден`);
+  }
+}
 for (const method of deliveryAppMethods) {
   if (!appSrc.includes(method)) {
     fail(`метод app ${method} не найден`);

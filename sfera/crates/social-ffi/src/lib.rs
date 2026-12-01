@@ -3112,6 +3112,38 @@ fn social_delivery_report(
 }
 
 #[tauri::command]
+fn social_order_deliver(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    ts: u64,
+) -> Result<DeliveryReportDto, CommandError> {
+    state.call(|app| Ok(delivery_report_dto(app.deliver_order(&order_id, ts)?)))
+}
+
+#[tauri::command]
+fn social_order_receive(
+    state: tauri::State<'_, SferaState>,
+    envelope_json: String,
+    recipient_x25519_private_hex: String,
+    recipient_pq_seed_hex: String,
+) -> Result<String, CommandError> {
+    let envelope: social_delivery::SealedEnvelope = serde_json::from_str(&envelope_json)
+        .map_err(|e| {
+            CommandError::from(social_app::AppError::Canonical(format!(
+                "order envelope json: {e}"
+            )))
+        })?;
+    state.call(|app| {
+        let status = app.receive_order_envelope(
+            &envelope,
+            &recipient_x25519_private_hex,
+            &recipient_pq_seed_hex,
+        )?;
+        Ok(format!("{status:?}").to_lowercase())
+    })
+}
+
+#[tauri::command]
 fn social_delivery_set_detailed(
     state: tauri::State<'_, SferaState>,
     enabled: bool,
@@ -3645,6 +3677,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_delivery_report,
         social_delivery_set_detailed,
         social_delivery_enabled,
+        social_order_deliver,
+        social_order_receive,
     ]
 }
 

@@ -98,6 +98,10 @@ pub struct OrderEventV1 {
     /// Ссылка на предыдущее событие в цепочке (hash предыдущего конверта).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prev_event_id: Option<String>,
+    /// Кому адресована заявка. Есть только у `OrderRequest`: остальные события
+    /// цепочки адресованы автору предыдущего, и выдумывать поле в них незачем.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<social_model::Fingerprint>,
 }
 
 /// Подписанное событие заказа.
@@ -151,6 +155,7 @@ impl OrderEventV1 {
     /// Создать `OrderRequest` — первое событие заказа.
     pub fn request(
         author: Author,
+        to: Option<social_model::Fingerprint>,
         ts: u64,
         items: Vec<OrderItem>,
         slot: Option<TimeSlot>,
@@ -179,6 +184,7 @@ impl OrderEventV1 {
             labels: Vec::new(),
             auto_reply: None,
             prev_event_id: None,
+            to,
         })
     }
 
@@ -208,6 +214,7 @@ impl OrderEventV1 {
             labels,
             auto_reply,
             prev_event_id: Some(prev_event_id),
+            to: None,
         })
     }
 
@@ -237,6 +244,7 @@ impl OrderEventV1 {
             labels: Vec::new(),
             auto_reply: None,
             prev_event_id: Some(prev_event_id),
+            to: None,
         })
     }
 
@@ -265,6 +273,7 @@ impl OrderEventV1 {
             labels: Vec::new(),
             auto_reply: None,
             prev_event_id: Some(prev_event_id),
+            to: None,
         })
     }
 
@@ -289,6 +298,7 @@ impl OrderEventV1 {
             labels: Vec::new(),
             auto_reply: None,
             prev_event_id: Some(prev_event_id),
+            to: None,
         })
     }
 
@@ -314,6 +324,7 @@ impl OrderEventV1 {
             labels: Vec::new(),
             auto_reply: None,
             prev_event_id: Some(prev_event_id),
+            to: None,
         })
     }
 
@@ -475,9 +486,42 @@ mod tests {
         vec![OrderItem { sku: "coffee-1".into(), quantity: 2 }]
     }
 
+    fn fp(seed: &str) -> social_model::Fingerprint {
+        social_model::Fingerprint::from_public_key_hex(&public_key_hex(seed).unwrap()).unwrap()
+    }
+
+    /// Адресат заявки — часть подписанного тела. Иначе релей или получатель
+    /// могли бы перенаправить заказ другому, оставив подпись валидной.
+    #[test]
+    fn request_addressee_is_signed() {
+        let signed = OrderEventV1::request(
+            author(CLIENT_SEED),
+            Some(fp(SELLER_SEED)),
+            1_000,
+            items(),
+            None,
+            None,
+        )
+        .unwrap()
+        .sign(CLIENT_SEED)
+        .unwrap();
+        signed.verify().unwrap();
+
+        let mut retargeted = signed.clone();
+        retargeted.event.to = Some(fp(SELLER_SEED));
+        assert!(retargeted.verify().is_ok(), "тот же адресат — подпись цела");
+
+        let mut swapped = signed;
+        swapped.event.to = None;
+        assert!(
+            swapped.verify().is_err(),
+            "убрать адресата без ключа нельзя — он входит в подпись"
+        );
+    }
+
     #[test]
     fn order_lifecycle() {
-        let request = OrderEventV1::request(author(CLIENT_SEED), 1_000, items(), None, None)
+        let request = OrderEventV1::request(author(CLIENT_SEED), None, 1_000, items(), None, None)
             .unwrap()
             .sign(CLIENT_SEED)
             .unwrap();
@@ -531,7 +575,7 @@ mod tests {
 
     #[test]
     fn invalid_transition_rejected() {
-        let request = OrderEventV1::request(author(CLIENT_SEED), 1_000, items(), None, None)
+        let request = OrderEventV1::request(author(CLIENT_SEED), None, 1_000, items(), None, None)
             .unwrap()
             .sign(CLIENT_SEED)
             .unwrap();
@@ -560,7 +604,7 @@ mod tests {
     #[test]
     fn queue_filters_by_label_and_status() {
         let mut queue = OrderQueue::new();
-        let request = OrderEventV1::request(author(CLIENT_SEED), 1_000, items(), None, None)
+        let request = OrderEventV1::request(author(CLIENT_SEED), None, 1_000, items(), None, None)
             .unwrap()
             .sign(CLIENT_SEED)
             .unwrap();
@@ -584,7 +628,7 @@ mod tests {
 
     #[test]
     fn cancelled_is_terminal() {
-        let request = OrderEventV1::request(author(CLIENT_SEED), 1_000, items(), None, None)
+        let request = OrderEventV1::request(author(CLIENT_SEED), None, 1_000, items(), None, None)
             .unwrap()
             .sign(CLIENT_SEED)
             .unwrap();
