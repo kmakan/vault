@@ -15,6 +15,7 @@ use social_sync::{Quota, RetryPolicy};
 use storage_local::LocalStore;
 
 const SELLER_SEED: &str = "1100000000000000000000000000000000000000000000000000000000000000";
+const CLIENT_SEED: &str = "1200000000000000000000000000000000000000000000000000000000000000";
 const PROVIDER_SEED: &str = "0700000000000000000000000000000000000000000000000000000000000000";
 const OTHER_PROVIDER_SEED: &str = "0800000000000000000000000000000000000000000000000000000000000000";
 const ROGUE_SEED: &str = "0900000000000000000000000000000000000000000000000000000000000000";
@@ -41,9 +42,23 @@ fn items() -> Vec<OrderItem> {
 }
 
 /// Заказ доведён до счёта; возвращаем id и сумму.
+///
+/// Заявку оформляет клиент, а не продавец: «принято» — шаг второй стороны,
+/// и принимать собственную заявку приложение больше не даёт.
 fn invoiced(seller: &mut SferaApp) -> (String, u64) {
-    let order = seller.create_order(1_000, items(), None, None).unwrap();
-    let id = order.event.order_id.clone();
+    let request = social_orders::OrderEventV1::request(
+        author(CLIENT_SEED),
+        Some(seller.identity().fingerprint().clone()),
+        1_000,
+        items(),
+        None,
+        None,
+    )
+    .unwrap()
+    .sign(CLIENT_SEED)
+    .unwrap();
+    let id = request.event.order_id.clone();
+    seller.receive_order_event(request).unwrap();
     seller.accept_order(id.clone(), 1_100, vec![], None).unwrap();
     seller
         .invoice_order(id.clone(), 1_200, 150_000, items())

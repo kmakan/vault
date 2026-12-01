@@ -1006,6 +1006,53 @@ impl SferaApp {
             .or_else(|| history.first().and_then(|event| event.event.to.clone()))
     }
 
+    /// Тот же автор-контроль для СВОИХ действий: правило приёма не должно
+    /// отличаться от правила создания, иначе покупатель запишет «выполнено»
+    /// у себя и удивится отказу второй стороны.
+    fn require_status_seller(&self, order_id: &str, action: &str) -> Result<(), AppError> {
+        let me = self.identity.fingerprint();
+        let roles = self
+            .order_roles(order_id)
+            .ok_or_else(|| AppError::Canonical("order chain: no request".into()))?;
+        let allowed = match roles.1 {
+            Some(seller) => seller.same(me),
+            // Продавца ещё нет: личная продажа одним ключом — обе стороны свои.
+            None => true,
+        };
+        if allowed {
+            Ok(())
+        } else {
+            Err(AppError::Canonical(format!(
+                "{action} is the other side's step"
+            )))
+        }
+    }
+
+    /// Кто в этом заказе клиент и кто продавец.
+    ///
+    /// Заявку создаёт клиент; продавец — тот, кому она адресована (поле `to`
+    /// подписано), а если адресата не было — второй участник цепочки. Без
+    /// этой пары «принято/выполнено» не отличить от «мне так удобно»: статус
+    /// двигает только та сторона, за которой этот шаг по смыслу.
+    #[must_use]
+    pub fn order_roles(
+        &self,
+        order_id: &str,
+    ) -> Option<(Fingerprint, Option<Fingerprint>)> {
+        let history = self.orders.history(order_id);
+        let request = history
+            .iter()
+            .find(|event| event.event.status == social_orders::OrderStatus::Requested)?;
+        let client = request.event.author.fp.clone();
+        let seller = request.event.to.clone().or_else(|| {
+            history
+                .iter()
+                .map(|event| event.event.author.fp.clone())
+                .find(|fp| !fp.same(&client))
+        });
+        Some((client, seller))
+    }
+
     /// Отправить последнее событие заказа второй стороне и записать отчёт.
     ///
     /// Без этого блока заказы — локальный журнал: клиент «оформил», продавец
@@ -1185,6 +1232,45 @@ impl SferaApp {
                 }
                 social_orders::verify_transition(&latest, &signed)
                     .map_err(|e| AppError::Canonical(e.to_string()))?;
+                let (client, seller) = self
+                    .order_roles(&order_id)
+                    .ok_or_else(|| AppError::Canonical("order chain: no request".into()))?;
+                // Статус двигает сторона, за которой этот шаг: ленту не
+                // переписывает тот, кому удобно. Отмена оплаченного — только
+                // продавец: деньги получил он, возврат тоже его действие.
+                let by_seller = match signed.event.status {
+                    social_orders::OrderStatus::Accepted
+                    | social_orders::OrderStatus::Invoiced
+                    | social_orders::OrderStatus::Fulfilled => true,
+                    social_orders::OrderStatus::Cancelled => {
+                        latest.event.status == social_orders::OrderStatus::Paid
+                    }
+                    social_orders::OrderStatus::Requested
+                    | social_orders::OrderStatus::Paid => false,
+                };
+                // Продавец известен (адресат заявки или первый откликнувшийся)
+                // — шаг за ним. Если продавца нет вовсе (личная продажа «сам
+                // себе», одна пара ключей), ограничивать некого.
+                let seller_ok = match seller.as_ref() {
+                    Some(seller) => seller.same(&signed.event.author.fp),
+                    None => true,
+                };
+                let allowed = if by_seller {
+                    seller_ok
+                } else if signed.event.status == social_orders::OrderStatus::Paid {
+                    // Оплату отмечает покупатель квитанцией, а продавец —
+                    // наличными: оба варианта допустимы, но не третий.
+                    signed.event.author.fp.same(&client)
+                        || seller.as_ref().is_some_and(|s| s.same(&signed.event.author.fp))
+                } else {
+                    signed.event.author.fp.same(&client)
+                };
+                if !allowed {
+                    return Err(AppError::Canonical(format!(
+                        "order chain: {:?} must be signed by the other side",
+                        signed.event.status
+                    )));
+                }
             }
         }
         let status = signed.event.status;
@@ -1199,6 +1285,7 @@ impl SferaApp {
         auto_reply: Option<String>,
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
         self.require_order_right(social_staff::StaffAction::AcceptOrder)?;
+        self.require_status_seller(&order_id, "accept")?;
         self.require_transition(&order_id, social_orders::OrderStatus::Accepted)?;
         // Текст автоответа выбирает правило, а не UI: явный текст человека
         // побеждает, иначе — шаблон метки, иначе — шаблон без меток.
@@ -1234,6 +1321,7 @@ impl SferaApp {
         items: Vec<social_orders::OrderItem>,
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
         self.require_order_right(social_staff::StaffAction::Invoice)?;
+        self.require_status_seller(&order_id, "invoice")?;
         self.require_transition(&order_id, social_orders::OrderStatus::Invoiced)?;
         let prev = self
             .orders
@@ -1539,6 +1627,7 @@ impl SferaApp {
         ts: u64,
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
         self.require_order_right(social_staff::StaffAction::Fulfill)?;
+        self.require_status_seller(&order_id, "fulfill")?;
         self.require_transition(&order_id, social_orders::OrderStatus::Fulfilled)?;
         // Если продавец требует квитанцию провайдера, слово клиента «я оплатил»
         // закрыть заказ не даёт: нужно принятое доказательство оплаты.

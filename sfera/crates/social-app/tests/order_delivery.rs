@@ -573,3 +573,77 @@ fn receipt_is_dropped_without_a_trusted_provider() {
     assert_eq!(status, social_orders::OrderStatus::Paid, "событие оплаты принято");
     assert!(seller.receipt_for(&order_id).is_none(), "квитанцию без доверия не храним");
 }
+
+fn client_author() -> social_app::Author {
+    Identity::from_seed(CLIENT_SEED).unwrap().author().clone()
+}
+
+/// Статус двигает та сторона, за которой этот шаг. Покупатель не может
+/// объявить заказ выполненным, а оплаченный — отменить: деньги получил
+/// продавец, и возврат — его действие.
+#[test]
+fn only_the_right_side_moves_the_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seller = app(SELLER_SEED, dir.path());
+
+    let request = signed_request_from_client(1_000);
+    let order_id = request.event.order_id.clone();
+    seller.receive_order_event(request.clone()).unwrap();
+    let accepted = seller.accept_order(order_id.clone(), 1_100, vec![], None).unwrap();
+    let invoiced = seller
+        .invoice_order(order_id.clone(), 1_200, 29_900, items())
+        .unwrap();
+    assert_eq!(accepted.event.status, social_orders::OrderStatus::Accepted);
+
+    // Покупатель отмечает оплату — это его шаг, принимается.
+    let paid = social_orders::OrderEventV1::payment(
+        client_author(),
+        order_id.clone(),
+        1_300,
+        29_900,
+        invoiced.id(),
+    )
+    .unwrap()
+    .sign(CLIENT_SEED)
+    .unwrap();
+    seller.receive_order_event(paid.clone()).unwrap();
+
+    // «Выполнено» от покупателя — отказ: это шаг продавца.
+    let buyer_fulfilled = social_orders::OrderEventV1::fulfilled(
+        client_author(),
+        order_id.clone(),
+        1_400,
+        paid.id(),
+    )
+    .unwrap()
+    .sign(CLIENT_SEED)
+    .unwrap();
+    let err = seller
+        .receive_order_event(buyer_fulfilled)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("must be signed"), "получили: {err}");
+
+    // Отмена оплаченного покупателем — тоже отказ.
+    let buyer_cancel = social_orders::OrderEventV1::cancelled(
+        client_author(),
+        order_id.clone(),
+        1_410,
+        None,
+        paid.id(),
+    )
+    .unwrap()
+    .sign(CLIENT_SEED)
+    .unwrap();
+    let err = seller
+        .receive_order_event(buyer_cancel)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("must be signed"), "получили: {err}");
+
+    // Продавец отменяет оплаченный (возврат) — можно.
+    let seller_cancel = seller
+        .cancel_order(order_id.clone(), 1_420, Some("возврат по карте".into()))
+        .unwrap();
+    assert_eq!(seller_cancel.event.status, social_orders::OrderStatus::Cancelled);
+}
