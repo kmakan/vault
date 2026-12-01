@@ -12,6 +12,7 @@ use social_app::{AppError, SferaApp, SignedPost};
 use social_library::AvatarManifest;
 use social_profile::SignedProfile;
 use social_discussion::{SignedComment, SignedReaction};
+use social_orders::SignedOrderEvent;
 
 pub const FILE: &str = "received_profiles.json";
 
@@ -27,6 +28,12 @@ struct Stored {
     comments: Vec<SignedComment>,
     #[serde(default)]
     reactions: Vec<SignedReaction>,
+    #[serde(default)]
+    orders: Vec<SignedOrderEvent>,
+    #[serde(default)]
+    license: Option<social_license::LicenseGrant>,
+    #[serde(default)]
+    business_card: Option<social_business::SignedBusinessCard>,
 }
 
 fn path(keys_dir: &Path) -> PathBuf { keys_dir.join(FILE) }
@@ -66,6 +73,9 @@ fn read_at(keys_dir: &Path) -> Result<Option<Stored>, AppError> {
             return Err(AppError::Canonical("stored reaction signature is invalid".into()));
         }
     }
+    for order in &stored.orders {
+        order.verify().map_err(|e| AppError::Canonical(format!("stored order: {e}")))?;
+    }
     Ok(Some(stored))
 }
 
@@ -94,7 +104,11 @@ pub fn load_discussion_at(keys_dir: &Path, app: &mut SferaApp) -> Result<(), App
     let Some(stored) = read_at(keys_dir)? else { return Ok(()); };
     // Сначала посты: комментарий без известной цели не считается принятым.
     app.restore_feed(stored.posts, 0)?;
-    app.restore_discussion(stored.comments, stored.reactions)
+    app.restore_discussion(stored.comments, stored.reactions)?;
+    app.restore_orders(stored.orders)?;
+    app.restore_license(stored.license);
+    app.restore_business_card(stored.business_card);
+    Ok(())
 }
 
 /// Записать снимок книги и манифестов. Сначала tmp+sync, затем rename.
@@ -105,15 +119,28 @@ pub fn save_at(
     avatars: &HashMap<String, AvatarManifest>,
     comments: Vec<SignedComment>,
     reactions: Vec<SignedReaction>,
+    orders: Vec<SignedOrderEvent>,
+    license: Option<social_license::LicenseGrant>,
+    business_card: Option<social_business::SignedBusinessCard>,
 ) -> Result<(), AppError> {
     std::fs::create_dir_all(keys_dir).map_err(|e| AppError::Canonical(e.to_string()))?;
     let path = path(keys_dir);
     let tmp = path.with_extension("tmp");
-    let body = serde_json::to_vec(&Stored { v: 1, profiles, posts, avatars: avatars.clone(),
-        comments, reactions })
-        .map_err(|e| AppError::Canonical(e.to_string()))?;
+    let body = serde_json::to_vec(&Stored {
+        v: 1,
+        profiles,
+        posts,
+        avatars: avatars.clone(),
+        comments,
+        reactions,
+        orders,
+        license,
+        business_card,
+    })
+    .map_err(|e| AppError::Canonical(e.to_string()))?;
     let mut file = std::fs::File::create(&tmp).map_err(|e| AppError::Canonical(e.to_string()))?;
-    #[cfg(unix)] {
+    #[cfg(unix)]
+    {
         use std::os::unix::fs::PermissionsExt;
         file.set_permissions(std::fs::Permissions::from_mode(0o600))
             .map_err(|e| AppError::Canonical(e.to_string()))?;

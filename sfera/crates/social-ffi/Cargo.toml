@@ -39,6 +39,7 @@ social-model = { path = "../social-model" }
 social-license = { path = "../social-license" }
 social-device = { path = "../social-device" }
 social-business = { path = "../social-business" }
+social-orders = { path = "../social-orders" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]

@@ -43,6 +43,14 @@ export const COMMANDS = Object.freeze({
   businessExpectedTxt: 'social_business_expected_txt',
   businessVerifyDomain: 'social_business_verify_domain',
   businessStorefront: 'social_business_storefront',
+  orderCreate: 'social_order_create',
+  orderAccept: 'social_order_accept',
+  orderInvoice: 'social_order_invoice',
+  orderPay: 'social_order_pay',
+  orderFulfill: 'social_order_fulfill',
+  orderCancel: 'social_order_cancel',
+  orderList: 'social_order_list',
+  orderHistory: 'social_order_history',
   contacts: 'social_contacts',
   setContactRole: 'social_set_contact_role',
   roleOptions: 'social_role_options',
@@ -233,6 +241,38 @@ export function createBridge(invoke) {
 
     businessStorefront(exportedAt) {
       return invoke(COMMANDS.businessStorefront, { exportedAt });
+    },
+
+    orderCreate(req) {
+      return invoke(COMMANDS.orderCreate, { req });
+    },
+
+    orderAccept(orderId, ts, labels, autoReply) {
+      return invoke(COMMANDS.orderAccept, { orderId, ts, labels, autoReply });
+    },
+
+    orderInvoice(orderId, ts, amountKopecks, items) {
+      return invoke(COMMANDS.orderInvoice, { orderId, ts, amountKopecks, items });
+    },
+
+    orderPay(orderId, ts, amountKopecks) {
+      return invoke(COMMANDS.orderPay, { orderId, ts, amountKopecks });
+    },
+
+    orderFulfill(orderId, ts) {
+      return invoke(COMMANDS.orderFulfill, { orderId, ts });
+    },
+
+    orderCancel(orderId, ts, note) {
+      return invoke(COMMANDS.orderCancel, { orderId, ts, note });
+    },
+
+    orderList(status, label) {
+      return invoke(COMMANDS.orderList, { status, label });
+    },
+
+    orderHistory(orderId) {
+      return invoke(COMMANDS.orderHistory, { orderId });
     },
 
     contacts() {

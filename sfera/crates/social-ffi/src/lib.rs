@@ -138,9 +138,18 @@ impl SferaState {
         }
         let avatars = self.received_avatars.lock()
             .map_err(|_| CommandError::backend("received avatars lock"))?;
-        persistence::save_at(&self.keys_dir, app.profiles().snapshot(), app.feed_snapshot(), &avatars,
-            app.discussion().snapshot_comments(), app.discussion().snapshot_reactions())
-            .map_err(CommandError::from)
+        persistence::save_at(
+            &self.keys_dir,
+            app.profiles().snapshot(),
+            app.feed_snapshot(),
+            &avatars,
+            app.discussion().snapshot_comments(),
+            app.discussion().snapshot_reactions(),
+            app.orders_snapshot(),
+            app.license().cloned(),
+            app.business_card().cloned(),
+        )
+        .map_err(CommandError::from)
     }
 
     /// Быстрый отсев чужих конвертов: это не замена AEAD, а отказ от
@@ -2893,6 +2902,168 @@ fn social_fetch_license(
     })
 }
 
+// ── Заявки / заказы / брони (P1 монетизация) ────────────────────────────
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct OrderRequestDto {
+    pub v: u8,
+    pub ts: u64,
+    pub items: Vec<social_orders::OrderItem>,
+    pub slot: Option<social_orders::TimeSlot>,
+    pub note: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct OrderEventDto {
+    pub v: u8,
+    pub order_id: String,
+    pub ts: u64,
+    pub status: String,
+    pub amount_kopecks: Option<u64>,
+    pub items: Vec<social_orders::OrderItem>,
+    pub labels: Vec<String>,
+    pub signed: serde_json::Value,
+}
+
+fn order_dto(signed: &social_orders::SignedOrderEvent) -> Result<OrderEventDto, CommandError> {
+    Ok(OrderEventDto {
+        v: API_VERSION,
+        order_id: signed.event.order_id.clone(),
+        ts: signed.event.ts,
+        status: format!("{:?}", signed.event.status),
+        amount_kopecks: signed.event.amount_kopecks,
+        items: signed.event.items.clone(),
+        labels: signed.event.labels.clone(),
+        signed: serde_json::to_value(signed).map_err(CommandError::input)?,
+    })
+}
+
+#[tauri::command]
+fn social_order_create(
+    state: tauri::State<'_, SferaState>,
+    req: OrderRequestDto,
+) -> Result<OrderEventDto, CommandError> {
+    check(req.v)?;
+    state.mutate(|app| {
+        let signed = app.create_order(req.ts, req.items, req.slot, req.note)
+            .map_err(CommandError::from)?;
+        order_dto(&signed)
+    })
+}
+
+#[tauri::command]
+fn social_order_accept(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    ts: u64,
+    labels: Vec<String>,
+    auto_reply: Option<String>,
+) -> Result<OrderEventDto, CommandError> {
+    state.mutate(|app| {
+        let signed = app.accept_order(order_id, ts, labels, auto_reply)
+            .map_err(CommandError::from)?;
+        order_dto(&signed)
+    })
+}
+
+#[tauri::command]
+fn social_order_invoice(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    ts: u64,
+    amount_kopecks: u64,
+    items: Vec<social_orders::OrderItem>,
+) -> Result<OrderEventDto, CommandError> {
+    state.mutate(|app| {
+        let signed = app.invoice_order(order_id, ts, amount_kopecks, items)
+            .map_err(CommandError::from)?;
+        order_dto(&signed)
+    })
+}
+
+#[tauri::command]
+fn social_order_pay(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    ts: u64,
+    amount_kopecks: u64,
+) -> Result<OrderEventDto, CommandError> {
+    state.mutate(|app| {
+        let signed = app.pay_order(order_id, ts, amount_kopecks)
+            .map_err(CommandError::from)?;
+        order_dto(&signed)
+    })
+}
+
+#[tauri::command]
+fn social_order_fulfill(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    ts: u64,
+) -> Result<OrderEventDto, CommandError> {
+    state.mutate(|app| {
+        let signed = app.fulfill_order(order_id, ts)
+            .map_err(CommandError::from)?;
+        order_dto(&signed)
+    })
+}
+
+#[tauri::command]
+fn social_order_cancel(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    ts: u64,
+    note: Option<String>,
+) -> Result<OrderEventDto, CommandError> {
+    state.mutate(|app| {
+        let signed = app.cancel_order(order_id, ts, note)
+            .map_err(CommandError::from)?;
+        order_dto(&signed)
+    })
+}
+
+#[tauri::command]
+fn social_order_list(
+    state: tauri::State<'_, SferaState>,
+    status: Option<String>,
+    label: Option<String>,
+) -> Result<Vec<OrderEventDto>, CommandError> {
+    state.call(|app| {
+        let events: Vec<_> = match (status.as_deref(), label.as_deref()) {
+            (Some(s), _) => {
+                let st = match s {
+                    "Requested" => social_orders::OrderStatus::Requested,
+                    "Accepted" => social_orders::OrderStatus::Accepted,
+                    "Invoiced" => social_orders::OrderStatus::Invoiced,
+                    "Paid" => social_orders::OrderStatus::Paid,
+                    "Fulfilled" => social_orders::OrderStatus::Fulfilled,
+                    "Cancelled" => social_orders::OrderStatus::Cancelled,
+                    _ => return Err(CommandError::input("unknown order status")),
+                };
+                app.orders_by_status(st)
+            }
+            (_, Some(l)) => app.orders_by_label(l),
+            _ => app.orders().by_status(social_orders::OrderStatus::Requested)
+                .into_iter()
+                .chain(app.orders().by_status(social_orders::OrderStatus::Accepted))
+                .chain(app.orders().by_status(social_orders::OrderStatus::Invoiced))
+                .chain(app.orders().by_status(social_orders::OrderStatus::Paid))
+                .collect(),
+        };
+        events.into_iter().map(order_dto).collect()
+    })
+}
+
+#[tauri::command]
+fn social_order_history(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+) -> Result<Vec<OrderEventDto>, CommandError> {
+    state.call(|app| {
+        app.order_history(&order_id).into_iter().map(order_dto).collect()
+    })
+}
+
 #[tauri::command]
 fn social_public_comments(
     _state: tauri::State<'_, SferaState>,
@@ -3187,6 +3358,14 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_license_grant,
         social_license_active,
         social_license,
+        social_order_create,
+        social_order_accept,
+        social_order_invoice,
+        social_order_pay,
+        social_order_fulfill,
+        social_order_cancel,
+        social_order_list,
+        social_order_history,
     ]
 }
 

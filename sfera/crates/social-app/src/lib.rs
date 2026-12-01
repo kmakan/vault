@@ -95,6 +95,7 @@ pub struct SferaApp {
     license: Option<social_license::LicenseGrant>,
     link_device_cert: Option<social_device::DeviceCert>,
     business_card: Option<social_business::SignedBusinessCard>,
+    orders: social_orders::OrderQueue,
 }
 
 impl std::fmt::Debug for SferaApp {
@@ -133,6 +134,7 @@ impl SferaApp {
             license: None,
             link_device_cert: None,
             business_card: None,
+            orders: social_orders::OrderQueue::new(),
         }
     }
 
@@ -513,6 +515,30 @@ impl SferaApp {
         Ok(())
     }
 
+    /// Восстановить заказы после повторной проверки подписей.
+    pub fn restore_orders(&mut self, orders: Vec<social_orders::SignedOrderEvent>) -> Result<(), AppError> {
+        for order in orders {
+            order.verify().map_err(|e| AppError::Canonical(format!("stored order: {e}")))?;
+            self.orders.push(order);
+        }
+        Ok(())
+    }
+
+    /// Восстановить лицензию из snapshot.
+    pub fn restore_license(&mut self, license: Option<social_license::LicenseGrant>) {
+        self.license = license;
+    }
+
+    /// Восстановить карточку бизнеса из snapshot.
+    pub fn restore_business_card(&mut self, card: Option<social_business::SignedBusinessCard>) {
+        self.business_card = card;
+    }
+
+    /// Snapshot заказов для персистентности.
+    pub fn orders_snapshot(&self) -> Vec<social_orders::SignedOrderEvent> {
+        self.orders.snapshot()
+    }
+
     /// Восстановить локальную книгу после повторной проверки каждой подписи.
     /// Права и привязку к известному посту проверяет тот же путь, что и сеть.
     pub fn restore_discussion(
@@ -784,6 +810,181 @@ impl SferaApp {
         };
         let store = social_business::Storefront::new(profile.profile, card, exported_at);
         store.to_json().map_err(|e| AppError::Canonical(e.to_string()))
+    }
+
+    /// Создать заявку (OrderRequest) клиентом.
+    pub fn create_order(
+        &mut self,
+        ts: u64,
+        items: Vec<social_orders::OrderItem>,
+        slot: Option<social_orders::TimeSlot>,
+        note: Option<String>,
+    ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        let event = social_orders::OrderEventV1::request(
+            self.identity.author().clone(),
+            ts,
+            items,
+            slot,
+            note,
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let signed = event
+            .sign(self.identity.signing_seed())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.orders.push(signed.clone());
+        Ok(signed)
+    }
+
+    /// Принять заявку (OrderAccepted) продавцом.
+    pub fn accept_order(
+        &mut self,
+        order_id: String,
+        ts: u64,
+        labels: Vec<String>,
+        auto_reply: Option<String>,
+    ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        let prev = self
+            .orders
+            .latest(&order_id)
+            .ok_or_else(|| AppError::Canonical("unknown order".into()))?;
+        let event = social_orders::OrderEventV1::accept(
+            self.identity.author().clone(),
+            order_id,
+            ts,
+            labels,
+            auto_reply,
+            prev.id(),
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let signed = event
+            .sign(self.identity.signing_seed())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.orders.push(signed.clone());
+        Ok(signed)
+    }
+
+    /// Выставить счёт (Invoice).
+    pub fn invoice_order(
+        &mut self,
+        order_id: String,
+        ts: u64,
+        amount_kopecks: u64,
+        items: Vec<social_orders::OrderItem>,
+    ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        let prev = self
+            .orders
+            .latest(&order_id)
+            .ok_or_else(|| AppError::Canonical("unknown order".into()))?;
+        let event = social_orders::OrderEventV1::invoice(
+            self.identity.author().clone(),
+            order_id,
+            ts,
+            amount_kopecks,
+            items,
+            prev.id(),
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let signed = event
+            .sign(self.identity.signing_seed())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.orders.push(signed.clone());
+        Ok(signed)
+    }
+
+    /// Подтвердить оплату (PaymentProof) клиентом.
+    pub fn pay_order(
+        &mut self,
+        order_id: String,
+        ts: u64,
+        amount_kopecks: u64,
+    ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        let prev = self
+            .orders
+            .latest(&order_id)
+            .ok_or_else(|| AppError::Canonical("unknown order".into()))?;
+        let event = social_orders::OrderEventV1::payment(
+            self.identity.author().clone(),
+            order_id,
+            ts,
+            amount_kopecks,
+            prev.id(),
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let signed = event
+            .sign(self.identity.signing_seed())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.orders.push(signed.clone());
+        Ok(signed)
+    }
+
+    /// Отметить выполнение (Fulfilled) продавцом.
+    pub fn fulfill_order(
+        &mut self,
+        order_id: String,
+        ts: u64,
+    ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        let prev = self
+            .orders
+            .latest(&order_id)
+            .ok_or_else(|| AppError::Canonical("unknown order".into()))?;
+        let event = social_orders::OrderEventV1::fulfilled(
+            self.identity.author().clone(),
+            order_id,
+            ts,
+            prev.id(),
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let signed = event
+            .sign(self.identity.signing_seed())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.orders.push(signed.clone());
+        Ok(signed)
+    }
+
+    /// Отменить заказ (Cancelled) любой стороной.
+    pub fn cancel_order(
+        &mut self,
+        order_id: String,
+        ts: u64,
+        note: Option<String>,
+    ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        let prev = self
+            .orders
+            .latest(&order_id)
+            .ok_or_else(|| AppError::Canonical("unknown order".into()))?;
+        let event = social_orders::OrderEventV1::cancelled(
+            self.identity.author().clone(),
+            order_id,
+            ts,
+            note,
+            prev.id(),
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let signed = event
+            .sign(self.identity.signing_seed())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.orders.push(signed.clone());
+        Ok(signed)
+    }
+
+    /// Очередь заявок CRM.
+    pub fn orders(&self) -> &social_orders::OrderQueue {
+        &self.orders
+    }
+
+    /// Заявки по метке.
+    pub fn orders_by_label(&self, label: &str) -> Vec<&social_orders::SignedOrderEvent> {
+        self.orders.by_label(label)
+    }
+
+    /// Заявки по статусу.
+    pub fn orders_by_status(&self, status: social_orders::OrderStatus) -> Vec<&social_orders::SignedOrderEvent> {
+        self.orders.by_status(status)
+    }
+
+    /// История заказа.
+    pub fn order_history(&self, order_id: &str) -> Vec<&social_orders::SignedOrderEvent> {
+        self.orders.history(order_id)
     }
 
     /// Собрать запрос лицензии для этого устройства. `device_cert` — из

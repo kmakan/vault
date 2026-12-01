@@ -3391,6 +3391,7 @@ dependencies = [
  "social-link",
  "social-media",
  "social-model",
+ "social-orders",
  "social-post",
  "social-profile",
  "social-rights",
@@ -3528,6 +3529,7 @@ dependencies = [
  "social-manifest",
  "social-media-kind",
  "social-model",
+ "social-orders",
  "social-paid",
  "social-post",
  "social-profile",
@@ -3704,6 +3706,17 @@ name = "social-offline"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "social-orders"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "social-model",
 ]
 
 [[package]]

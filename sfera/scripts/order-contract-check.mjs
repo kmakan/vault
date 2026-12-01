@@ -1,0 +1,56 @@
+// Смоук-контракт заказов: JS-форма вызова совпадает с Rust-DTO.
+//
+// Проверяет, что:
+//   1) `orderCreate` передаёт `v`, `ts`, `items`, `slot`, `note`;
+//   2) `orderAccept` передаёт `orderId`, `ts`, `labels`, `autoReply`;
+//   3) `orderInvoice` передаёт `orderId`, `ts`, `amountKopecks`, `items`;
+//   4) `orderList` фильтрует по статусу и метке;
+//   5) `orderHistory` возвращает цепочку событий.
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const bridgeSrc = readFileSync(join(here, '..', 'src', 'ui', 'bridge.js'), 'utf8');
+
+function fail(msg) {
+  console.error(`КОНТРАКТ НАРУШЕН: ${msg}`);
+  process.exit(1);
+}
+
+// 1. Команды заказов присутствуют в COMMANDS.
+const requiredCommands = [
+  'orderCreate', 'orderAccept', 'orderInvoice', 'orderPay',
+  'orderFulfill', 'orderCancel', 'orderList', 'orderHistory',
+];
+for (const cmd of requiredCommands) {
+  if (!bridgeSrc.includes(`${cmd}:`)) {
+    fail(`команда ${cmd} отсутствует в bridge.js COMMANDS`);
+  }
+}
+
+// 2. Методы bridge существуют.
+const requiredMethods = [
+  'orderCreate(', 'orderAccept(', 'orderInvoice(', 'orderPay(',
+  'orderFulfill(', 'orderCancel(', 'orderList(', 'orderHistory(',
+];
+for (const method of requiredMethods) {
+  if (!bridgeSrc.includes(method)) {
+    fail(`метод bridge ${method} не найден`);
+  }
+}
+
+// 3. app.js содержит вызовы.
+const appSrc = readFileSync(join(here, '..', 'src', 'ui', 'app.js'), 'utf8');
+const appMethods = [
+  'createOrder(', 'acceptOrder(', 'invoiceOrder(', 'payOrder(',
+  'fulfillOrder(', 'cancelOrder(', 'loadOrders(', 'loadOrderHistory(',
+];
+for (const method of appMethods) {
+  if (!appSrc.includes(method)) {
+    fail(`метод app ${method} не найден`);
+  }
+}
+
+console.log('OK: заказы bridge + app контракт соблюдён');

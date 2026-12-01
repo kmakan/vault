@@ -46,6 +46,7 @@ export function createAppState({
     licenseActive: false,
     businessCard: null,
     businessDomainVerified: false,
+    orders: [],
     // Платные каналы: ключи, права и расшифровка остаются в Rust. Пакет
     // доступа — только транспорт для передачи подписчику, открытого ключа
     // в нём нет.
@@ -405,6 +406,53 @@ export function createAppState({
 
     async exportStorefront(exportedAt) {
       return bridge.businessStorefront(exportedAt);
+    },
+
+    // ── Заявки / заказы / брони ──────────────────────────────────────────
+    async createOrder(items, slot, note, ts) {
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      const event = await bridge.orderCreate({ v: state.apiVersion, ts, items, slot, note });
+      await load('orders', () => bridge.orderList(null, null));
+      return event;
+    },
+
+    async acceptOrder(orderId, ts, labels, autoReply) {
+      const event = await bridge.orderAccept(orderId, ts, labels, autoReply);
+      await load('orders', () => bridge.orderList(null, null));
+      return event;
+    },
+
+    async invoiceOrder(orderId, ts, amountKopecks, items) {
+      const event = await bridge.orderInvoice(orderId, ts, amountKopecks, items);
+      await load('orders', () => bridge.orderList(null, null));
+      return event;
+    },
+
+    async payOrder(orderId, ts, amountKopecks) {
+      const event = await bridge.orderPay(orderId, ts, amountKopecks);
+      await load('orders', () => bridge.orderList(null, null));
+      return event;
+    },
+
+    async fulfillOrder(orderId, ts) {
+      const event = await bridge.orderFulfill(orderId, ts);
+      await load('orders', () => bridge.orderList(null, null));
+      return event;
+    },
+
+    async cancelOrder(orderId, ts, note) {
+      const event = await bridge.orderCancel(orderId, ts, note);
+      await load('orders', () => bridge.orderList(null, null));
+      return event;
+    },
+
+    async loadOrders(status, label) {
+      state.orders = await bridge.orderList(status, label);
+      return state.orders;
+    },
+
+    async loadOrderHistory(orderId) {
+      return bridge.orderHistory(orderId);
     },
 
     async loadPaidChannel(id) {
