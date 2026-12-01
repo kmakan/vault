@@ -3067,6 +3067,12 @@ pub struct OrderEventDto {
     pub amount_kopecks: Option<u64>,
     pub items: Vec<social_orders::OrderItem>,
     pub labels: Vec<String>,
+    /// Комментарий клиента и бронь — данные заявки, а не вывод UI из `signed`:
+    /// продавец должен видеть их, не разбирая конверт.
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub slot: Option<social_orders::TimeSlot>,
     /// Шаги, доступные этому устройству, — их считает ядро (правила перехода
     /// и «чья сторона»), чтобы экран не выводил кнопки из статуса сам.
     #[serde(default)]
@@ -3086,6 +3092,8 @@ fn order_dto(
         amount_kopecks: signed.event.amount_kopecks,
         items: signed.event.items.clone(),
         labels: signed.event.labels.clone(),
+        note: signed.event.note.clone(),
+        slot: signed.event.slot,
         allowed: app
             .order_actions(&signed.event.order_id)
             .into_iter()
@@ -4103,7 +4111,10 @@ mod tests {
                             sku: "coffee-1".into(),
                             quantity: 2,
                         }],
-                        slot: None,
+                        slot: Some(social_orders::TimeSlot {
+                            start: 2_000,
+                            end: 3_600,
+                        }),
                         note: Some("без сахара".into()),
                         to: Some(seller.into()),
                     },
@@ -4112,6 +4123,8 @@ mod tests {
             .unwrap();
         assert_eq!(dto.signed["event"]["to"], seller);
         assert_eq!(dto.signed["event"]["note"], "без сахара");
+        assert_eq!(dto.note.as_deref(), Some("без сахара"));
+        assert_eq!(dto.slot.map(|s| (s.start, s.end)), Some((2_000, 3_600)));
         assert_eq!(dto.items[0].quantity, 2);
     }
 

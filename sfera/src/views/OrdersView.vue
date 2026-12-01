@@ -27,6 +27,8 @@ const newSeller = ref('');
 const newSku = ref('');
 const newQty = ref('1');
 const newNote = ref('');
+const newSlotStart = ref('');
+const newSlotEnd = ref('');
 
 const statusFilters = ['Requested', 'Accepted', 'Invoiced', 'Paid', 'Fulfilled', 'Cancelled'];
 const orders = computed(() => props.state.orders ?? []);
@@ -112,6 +114,17 @@ function now() {
   return Math.floor(Date.now() / 1000);
 }
 
+// datetime-local → unix-секунды. Это граница формы: допустимость интервала
+// (start < end) проверяет ядро.
+function toSlot(startText, endText) {
+  if (!startText && !endText) return null;
+  if (!startText || !endText) return null;
+  const start = Math.floor(new Date(startText).getTime() / 1000);
+  const end = Math.floor(new Date(endText).getTime() / 1000);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return { start, end };
+}
+
 // Заявка уходит выбранному контакту. SKU и количество — данные формы; цена и
 // допустимость шага остаются за ядром.
 function createRequest() {
@@ -122,7 +135,7 @@ function createRequest() {
     }
     const event = await props.api.createOrder(
       [{ sku: newSku.value.trim(), quantity }],
-      null,
+      toSlot(newSlotStart.value, newSlotEnd.value),
       newNote.value.trim() || null,
       now(),
       newSeller.value,
@@ -130,6 +143,8 @@ function createRequest() {
     newSku.value = '';
     newQty.value = '1';
     newNote.value = '';
+    newSlotStart.value = '';
+    newSlotEnd.value = '';
     selected.value = event.order_id;
     deliveryReport.value = await props.api.deliverOrder(event.order_id, now());
     await refresh();
@@ -279,10 +294,19 @@ function saveAutoReply() {
           <input v-model="newSku" :placeholder="api.t('orders_create_sku')" />
           <input v-model="newQty" type="number" min="1" :placeholder="api.t('orders_create_qty')" />
           <input v-model="newNote" :placeholder="api.t('orders_create_note')" />
+          <label class="order-slot">
+            <span class="muted">{{ api.t('orders_create_slot_start') }}</span>
+            <input v-model="newSlotStart" type="datetime-local" />
+          </label>
+          <label class="order-slot">
+            <span class="muted">{{ api.t('orders_create_slot_end') }}</span>
+            <input v-model="newSlotEnd" type="datetime-local" />
+          </label>
           <button
             type="submit"
             class="primary"
-            :disabled="busy || !newSeller || !newSku.trim() || Number(newQty) < 1"
+            :disabled="busy || !newSeller || !newSku.trim() || Number(newQty) < 1
+              || (!!newSlotStart !== !!newSlotEnd)"
           >
             {{ api.t('orders_create_action') }}
           </button>
@@ -315,6 +339,10 @@ function saveAutoReply() {
         </ul>
         <p v-if="current.labels?.length" class="muted">
           {{ api.t('order_labels') }}: {{ current.labels.join(', ') }}
+        </p>
+        <p v-if="current.note" class="muted">{{ api.t('order_note') }}: {{ current.note }}</p>
+        <p v-if="current.slot" class="muted">
+          {{ api.t('order_slot') }}: {{ when(current.slot.start) }} — {{ when(current.slot.end) }}
         </p>
 
         <section v-if="can('accept')" class="card order-form">
@@ -478,6 +506,7 @@ function saveAutoReply() {
 .order-history { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .order-check { display: flex; align-items: center; gap: 8px; }
 .order-check input { width: auto; }
+.order-slot { display: flex; flex-direction: column; gap: 4px; }
 .order-json {
   max-height: 260px;
   overflow: auto;

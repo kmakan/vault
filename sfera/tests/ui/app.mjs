@@ -615,7 +615,7 @@ check(
 const orderHistory = await api.loadOrderHistory('order-1');
 check(orderHistory[0].status === 'Requested', 'order history comes from Rust');
 const createdOrder = await api.createOrder(
-  [{ sku: 'coffee-1', quantity: 2 }], null, 'без сахара', 1300, 'peer:fp',
+  [{ sku: 'coffee-1', quantity: 2 }], { start: 2000, end: 3600 }, 'без сахара', 1300, 'peer:fp',
 );
 const createCall = calls.find((c) => c.command === 'order-create');
 check(
@@ -627,6 +627,10 @@ check(
   'order items passed through',
 );
 check(createCall.note === 'без сахара' && createCall.ts === 1300, 'order note and clock passed through');
+check(
+  createCall.slot?.start === 2000 && createCall.slot?.end === 3600,
+  'booking interval passed through',
+);
 check(createdOrder.order_id === 'order-new', 'created order returned by Rust');
 await api.acceptOrder('order-1', 1200, ['vip'], 'Спасибо');
 let orderCall = calls.find((c) => c.command === 'order-accept');
