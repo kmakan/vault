@@ -483,6 +483,14 @@ export function createAppState({
       return report;
     },
 
+    // Покупка подписки на канал: право выдаётся по оплаченному заказу
+    // (Paid + принятая квитанция + позиция channel:<id>:<months>).
+    async grantChannelAccessForOrder(orderId, now) {
+      const result = await bridge.orderGrantChannelAccess(orderId, now);
+      await load('orders', () => bridge.orderList(null, null));
+      return result;
+    },
+
     // Возврат по оплаченному заказу: квитанция возврата проверяется ядром,
     // UI передаёт документ провайдера и обновляет очередь.
     async refundOrder(orderId, refundJson, providerPubKeyHex, ts) {

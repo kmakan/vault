@@ -82,6 +82,35 @@ impl From<social_discussion::DiscussionError> for AppError { fn from(e: social_d
 impl From<QuotaError> for AppError { fn from(e: QuotaError) -> Self { Self::Quota(e) } }
 impl From<social_feed::FeedError> for AppError { fn from(e: social_feed::FeedError) -> Self { Self::Feed(e.to_string()) } }
 
+/// Покупка подписки на платный канал, выведенная из оплаченного заказа.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChannelPurchase {
+    /// Кто заплатил — ему и выдаётся право.
+    pub buyer: Fingerprint,
+    pub channel_id: String,
+    /// Срок подписки из позиции заказа.
+    pub months: u16,
+    pub paid_kopecks: u64,
+}
+
+/// `channel:<id>:<months>` — договорённость о позиции заказа для подписки.
+///
+/// Чужая позиция не ошибка приёма заказа, а просто не покупка канала: заказ
+/// может быть про что угодно, право выдаётся только по этой форме.
+#[must_use]
+pub fn parse_channel_sku(sku: &str) -> Option<(String, u16)> {
+    let rest = sku.strip_prefix("channel:")?;
+    let (id, months) = rest.rsplit_once(':')?;
+    if id.trim().is_empty() || id.contains(':') {
+        return None;
+    }
+    let months: u16 = months.trim().parse().ok()?;
+    if !(1..=36).contains(&months) {
+        return None;
+    }
+    Some((id.to_string(), months))
+}
+
 /// Результат шифрования события обсуждения: что поставить в очередь и что
 /// записать в отчёт о доставке. Одно значение, чтобы вызывающий не мог взять
 /// конверты и забыть про недоступных получателей.
@@ -1747,6 +1776,40 @@ impl SferaApp {
             Some(format!("provider_ref={}", refund.receipt.provider_ref)),
         );
         Ok(signed)
+    }
+
+    /// Покупка доступа к каналу, подтверждённая оплатой.
+    ///
+    /// Заказ считается покупкой только если: последний статус — `Paid`,
+    /// квитанция уже принята (доверенный провайдер + сверка с суммой),
+    /// позиция выглядит как `channel:<id>:<months>`. Тогда покупателю можно
+    /// выдать право, не спрашивая его ни о чём.
+    #[must_use]
+    pub fn channel_purchase(&self, order_id: &str) -> Option<ChannelPurchase> {
+        let latest = self.orders.latest(order_id)?;
+        if latest.event.status != social_orders::OrderStatus::Paid {
+            return None;
+        }
+        if self.receipt_for(order_id).is_none() {
+            return None;
+        }
+        // Позиции лежат в заявке и счёте, а событие оплаты их не повторяет:
+        // ищем по всей цепочке, а не только в последнем событии.
+        let (channel_id, months) = self
+            .orders
+            .history(order_id)
+            .into_iter()
+            .flat_map(|event| event.event.items.clone())
+            .find_map(|item| parse_channel_sku(&item.sku))?;
+        // Покупатель — клиент заказа, а не автор события оплаты: при оплате
+        // наличными `Paid` подписывает продавец, и право всё равно клиенту.
+        let (buyer, _) = self.order_roles(order_id)?;
+        Some(ChannelPurchase {
+            buyer,
+            channel_id,
+            months,
+            paid_kopecks: latest.event.amount_kopecks?,
+        })
     }
 
     /// Сколько было оплачено и кому — по событию `Paid` этого заказа.

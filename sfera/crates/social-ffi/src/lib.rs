@@ -2302,6 +2302,57 @@ fn social_grant_paid_access(
     social_grant_paid_access_impl(&state, req)
 }
 
+/// Покупка подписки на канал: оплаченный заказ с квитанцией и позицией
+/// `channel:<id>:<months>`. Покупатель становится подписчиком, право уходит
+/// ему адресным конвертом — без ручной выдачи автором.
+#[tauri::command]
+fn social_grant_channel_access_for_order(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    now: u64,
+) -> Result<GrantPaidAccessResult, CommandError> {
+    let purchase = state
+        .call(|app| Ok(app.channel_purchase(&order_id)))?
+        .ok_or_else(|| {
+            CommandError::input(
+                "order is not a paid channel purchase (needs Paid + accepted receipt + channel sku)",
+            )
+        })?;
+
+    // Канал должен принадлежать этому устройству: иначе покупка на чужом
+    // канале выдавала бы право от чужого имени.
+    let mut book = load_paid_book(&state)?;
+    let channel = book
+        .get(&purchase.channel_id)
+        .ok_or_else(|| CommandError::input("unknown paid channel"))?;
+    let own = state.call(|app| Ok(app.identity().fingerprint().clone()))?;
+    if !own.same(channel.creator()) {
+        return Err(CommandError::input("only the channel creator can grant access"));
+    }
+
+    // Покупка означает подписку: без членства право не выдают. Ротация эпохи
+    // при подписке — существующая семантика, новых подписчиков она не ломает.
+    if !channel.is_subscriber(&purchase.buyer) {
+        if let Some(channel) = book.get_mut(&purchase.channel_id) {
+            channel.subscribe(&purchase.buyer);
+        }
+        save_paid_book(&state, &book)?;
+    }
+
+    social_grant_paid_access_impl(
+        &state,
+        GrantPaidAccessRequest {
+            v: API_VERSION,
+            channel_id: purchase.channel_id,
+            subject: purchase.buyer.as_str().to_string(),
+            plan: "order".to_string(),
+            months: purchase.months,
+            payment_id: order_id,
+            now,
+        },
+    )
+}
+
 #[doc(hidden)]
 pub fn grant_paid_access_for_test(
     state: &SferaState,
@@ -3832,6 +3883,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_publish_paid_post,
         social_paid_own_posts,
         social_grant_paid_access,
+        social_grant_channel_access_for_order,
         social_import_paid_bundle,
         social_paid_inbox,
         social_open_paid_inbox_post,

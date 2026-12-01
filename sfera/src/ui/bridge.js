@@ -60,6 +60,7 @@ export const COMMANDS = Object.freeze({
   orderSetPaymentProvider: 'social_order_set_payment_provider',
   orderRefund: 'social_order_refund',
   orderRefundReceipt: 'social_order_refund_receipt',
+  orderGrantChannelAccess: 'social_grant_channel_access_for_order',
   orderAutoReplySet: 'social_order_auto_reply_set',
   orderAutoReplies: 'social_order_auto_replies',
   orderFulfill: 'social_order_fulfill',
@@ -341,6 +342,10 @@ export function createBridge(invoke) {
         providerPubKeyHex,
         ts,
       });
+    },
+
+    orderGrantChannelAccess(orderId, now) {
+      return invoke(COMMANDS.orderGrantChannelAccess, { orderId, now });
     },
 
     orderRefundReceipt(orderId) {
