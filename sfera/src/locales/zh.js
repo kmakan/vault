@@ -270,6 +270,8 @@ export default {
   orders_hint: '请求与销售队列。可用步骤由内核决定，只有允许的状态转移且您拥有权限时才会出现按钮。',
   orders_filter_all: '全部状态',
   orders_refresh: '刷新',
+  orders_check_mail: '检查邮件',
+  orders_counterparty: '对方',
   orders_empty: '还没有订单。',
   orders_select_hint: '在左侧选择订单以查看可用步骤。',
   orders_create_title: '新请求',

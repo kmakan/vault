@@ -271,6 +271,8 @@ export default {
   orders_hint: 'Очередь заявок и продаж. Доступные шаги считает ядро — кнопки появляются только там, где переход разрешён и у вас есть право.',
   orders_filter_all: 'Все статусы',
   orders_refresh: 'Обновить',
+  orders_check_mail: 'Проверить почту',
+  orders_counterparty: 'Вторая сторона',
   orders_empty: 'Заказов пока нет.',
   orders_select_hint: 'Выберите заказ слева, чтобы увидеть шаги.',
   orders_create_title: 'Новая заявка',

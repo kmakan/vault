@@ -3073,6 +3073,10 @@ pub struct OrderEventDto {
     pub note: Option<String>,
     #[serde(default)]
     pub slot: Option<social_orders::TimeSlot>,
+    /// Вторая сторона заказа: клиент для продавца, продавец для клиента.
+    /// Отпечаток, а не имя: имя подставляет UI из своей книги контактов.
+    #[serde(default)]
+    pub counterparty: Option<String>,
     /// Шаги, доступные этому устройству, — их считает ядро (правила перехода
     /// и «чья сторона»), чтобы экран не выводил кнопки из статуса сам.
     #[serde(default)]
@@ -3094,6 +3098,9 @@ fn order_dto(
         labels: signed.event.labels.clone(),
         note: signed.event.note.clone(),
         slot: signed.event.slot,
+        counterparty: app
+            .order_counterparty(&signed.event.order_id)
+            .map(|fp| fp.as_str().to_string()),
         allowed: app
             .order_actions(&signed.event.order_id)
             .into_iter()
@@ -4125,6 +4132,7 @@ mod tests {
         assert_eq!(dto.signed["event"]["note"], "без сахара");
         assert_eq!(dto.note.as_deref(), Some("без сахара"));
         assert_eq!(dto.slot.map(|s| (s.start, s.end)), Some((2_000, 3_600)));
+        assert_eq!(dto.counterparty.as_deref(), Some(seller));
         assert_eq!(dto.items[0].quantity, 2);
     }
 

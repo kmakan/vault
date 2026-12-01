@@ -57,6 +57,14 @@ function when(ts) {
   return ts ? new Date(ts * 1000).toLocaleString() : '—';
 }
 
+// Имя второй стороны берём из своей книги контактов; отпечаток остаётся
+// запасным вариантом, чтобы заказ не стал безымянным.
+function contactLabel(fp) {
+  if (!fp) return '';
+  const name = props.state.contactProfiles?.[fp]?.profile?.display_name;
+  return name ? `${name} (${fp})` : fp;
+}
+
 // Ввод цены — граница формы: человек пишет рубли, Rust получает копейки.
 // Решение о допустимой сумме принимает ядро (сверка со счётом).
 function toKopecks(text) {
@@ -95,6 +103,15 @@ async function openOrder(order) {
 async function refresh() {
   await props.api.loadOrders(filter.value || null, null);
   if (selected.value) history.value = await props.api.loadOrderHistory(selected.value);
+}
+
+// Заказы приходят почтой: явный цикл приёма прямо на экране, чтобы не искать
+// его в контактах.
+function checkMail() {
+  return run(async () => {
+    await props.api.receiveInbox();
+    await refresh();
+  });
 }
 
 function run(action) {
@@ -280,6 +297,9 @@ function saveAutoReply() {
           <button type="button" class="secondary" :disabled="busy" @click="refresh">
             {{ api.t('orders_refresh') }}
           </button>
+          <button type="button" class="secondary" :disabled="busy" @click="checkMail">
+            {{ api.t('orders_check_mail') }}
+          </button>
         </div>
         <form class="card order-form" @submit.prevent="createRequest">
           <h4>{{ api.t('orders_create_title') }}</h4>
@@ -288,7 +308,7 @@ function saveAutoReply() {
           <select v-model="newSeller" :disabled="!contacts.length">
             <option value="">{{ api.t('orders_create_seller') }}</option>
             <option v-for="contact in contacts" :key="contact.fp" :value="contact.fp">
-              {{ contact.fp }}
+              {{ contactLabel(contact.fp) }}
             </option>
           </select>
           <input v-model="newSku" :placeholder="api.t('orders_create_sku')" />
@@ -331,6 +351,9 @@ function saveAutoReply() {
         <p class="muted">
           {{ api.t('order_status') }}: {{ api.t(`order_status_${current.status.toLowerCase()}`) }}
           · {{ price(current.amount_kopecks) }} · {{ when(current.ts) }}
+        </p>
+        <p v-if="current.counterparty" class="muted">
+          {{ api.t('orders_counterparty') }}: {{ contactLabel(current.counterparty) }}
         </p>
         <ul class="order-items">
           <li v-for="(item, index) in current.items" :key="index">

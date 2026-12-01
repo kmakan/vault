@@ -270,6 +270,8 @@ export default {
   orders_hint: 'Queue of requests and sales. The core decides which steps are available, so buttons appear only where the transition is allowed and you hold the right.',
   orders_filter_all: 'All statuses',
   orders_refresh: 'Refresh',
+  orders_check_mail: 'Check mail',
+  orders_counterparty: 'Counterparty',
   orders_empty: 'No orders yet.',
   orders_select_hint: 'Pick an order on the left to see its steps.',
   orders_create_title: 'New request',
