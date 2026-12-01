@@ -483,6 +483,14 @@ export function createAppState({
       return report;
     },
 
+    // Доверенный ключ платёжного провайдера: без него квитанции в конверте
+    // события «оплачено» не принимаются, хотя само событие принимается.
+    async setPaymentProvider(providerPubKeyHex) {
+      const provider = await bridge.orderSetPaymentProvider(providerPubKeyHex);
+      this.paymentProvider = provider;
+      return provider;
+    },
+
     // Шаблон автоответа CRM. Текст выбирает ядро: явный текст человека
     // побеждает шаблон, иначе берётся шаблон метки, иначе — без меток.
     // Готовая страница витрины для статического хостинга: экранирование и

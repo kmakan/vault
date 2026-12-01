@@ -155,6 +155,7 @@ impl SferaState {
             app.delivery_analytics_enabled(),
             app.delivery_snapshot(),
             app.auto_reply_rules(),
+            app.payment_provider().map(|a| a.pub_key.as_str()),
         )
         .map_err(CommandError::from)
     }
@@ -255,13 +256,18 @@ impl SferaState {
             }
             // Событие заказа приходит тем же адресным конвертом. Без этой
             // ветки его пытались бы принять как профиль и теряли бы.
-            if let Ok((chain, order)) = social_orders::parse_wire_json(&plaintext) {
+            if let Ok((chain, order, receipt)) = social_orders::parse_wire_json(&plaintext) {
                 // Хвост цепочки применяем первым: иначе событие с пропущенным
                 // предшественником отклонилось бы, хотя хвост пришёл рядом.
                 for event in chain {
                     app.receive_order_event(event)?;
                 }
                 let (_, outcome) = app.receive_order_event(order)?;
+                // Квитанция ложится в книгу только с доверенным ключом
+                // провайдера; без него событие всё равно принимается.
+                if let Some(receipt) = receipt {
+                    app.accept_payment_receipt_logged(receipt);
+                }
                 if outcome == social_discussion::EventOutcome::Inserted {
                     self.persist_received_profiles(app)?;
                 }
@@ -3257,6 +3263,24 @@ fn social_order_attach_receipt(
     })
 }
 
+/// Доверенный ключ платёжного провайдера: без него чужие квитанции
+/// не принимаются, как бы правдоподобно они ни выглядели.
+#[tauri::command]
+fn social_order_set_payment_provider(
+    state: tauri::State<'_, SferaState>,
+    provider_pub_key_hex: String,
+) -> Result<Option<String>, CommandError> {
+    let provider = social_app::Author::from_public_key_hex(&provider_pub_key_hex).map_err(|e| {
+        CommandError::from(social_app::AppError::Canonical(format!(
+            "payment provider key: {e}"
+        )))
+    })?;
+    state.mutate(|app| {
+        app.set_payment_provider(provider);
+        Ok(app.payment_provider().map(|a| a.pub_key.clone()))
+    })
+}
+
 #[tauri::command]
 fn social_order_set_require_receipt(
     state: tauri::State<'_, SferaState>,
@@ -3737,6 +3761,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_order_pay,
         social_order_attach_receipt,
         social_order_set_require_receipt,
+        social_order_set_payment_provider,
         social_order_receipt,
         social_order_fulfill,
         social_order_cancel,
@@ -4591,7 +4616,7 @@ mod tests {
             ).unwrap(),
         ).unwrap();
         st.call(|app| { app.receive_profile(signed.clone())?; Ok(()) }).unwrap();
-        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false, false, vec![], &[]).unwrap();
+        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false, false, vec![], &[], None).unwrap();
         assert!(dir.path().join(persistence::FILE).exists());
 
         let restored = SferaState::new(
@@ -5077,6 +5102,7 @@ mod tests {
             app.delivery_analytics_enabled(),
             app.delivery_snapshot(),
             app.auto_reply_rules(),
+            app.payment_provider().map(|a| a.pub_key.as_str()),
         )
         .unwrap();
 

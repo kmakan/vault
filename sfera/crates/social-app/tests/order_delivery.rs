@@ -366,7 +366,7 @@ fn envelope_carries_chain_tail_so_gaps_are_stitched() {
     let wire = seller
         .outbox()
         .due(1_250)
-        .first()
+        .last()
         .and_then(|item| item.envelope.clone())
         .unwrap();
     let envelope: social_delivery::SealedEnvelope = serde_json::from_str(&wire).unwrap();
@@ -382,4 +382,194 @@ fn envelope_carries_chain_tail_so_gaps_are_stitched() {
         3,
         "заявка, принятие и счёт — пропуск дошит"
     );
+}
+
+const PROVIDER_SEED: &str = "0700000000000000000000000000000000000000000000000000000000000000";
+
+fn provider_author() -> social_app::Author {
+    social_app::Author::from_public_key_hex(&social_model::post::public_key_hex(PROVIDER_SEED).unwrap())
+        .unwrap()
+}
+
+/// Оплата: квитанция едет вместе с событием, и продавец её проверяет, а не
+/// верит строке provider_ref в note. Без доверенного ключа — не принимает.
+#[test]
+fn payment_receipt_travels_with_the_paid_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let client_keys = social_keys::EncryptionIdentity::generate([1u8; 32]).unwrap();
+    let seller_keys = social_keys::EncryptionIdentity::generate([2u8; 32]).unwrap();
+    let client_fp = fingerprint(CLIENT_SEED);
+    let seller_pub = social_model::post::public_key_hex(SELLER_SEED).unwrap();
+    let seller_fp = social_model::Fingerprint::from_public_key_hex(&seller_pub).unwrap();
+
+    let mut client = app(CLIENT_SEED, &dir.path().join("client"));
+    client.set_encryption_identity(client_keys.sender_material());
+    client.merge_link_contacts([social_link::LinkedContact {
+        fp: seller_fp.clone(),
+        pub_key: seller_pub.clone(),
+        label: String::new(),
+        x25519_pub: seller_keys.x25519_public_hex().to_string(),
+        pq_ek: seller_keys.pq_ek_b64().to_string(),
+        address: "seller@example.org".into(),
+    }]);
+    let mut seller = app(SELLER_SEED, &dir.path().join("seller"));
+    seller.set_encryption_identity(seller_keys.sender_material());
+    seller.merge_link_contacts([social_link::LinkedContact {
+        fp: client_fp.clone(),
+        pub_key: social_model::post::public_key_hex(CLIENT_SEED).unwrap(),
+        label: String::new(),
+        x25519_pub: client_keys.x25519_public_hex().to_string(),
+        pq_ek: client_keys.pq_ek_b64().to_string(),
+        address: "client@example.org".into(),
+    }]);
+    seller.set_payment_provider(provider_author());
+
+    let request = client
+        .create_order_to(1_000, items(), None, None, Some(seller_fp.as_str()))
+        .unwrap();
+    let order_id = request.event.order_id.clone();
+    client.deliver_order(&order_id, 1_050).unwrap();
+    let wire = client.outbox().due(1_050).first().and_then(|i| i.envelope.clone()).unwrap();
+    let envelope: social_delivery::SealedEnvelope = serde_json::from_str(&wire).unwrap();
+    seller
+        .receive_order_envelope(&envelope, seller_keys.x25519_private_hex(), seller_keys.pq_seed_hex())
+        .unwrap();
+
+    seller.accept_order(order_id.clone(), 1_100, vec![], None).unwrap();
+    seller
+        .invoice_order(order_id.clone(), 1_200, 29_900, items())
+        .unwrap();
+    seller.deliver_order(&order_id, 1_250).unwrap();
+    let wire = seller.outbox().due(1_250).last().and_then(|i| i.envelope.clone()).unwrap();
+    let envelope: social_delivery::SealedEnvelope = serde_json::from_str(&wire).unwrap();
+    client
+        .receive_order_envelope(&envelope, client_keys.x25519_private_hex(), client_keys.pq_seed_hex())
+        .unwrap();
+
+    // Клиент платит: квитанция провайдера подписана его ключом.
+    let receipt = social_receipt::PaymentReceiptV1::new(
+        order_id.clone(),
+        seller_fp.as_str(),
+        "yk-42",
+        29_900,
+        "RUB",
+        1_300,
+        provider_author(),
+    )
+    .unwrap()
+    .sign(PROVIDER_SEED)
+    .unwrap();
+    client
+        .attach_payment_proof(order_id.clone(), receipt.clone(), &provider_author(), 1_310)
+        .unwrap();
+    client.deliver_order(&order_id, 1_320).unwrap();
+    let wire = client.outbox().due(1_320).last().and_then(|i| i.envelope.clone()).unwrap();
+    let envelope: social_delivery::SealedEnvelope = serde_json::from_str(&wire).unwrap();
+
+    let status = seller
+        .receive_order_envelope(&envelope, seller_keys.x25519_private_hex(), seller_keys.pq_seed_hex())
+        .unwrap();
+    assert_eq!(status, social_orders::OrderStatus::Paid);
+    let stored = seller.receipt_for(&order_id).expect("квитанция принята");
+    assert_eq!(stored.receipt.provider_ref, "yk-42");
+    assert_eq!(
+        seller.require_receipt_enabled(),
+        false,
+        "приём квитанции не включает требование"
+    );
+}
+
+/// Тот же конверт без доверенного ключа провайдера: событие принимается,
+/// квитанция — нет. Иначе любой мог бы прислать «оплачено» сам себе.
+#[test]
+fn receipt_is_dropped_without_a_trusted_provider() {
+    let dir = tempfile::tempdir().unwrap();
+    let client_keys = social_keys::EncryptionIdentity::generate([1u8; 32]).unwrap();
+    let seller_keys = social_keys::EncryptionIdentity::generate([2u8; 32]).unwrap();
+    let client_fp = fingerprint(CLIENT_SEED);
+    let seller_pub = social_model::post::public_key_hex(SELLER_SEED).unwrap();
+    let seller_fp = social_model::Fingerprint::from_public_key_hex(&seller_pub).unwrap();
+
+    let mut client = app(CLIENT_SEED, &dir.path().join("client"));
+    client.set_encryption_identity(client_keys.sender_material());
+    client.merge_link_contacts([social_link::LinkedContact {
+        fp: seller_fp.clone(),
+        pub_key: seller_pub.clone(),
+        label: String::new(),
+        x25519_pub: seller_keys.x25519_public_hex().to_string(),
+        pq_ek: seller_keys.pq_ek_b64().to_string(),
+        address: "seller@example.org".into(),
+    }]);
+    let mut seller = app(SELLER_SEED, &dir.path().join("seller"));
+    seller.set_encryption_identity(seller_keys.sender_material());
+    seller.merge_link_contacts([social_link::LinkedContact {
+        fp: client_fp.clone(),
+        pub_key: social_model::post::public_key_hex(CLIENT_SEED).unwrap(),
+        label: String::new(),
+        x25519_pub: client_keys.x25519_public_hex().to_string(),
+        pq_ek: client_keys.pq_ek_b64().to_string(),
+        address: "client@example.org".into(),
+    }]);
+    // seller НЕ знает провайдера.
+
+    let request = client
+        .create_order_to(1_000, items(), None, None, Some(seller_fp.as_str()))
+        .unwrap();
+    let order_id = request.event.order_id.clone();
+    client.deliver_order(&order_id, 1_050).unwrap();
+    let envelope = client
+        .outbox()
+        .due(1_050)
+        .first()
+        .and_then(|i| i.envelope.clone())
+        .map(|w| serde_json::from_str::<social_delivery::SealedEnvelope>(&w).unwrap())
+        .unwrap();
+    seller
+        .receive_order_envelope(&envelope, seller_keys.x25519_private_hex(), seller_keys.pq_seed_hex())
+        .unwrap();
+    seller.accept_order(order_id.clone(), 1_100, vec![], None).unwrap();
+    seller
+        .invoice_order(order_id.clone(), 1_200, 29_900, items())
+        .unwrap();
+    seller.deliver_order(&order_id, 1_250).unwrap();
+    let envelope = seller
+        .outbox()
+        .due(1_250)
+        .last()
+        .and_then(|i| i.envelope.clone())
+        .map(|w| serde_json::from_str::<social_delivery::SealedEnvelope>(&w).unwrap())
+        .unwrap();
+    client
+        .receive_order_envelope(&envelope, client_keys.x25519_private_hex(), client_keys.pq_seed_hex())
+        .unwrap();
+
+    let receipt = social_receipt::PaymentReceiptV1::new(
+        order_id.clone(),
+        seller_fp.as_str(),
+        "yk-43",
+        29_900,
+        "RUB",
+        1_300,
+        provider_author(),
+    )
+    .unwrap()
+    .sign(PROVIDER_SEED)
+    .unwrap();
+    client
+        .attach_payment_proof(order_id.clone(), receipt, &provider_author(), 1_310)
+        .unwrap();
+    client.deliver_order(&order_id, 1_320).unwrap();
+    let envelope = client
+        .outbox()
+        .due(1_320)
+        .last()
+        .and_then(|i| i.envelope.clone())
+        .map(|w| serde_json::from_str::<social_delivery::SealedEnvelope>(&w).unwrap())
+        .unwrap();
+
+    let status = seller
+        .receive_order_envelope(&envelope, seller_keys.x25519_private_hex(), seller_keys.pq_seed_hex())
+        .unwrap();
+    assert_eq!(status, social_orders::OrderStatus::Paid, "событие оплаты принято");
+    assert!(seller.receipt_for(&order_id).is_none(), "квитанцию без доверия не храним");
 }

@@ -410,12 +410,17 @@ pub struct OrderEnvelope {
     pub event: SignedOrderEvent,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chain: Vec<SignedOrderEvent>,
+    /// Квитанция провайдера к событию `Paid`. Без неё покупатель просил
+    /// продавца поверить на слово: в событии была только строка provider_ref.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<social_receipt::SignedPaymentReceipt>,
 }
 
 /// Собрать конверт: последние `limit` событий цепочки перед `event`.
 pub fn envelope_json(
     chain: &[SignedOrderEvent],
     event: &SignedOrderEvent,
+    receipt: Option<&social_receipt::SignedPaymentReceipt>,
     limit: usize,
 ) -> Result<String, OrderError> {
     let start = chain.len().saturating_sub(limit);
@@ -423,6 +428,7 @@ pub fn envelope_json(
         v: 1,
         event: event.clone(),
         chain: chain[start..].to_vec(),
+        receipt: receipt.cloned(),
     };
     serde_json::to_string(&envelope).map_err(|e| OrderError::Canonical(e.to_string()))
 }
@@ -431,16 +437,25 @@ pub fn envelope_json(
 /// (голое событие). Обе формы проверяются по подписи до возврата.
 pub fn parse_wire_json(
     plaintext: &str,
-) -> Result<(Vec<SignedOrderEvent>, SignedOrderEvent), OrderError> {
+) -> Result<
+    (
+        Vec<SignedOrderEvent>,
+        SignedOrderEvent,
+        Option<social_receipt::SignedPaymentReceipt>,
+    ),
+    OrderError,
+> {
     if let Ok(envelope) = serde_json::from_str::<OrderEnvelope>(plaintext) {
         for event in &envelope.chain {
             event.verify()?;
         }
         envelope.event.verify()?;
-        return Ok((envelope.chain, envelope.event));
+        // Подпись провайдера здесь не проверяется: доверенный ключ провайдера
+        // знает приложение, а не формат конверта.
+        return Ok((envelope.chain, envelope.event, envelope.receipt));
     }
     let event = parse_envelope_json(plaintext)?;
-    Ok((Vec::new(), event))
+    Ok((Vec::new(), event, None))
 }
 
 /// Разобрать конверт заказа и проверить его до доменного приёма.
@@ -769,21 +784,22 @@ mod tests {
         let chain = vec![request.clone()];
 
         // Новая форма: событие + хвост.
-        let wire = envelope_json(&chain, &request, CHAIN_TAIL_LIMIT).unwrap();
-        let (parsed_chain, parsed) = parse_wire_json(&wire).unwrap();
+        let wire = envelope_json(&chain, &request, None, CHAIN_TAIL_LIMIT).unwrap();
+        let (parsed_chain, parsed, parsed_receipt) = parse_wire_json(&wire).unwrap();
+        assert!(parsed_receipt.is_none());
         assert_eq!(parsed_chain.len(), 1);
         assert_eq!(parsed.id(), request.id());
 
         // Старая форма (голое событие) остаётся совместимой.
         let bare = serde_json::to_string(&request).unwrap();
-        let (empty_chain, parsed) = parse_wire_json(&bare).unwrap();
+        let (empty_chain, parsed, _) = parse_wire_json(&bare).unwrap();
         assert!(empty_chain.is_empty());
         assert_eq!(parsed.id(), request.id());
 
         // Подмена в хвосте ломает подпись — конверт целиком не проходит.
         let mut tampered = chain.clone();
         tampered[0].event.note = Some("подмена".into());
-        let wire = envelope_json(&tampered, &request, CHAIN_TAIL_LIMIT).unwrap();
+        let wire = envelope_json(&tampered, &request, None, CHAIN_TAIL_LIMIT).unwrap();
         assert!(parse_wire_json(&wire).is_err());
     }
 }

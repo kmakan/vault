@@ -14,7 +14,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use social_model::{post as signing, Author, Fingerprint, FORMAT_VERSION};
-use social_profile::{ProfileLink, ProfileV1};
+use social_profile::ProfileLink;
 
 /// Тип конверта карточки.
 pub const BUSINESS_KIND: &str = "social_business";

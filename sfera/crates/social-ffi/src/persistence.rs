@@ -49,6 +49,10 @@ struct Stored {
     /// Отчёты о доставке: счётчики всегда, отпечатки — только при согласии.
     #[serde(default)]
     delivery_reports: Vec<social_app::DeliveryReport>,
+    /// Доверенный ключ платёжного провайдера (hex). Без него принятые
+    /// квитанции не переживут рестарт — а с ним доверие не сбрасывается.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    payment_provider: Option<String>,
     /// Шаблоны автоответа CRM: правятся человеком, живут с книгой заказов.
     #[serde(default)]
     auto_replies: Vec<social_app::AutoReplyRule>,
@@ -133,6 +137,11 @@ pub fn load_discussion_at(keys_dir: &Path, app: &mut SferaApp) -> Result<(), App
     app.set_delivery_analytics(stored.delivery_detailed);
     app.restore_delivery_reports(stored.delivery_reports);
     app.restore_auto_replies(stored.auto_replies);
+    if let Some(hex) = stored.payment_provider.as_deref() {
+        if let Ok(provider) = social_app::Author::from_public_key_hex(hex) {
+            app.set_payment_provider(provider);
+        }
+    }
     Ok(())
 }
 
@@ -154,6 +163,7 @@ pub fn save_at(
     delivery_detailed: bool,
     delivery_reports: Vec<social_app::DeliveryReport>,
     auto_replies: &[social_app::AutoReplyRule],
+    payment_provider: Option<&str>,
 ) -> Result<(), AppError> {
     std::fs::create_dir_all(keys_dir).map_err(|e| AppError::Canonical(e.to_string()))?;
     let path = path(keys_dir);
@@ -175,6 +185,7 @@ pub fn save_at(
         delivery_detailed,
         delivery_reports,
         auto_replies: auto_replies.to_vec(),
+        payment_provider: payment_provider.map(str::to_string),
     })
     .map_err(|e| AppError::Canonical(e.to_string()))?;
     let mut file = std::fs::File::create(&tmp).map_err(|e| AppError::Canonical(e.to_string()))?;

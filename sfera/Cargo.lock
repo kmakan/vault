@@ -3722,6 +3722,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "social-model",
+ "social-receipt",
 ]
 
 [[package]]

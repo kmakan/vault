@@ -57,6 +57,7 @@ export const COMMANDS = Object.freeze({
   deliveryEnabled: 'social_delivery_enabled',
   orderDeliver: 'social_order_deliver',
   orderReceive: 'social_order_receive',
+  orderSetPaymentProvider: 'social_order_set_payment_provider',
   orderAutoReplySet: 'social_order_auto_reply_set',
   orderAutoReplies: 'social_order_auto_replies',
   orderFulfill: 'social_order_fulfill',
@@ -325,6 +326,10 @@ export function createBridge(invoke) {
         recipientX25519PrivateHex,
         recipientPqSeedHex,
       });
+    },
+
+    orderSetPaymentProvider(providerPubKeyHex) {
+      return invoke(COMMANDS.orderSetPaymentProvider, { providerPubKeyHex });
     },
 
     orderAutoReplySet(label, text) {

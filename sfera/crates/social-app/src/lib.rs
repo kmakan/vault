@@ -115,6 +115,7 @@ pub struct SferaApp {
     staff: social_staff::StaffBook,
     audit: Vec<social_staff::SignedAuditEntry>,
     receipts: Vec<social_receipt::SignedPaymentReceipt>,
+    payment_provider: Option<Author>,
     /// Отчёт о доставке собственных постов: только знание отправителя.
     delivery: DeliveryBook,
     /// Требовать квитанцию провайдера для выполнения заказа.
@@ -166,6 +167,7 @@ impl SferaApp {
             staff: social_staff::StaffBook::new(),
             audit: Vec::new(),
             receipts: Vec::new(),
+            payment_provider: None,
             delivery: DeliveryBook::new(),
             require_receipt: false,
         }
@@ -1047,9 +1049,17 @@ impl SferaApp {
             .filter(|known| known.id() != event.id())
             .cloned()
             .collect();
+        // Для оплаты квитанция едет вместе с событием: иначе продавец видел
+        // только строку provider_ref в note и должен был верить на слово.
+        let receipt = if event.event.status == social_orders::OrderStatus::Paid {
+            self.receipt_for(order_id).cloned()
+        } else {
+            None
+        };
         let payload = social_orders::envelope_json(
             &chain,
             &event,
+            receipt.as_ref(),
             social_orders::CHAIN_TAIL_LIMIT,
         )
         .map_err(|e| AppError::Canonical(e.to_string()))?;
@@ -1110,7 +1120,7 @@ impl SferaApp {
             recipient_pq_seed_hex,
         )
         .map_err(|e| AppError::Canonical(e.to_string()))?;
-        let (chain, signed) = social_orders::parse_wire_json(&plaintext)
+        let (chain, signed, receipt) = social_orders::parse_wire_json(&plaintext)
             .map_err(|e| AppError::Canonical(format!("order envelope: {e}")))?;
         // Хвост применяем в порядке цепочки: каждое событие проходит те же
         // проверки, что и одиночное, а уже известные дают Duplicate.
@@ -1118,6 +1128,12 @@ impl SferaApp {
             self.receive_order_event(event)?;
         }
         let (status, _) = self.receive_order_event(signed)?;
+        // Квитанция — отдельная претензия: событие принимается и без неё,
+        // а квитанция ложится в книгу ТОЛЬКО если её подтверждает доверенный
+        // ключ провайдера и она совпадает с местным счётом.
+        if let Some(receipt) = receipt {
+            self.accept_payment_receipt_logged(receipt);
+        }
         Ok(status)
     }
 
@@ -1344,6 +1360,86 @@ impl SferaApp {
             Some(format!("provider_ref={}", receipt.receipt.provider_ref)),
         );
         Ok(signed)
+    }
+
+    /// Ключ провайдера, квитанциям которого можно верить. Без него квитанции
+    /// не принимаются вообще: доверие к платёжному провайдеру — настройка
+    /// человека, а не свойство конверта.
+    pub fn set_payment_provider(&mut self, provider: Author) {
+        self.payment_provider = Some(provider);
+    }
+
+    #[must_use]
+    pub fn payment_provider(&self) -> Option<&Author> {
+        self.payment_provider.as_ref()
+    }
+
+    /// Принять чужую квитанцию: подпись доверенного провайдера и совпадение с
+    /// местным счётом (заказ, продавец, сумма). Возвращает, легла ли она в книгу.
+    pub fn accept_payment_receipt(
+        &mut self,
+        receipt: social_receipt::SignedPaymentReceipt,
+    ) -> bool {
+        let Some(provider) = self.payment_provider.clone() else {
+            return false;
+        };
+        let order_id = receipt.receipt.order_id.clone();
+        let provider_ref = receipt.receipt.provider_ref.clone();
+        let Some((amount, seller)) = self.invoice_facts(&order_id) else {
+            return false;
+        };
+        if receipt
+            .verify_for_invoice(&provider, &order_id, &seller, amount)
+            .is_err()
+        {
+            return false;
+        }
+        let id = receipt.receipt.receipt_id();
+        if self
+            .receipts
+            .iter()
+            .any(|known| known.receipt.receipt_id() == id)
+        {
+            return true;
+        }
+        self.receipts.push(receipt);
+        self.log_action(
+            "order.receipt.accepted",
+            order_id,
+            0,
+            Some(format!("provider_ref={provider_ref}")),
+        );
+        true
+    }
+
+    /// То же, но отказ попадает в аудит: тихий отказ выглядел бы как
+    /// «квитанции не было», хотя она пришла и не прошла проверку.
+    pub fn accept_payment_receipt_logged(
+        &mut self,
+        receipt: social_receipt::SignedPaymentReceipt,
+    ) -> bool {
+        let order_id = receipt.receipt.order_id.clone();
+        let accepted = self.accept_payment_receipt(receipt);
+        if !accepted {
+            self.log_action(
+                "order.receipt.rejected",
+                order_id,
+                0,
+                Some("untrusted provider or invoice mismatch".into()),
+            );
+        }
+        accepted
+    }
+
+    /// Сумма и продавец по последнему счёту заказа.
+    fn invoice_facts(&self, order_id: &str) -> Option<(u64, Fingerprint)> {
+        let invoice = self
+            .orders
+            .history(order_id)
+            .into_iter()
+            .filter(|event| event.event.status == social_orders::OrderStatus::Invoiced)
+            .next_back()?;
+        Some((invoice.event.amount_kopecks?, invoice.event.author.fp.clone()))
     }
 
     /// Требовать квитанцию провайдера для выполнения заказа.
