@@ -97,6 +97,7 @@ fn social_link_accept<R: tauri::Runtime>(
     std::fs::write(&path, serde_json::to_vec(&bundle).map_err(|e| e.to_string())?)
         .map_err(|e| format!("link write: {e}"))?;
     if let Some(state) = app.try_state::<SferaState>() {
+        state.set_link_device_cert(bundle.payload.device_cert.clone())?;
         state.set_link_contacts(bundle.payload.contacts.clone())?;
     }
     link_status_from_path(&path)
@@ -231,6 +232,7 @@ fn build_state<R: tauri::Runtime>(
     // Единый app-data каталог: приватные ключи шифрования и каталог медиа.
     // Файл уже атомарно записан load_or_create_at, повторно создавать его не нужно.
     if let Some(bundle) = read_link(&data_dir.join(LINK_FILE))? {
+        core.set_link_device_cert(bundle.payload.device_cert.clone());
         core.set_link_contacts(bundle.payload.contacts);
     }
     let delivery = smtp::SmtpConfig::from_env()?

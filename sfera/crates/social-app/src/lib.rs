@@ -93,6 +93,7 @@ pub struct SferaApp {
     own_encryption_public: Option<(String, String)>,
     own_delivery_address: String,
     license: Option<social_license::LicenseGrant>,
+    link_device_cert: Option<social_device::DeviceCert>,
 }
 
 impl std::fmt::Debug for SferaApp {
@@ -129,6 +130,7 @@ impl SferaApp {
             own_encryption_public: None,
             own_delivery_address: String::new(),
             license: None,
+            link_device_cert: None,
         }
     }
 
@@ -161,6 +163,17 @@ impl SferaApp {
     /// Публичные ключи получателей из проверенного bundle связывания.
     pub fn set_link_contacts(&mut self, peers: Vec<social_link::LinkedContact>) {
         self.peers = peers;
+    }
+
+    /// Сертификат устройства из проверенного bundle связывания (ADR-006 §8).
+    /// Хранится отдельно от контактов: лицензия подписывается этим устройством.
+    pub fn set_link_device_cert(&mut self, cert: social_device::DeviceCert) {
+        self.link_device_cert = Some(cert);
+    }
+
+    /// Сертификат устройства, если аккаунт связал это устройство.
+    pub fn link_device_cert(&self) -> Option<&social_device::DeviceCert> {
+        self.link_device_cert.as_ref()
     }
 
     /// Объединить проверенные адресные ключи без потери уже известных.

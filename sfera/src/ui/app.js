@@ -357,14 +357,13 @@ export function createAppState({
       return grant;
     },
 
-    async fetchLicense(baseUrl, ts, nonce, deviceCert) {
+    async fetchLicense(baseUrl, ts, nonce) {
       if (state.apiVersion == null) throw new Error('bridge not initialized');
       const grant = await bridge.fetchLicense({
         v: state.apiVersion,
         base_url: baseUrl,
         ts,
         nonce,
-        device_cert: deviceCert,
       });
       state.license = grant;
       state.licenseActive = await bridge.licenseActive(clock());

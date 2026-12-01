@@ -509,7 +509,7 @@ check(licGrant.plan === 'pro' && s.license.plan === 'pro' && s.licenseActive ===
 check(calls.some((c) => c.command === 'license-grant' && c.status === 200), 'license grant called with relay status');
 const licCurrent = await api.loadLicense();
 check(licCurrent.token === 't1', 'current license loaded from Rust');
-const fetched = await api.fetchLicense('http://127.0.0.1:8095', 1000, 'n-1', null);
+const fetched = await api.fetchLicense('http://127.0.0.1:8095', 1000, 'n-1');
 check(fetched.plan === 'pro' && s.license.plan === 'pro' && s.licenseActive === true, 'fetch license stores grant and refreshes active');
 const fetchCall = calls.find((c) => c.command === 'fetch-license');
 check(fetchCall.base_url === 'http://127.0.0.1:8095' && fetchCall.nonce, 'fetch license passes relay url and nonce');

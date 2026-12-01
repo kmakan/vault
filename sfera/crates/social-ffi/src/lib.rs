@@ -300,6 +300,13 @@ impl SferaState {
         Ok(())
     }
 
+    /// Сертификат устройства из нового bundle: лицензия подписывается им.
+    pub fn set_link_device_cert(&self, cert: social_device::DeviceCert) -> Result<(), String> {
+        let mut app = self.app.lock().map_err(|_| "app state lock poisoned".to_string())?;
+        app.set_link_device_cert(cert);
+        Ok(())
+    }
+
     /// Каталог ключей нужен потоковому HTTP-протоколу: URL содержит только
     /// blob_id, ключ и локальный путь наружу не уходят.
     pub fn keys_dir(&self) -> &std::path::Path {
@@ -2764,11 +2771,10 @@ pub struct FetchLicenseRequest {
     pub base_url: String,
     pub ts: u64,
     pub nonce: String,
-    pub device_cert: Option<social_device::DeviceCert>,
 }
 
 /// Запросить лицензию у релея: подпись ключом устройства (identity в app),
-/// fingerprint вычисляется из того же ключа. HTTP здесь, форма — social-license.
+/// fingerprint и сертификат — из того же состояния (link bundle). HTTP здесь.
 #[tauri::command]
 fn social_fetch_license(
     state: tauri::State<'_, SferaState>,
@@ -2782,12 +2788,13 @@ fn social_fetch_license(
         let device_seed = app.identity().signing_seed().to_string();
         let device_fp = social_model::post::public_key_hex(&device_seed)
             .map_err(CommandError::input)?;
+        let device_cert = app.link_device_cert().cloned();
         app.license_request(
             &device_seed,
             &device_fp,
             req.ts,
             &req.nonce,
-            req.device_cert,
+            device_cert,
         ).map_err(CommandError::input)
     })?;
     let url = format!("{}/relay/license", req.base_url.trim_end_matches('/'));

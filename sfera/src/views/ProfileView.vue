@@ -112,7 +112,7 @@ async function fetchLicense() {
     const url = licenseRelayUrl.value.trim();
     if (!url) throw new Error('relay URL required');
     const ts = Math.floor(Date.now() / 1000);
-    const grant = await props.api.fetchLicense(url, ts, nonce(), null);
+    const grant = await props.api.fetchLicense(url, ts, nonce());
     licenseStatus.value = props.api.t('license_grant_ok')
       .replace('{plan}', grant.plan)
       .replace('{until}', when(grant.paid_until));
