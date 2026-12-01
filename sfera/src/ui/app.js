@@ -47,6 +47,9 @@ export function createAppState({
     businessCard: null,
     businessDomainVerified: false,
     orders: [],
+    staff: [],
+    staffRole: null,
+    auditLog: [],
     // Платные каналы: ключи, права и расшифровка остаются в Rust. Пакет
     // доступа — только транспорт для передачи подписчику, открытого ключа
     // в нём нет.
@@ -453,6 +456,29 @@ export function createAppState({
 
     async loadOrderHistory(orderId) {
       return bridge.orderHistory(orderId);
+    },
+
+    // ── Сотрудники и аудит ───────────────────────────────────────────────
+    async grantStaff(staffFp, role, label, ts) {
+      const member = await bridge.staffGrant(staffFp, role, label, ts);
+      await load('staff', () => bridge.staffList());
+      return member;
+    },
+
+    async revokeStaff(staffFp, ts) {
+      await bridge.staffRevoke(staffFp, ts);
+      await load('staff', () => bridge.staffList());
+    },
+
+    async loadStaff() {
+      state.staff = await bridge.staffList();
+      state.staffRole = await bridge.staffRole();
+      return state.staff;
+    },
+
+    async loadAuditLog() {
+      state.auditLog = await bridge.auditLog();
+      return state.auditLog;
     },
 
     async loadPaidChannel(id) {

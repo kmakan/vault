@@ -148,6 +148,8 @@ impl SferaState {
             app.orders_snapshot(),
             app.license().cloned(),
             app.business_card().cloned(),
+            app.staff_snapshot(),
+            app.audit_snapshot(),
         )
         .map_err(CommandError::from)
     }
@@ -3064,6 +3066,97 @@ fn social_order_history(
     })
 }
 
+// ── Сотрудники бизнеса и аудит ──────────────────────────────────────────
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StaffMemberDto {
+    pub fp: String,
+    pub role: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AuditEntryDto {
+    pub actor_fp: String,
+    pub action: String,
+    pub subject: String,
+    pub ts: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+#[tauri::command]
+fn social_staff_grant(
+    state: tauri::State<'_, SferaState>,
+    staff_fp: String,
+    role: String,
+    label: Option<String>,
+    ts: u64,
+) -> Result<StaffMemberDto, CommandError> {
+    let parsed = social_staff::StaffRole::parse(&role)
+        .ok_or_else(|| CommandError::input("unknown staff role"))?;
+    state.mutate(|app| {
+        let signed = app
+            .grant_staff(&staff_fp, parsed, label.clone(), ts)
+            .map_err(CommandError::from)?;
+        Ok(StaffMemberDto {
+            fp: signed.grant.staff_fp,
+            role: signed.grant.role.as_str().to_string(),
+            label: signed.grant.label,
+        })
+    })
+}
+
+#[tauri::command]
+fn social_staff_revoke(
+    state: tauri::State<'_, SferaState>,
+    staff_fp: String,
+    ts: u64,
+) -> Result<serde_json::Value, CommandError> {
+    state.mutate(|app| {
+        app.revoke_staff(&staff_fp, ts).map_err(CommandError::from)?;
+        Ok(serde_json::json!({ "revoked": staff_fp }))
+    })
+}
+
+#[tauri::command]
+fn social_staff_list(state: tauri::State<'_, SferaState>) -> Result<Vec<StaffMemberDto>, CommandError> {
+    state.call(|app| {
+        Ok(app
+            .staff_active()
+            .into_iter()
+            .map(|(fp, role)| StaffMemberDto {
+                fp,
+                role: role.as_str().to_string(),
+                label: None,
+            })
+            .collect())
+    })
+}
+
+#[tauri::command]
+fn social_staff_role(state: tauri::State<'_, SferaState>) -> Result<Option<String>, CommandError> {
+    state.call(|app| Ok(app.staff_role().map(|r| r.as_str().to_string())))
+}
+
+#[tauri::command]
+fn social_audit_log(state: tauri::State<'_, SferaState>) -> Result<Vec<AuditEntryDto>, CommandError> {
+    state.call(|app| {
+        Ok(app
+            .audit_log()
+            .iter()
+            .map(|signed| AuditEntryDto {
+                actor_fp: signed.entry.actor_fp.clone(),
+                action: signed.entry.action.clone(),
+                subject: signed.entry.subject.clone(),
+                ts: signed.entry.ts,
+                note: signed.entry.note.clone(),
+            })
+            .collect())
+    })
+}
+
 #[tauri::command]
 fn social_public_comments(
     _state: tauri::State<'_, SferaState>,
@@ -3366,6 +3459,11 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_order_cancel,
         social_order_list,
         social_order_history,
+        social_staff_grant,
+        social_staff_revoke,
+        social_staff_list,
+        social_staff_role,
+        social_audit_log,
     ]
 }
 
@@ -4201,7 +4299,7 @@ mod tests {
             ).unwrap(),
         ).unwrap();
         st.call(|app| { app.receive_profile(signed.clone())?; Ok(()) }).unwrap();
-        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None).unwrap();
+        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![]).unwrap();
         assert!(dir.path().join(persistence::FILE).exists());
 
         let restored = SferaState::new(

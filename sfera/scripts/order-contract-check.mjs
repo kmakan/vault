@@ -53,4 +53,22 @@ for (const method of appMethods) {
   }
 }
 
-console.log('OK: заказы bridge + app контракт соблюдён');
+// 4. Сотрудники и аудит — тот же контракт, что и у заказов: без команды в
+//    мосте экран сотрудников молча падает в `undefined`.
+const staffCommands = ['staffGrant', 'staffRevoke', 'staffList', 'staffRole', 'auditLog'];
+for (const cmd of staffCommands) {
+  if (!bridgeSrc.includes(`${cmd}:`)) {
+    fail(`команда ${cmd} отсутствует в bridge.js COMMANDS`);
+  }
+  if (!bridgeSrc.includes(`${cmd}(`)) {
+    fail(`метод bridge ${cmd}( не найден`);
+  }
+}
+const staffAppMethods = ['grantStaff(', 'revokeStaff(', 'loadStaff(', 'loadAuditLog('];
+for (const method of staffAppMethods) {
+  if (!appSrc.includes(method)) {
+    fail(`метод app ${method} не найден`);
+  }
+}
+
+console.log('OK: заказы и сотрудники — bridge + app контракт соблюдён');

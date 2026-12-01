@@ -13,6 +13,7 @@ use social_library::AvatarManifest;
 use social_profile::SignedProfile;
 use social_discussion::{SignedComment, SignedReaction};
 use social_orders::SignedOrderEvent;
+use social_staff::{SignedAuditEntry, SignedStaffGrant};
 
 pub const FILE: &str = "received_profiles.json";
 
@@ -34,6 +35,10 @@ struct Stored {
     license: Option<social_license::LicenseGrant>,
     #[serde(default)]
     business_card: Option<social_business::SignedBusinessCard>,
+    #[serde(default)]
+    staff: Vec<SignedStaffGrant>,
+    #[serde(default)]
+    audit: Vec<SignedAuditEntry>,
 }
 
 fn path(keys_dir: &Path) -> PathBuf { keys_dir.join(FILE) }
@@ -108,6 +113,8 @@ pub fn load_discussion_at(keys_dir: &Path, app: &mut SferaApp) -> Result<(), App
     app.restore_orders(stored.orders)?;
     app.restore_license(stored.license);
     app.restore_business_card(stored.business_card);
+    app.restore_staff(stored.staff)?;
+    app.restore_audit(stored.audit);
     Ok(())
 }
 
@@ -122,6 +129,8 @@ pub fn save_at(
     orders: Vec<SignedOrderEvent>,
     license: Option<social_license::LicenseGrant>,
     business_card: Option<social_business::SignedBusinessCard>,
+    staff: Vec<SignedStaffGrant>,
+    audit: Vec<SignedAuditEntry>,
 ) -> Result<(), AppError> {
     std::fs::create_dir_all(keys_dir).map_err(|e| AppError::Canonical(e.to_string()))?;
     let path = path(keys_dir);
@@ -136,6 +145,8 @@ pub fn save_at(
         orders,
         license,
         business_card,
+        staff,
+        audit,
     })
     .map_err(|e| AppError::Canonical(e.to_string()))?;
     let mut file = std::fs::File::create(&tmp).map_err(|e| AppError::Canonical(e.to_string()))?;

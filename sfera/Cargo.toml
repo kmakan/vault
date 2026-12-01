@@ -21,6 +21,7 @@ members = [
     "crates/social-license",
     "crates/social-business",
     "crates/social-orders",
+    "crates/social-staff",
     "crates/social-link",
     "crates/social-repo",
     "crates/social-history",

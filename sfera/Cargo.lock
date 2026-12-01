@@ -3395,6 +3395,7 @@ dependencies = [
  "social-post",
  "social-profile",
  "social-rights",
+ "social-staff",
  "social-sync",
  "storage-api",
  "storage-conformance",
@@ -3535,6 +3536,7 @@ dependencies = [
  "social-profile",
  "social-public",
  "social-rights",
+ "social-staff",
  "social-sync",
  "social-upload",
  "storage-api",
@@ -3825,6 +3827,17 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
+ "social-model",
+]
+
+[[package]]
+name = "social-staff"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
  "social-model",
 ]
 

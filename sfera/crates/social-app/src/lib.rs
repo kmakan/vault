@@ -96,6 +96,8 @@ pub struct SferaApp {
     link_device_cert: Option<social_device::DeviceCert>,
     business_card: Option<social_business::SignedBusinessCard>,
     orders: social_orders::OrderQueue,
+    staff: social_staff::StaffBook,
+    audit: Vec<social_staff::SignedAuditEntry>,
 }
 
 impl std::fmt::Debug for SferaApp {
@@ -135,6 +137,8 @@ impl SferaApp {
             link_device_cert: None,
             business_card: None,
             orders: social_orders::OrderQueue::new(),
+            staff: social_staff::StaffBook::new(),
+            audit: Vec::new(),
         }
     }
 
@@ -812,6 +816,29 @@ impl SferaApp {
         store.to_json().map_err(|e| AppError::Canonical(e.to_string()))
     }
 
+    /// Проверить, что переход из текущего статуса заказа в новый допустим.
+    ///
+    /// Без этой проверки `fulfill` проходил прямо из `Invoiced`: цепочка
+    /// событий оставалась подписанной, но продавец мог закрыть заказ, не
+    /// дождавшись оплаты.
+    fn require_transition(
+        &self,
+        order_id: &str,
+        next: social_orders::OrderStatus,
+    ) -> Result<(), AppError> {
+        let prev = self
+            .orders
+            .latest(order_id)
+            .ok_or_else(|| AppError::Canonical("unknown order".into()))?;
+        if !social_orders::valid_transition(prev.event.status, next) {
+            return Err(AppError::Canonical(format!(
+                "invalid order transition: {:?} → {:?}",
+                prev.event.status, next
+            )));
+        }
+        Ok(())
+    }
+
     /// Создать заявку (OrderRequest) клиентом.
     pub fn create_order(
         &mut self,
@@ -843,6 +870,8 @@ impl SferaApp {
         labels: Vec<String>,
         auto_reply: Option<String>,
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        self.require_order_right(social_staff::StaffAction::AcceptOrder)?;
+        self.require_transition(&order_id, social_orders::OrderStatus::Accepted)?;
         let prev = self
             .orders
             .latest(&order_id)
@@ -859,7 +888,9 @@ impl SferaApp {
         let signed = event
             .sign(self.identity.signing_seed())
             .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let id = signed.event.order_id.clone();
         self.orders.push(signed.clone());
+        self.log_action("order.accept", id, ts, None);
         Ok(signed)
     }
 
@@ -871,6 +902,8 @@ impl SferaApp {
         amount_kopecks: u64,
         items: Vec<social_orders::OrderItem>,
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        self.require_order_right(social_staff::StaffAction::Invoice)?;
+        self.require_transition(&order_id, social_orders::OrderStatus::Invoiced)?;
         let prev = self
             .orders
             .latest(&order_id)
@@ -887,7 +920,9 @@ impl SferaApp {
         let signed = event
             .sign(self.identity.signing_seed())
             .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let id = signed.event.order_id.clone();
         self.orders.push(signed.clone());
+        self.log_action("order.invoice", id, ts, Some(format!("amount={amount_kopecks}")));
         Ok(signed)
     }
 
@@ -898,6 +933,9 @@ impl SferaApp {
         ts: u64,
         amount_kopecks: u64,
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        // Платит клиент, прав сотрудника не нужно, но заплатить можно только
+        // по выставленному счёту — иначе оплата предшествует счёту.
+        self.require_transition(&order_id, social_orders::OrderStatus::Paid)?;
         let prev = self
             .orders
             .latest(&order_id)
@@ -923,6 +961,8 @@ impl SferaApp {
         order_id: String,
         ts: u64,
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        self.require_order_right(social_staff::StaffAction::Fulfill)?;
+        self.require_transition(&order_id, social_orders::OrderStatus::Fulfilled)?;
         let prev = self
             .orders
             .latest(&order_id)
@@ -937,7 +977,9 @@ impl SferaApp {
         let signed = event
             .sign(self.identity.signing_seed())
             .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let id = signed.event.order_id.clone();
         self.orders.push(signed.clone());
+        self.log_action("order.fulfill", id, ts, None);
         Ok(signed)
     }
 
@@ -948,6 +990,8 @@ impl SferaApp {
         ts: u64,
         note: Option<String>,
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
+        self.require_order_right(social_staff::StaffAction::Cancel)?;
+        self.require_transition(&order_id, social_orders::OrderStatus::Cancelled)?;
         let prev = self
             .orders
             .latest(&order_id)
@@ -963,7 +1007,9 @@ impl SferaApp {
         let signed = event
             .sign(self.identity.signing_seed())
             .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let id = signed.event.order_id.clone();
         self.orders.push(signed.clone());
+        self.log_action("order.cancel", id, ts, None);
         Ok(signed)
     }
 
@@ -985,6 +1031,229 @@ impl SferaApp {
     /// История заказа.
     pub fn order_history(&self, order_id: &str) -> Vec<&social_orders::SignedOrderEvent> {
         self.orders.history(order_id)
+    }
+
+    // ── Сотрудники и аудит ──────────────────────────────────────────────
+
+    /// Роль локального пользователя в этом бизнесе.
+    ///
+    /// Порядок честный и без догадок:
+    /// 1) есть действующее назначение в книге → его роль;
+    /// 2) я — владелец (карточка бизнеса моя, или в книге есть гранты с моим
+    ///    `owner_fp`, или книга пуста вовсе — тогда это личный аккаунт);
+    /// 3) иначе `None` и действие запрещено.
+    ///
+    /// Именно поэтому отозванный сотрудник не становится владельцем: его
+    /// `role_of` пуст, а `owner_fp` в книге — чужой.
+    #[must_use]
+    pub fn staff_role(&self) -> Option<social_staff::StaffRole> {
+        let me = self.identity.fingerprint();
+        if let Some(role) = self.staff.role_of(me.as_str()) {
+            return Some(role);
+        }
+        let owns_card = self
+            .business_card
+            .as_ref()
+            .is_some_and(|card| card.card.author.fp.same(me));
+        let owns_grants = self
+            .staff
+            .snapshot()
+            .iter()
+            .any(|grant| grant.grant.owner_fp == me.as_str());
+        let empty_book = self.staff.snapshot().is_empty() && self.business_card.is_none();
+        if owns_card || owns_grants || empty_book {
+            Some(social_staff::StaffRole::Owner)
+        } else {
+            None
+        }
+    }
+
+    /// Найти автора владельца по отпечатку, беря ключ СНАРУЖИ конверта.
+    ///
+    /// Три доверенных источника: собственный ключ, подписанная карточка
+    /// бизнеса, адресная книга (`peers`). Если ключа нет ни в одном — владелец
+    /// неизвестен, и такой грант доверия не получает.
+    fn owner_author(&self, owner_fp: &str) -> Option<Author> {
+        if owner_fp == self.identity.fingerprint().as_str() {
+            return Some(self.identity.author().clone());
+        }
+        if let Some(card) = self.business_card.as_ref() {
+            if card.card.author.fp.as_str() == owner_fp {
+                return Some(card.card.author.clone());
+            }
+        }
+        self.peers
+            .iter()
+            .find(|peer| peer.fp.as_str() == owner_fp && !peer.pub_key.trim().is_empty())
+            .and_then(|peer| Author::from_public_key_hex(&peer.pub_key).ok())
+    }
+
+    /// Проверить право на действие с заявкой. Ошибка — не «мягкий» отказ,
+    /// а запрет: вызывающий обязан его вернуть, а не проглотить.
+    fn require_order_right(&self, action: social_staff::StaffAction) -> Result<(), AppError> {
+        let Some(role) = self.staff_role() else {
+            return Err(AppError::Canonical(
+                "local identity is not the business owner or a staff member".into(),
+            ));
+        };
+        let allowed = match action {
+            social_staff::StaffAction::AcceptOrder => role.can_accept_orders(),
+            social_staff::StaffAction::Invoice => role.can_invoice(),
+            social_staff::StaffAction::Fulfill => role.can_fulfill(),
+            social_staff::StaffAction::Cancel => role.can_cancel(),
+            social_staff::StaffAction::ManageStaff => role.can_manage_staff(),
+        };
+        if !allowed {
+            return Err(AppError::Canonical(format!(
+                "role {} cannot perform {}",
+                role.as_str(),
+                action.as_str()
+            )));
+        }
+        Ok(())
+    }
+
+    /// Записать действие в аудит. Подпись — ключом действующего лица.
+    fn log_action(
+        &mut self,
+        action: impl Into<String>,
+        subject: impl Into<String>,
+        ts: u64,
+        note: Option<String>,
+    ) {
+        let entry = social_staff::AuditEntryV1::new(
+            self.identity.author(),
+            action,
+            subject,
+            ts,
+            note,
+        );
+        if let Ok(signed) = entry.sign(self.identity.signing_seed()) {
+            self.audit.push(signed);
+        }
+    }
+
+    /// Выдать роль сотруднику. Право — только у владельца.
+    pub fn grant_staff(
+        &mut self,
+        staff_fp: &str,
+        role: social_staff::StaffRole,
+        label: Option<String>,
+        ts: u64,
+    ) -> Result<social_staff::SignedStaffGrant, AppError> {
+        self.require_order_right(social_staff::StaffAction::ManageStaff)?;
+        let grant = social_staff::StaffGrantV1::grant(
+            self.identity.fingerprint().clone(),
+            social_model::Fingerprint::from_str(staff_fp),
+            role,
+            label,
+            ts,
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let signed = grant
+            .sign(self.identity.signing_seed())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        signed
+            .verify_for_owner(self.identity.author())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.staff
+            .accept(signed.clone())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.log_action(
+            "staff.grant",
+            staff_fp,
+            ts,
+            Some(format!("role={}", role.as_str())),
+        );
+        Ok(signed)
+    }
+
+    /// Отозвать роль. Право — только у владельца.
+    pub fn revoke_staff(
+        &mut self,
+        staff_fp: &str,
+        ts: u64,
+    ) -> Result<(), AppError> {
+        self.require_order_right(social_staff::StaffAction::ManageStaff)?;
+        let current = self
+            .staff
+            .snapshot()
+            .into_iter()
+            .filter(|g| g.grant.staff_fp == staff_fp)
+            .max_by_key(|g| g.grant.ts)
+            .ok_or_else(|| AppError::Canonical(format!("unknown staff member: {staff_fp}")))?;
+        let signed = current
+            .grant
+            .revoke(ts)
+            .sign(self.identity.signing_seed())
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.staff
+            .accept(signed)
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        self.log_action("staff.revoke", staff_fp, ts, None);
+        Ok(())
+    }
+
+    /// Действующие сотрудники.
+    #[must_use]
+    pub fn staff_active(&self) -> Vec<(String, social_staff::StaffRole)> {
+        self.staff.active()
+    }
+
+    /// Роль конкретного сотрудника (для UI и проверок).
+    #[must_use]
+    pub fn staff_role_of(&self, fp: &str) -> Option<social_staff::StaffRole> {
+        self.staff.role_of(fp)
+    }
+
+    /// Журнал аудита.
+    #[must_use]
+    pub fn audit_log(&self) -> &[social_staff::SignedAuditEntry] {
+        &self.audit
+    }
+
+    /// Восстановить сотрудников из snapshot с проверкой каждой подписи
+    /// против владельца из карточки бизнеса.
+    pub fn restore_staff(
+        &mut self,
+        grants: Vec<social_staff::SignedStaffGrant>,
+    ) -> Result<(), AppError> {
+        for grant in grants {
+            // Ключ владельца берётся снаружи конверта (свой, карточка или
+            // адресная книга). Раньше проверка шла только при наличии
+            // карточки, и без неё в книгу попадали непроверенные гранты.
+            let owner = self.owner_author(&grant.grant.owner_fp).ok_or_else(|| {
+                AppError::Canonical(format!(
+                    "stored staff grant: unknown owner {}",
+                    grant.grant.owner_fp
+                ))
+            })?;
+            grant
+                .verify_for_owner(&owner)
+                .map_err(|e| AppError::Canonical(format!("stored staff grant: {e}")))?;
+            self.staff
+                .accept(grant)
+                .map_err(|e| AppError::Canonical(e.to_string()))?;
+        }
+        Ok(())
+    }
+
+    /// Snapshot сотрудников для персистентности.
+    #[must_use]
+    pub fn staff_snapshot(&self) -> Vec<social_staff::SignedStaffGrant> {
+        self.staff.snapshot()
+    }
+
+    /// Snapshot аудита.
+    #[must_use]
+    pub fn audit_snapshot(&self) -> Vec<social_staff::SignedAuditEntry> {
+        self.audit.clone()
+    }
+
+    /// Восстановить аудит (подписи проверяются формой: ключ автора может
+    /// быть неизвестен этой книге, но запись остаётся в истории как есть).
+    pub fn restore_audit(&mut self, entries: Vec<social_staff::SignedAuditEntry>) {
+        self.audit.extend(entries);
     }
 
     /// Собрать запрос лицензии для этого устройства. `device_cert` — из

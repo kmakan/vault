@@ -25,6 +25,7 @@ social-license = { path = "../social-license" }
 social-device = { path = "../social-device" }
 social-business = { path = "../social-business" }
 social-orders = { path = "../social-orders" }
+social-staff = { path = "../social-staff" }
 storage-api = { path = "../storage-api" }
 serde_json = "1"
 

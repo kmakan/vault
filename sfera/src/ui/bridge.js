@@ -51,6 +51,11 @@ export const COMMANDS = Object.freeze({
   orderCancel: 'social_order_cancel',
   orderList: 'social_order_list',
   orderHistory: 'social_order_history',
+  staffGrant: 'social_staff_grant',
+  staffRevoke: 'social_staff_revoke',
+  staffList: 'social_staff_list',
+  staffRole: 'social_staff_role',
+  auditLog: 'social_audit_log',
   contacts: 'social_contacts',
   setContactRole: 'social_set_contact_role',
   roleOptions: 'social_role_options',
@@ -273,6 +278,26 @@ export function createBridge(invoke) {
 
     orderHistory(orderId) {
       return invoke(COMMANDS.orderHistory, { orderId });
+    },
+
+    staffGrant(staffFp, role, label, ts) {
+      return invoke(COMMANDS.staffGrant, { staffFp, role, label, ts });
+    },
+
+    staffRevoke(staffFp, ts) {
+      return invoke(COMMANDS.staffRevoke, { staffFp, ts });
+    },
+
+    staffList() {
+      return invoke(COMMANDS.staffList);
+    },
+
+    staffRole() {
+      return invoke(COMMANDS.staffRole);
+    },
+
+    auditLog() {
+      return invoke(COMMANDS.auditLog);
     },
 
     contacts() {
