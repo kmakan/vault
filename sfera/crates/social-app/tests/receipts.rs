@@ -249,3 +249,40 @@ fn receipt_before_invoice_is_rejected() {
         .attach_payment_proof(id, signed, &author(PROVIDER_SEED), 1_300)
         .is_err());
 }
+
+/// Книга квитанций ограничена: серия платежей от второй стороны не должна
+/// расти без предела.
+#[test]
+fn receipt_book_is_bounded() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seller = app(SELLER_SEED, dir.path());
+    seller.set_payment_provider(author(PROVIDER_SEED));
+    let (id, amount) = invoiced(&mut seller);
+
+    for i in 0..(social_app::MAX_RECEIPTS + 5) {
+        let signed = PaymentReceiptV1::new(
+            id.clone(),
+            seller.identity().fingerprint().as_str(),
+            format!("yk-{i}"),
+            amount,
+            DEFAULT_CURRENCY,
+            1_700_000_000 + i as u64,
+            author(PROVIDER_SEED),
+        )
+        .unwrap()
+        .sign(PROVIDER_SEED)
+        .unwrap();
+        assert!(seller.accept_payment_receipt(signed), "квитанция {i} проходит проверку");
+    }
+
+    let book = seller.receipts_snapshot();
+    assert_eq!(book.len(), social_app::MAX_RECEIPTS, "книга не растёт без предела");
+    assert!(
+        !book.iter().any(|r| r.receipt.provider_ref == "yk-0"),
+        "старейшая квитанция вытеснена"
+    );
+    assert!(
+        book.iter().any(|r| r.receipt.provider_ref == format!("yk-{}", social_app::MAX_RECEIPTS + 4)),
+        "свежая квитанция на месте"
+    );
+}

@@ -3724,6 +3724,7 @@ dependencies = [
  "sha2",
  "social-model",
  "social-receipt",
+ "social-staff",
 ]
 
 [[package]]

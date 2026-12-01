@@ -128,6 +128,14 @@ pub enum OrderError {
     },
     /// Событие ссылается на предшественника, которого у получателя нет:
     /// лечится догрузкой истории, а не повторной отправкой.
+    TooManyItems(usize),
+    NoteTooLong(usize),
+    TooManyLabels(usize),
+    LabelTooLong(usize),
+    /// Событие-предшественник из другого заказа: конверт склеен из чужого.
+    WrongChainOrder,
+    /// Хвост длиннее предела: один конверт не должен требовать тысяч проверок.
+    ChainTooLong(usize),
     MissingPredecessor { expected: String },
     /// Две разные ветки от одного предшественника: цепочка разошлась,
     /// и выбор «правильной» — не дело получателя.
@@ -147,6 +155,12 @@ impl std::fmt::Display for OrderError {
             Self::BadAuthor(m) => write!(f, "bad author key: {m}"),
             Self::Sign(m) => write!(f, "sign failed: {m}"),
             Self::InvalidSignature => f.write_str("order event signature is invalid"),
+            Self::TooManyItems(n) => write!(f, "order has {n} items, limit {MAX_ITEMS}"),
+            Self::NoteTooLong(n) => write!(f, "order note is {n} chars, limit {MAX_NOTE_CHARS}"),
+            Self::TooManyLabels(n) => write!(f, "order has {n} labels, limit {MAX_LABELS}"),
+            Self::LabelTooLong(n) => write!(f, "order label is {n} chars, limit {MAX_LABEL_CHARS}"),
+            Self::WrongChainOrder => f.write_str("order chain: event from another order"),
+            Self::ChainTooLong(n) => write!(f, "order chain has {n} events, limit {MAX_CHAIN_EVENTS}"),
             Self::MissingPredecessor { expected } => {
                 write!(f, "order chain: unknown predecessor {expected}")
             }
@@ -384,6 +398,24 @@ impl SignedOrderEvent {
         {
             return Err(OrderError::BadAuthor(self.event.author.pub_key.clone()));
         }
+        // Пределы проверяем ДО подписи: дешёвая проверка отсекает раздутые
+        // события, не тратя время на верификацию.
+        if self.event.items.len() > MAX_ITEMS {
+            return Err(OrderError::TooManyItems(self.event.items.len()));
+        }
+        if let Some(note) = self.event.note.as_deref() {
+            if note.chars().count() > MAX_NOTE_CHARS {
+                return Err(OrderError::NoteTooLong(note.chars().count()));
+            }
+        }
+        if self.event.labels.len() > MAX_LABELS {
+            return Err(OrderError::TooManyLabels(self.event.labels.len()));
+        }
+        for label in &self.event.labels {
+            if label.chars().count() > MAX_LABEL_CHARS {
+                return Err(OrderError::LabelTooLong(label.chars().count()));
+            }
+        }
         let ok = signing::verify_with_domain(ORDER_DOMAIN, &self.event, &self.event.author, &self.sig);
         if !ok {
             return Err(OrderError::InvalidSignature);
@@ -402,6 +434,21 @@ impl SignedOrderEvent {
 /// заказ для него замрёт, хотя всё уже отправлено.
 pub const CHAIN_TAIL_LIMIT: usize = 8;
 
+/// Пределы содержимого события. Они существуют не для красоты: событие
+/// приходит от второй стороны, и без пределов один конверт раздувает снимок,
+/// очередь и память принимающего устройства.
+pub const MAX_ITEMS: usize = 100;
+pub const MAX_NOTE_CHARS: usize = 2_000;
+pub const MAX_LABELS: usize = 20;
+pub const MAX_LABEL_CHARS: usize = 64;
+/// Сколько событий одного заказа держим в памяти.
+pub const MAX_HISTORY_PER_ORDER: usize = 64;
+/// Версия формата конверта: неизвестную не угадываем, а отвергаем.
+pub const ENVELOPE_VERSION: u8 = 1;
+/// Сколько событий согласны принять в хвосте. Подписывать и проверять
+/// тысячу событий из одного письма — работа по чужой указке.
+pub const MAX_CHAIN_EVENTS: usize = 32;
+
 /// Конверт заказа: само событие плюс хвост цепочки, чтобы получатель мог
 /// дошить пропущенное, не запрашивая историю отдельным каналом.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -414,48 +461,75 @@ pub struct OrderEnvelope {
     /// продавца поверить на слово: в событии была только строка provider_ref.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receipt: Option<social_receipt::SignedPaymentReceipt>,
+    /// Грант сотрудника, если статус двигает не сам продавец, а его команда.
+    /// Без гранта вторая сторона видела бы событие от незнакомого ключа и не
+    /// могла бы отличить сотрудника от подделки.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor_grant: Option<social_staff::SignedStaffGrant>,
 }
 
-/// Собрать конверт: последние `limit` событий цепочки перед `event`.
+/// Собрать конверт: хвост цепочки обрезается до `limit` перед событием.
 pub fn envelope_json(
+    event: SignedOrderEvent,
     chain: &[SignedOrderEvent],
-    event: &SignedOrderEvent,
-    receipt: Option<&social_receipt::SignedPaymentReceipt>,
+    receipt: Option<social_receipt::SignedPaymentReceipt>,
+    actor_grant: Option<social_staff::SignedStaffGrant>,
     limit: usize,
 ) -> Result<String, OrderError> {
     let start = chain.len().saturating_sub(limit);
     let envelope = OrderEnvelope {
         v: 1,
-        event: event.clone(),
+        event,
         chain: chain[start..].to_vec(),
-        receipt: receipt.cloned(),
+        receipt,
+        actor_grant,
     };
     serde_json::to_string(&envelope).map_err(|e| OrderError::Canonical(e.to_string()))
 }
 
+/// Разобранный конверт: всё, что пришло, в одном значении.
+#[derive(Clone, Debug)]
+pub struct ParsedOrderWire {
+    pub chain: Vec<SignedOrderEvent>,
+    pub event: SignedOrderEvent,
+    pub receipt: Option<social_receipt::SignedPaymentReceipt>,
+    pub actor_grant: Option<social_staff::SignedStaffGrant>,
+}
+
 /// Разобрать конверт в любом из двух видов: с хвостом цепочки и старый
 /// (голое событие). Обе формы проверяются по подписи до возврата.
-pub fn parse_wire_json(
-    plaintext: &str,
-) -> Result<
-    (
-        Vec<SignedOrderEvent>,
-        SignedOrderEvent,
-        Option<social_receipt::SignedPaymentReceipt>,
-    ),
-    OrderError,
-> {
+pub fn parse_wire_json(plaintext: &str) -> Result<ParsedOrderWire, OrderError> {
     if let Ok(envelope) = serde_json::from_str::<OrderEnvelope>(plaintext) {
+        if envelope.v != ENVELOPE_VERSION {
+            return Err(OrderError::InvalidVersion(envelope.v));
+        }
+        if envelope.chain.len() > MAX_CHAIN_EVENTS {
+            return Err(OrderError::ChainTooLong(envelope.chain.len()));
+        }
         for event in &envelope.chain {
             event.verify()?;
+            // Конверт не имеет права «подарить» события другого заказа.
+            if event.event.order_id != envelope.event.event.order_id {
+                return Err(OrderError::WrongChainOrder);
+            }
         }
         envelope.event.verify()?;
-        // Подпись провайдера здесь не проверяется: доверенный ключ провайдера
+        // Подпись провайдера и грант здесь не проверяются: доверенные ключи
         // знает приложение, а не формат конверта.
-        return Ok((envelope.chain, envelope.event, envelope.receipt));
+        return Ok(ParsedOrderWire {
+            chain: envelope.chain,
+            event: envelope.event,
+            receipt: envelope.receipt,
+            actor_grant: envelope.actor_grant,
+        });
     }
     let event = parse_envelope_json(plaintext)?;
-    Ok((Vec::new(), event, None))
+    Ok(ParsedOrderWire {
+        chain: Vec::new(),
+        event,
+        receipt: None,
+        actor_grant: None,
+    })
 }
 
 /// Разобрать конверт заказа и проверить его до доменного приёма.
@@ -784,22 +858,115 @@ mod tests {
         let chain = vec![request.clone()];
 
         // Новая форма: событие + хвост.
-        let wire = envelope_json(&chain, &request, None, CHAIN_TAIL_LIMIT).unwrap();
-        let (parsed_chain, parsed, parsed_receipt) = parse_wire_json(&wire).unwrap();
-        assert!(parsed_receipt.is_none());
-        assert_eq!(parsed_chain.len(), 1);
-        assert_eq!(parsed.id(), request.id());
+        let wire = envelope_json(request.clone(), &chain, None, None, CHAIN_TAIL_LIMIT).unwrap();
+        let parsed = parse_wire_json(&wire).unwrap();
+        assert!(parsed.receipt.is_none());
+        assert!(parsed.actor_grant.is_none());
+        assert_eq!(parsed.chain.len(), 1);
+        assert_eq!(parsed.event.id(), request.id());
 
         // Старая форма (голое событие) остаётся совместимой.
         let bare = serde_json::to_string(&request).unwrap();
-        let (empty_chain, parsed, _) = parse_wire_json(&bare).unwrap();
-        assert!(empty_chain.is_empty());
-        assert_eq!(parsed.id(), request.id());
+        let parsed = parse_wire_json(&bare).unwrap();
+        assert!(parsed.chain.is_empty());
+        assert_eq!(parsed.event.id(), request.id());
 
         // Подмена в хвосте ломает подпись — конверт целиком не проходит.
         let mut tampered = chain.clone();
         tampered[0].event.note = Some("подмена".into());
-        let wire = envelope_json(&tampered, &request, None, CHAIN_TAIL_LIMIT).unwrap();
+        let wire = envelope_json(request.clone(), &tampered, None, None, CHAIN_TAIL_LIMIT).unwrap();
         assert!(parse_wire_json(&wire).is_err());
+    }
+
+    /// Пределы содержимого: событие приходит от второй стороны, и без них
+    /// один конверт раздувает снимок и очередь.
+    #[test]
+    fn oversized_events_are_rejected_before_signature_work() {
+        let seed = "0100000000000000000000000000000000000000000000000000000000000000";
+        let author = Author::from_public_key_hex(
+            &social_model::post::public_key_hex(seed).unwrap(),
+        )
+        .unwrap();
+
+        let many = vec![OrderItem { sku: "x".into(), quantity: 1 }; MAX_ITEMS + 1];
+        let err = OrderEventV1::request(author.clone(), None, 1_000, many, None, None)
+            .unwrap()
+            .sign(seed)
+            .unwrap()
+            .verify()
+            .unwrap_err();
+        assert!(matches!(err, OrderError::TooManyItems(_)), "{err}");
+
+        let long_note = "я".repeat(MAX_NOTE_CHARS + 1);
+        let event = OrderEventV1::request(
+            author.clone(),
+            None,
+            1_000,
+            vec![OrderItem { sku: "x".into(), quantity: 1 }],
+            None,
+            Some(long_note),
+        )
+        .unwrap()
+        .sign(seed)
+        .unwrap();
+        assert!(matches!(event.verify(), Err(OrderError::NoteTooLong(_))));
+
+        let labels = vec!["a".repeat(MAX_LABEL_CHARS + 1)];
+        let order_id = "ab".repeat(32);
+        let event = OrderEventV1::accept(author.clone(), order_id, 1_000, labels, None, "cd".repeat(32))
+            .unwrap()
+            .sign(seed)
+            .unwrap();
+        assert!(matches!(event.verify(), Err(OrderError::LabelTooLong(_))));
+    }
+
+    /// Конверт неизвестной версии не угадываем, а отвергаем; хвост из чужого
+    /// заказа не дарит события этому заказу.
+    #[test]
+    fn envelope_version_and_chain_owner_are_enforced() {
+        let seed = "0100000000000000000000000000000000000000000000000000000000000000";
+        let author = Author::from_public_key_hex(
+            &social_model::post::public_key_hex(seed).unwrap(),
+        )
+        .unwrap();
+        let first = OrderEventV1::request(
+            author.clone(),
+            None,
+            1_000,
+            vec![OrderItem { sku: "a".into(), quantity: 1 }],
+            None,
+            None,
+        )
+        .unwrap()
+        .sign(seed)
+        .unwrap();
+        let other = OrderEventV1::request(
+            author,
+            None,
+            2_000,
+            vec![OrderItem { sku: "b".into(), quantity: 1 }],
+            None,
+            None,
+        )
+        .unwrap()
+        .sign(seed)
+        .unwrap();
+
+        let mut envelope: OrderEnvelope = serde_json::from_str(
+            &envelope_json(first.clone(), &[], None, None, CHAIN_TAIL_LIMIT).unwrap(),
+        )
+        .unwrap();
+        envelope.v = 2;
+        let json = serde_json::to_string(&envelope).unwrap();
+        assert!(matches!(parse_wire_json(&json), Err(OrderError::InvalidVersion(2))));
+
+        let json = envelope_json(first.clone(), &[other], None, None, CHAIN_TAIL_LIMIT).unwrap();
+        assert!(matches!(parse_wire_json(&json), Err(OrderError::WrongChainOrder)));
+
+        // Хвост длиннее предела отвергается до верификации: иначе один
+        // конверт заставит проверять тысячи подписей.
+        let long_chain = vec![first.clone(); MAX_CHAIN_EVENTS + 1];
+        let json = envelope_json(first.clone(), &long_chain, None, None, MAX_CHAIN_EVENTS + 1).unwrap();
+        assert!(matches!(parse_wire_json(&json), Err(OrderError::ChainTooLong(_))));
     }
 }

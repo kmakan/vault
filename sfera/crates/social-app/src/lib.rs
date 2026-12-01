@@ -94,6 +94,13 @@ struct SealedDiscussion {
 }
 
 /// Сборка приложения. Ничего не шифрует и не решает — только держит порты.
+/// Сколько квитанций держим в книге.
+pub const MAX_RECEIPTS: usize = 200;
+
+/// Сколько заказов держим в очереди. Заявку создаёт вторая сторона, поэтому
+/// без предела один контакт заполняет память устройства своими заказами.
+pub const MAX_ORDERS: usize = 1_000;
+
 pub struct SferaApp {
     identity: Identity,
     feed: Feed,
@@ -1017,6 +1024,88 @@ impl SferaApp {
             .or_else(|| history.first().and_then(|event| event.event.to.clone()))
     }
 
+    /// Свой действующий грант сотрудника (если я не владелец): он поедет в
+    /// конверте, чтобы вторая сторона проверила мою роль ключом владельца.
+    #[must_use]
+    pub fn own_staff_grant(&self) -> Option<social_staff::SignedStaffGrant> {
+        let me = self.identity.fingerprint();
+        self.staff
+            .snapshot()
+            .into_iter()
+            .find(|grant| {
+                grant.grant.staff_fp == me.as_str() && !grant.grant.revoked
+            })
+    }
+
+    /// Автор события — не продавец и не покупатель, то есть сотрудник.
+    fn order_actor_is_staff(&self, signed: &social_orders::SignedOrderEvent) -> bool {
+        let Some((client, Some(seller))) = self.order_roles(&signed.event.order_id) else {
+            return false;
+        };
+        let author = &signed.event.author.fp;
+        !author.same(&client) && !author.same(&seller)
+    }
+
+    /// Единая проверка автора: сотрудник без гранта — подделка.
+    pub fn verify_order_actor(
+        &self,
+        signed: &social_orders::SignedOrderEvent,
+        grant: &social_staff::SignedStaffGrant,
+    ) -> Result<(), AppError> {
+        if self.order_actor_is_staff(signed) {
+            self.verify_order_actor_grant(signed, grant)?;
+        }
+        Ok(())
+    }
+
+    /// Грант сотрудника: подпись владельца, тот же сотрудник, роль даёт право
+    /// именно на этот шаг. Ключ владельца берём из адресной книги, а не из
+    /// конверта — иначе сотрудник подписал бы сам себя.
+    fn verify_order_actor_grant(
+        &self,
+        signed: &social_orders::SignedOrderEvent,
+        grant: &social_staff::SignedStaffGrant,
+    ) -> Result<(), AppError> {
+        let Some((_, Some(seller_fp))) = self.order_roles(&signed.event.order_id) else {
+            return Err(AppError::Canonical("order chain: no seller".into()));
+        };
+        let owner = self
+            .peers
+            .iter()
+            .find(|peer| peer.fp.same(&seller_fp) && !peer.pub_key.trim().is_empty())
+            .and_then(|peer| Author::from_public_key_hex(&peer.pub_key).ok())
+            .ok_or_else(|| {
+                AppError::Canonical(format!(
+                    "order actor: seller {seller_fp} is not linked with a public key"
+                ))
+            })?;
+        grant
+            .verify_for_owner(&owner)
+            .map_err(|e| AppError::Canonical(format!("order actor grant: {e}")))?;
+        if grant.grant.revoked {
+            return Err(AppError::Canonical("order actor grant: revoked".into()));
+        }
+        if grant.grant.staff_fp != signed.event.author.fp.as_str() {
+            return Err(AppError::Canonical(
+                "order actor grant: belongs to another person".into(),
+            ));
+        }
+        let allowed = match signed.event.status {
+            social_orders::OrderStatus::Accepted => grant.grant.role.can_accept_orders(),
+            social_orders::OrderStatus::Invoiced => grant.grant.role.can_invoice(),
+            social_orders::OrderStatus::Fulfilled => grant.grant.role.can_fulfill(),
+            social_orders::OrderStatus::Cancelled => grant.grant.role.can_cancel(),
+            social_orders::OrderStatus::Requested | social_orders::OrderStatus::Paid => false,
+        };
+        if !allowed {
+            return Err(AppError::Canonical(format!(
+                "order actor grant: role cannot {:?}",
+                signed.event.status
+            )));
+        }
+        Ok(())
+    }
+
     /// Тот же автор-контроль для СВОИХ действий: правило приёма не должно
     /// отличаться от правила создания, иначе покупатель запишет «выполнено»
     /// у себя и удивится отказу второй стороны.
@@ -1025,9 +1114,10 @@ impl SferaApp {
         let roles = self
             .order_roles(order_id)
             .ok_or_else(|| AppError::Canonical("order chain: no request".into()))?;
+        // Шаг продавца делает не клиент: владелец или его сотрудник, чьи права
+        // уже проверил `require_order_right` книгой владельца.
         let allowed = match roles.1 {
-            Some(seller) => seller.same(me),
-            // Продавца ещё нет: личная продажа одним ключом — обе стороны свои.
+            Some(_) => !roles.0.same(me),
             None => true,
         };
         if allowed {
@@ -1114,10 +1204,15 @@ impl SferaApp {
         } else {
             None
         };
+        // Если статус двигает сотрудник, его грант едет с событием: вторая
+        // сторона иначе видит незнакомый ключ и не может отличить сотрудника
+        // от подделки.
+        let actor_grant = self.own_staff_grant();
         let payload = social_orders::envelope_json(
+            event.clone(),
             &chain,
-            &event,
-            receipt.as_ref(),
+            receipt.clone(),
+            actor_grant,
             social_orders::CHAIN_TAIL_LIMIT,
         )
         .map_err(|e| AppError::Canonical(e.to_string()))?;
@@ -1178,8 +1273,18 @@ impl SferaApp {
             recipient_pq_seed_hex,
         )
         .map_err(|e| AppError::Canonical(e.to_string()))?;
-        let (chain, signed, receipt) = social_orders::parse_wire_json(&plaintext)
+        let wire = social_orders::parse_wire_json(&plaintext)
             .map_err(|e| AppError::Canonical(format!("order envelope: {e}")))?;
+        let (chain, signed, receipt) = (wire.chain, wire.event, wire.receipt);
+        // Автор не продавец — значит это его команда, и права доказывает грант
+        // владельца, а не самоподпись сотрудника. Без гранта такое событие
+        // отвергается: незнакомый ключ не двигает чужой заказ.
+        if self.order_actor_is_staff(&signed) {
+            let grant = wire.actor_grant.as_ref().ok_or_else(|| {
+                AppError::Canonical("order actor: staff event without a grant".into())
+            })?;
+            self.verify_order_actor_grant(&signed, grant)?;
+        }
         // Хвост применяем в порядке цепочки: каждое событие проходит те же
         // проверки, что и одиночное, а уже известные дают Duplicate.
         for event in chain {
@@ -1282,6 +1387,22 @@ impl SferaApp {
                         signed.event.status
                     )));
                 }
+            }
+        }
+        // Новый заказ — а не очередное событие уже известного — не должен
+        // упираться в предел: предел защищает память от чужого потока заявок.
+        if self.orders.latest(&order_id).is_none() {
+            let known_orders = self
+                .orders
+                .snapshot()
+                .iter()
+                .map(|event| event.event.order_id.clone())
+                .collect::<std::collections::BTreeSet<_>>()
+                .len();
+            if known_orders >= MAX_ORDERS {
+                return Err(AppError::Canonical(
+                    "order queue is full: new orders are not accepted".into(),
+                ));
             }
         }
         let status = signed.event.status;
@@ -1501,7 +1622,7 @@ impl SferaApp {
         {
             return true;
         }
-        self.receipts.push(receipt);
+        self.store_receipt(receipt);
         self.log_action(
             "order.receipt.accepted",
             order_id,
@@ -1528,6 +1649,17 @@ impl SferaApp {
             );
         }
         accepted
+    }
+
+    /// Положить проверенную квитанцию в книгу. Книга ограничена: квитанции
+    /// приходят от второй стороны, и без предела одна серия платежей вытесняет
+    /// память устройства.
+    fn store_receipt(&mut self, receipt: social_receipt::SignedPaymentReceipt) {
+        self.receipts.push(receipt);
+        if self.receipts.len() > MAX_RECEIPTS {
+            let excess = self.receipts.len() - MAX_RECEIPTS;
+            self.receipts.drain(0..excess);
+        }
     }
 
     /// Сумма и продавец по последнему счёту заказа.

@@ -256,16 +256,21 @@ impl SferaState {
             }
             // Событие заказа приходит тем же адресным конвертом. Без этой
             // ветки его пытались бы принять как профиль и теряли бы.
-            if let Ok((chain, order, receipt)) = social_orders::parse_wire_json(&plaintext) {
+            if let Ok(wire) = social_orders::parse_wire_json(&plaintext) {
                 // Хвост цепочки применяем первым: иначе событие с пропущенным
                 // предшественником отклонилось бы, хотя хвост пришёл рядом.
-                for event in chain {
+                for event in wire.chain {
                     app.receive_order_event(event)?;
                 }
-                let (_, outcome) = app.receive_order_event(order)?;
+                let (_, outcome) = app.receive_order_event(wire.event.clone())?;
+                // Грант сотрудника проверяется тем же правилом, что в приёме
+                // конверта: без него событие от незнакомого ключа — подделка.
+                if let Some(grant) = wire.actor_grant.as_ref() {
+                    app.verify_order_actor(&wire.event, grant)?;
+                }
                 // Квитанция ложится в книгу только с доверенным ключом
                 // провайдера; без него событие всё равно принимается.
-                if let Some(receipt) = receipt {
+                if let Some(receipt) = wire.receipt {
                     app.accept_payment_receipt_logged(receipt);
                 }
                 if outcome == social_discussion::EventOutcome::Inserted {

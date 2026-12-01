@@ -10,6 +10,8 @@ description = "Vault Sfera: заявки, заказы, брони и CRM-lite �
 social-model = { path = "../social-model" }
 # Квитанция провайдера едет в том же конверте, что и событие оплаты.
 social-receipt = { path = "../social-receipt" }
+# Грант сотрудника едет в конверте, чтобы вторая сторона проверила роль.
+social-staff = { path = "../social-staff" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

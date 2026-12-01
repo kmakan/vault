@@ -19,6 +19,10 @@ use sha2::{Digest, Sha256};
 use social_model::{post as signing, Author, Fingerprint, FORMAT_VERSION};
 
 /// Домен подписи квитанции. Не менять без мажорной версии.
+pub const MAX_PROVIDER_REF_CHARS: usize = 128;
+pub const MAX_ID_CHARS: usize = 128;
+pub const MAX_FP_CHARS: usize = 128;
+
 pub const RECEIPT_DOMAIN: &[u8] = b"sfera-payment-receipt:v1\0";
 /// Тип конверта квитанции.
 pub const RECEIPT_KIND: &str = "social_payment_receipt";
@@ -44,6 +48,8 @@ pub enum ReceiptError {
     SellerMismatch,
     /// Сумма квитанции не совпадает со счётом.
     AmountMismatch { invoiced: u64, paid: u64 },
+    /// Поле, приходящее от второй стороны, длиннее предела.
+    FieldTooLong(&'static str),
 }
 
 impl std::fmt::Display for ReceiptError {
@@ -58,6 +64,7 @@ impl std::fmt::Display for ReceiptError {
             Self::BadCurrency(c) => write!(f, "unsupported currency {c}"),
             Self::EmptyIssuer => f.write_str("receipt issuer must not be empty"),
             Self::Sign(e) => write!(f, "cannot sign receipt: {e}"),
+            Self::FieldTooLong(field) => write!(f, "receipt field is too long: {field}"),
             Self::NotProvider => f.write_str("receipt was not issued by the expected provider"),
             Self::InvalidSignature => f.write_str("receipt signature does not match"),
             Self::OrderMismatch => f.write_str("receipt belongs to another order"),
@@ -134,6 +141,17 @@ impl PaymentReceiptV1 {
         }
         if self.provider_ref.trim().is_empty() {
             return Err(ReceiptError::EmptyProviderRef);
+        }
+        // Квитанцию присылает вторая сторона: без пределов одна строка на
+        // мегабайт раздувает снимок и книгу квитанций.
+        if self.provider_ref.chars().count() > MAX_PROVIDER_REF_CHARS {
+            return Err(ReceiptError::FieldTooLong("provider_ref"));
+        }
+        if self.order_id.chars().count() > MAX_ID_CHARS {
+            return Err(ReceiptError::FieldTooLong("order_id"));
+        }
+        if self.seller_fp.chars().count() > MAX_FP_CHARS {
+            return Err(ReceiptError::FieldTooLong("seller_fp"));
         }
         if self.amount_kopecks == 0 {
             return Err(ReceiptError::ZeroAmount);
@@ -354,5 +372,35 @@ mod tests {
         let mut other = receipt();
         other.receipt.provider_ref = "yookassa-43".into();
         assert_ne!(a, other.receipt.receipt_id());
+    }
+
+    /// Квитанция приходит от второй стороны: длинные поля отвергаются до
+    /// подписи и до попадания в книгу.
+    #[test]
+    fn oversized_receipt_fields_are_rejected() {
+        let long_ref = "y".repeat(MAX_PROVIDER_REF_CHARS + 1);
+        let err = PaymentReceiptV1::new(
+            "ab".repeat(32),
+            seller_fp().as_str(),
+            long_ref,
+            100,
+            DEFAULT_CURRENCY,
+            1,
+            author(PROVIDER_SEED),
+        )
+        .unwrap_err();
+        assert!(matches!(err, ReceiptError::FieldTooLong("provider_ref")), "{err}");
+
+        let err = PaymentReceiptV1::new(
+            "x".repeat(MAX_ID_CHARS + 1),
+            seller_fp().as_str(),
+            "ref-1",
+            100,
+            DEFAULT_CURRENCY,
+            1,
+            author(PROVIDER_SEED),
+        )
+        .unwrap_err();
+        assert!(matches!(err, ReceiptError::FieldTooLong("order_id")), "{err}");
     }
 }
