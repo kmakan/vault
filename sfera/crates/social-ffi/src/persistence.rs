@@ -49,6 +49,9 @@ struct Stored {
     /// Отчёты о доставке: счётчики всегда, отпечатки — только при согласии.
     #[serde(default)]
     delivery_reports: Vec<social_app::DeliveryReport>,
+    /// Шаблоны автоответа CRM: правятся человеком, живут с книгой заказов.
+    #[serde(default)]
+    auto_replies: Vec<social_app::AutoReplyRule>,
 }
 
 fn path(keys_dir: &Path) -> PathBuf { keys_dir.join(FILE) }
@@ -129,6 +132,7 @@ pub fn load_discussion_at(keys_dir: &Path, app: &mut SferaApp) -> Result<(), App
     app.set_require_receipt(stored.require_receipt);
     app.set_delivery_analytics(stored.delivery_detailed);
     app.restore_delivery_reports(stored.delivery_reports);
+    app.restore_auto_replies(stored.auto_replies);
     Ok(())
 }
 
@@ -149,6 +153,7 @@ pub fn save_at(
     require_receipt: bool,
     delivery_detailed: bool,
     delivery_reports: Vec<social_app::DeliveryReport>,
+    auto_replies: &[social_app::AutoReplyRule],
 ) -> Result<(), AppError> {
     std::fs::create_dir_all(keys_dir).map_err(|e| AppError::Canonical(e.to_string()))?;
     let path = path(keys_dir);
@@ -169,6 +174,7 @@ pub fn save_at(
         require_receipt,
         delivery_detailed,
         delivery_reports,
+        auto_replies: auto_replies.to_vec(),
     })
     .map_err(|e| AppError::Canonical(e.to_string()))?;
     let mut file = std::fs::File::create(&tmp).map_err(|e| AppError::Canonical(e.to_string()))?;

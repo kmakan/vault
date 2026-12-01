@@ -22,6 +22,7 @@ mod profile_receive;
 mod discussion;
 mod post_delivery;
 mod delivery_report;
+mod order_crm;
 use social_sync::{ingest, DrainReport, Outbox, Quota, QuotaError, RetryPolicy};
 use storage_api::BlobStore;
 
@@ -36,6 +37,7 @@ pub use social_profile::{AvatarRef, ProfileLink, SignedProfile};
 pub use social_profile::UpsertOutcome as ProfileUpsertOutcome;
 pub use social_rights::{Access, Audience, Role};
 pub use delivery_report::{DeliveryBook, DeliveryKind, DeliveryReport, RecipientOutcome, RecipientStatus};
+pub use order_crm::{AutoReplyRule, OrderCrm};
 pub use social_sync::{OutboxItem, SyncReport};
 pub use storage_api::{StoreCaps, StoreKind};
 
@@ -109,6 +111,7 @@ pub struct SferaApp {
     link_device_cert: Option<social_device::DeviceCert>,
     business_card: Option<social_business::SignedBusinessCard>,
     orders: social_orders::OrderQueue,
+    crm: OrderCrm,
     staff: social_staff::StaffBook,
     audit: Vec<social_staff::SignedAuditEntry>,
     receipts: Vec<social_receipt::SignedPaymentReceipt>,
@@ -159,6 +162,7 @@ impl SferaApp {
             link_device_cert: None,
             business_card: None,
             orders: social_orders::OrderQueue::new(),
+            crm: OrderCrm::new(),
             staff: social_staff::StaffBook::new(),
             audit: Vec::new(),
             receipts: Vec::new(),
@@ -1107,6 +1111,9 @@ impl SferaApp {
     ) -> Result<social_orders::SignedOrderEvent, AppError> {
         self.require_order_right(social_staff::StaffAction::AcceptOrder)?;
         self.require_transition(&order_id, social_orders::OrderStatus::Accepted)?;
+        // Текст автоответа выбирает правило, а не UI: явный текст человека
+        // побеждает, иначе — шаблон метки, иначе — шаблон без меток.
+        let auto_reply = self.crm.resolve(&labels, auto_reply);
         let prev = self
             .orders
             .latest(&order_id)
@@ -1429,6 +1436,29 @@ impl SferaApp {
     /// Заявки по метке.
     pub fn orders_by_label(&self, label: &str) -> Vec<&social_orders::SignedOrderEvent> {
         self.orders.by_label(label)
+    }
+
+    /// Шаблон автоответа: `None` — заказы без меток.
+    pub fn set_auto_reply(&mut self, label: Option<String>, text: impl Into<String>) {
+        self.crm.set(label, text);
+    }
+
+    #[must_use]
+    pub fn auto_reply_rules(&self) -> &[AutoReplyRule] {
+        self.crm.rules()
+    }
+
+    pub fn clear_auto_replies(&mut self) {
+        self.crm.clear();
+    }
+
+    /// Восстановить шаблоны из снимка: через `set`, чтобы пустые и дубли
+    /// из старого файла не воскресали.
+    pub fn restore_auto_replies(&mut self, rules: impl IntoIterator<Item = AutoReplyRule>) {
+        self.crm.clear();
+        for rule in rules {
+            self.crm.set(rule.label, rule.text);
+        }
     }
 
     /// Заявки по статусу.

@@ -56,6 +56,8 @@ export const COMMANDS = Object.freeze({
   deliveryEnabled: 'social_delivery_enabled',
   orderDeliver: 'social_order_deliver',
   orderReceive: 'social_order_receive',
+  orderAutoReplySet: 'social_order_auto_reply_set',
+  orderAutoReplies: 'social_order_auto_replies',
   orderFulfill: 'social_order_fulfill',
   orderCancel: 'social_order_cancel',
   orderList: 'social_order_list',
@@ -318,6 +320,14 @@ export function createBridge(invoke) {
         recipientX25519PrivateHex,
         recipientPqSeedHex,
       });
+    },
+
+    orderAutoReplySet(label, text) {
+      return invoke(COMMANDS.orderAutoReplySet, { label, text });
+    },
+
+    orderAutoReplies() {
+      return invoke(COMMANDS.orderAutoReplies);
     },
 
     orderFulfill(orderId, ts) {

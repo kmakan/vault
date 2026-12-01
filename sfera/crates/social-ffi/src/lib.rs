@@ -154,6 +154,7 @@ impl SferaState {
             app.require_receipt_enabled(),
             app.delivery_analytics_enabled(),
             app.delivery_snapshot(),
+            app.auto_reply_rules(),
         )
         .map_err(CommandError::from)
     }
@@ -3158,6 +3159,49 @@ fn social_order_receive(
     })
 }
 
+/// Шаблон автоответа CRM: `label = None` — для заказов без меток.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AutoReplyRuleDto {
+    pub label: Option<String>,
+    pub text: String,
+}
+
+#[tauri::command]
+fn social_order_auto_reply_set(
+    state: tauri::State<'_, SferaState>,
+    label: Option<String>,
+    text: String,
+) -> Result<Vec<AutoReplyRuleDto>, CommandError> {
+    state.call(|app| {
+        app.set_auto_reply(label, text);
+        // Шаблон — настройка человека: если диск отказал, команда возвращает
+        // ошибку, а не показывает сохранённым то, что пропадёт после рестарта.
+        state.persist_received_profiles(app)?;
+        Ok(app
+            .auto_reply_rules()
+            .iter()
+            .map(|rule| AutoReplyRuleDto {
+                label: rule.label.clone(),
+                text: rule.text.clone(),
+            })
+            .collect())
+    })
+}
+
+#[tauri::command]
+fn social_order_auto_replies(state: tauri::State<'_, SferaState>) -> Result<Vec<AutoReplyRuleDto>, CommandError> {
+    state.call(|app| {
+        Ok(app
+            .auto_reply_rules()
+            .iter()
+            .map(|rule| AutoReplyRuleDto {
+                label: rule.label.clone(),
+                text: rule.text.clone(),
+            })
+            .collect())
+    })
+}
+
 #[tauri::command]
 fn social_delivery_set_detailed(
     state: tauri::State<'_, SferaState>,
@@ -3694,6 +3738,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_delivery_enabled,
         social_order_deliver,
         social_order_receive,
+        social_order_auto_reply_set,
+        social_order_auto_replies,
     ]
 }
 
@@ -4529,7 +4575,7 @@ mod tests {
             ).unwrap(),
         ).unwrap();
         st.call(|app| { app.receive_profile(signed.clone())?; Ok(()) }).unwrap();
-        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false, false, vec![]).unwrap();
+        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false, false, vec![], &[]).unwrap();
         assert!(dir.path().join(persistence::FILE).exists());
 
         let restored = SferaState::new(
@@ -4819,6 +4865,55 @@ mod tests {
         assert_eq!(r.unwrap_err().code, "panic");
     }
 
+    /// Шаблон автоответа — настройка, которая переживает рестарт.
+    /// Иначе «включил автоответ» тихо отключается после перезапуска.
+    #[test]
+    fn auto_reply_templates_survive_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed(SEED).unwrap(),
+                Arc::new(LocalStore::new(dir.path().join("blobs")).unwrap()),
+                RetryPolicy::default(),
+                Quota::new(60, 10_000, 10, 0),
+            ),
+            None,
+        )
+        .with_keys_dir(dir.path().to_path_buf());
+
+        state
+            .call(|app| {
+                app.set_auto_reply(None, "принят");
+                app.set_auto_reply(Some("торт".into()), "торт в работе");
+                Ok(())
+            })
+            .unwrap();
+        state.call(|app| state.persist_received_profiles(app)).unwrap();
+
+        let restored = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed(SEED).unwrap(),
+                Arc::new(LocalStore::new(dir.path().join("blobs2")).unwrap()),
+                RetryPolicy::default(),
+                Quota::new(60, 10_000, 10, 0),
+            ),
+            None,
+        )
+        .with_keys_dir(dir.path().to_path_buf())
+        .load_received_profiles()
+        .unwrap();
+
+        let rules = restored.call(|app| Ok(app.auto_reply_rules().to_vec())).unwrap();
+        assert_eq!(rules.len(), 2);
+        assert_eq!(
+            restored
+                .call(|app| Ok(app.auto_reply_rules().first().and_then(|r| r.label.clone())))
+                .unwrap(),
+            None,
+            "запасной шаблон на месте"
+        );
+    }
+
     /// Общий inbox обязан распознавать конверт заказа. Иначе событие
     /// проваливается в приём профиля и теряется с чужой ошибкой.
     #[test]
@@ -4965,6 +5060,7 @@ mod tests {
             app.require_receipt_enabled(),
             app.delivery_analytics_enabled(),
             app.delivery_snapshot(),
+            app.auto_reply_rules(),
         )
         .unwrap();
 

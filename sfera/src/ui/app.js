@@ -483,6 +483,19 @@ export function createAppState({
       return report;
     },
 
+    // Шаблон автоответа CRM. Текст выбирает ядро: явный текст человека
+    // побеждает шаблон, иначе берётся шаблон метки, иначе — без меток.
+    async setAutoReply(label, text) {
+      const rules = await bridge.orderAutoReplySet(label, text);
+      this.autoReplies = rules;
+      return rules;
+    },
+
+    async loadAutoReplies() {
+      this.autoReplies = await bridge.orderAutoReplies();
+      return this.autoReplies;
+    },
+
     // Принять событие заказа из конверта: подпись и место в цепочке проверяет
     // ядро, JS передаёт только конверт и адресные ключи получателя.
     async receiveOrder(envelopeJson, recipientX25519PrivateHex, recipientPqSeedHex) {
