@@ -3026,6 +3026,29 @@ fn receipt_dto(signed: &social_receipt::SignedPaymentReceipt) -> ReceiptDto {
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StaffSeatsDto {
+    pub v: u8,
+    pub limit: usize,
+    pub active: usize,
+    pub available: usize,
+}
+
+#[tauri::command]
+fn social_staff_seats(
+    state: tauri::State<'_, SferaState>,
+) -> Result<StaffSeatsDto, CommandError> {
+    state.call(|app| {
+        let active = app.staff_active().len();
+        Ok(StaffSeatsDto {
+            v: API_VERSION,
+            limit: social_staff::SEAT_LIMIT,
+            active,
+            available: social_staff::SEAT_LIMIT.saturating_sub(active),
+        })
+    })
+}
+
 #[tauri::command]
 fn social_order_attach_receipt(
     state: tauri::State<'_, SferaState>,
@@ -3538,6 +3561,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_staff_revoke,
         social_staff_list,
         social_staff_role,
+        social_staff_seats,
         social_audit_log,
     ]
 }

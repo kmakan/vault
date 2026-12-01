@@ -23,6 +23,8 @@ pub const AUDIT_DOMAIN: &[u8] = b"sfera-staff-audit:v1\0";
 pub const STAFF_KIND: &str = "social_staff_grant";
 /// Тип конверта аудита.
 pub const AUDIT_KIND: &str = "social_staff_audit";
+/// Предел мест в команде — граница книги, а не платный гейт.
+pub const SEAT_LIMIT: usize = 10;
 
 /// Роль сотрудника. Порядок прав — от большего к меньшему.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

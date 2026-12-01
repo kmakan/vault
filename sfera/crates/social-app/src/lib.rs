@@ -1277,6 +1277,16 @@ impl SferaApp {
         ts: u64,
     ) -> Result<social_staff::SignedStaffGrant, AppError> {
         self.require_order_right(social_staff::StaffAction::ManageStaff)?;
+        // Предел мест: не платный гейт (P1 обещает бесплатные операции), а
+        // граница книги, чтобы «команда» не превращалась в бесконечный список.
+        // Повторное назначение уже действующего сотрудника место не тратит.
+        let already_active = self.staff.active().iter().any(|(fp, _)| fp == staff_fp);
+        if !already_active && self.staff.active().len() >= social_staff::SEAT_LIMIT {
+            return Err(AppError::Canonical(format!(
+                "staff seat limit reached ({})",
+                social_staff::SEAT_LIMIT
+            )));
+        }
         let grant = social_staff::StaffGrantV1::grant(
             self.identity.fingerprint().clone(),
             social_model::Fingerprint::from_str(staff_fp),

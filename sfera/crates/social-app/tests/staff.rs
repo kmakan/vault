@@ -195,6 +195,39 @@ fn forged_grant_is_rejected_on_restore() {
     );
 }
 
+/// Места в команде ограничены, но повторное назначение место не тратит,
+/// а отзыв освобождает.
+#[test]
+fn staff_seats_are_bounded() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut owner = app(OWNER_SEED, dir.path());
+    for i in 0..social_staff::SEAT_LIMIT {
+        let seed = format!("{:02x}", i + 16).repeat(32);
+        owner
+            .grant_staff(&fp(&seed), StaffRole::Support, None, 900 + i as u64)
+            .unwrap_or_else(|e| panic!("seat {i} must be grantable: {e:?}"));
+    }
+    assert_eq!(owner.staff_active().len(), social_staff::SEAT_LIMIT);
+
+    // Сверх предела — отказ.
+    let extra = format!("{:02x}", 200).repeat(32);
+    assert!(owner
+        .grant_staff(&fp(&extra), StaffRole::Support, None, 2_000)
+        .is_err());
+
+    // Повторное назначение уже действующего сотрудника место не тратит.
+    let first = format!("{:02x}", 16).repeat(32);
+    assert!(owner
+        .grant_staff(&fp(&first), StaffRole::Manager, None, 2_100)
+        .is_ok());
+
+    // Отзыв освобождает место.
+    owner.revoke_staff(&fp(&first), 2_200).unwrap();
+    assert!(owner
+        .grant_staff(&fp(&extra), StaffRole::Support, None, 2_300)
+        .is_ok());
+}
+
 /// Чужой не может выдать роль в этом бизнесе: подпись проверяется
 /// против владельца, а не против поля `owner_fp` из конверта.
 #[test]
