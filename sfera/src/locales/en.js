@@ -293,6 +293,7 @@ export default {
   order_status_cancelled: 'Cancelled',
   order_labels: 'Labels',
   order_note: 'Comment',
+  order_auto_reply: 'Seller reply',
   order_slot: 'Booking',
   order_accept: 'Accept request',
   order_accept_hint: 'Labels go to the CRM queue; the auto-reply is sent to the client when set.',

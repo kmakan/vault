@@ -293,6 +293,7 @@ export default {
   order_status_cancelled: '已取消',
   order_labels: '标签',
   order_note: '备注',
+  order_auto_reply: '卖家回复',
   order_slot: '预约',
   order_accept: '接受请求',
   order_accept_hint: '标签会进入 CRM 队列；设置后自动回复将发送给客户。',

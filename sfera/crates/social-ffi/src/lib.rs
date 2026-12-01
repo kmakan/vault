@@ -3067,6 +3067,10 @@ pub struct OrderEventDto {
     pub amount_kopecks: Option<u64>,
     pub items: Vec<social_orders::OrderItem>,
     pub labels: Vec<String>,
+    /// Автоответ продавца, вписанный в `Accepted`. Живёт только в том
+    /// событии, поэтому берётся из истории, а не из последнего статуса.
+    #[serde(default)]
+    pub auto_reply: Option<String>,
     /// Комментарий клиента и бронь — данные заявки, а не вывод UI из `signed`:
     /// продавец должен видеть их, не разбирая конверт.
     #[serde(default)]
@@ -3088,16 +3092,43 @@ fn order_dto(
     app: &SferaApp,
     signed: &social_orders::SignedOrderEvent,
 ) -> Result<OrderEventDto, CommandError> {
+    // Поля заявки (позиции, комментарий, бронь, метки, автоответ) живут только
+    // в своих событиях. Если читать их из последнего статуса, то после оплаты
+    // карточка теряет состав заказа, а после принятия — комментарий и бронь.
+    // Поэтому собираем из истории: последнее непустое значение по каждому полю.
+    let history = app.order_history(&signed.event.order_id);
+    let request = history.first();
+    let items = history
+        .iter()
+        .rev()
+        .find(|event| !event.event.items.is_empty())
+        .map(|event| event.event.items.clone())
+        .unwrap_or_default();
+    let labels = history
+        .iter()
+        .rev()
+        .find(|event| !event.event.labels.is_empty())
+        .map(|event| event.event.labels.clone())
+        .unwrap_or_default();
+    let amount_kopecks = history
+        .iter()
+        .rev()
+        .find_map(|event| event.event.amount_kopecks);
+    let auto_reply = history
+        .iter()
+        .rev()
+        .find_map(|event| event.event.auto_reply.clone());
     Ok(OrderEventDto {
         v: API_VERSION,
         order_id: signed.event.order_id.clone(),
         ts: signed.event.ts,
         status: format!("{:?}", signed.event.status),
-        amount_kopecks: signed.event.amount_kopecks,
-        items: signed.event.items.clone(),
-        labels: signed.event.labels.clone(),
-        note: signed.event.note.clone(),
-        slot: signed.event.slot,
+        amount_kopecks,
+        items,
+        labels,
+        auto_reply,
+        note: request.and_then(|event| event.event.note.clone()),
+        slot: request.and_then(|event| event.event.slot),
         counterparty: app
             .order_counterparty(&signed.event.order_id)
             .map(|fp| fp.as_str().to_string()),
@@ -4134,6 +4165,70 @@ mod tests {
         assert_eq!(dto.slot.map(|s| (s.start, s.end)), Some((2_000, 3_600)));
         assert_eq!(dto.counterparty.as_deref(), Some(seller));
         assert_eq!(dto.items[0].quantity, 2);
+    }
+
+    #[test]
+    fn order_dto_keeps_request_fields_after_status_moves() {
+        // Каталог держим живым: `state()` создаёт временный и роняет его на
+        // выходе, а этому тесту нужны записи в хранилище на каждом шаге.
+        let dir = tempfile::tempdir().unwrap();
+        let store = LocalStore::new(dir.path()).unwrap();
+        let app = SferaApp::new(
+            Identity::from_seed(SEED).unwrap(),
+            Arc::new(store),
+            RetryPolicy::default(),
+            Quota::new(60, 10_000, 10, 0),
+        );
+        let st = SferaState::new(app, None);
+        let dto = st
+            .mutate(|app| {
+                let created = create_order_from_dto(
+                    app,
+                    OrderRequestDto {
+                        v: API_VERSION,
+                        ts: 1_000,
+                        items: vec![social_orders::OrderItem {
+                            sku: "coffee-1".into(),
+                            quantity: 2,
+                        }],
+                        slot: Some(social_orders::TimeSlot {
+                            start: 2_000,
+                            end: 3_600,
+                        }),
+                        note: Some("без сахара".into()),
+                        to: None,
+                    },
+                )?;
+                let id = created.order_id;
+                app.accept_order(id.clone(), 1_100, vec!["vip".into()], Some("Спасибо".into()))
+                    .map_err(CommandError::from)?;
+                app.invoice_order(
+                    id.clone(),
+                    1_200,
+                    9_900,
+                    vec![social_orders::OrderItem {
+                        sku: "coffee-1".into(),
+                        quantity: 2,
+                    }],
+                )
+                .map_err(CommandError::from)?;
+                app.pay_order(id.clone(), 1_300, 9_900)
+                    .map_err(CommandError::from)?;
+                let latest = app
+                    .orders()
+                    .latest(&id)
+                    .cloned()
+                    .ok_or_else(|| CommandError::input("order disappeared"))?;
+                order_dto(app, &latest)
+            })
+            .unwrap();
+        assert_eq!(dto.status, "Paid");
+        assert_eq!(dto.items[0].sku, "coffee-1");
+        assert_eq!(dto.note.as_deref(), Some("без сахара"));
+        assert_eq!(dto.slot.map(|slot| (slot.start, slot.end)), Some((2_000, 3_600)));
+        assert_eq!(dto.labels, vec!["vip"]);
+        assert_eq!(dto.auto_reply.as_deref(), Some("Спасибо"));
+        assert_eq!(dto.amount_kopecks, Some(9_900));
     }
 
     #[test]

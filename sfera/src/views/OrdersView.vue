@@ -364,6 +364,9 @@ function saveAutoReply() {
           {{ api.t('order_labels') }}: {{ current.labels.join(', ') }}
         </p>
         <p v-if="current.note" class="muted">{{ api.t('order_note') }}: {{ current.note }}</p>
+        <p v-if="current.auto_reply" class="muted">
+          {{ api.t('order_auto_reply') }}: {{ current.auto_reply }}
+        </p>
         <p v-if="current.slot" class="muted">
           {{ api.t('order_slot') }}: {{ when(current.slot.start) }} — {{ when(current.slot.end) }}
         </p>

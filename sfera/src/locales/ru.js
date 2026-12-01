@@ -294,6 +294,7 @@ export default {
   order_status_cancelled: 'Отменён',
   order_labels: 'Метки',
   order_note: 'Комментарий',
+  order_auto_reply: 'Ответ продавца',
   order_slot: 'Бронь',
   order_accept: 'Принять заявку',
   order_accept_hint: 'Метки попадут в очередь CRM; автоответ уйдёт клиенту, если он задан.',
