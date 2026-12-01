@@ -255,7 +255,12 @@ impl SferaState {
             }
             // Событие заказа приходит тем же адресным конвертом. Без этой
             // ветки его пытались бы принять как профиль и теряли бы.
-            if let Ok(order) = social_orders::parse_envelope_json(&plaintext) {
+            if let Ok((chain, order)) = social_orders::parse_wire_json(&plaintext) {
+                // Хвост цепочки применяем первым: иначе событие с пропущенным
+                // предшественником отклонилось бы, хотя хвост пришёл рядом.
+                for event in chain {
+                    app.receive_order_event(event)?;
+                }
                 let (_, outcome) = app.receive_order_event(order)?;
                 if outcome == social_discussion::EventOutcome::Inserted {
                     self.persist_received_profiles(app)?;

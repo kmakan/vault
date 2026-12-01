@@ -1035,8 +1035,24 @@ impl SferaApp {
                 "sender encryption identity is unavailable".into(),
             )
         })?;
-        let payload =
-            serde_json::to_string(&event).map_err(|e| AppError::Canonical(e.to_string()))?;
+        // В конверт кладём хвост цепочки: получатель, пропустивший пару
+        // событий офлайн, дошьёт их сам, а не упрётся в unknown predecessor.
+        // Хвост — только предшественники самого события: если положить в него
+        // само событие, получатель увидит его дважды и посчитает доставку
+        // повтором.
+        let chain: Vec<social_orders::SignedOrderEvent> = self
+            .orders
+            .chain(order_id)
+            .into_iter()
+            .filter(|known| known.id() != event.id())
+            .cloned()
+            .collect();
+        let payload = social_orders::envelope_json(
+            &chain,
+            &event,
+            social_orders::CHAIN_TAIL_LIMIT,
+        )
+        .map_err(|e| AppError::Canonical(e.to_string()))?;
         let batch = social_bridge::seal_for_contacts(&payload, sender, std::slice::from_ref(&peer));
         let mut sealed = 0usize;
         let mut recipients = Vec::new();
@@ -1094,8 +1110,13 @@ impl SferaApp {
             recipient_pq_seed_hex,
         )
         .map_err(|e| AppError::Canonical(e.to_string()))?;
-        let signed = social_orders::parse_envelope_json(&plaintext)
+        let (chain, signed) = social_orders::parse_wire_json(&plaintext)
             .map_err(|e| AppError::Canonical(format!("order envelope: {e}")))?;
+        // Хвост применяем в порядке цепочки: каждое событие проходит те же
+        // проверки, что и одиночное, а уже известные дают Duplicate.
+        for event in chain {
+            self.receive_order_event(event)?;
+        }
         let (status, _) = self.receive_order_event(signed)?;
         Ok(status)
     }

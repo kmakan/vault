@@ -304,3 +304,82 @@ fn missing_predecessor_and_fork_are_distinguished() {
     assert_eq!(outcome, social_discussion::EventOutcome::Duplicate);
     assert_eq!(seller.order_history(&order_id).len(), 2, "ветка не разрослась");
 }
+
+/// Пропущенное офлайн событие дошивается хвостом цепочки, а не требует
+/// отдельного канала истории: иначе заказ замирает на «unknown predecessor».
+#[test]
+fn envelope_carries_chain_tail_so_gaps_are_stitched() {
+    let dir = tempfile::tempdir().unwrap();
+    let client_keys = social_keys::EncryptionIdentity::generate([1u8; 32]).unwrap();
+    let seller_keys = social_keys::EncryptionIdentity::generate([2u8; 32]).unwrap();
+    let client_fp = fingerprint(CLIENT_SEED);
+    let seller_pub = social_model::post::public_key_hex(SELLER_SEED).unwrap();
+    let seller_fp = social_model::Fingerprint::from_public_key_hex(&seller_pub).unwrap();
+
+    // Стороны связаны друг с другом адресным материалом.
+    let mut client = app(CLIENT_SEED, &dir.path().join("client"));
+    client.set_encryption_identity(client_keys.sender_material());
+    client.merge_link_contacts([social_link::LinkedContact {
+        fp: seller_fp.clone(),
+        pub_key: seller_pub.clone(),
+        label: String::new(),
+        x25519_pub: seller_keys.x25519_public_hex().to_string(),
+        pq_ek: seller_keys.pq_ek_b64().to_string(),
+        address: "seller@example.org".into(),
+    }]);
+    let mut seller = app(SELLER_SEED, &dir.path().join("seller"));
+    seller.set_encryption_identity(seller_keys.sender_material());
+    seller.merge_link_contacts([social_link::LinkedContact {
+        fp: client_fp.clone(),
+        pub_key: social_model::post::public_key_hex(CLIENT_SEED).unwrap(),
+        label: String::new(),
+        x25519_pub: client_keys.x25519_public_hex().to_string(),
+        pq_ek: client_keys.pq_ek_b64().to_string(),
+        address: "client@example.org".into(),
+    }]);
+
+    // Клиент оформил заявку и продавец её получил.
+    let request = client
+        .create_order_to(1_000, items(), None, None, Some(seller_fp.as_str()))
+        .unwrap();
+    let order_id = request.event.order_id.clone();
+    client.deliver_order(&order_id, 1_050).unwrap();
+    let wire = client
+        .outbox()
+        .due(1_050)
+        .first()
+        .and_then(|item| item.envelope.clone())
+        .unwrap();
+    let envelope: social_delivery::SealedEnvelope = serde_json::from_str(&wire).unwrap();
+    seller
+        .receive_order_envelope(&envelope, seller_keys.x25519_private_hex(), seller_keys.pq_seed_hex())
+        .unwrap();
+
+    // Продавец принял и выставил счёт, а клиент тем временем был офлайн.
+    seller.accept_order(order_id.clone(), 1_100, vec![], None).unwrap();
+    seller
+        .invoice_order(order_id.clone(), 1_200, 29_900, items())
+        .unwrap();
+    seller.deliver_order(&order_id, 1_250).unwrap();
+    let invoices = seller.outbox().due(1_250).len();
+    assert_eq!(invoices, 1, "один адресат — один конверт");
+    let wire = seller
+        .outbox()
+        .due(1_250)
+        .first()
+        .and_then(|item| item.envelope.clone())
+        .unwrap();
+    let envelope: social_delivery::SealedEnvelope = serde_json::from_str(&wire).unwrap();
+
+    // Клиент получает ТОЛЬКО счёт: принятия он не видел, но хвост цепочки
+    // пришёл вместе с конвертом.
+    let status = client
+        .receive_order_envelope(&envelope, client_keys.x25519_private_hex(), client_keys.pq_seed_hex())
+        .unwrap();
+    assert_eq!(status, social_orders::OrderStatus::Invoiced);
+    assert_eq!(
+        client.order_history(&order_id).len(),
+        3,
+        "заявка, принятие и счёт — пропуск дошит"
+    );
+}

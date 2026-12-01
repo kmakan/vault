@@ -397,6 +397,52 @@ impl SignedOrderEvent {
     }
 }
 
+/// Сколько событий хвоста кладём в конверт. Получатель, пропустивший
+/// несколько событий (был офлайн), иначе упрётся в `unknown predecessor` и
+/// заказ для него замрёт, хотя всё уже отправлено.
+pub const CHAIN_TAIL_LIMIT: usize = 8;
+
+/// Конверт заказа: само событие плюс хвост цепочки, чтобы получатель мог
+/// дошить пропущенное, не запрашивая историю отдельным каналом.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct OrderEnvelope {
+    pub v: u8,
+    pub event: SignedOrderEvent,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chain: Vec<SignedOrderEvent>,
+}
+
+/// Собрать конверт: последние `limit` событий цепочки перед `event`.
+pub fn envelope_json(
+    chain: &[SignedOrderEvent],
+    event: &SignedOrderEvent,
+    limit: usize,
+) -> Result<String, OrderError> {
+    let start = chain.len().saturating_sub(limit);
+    let envelope = OrderEnvelope {
+        v: 1,
+        event: event.clone(),
+        chain: chain[start..].to_vec(),
+    };
+    serde_json::to_string(&envelope).map_err(|e| OrderError::Canonical(e.to_string()))
+}
+
+/// Разобрать конверт в любом из двух видов: с хвостом цепочки и старый
+/// (голое событие). Обе формы проверяются по подписи до возврата.
+pub fn parse_wire_json(
+    plaintext: &str,
+) -> Result<(Vec<SignedOrderEvent>, SignedOrderEvent), OrderError> {
+    if let Ok(envelope) = serde_json::from_str::<OrderEnvelope>(plaintext) {
+        for event in &envelope.chain {
+            event.verify()?;
+        }
+        envelope.event.verify()?;
+        return Ok((envelope.chain, envelope.event));
+    }
+    let event = parse_envelope_json(plaintext)?;
+    Ok((Vec::new(), event))
+}
+
 /// Разобрать конверт заказа и проверить его до доменного приёма.
 ///
 /// Нужен общему inbox: без него событие заказа пытались бы принять как
@@ -457,6 +503,15 @@ impl OrderQueue {
     /// Добавить событие в очередь.
     pub fn push(&mut self, event: SignedOrderEvent) {
         self.events.push(event);
+    }
+
+    /// События одного заказа в порядке принятия.
+    #[must_use]
+    pub fn chain(&self, order_id: &str) -> Vec<&SignedOrderEvent> {
+        self.events
+            .iter()
+            .filter(|event| event.event.order_id == order_id)
+            .collect()
     }
 
     /// Есть ли такое событие в очереди (по id).
@@ -691,5 +746,44 @@ mod tests {
         .sign(SELLER_SEED)
         .unwrap();
         assert!(verify_transition(&cancelled, &accepted).is_err());
+    }
+
+    #[test]
+    fn wire_accepts_old_and_new_shape_and_rejects_tampered_tail() {
+        let seed = "0100000000000000000000000000000000000000000000000000000000000000";
+        let author = Author::from_public_key_hex(
+            &social_model::post::public_key_hex(seed).unwrap(),
+        )
+        .unwrap();
+        let request = OrderEventV1::request(
+            author,
+            None,
+            1_000,
+            vec![OrderItem { sku: "coffee-1".into(), quantity: 1 }],
+            None,
+            None,
+        )
+        .unwrap()
+        .sign(seed)
+        .unwrap();
+        let chain = vec![request.clone()];
+
+        // Новая форма: событие + хвост.
+        let wire = envelope_json(&chain, &request, CHAIN_TAIL_LIMIT).unwrap();
+        let (parsed_chain, parsed) = parse_wire_json(&wire).unwrap();
+        assert_eq!(parsed_chain.len(), 1);
+        assert_eq!(parsed.id(), request.id());
+
+        // Старая форма (голое событие) остаётся совместимой.
+        let bare = serde_json::to_string(&request).unwrap();
+        let (empty_chain, parsed) = parse_wire_json(&bare).unwrap();
+        assert!(empty_chain.is_empty());
+        assert_eq!(parsed.id(), request.id());
+
+        // Подмена в хвосте ломает подпись — конверт целиком не проходит.
+        let mut tampered = chain.clone();
+        tampered[0].event.note = Some("подмена".into());
+        let wire = envelope_json(&tampered, &request, CHAIN_TAIL_LIMIT).unwrap();
+        assert!(parse_wire_json(&wire).is_err());
     }
 }
