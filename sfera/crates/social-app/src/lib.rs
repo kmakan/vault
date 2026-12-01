@@ -1122,6 +1122,19 @@ impl SferaApp {
         self.delivery.record(report);
     }
 
+    /// Снимок отчётов для персиста (счётчики + отпечатки при согласии).
+    #[must_use]
+    pub fn delivery_snapshot(&self) -> Vec<DeliveryReport> {
+        self.delivery.snapshot()
+    }
+
+    /// Восстановить отчёты после рестарта. Согласие применяется ДО
+    /// восстановления, поэтому снимок с именами при отозванном согласии
+    /// принимается без имён.
+    pub fn restore_delivery_reports(&mut self, reports: Vec<DeliveryReport>) {
+        self.delivery.restore(reports);
+    }
+
     /// Отметить выполнение (Fulfilled) продавцом.
     pub fn fulfill_order(
         &mut self,

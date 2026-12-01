@@ -153,6 +153,7 @@ impl SferaState {
             app.receipts_snapshot(),
             app.require_receipt_enabled(),
             app.delivery_analytics_enabled(),
+            app.delivery_snapshot(),
         )
         .map_err(CommandError::from)
     }
@@ -4475,7 +4476,7 @@ mod tests {
             ).unwrap(),
         ).unwrap();
         st.call(|app| { app.receive_profile(signed.clone())?; Ok(()) }).unwrap();
-        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false, false).unwrap();
+        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false, false, vec![]).unwrap();
         assert!(dir.path().join(persistence::FILE).exists());
 
         let restored = SferaState::new(
@@ -4763,5 +4764,101 @@ mod tests {
         let st = state();
         let r: Result<(), CommandError> = st.call(|_| panic!("boom"));
         assert_eq!(r.unwrap_err().code, "panic");
+    }
+
+    /// Отчёт о доставке должен переживать рестарт: иначе автор после каждого
+    /// запуска снова видит «всё доставлено».
+    #[test]
+    fn delivery_report_survives_restart() {
+        use social_app::{Audience, PostAudience};
+        use social_contacts::ContactRecord;
+        use social_rights::Role;
+
+        let dir = tempfile::tempdir().unwrap();
+        let peer_seed = "0200000000000000000000000000000000000000000000000000000000000002";
+        let peer_pub = social_model::post::public_key_hex(peer_seed).unwrap();
+        let peer_fp = social_model::Fingerprint::from_public_key_hex(&peer_pub).unwrap();
+
+        let mut app = SferaApp::new(
+            Identity::from_seed(SEED).unwrap(),
+            Arc::new(LocalStore::new(dir.path().join("blobs")).unwrap()),
+            RetryPolicy::default(),
+            Quota::new(60, 10_000, 10, 0),
+        );
+        let enc = social_keys::EncryptionIdentity::generate([7u8; 32]).unwrap();
+        app.set_encryption_identity(enc.sender_material());
+        app.put_contact(ContactRecord::contact(
+            peer_fp.clone(),
+            Role::Friend,
+            vec![],
+            true,
+        ));
+        // Материала доставки нет — конверт не построить, получатель пропущен.
+        app.merge_link_contacts([social_link::LinkedContact {
+            fp: peer_fp.clone(),
+            pub_key: peer_pub,
+            label: String::new(),
+            x25519_pub: String::new(),
+            pq_ek: String::new(),
+            address: String::new(),
+        }]);
+        app.set_delivery_analytics(true);
+        let post = app
+            .publish_post(
+                1_000,
+                "Пост",
+                PostAudience {
+                    id: "friends".into(),
+                    epoch: 1,
+                    spec: Audience::Selected {
+                        fps: vec![peer_fp.clone()],
+                    },
+                },
+                vec![],
+                1_000,
+            )
+            .unwrap();
+        let post_id = social_app::PostId::from_post(&post.post).unwrap().to_hex();
+        assert_eq!(app.delivery_report(&post_id).unwrap().skipped, 1);
+
+        persistence::save_at(
+            dir.path(),
+            vec![],
+            app.feed_snapshot(),
+            &HashMap::new(),
+            vec![],
+            vec![],
+            app.orders_snapshot(),
+            None,
+            None,
+            app.staff_snapshot(),
+            app.audit_snapshot(),
+            app.receipts_snapshot(),
+            app.require_receipt_enabled(),
+            app.delivery_analytics_enabled(),
+            app.delivery_snapshot(),
+        )
+        .unwrap();
+
+        let restored = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed(SEED).unwrap(),
+                Arc::new(LocalStore::new(dir.path().join("blobs")).unwrap()),
+                RetryPolicy::default(),
+                Quota::new(60, 10_000, 10, 0),
+            ),
+            None,
+        )
+        .with_keys_dir(dir.path().to_path_buf())
+        .load_received_profiles()
+        .unwrap();
+
+        let report = restored
+            .call(|app| Ok(app.delivery_report(&post_id)))
+            .unwrap()
+            .expect("отчёт должен переживать рестарт");
+        assert_eq!((report.sealed, report.skipped), (0, 1));
+        assert_eq!(report.recipients.len(), 1, "согласие было включено");
+        assert_eq!(report.recipients[0].fp, peer_fp.as_str());
     }
 }

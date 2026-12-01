@@ -16,7 +16,8 @@
 //! и живут.
 
 /// Исход доставки одному получателю.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RecipientOutcome {
     /// Конверт собран и поставлен в очередь.
     Sealed,
@@ -38,7 +39,7 @@ impl RecipientOutcome {
 }
 
 /// Статус одного получателя. Заполняется только при согласии на аналитику.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RecipientStatus {
     /// Отпечаток получателя. Ни адреса, ни ключа здесь нет.
     pub fp: String,
@@ -46,7 +47,7 @@ pub struct RecipientStatus {
 }
 
 /// Отчёт по одной публикации.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DeliveryReport {
     /// ID поста (публикации); ключ отчёта.
     pub post_id: String,
@@ -168,6 +169,43 @@ impl DeliveryBook {
         self.reports.len()
     }
 
+    /// Снимок для персиста: только счётчики и (при согласии) отпечатки.
+    #[must_use]
+    pub fn snapshot(&self) -> Vec<DeliveryReport> {
+        self.reports.clone()
+    }
+
+    /// Восстановить книгу из снимка.
+    ///
+    /// Согласие могло быть отозвано между запусками: имена, попавшие в снимок
+    /// при включённой аналитике, обязаны исчезнуть при восстановлении без неё.
+    /// Размер книги ограничивается здесь же — снимок старой версии или
+    /// подправленный файл не должен раздувать память.
+    pub fn restore(&mut self, mut reports: Vec<DeliveryReport>) {
+        if reports.len() > REPORT_LIMIT {
+            let excess = reports.len() - REPORT_LIMIT;
+            reports.drain(0..excess);
+        }
+        if !self.detailed {
+            for report in &mut reports {
+                report.recipients.clear();
+            }
+        }
+        // Дубликаты по post_id схлопываем: последний в снимке считается свежим.
+        let mut restored: Vec<DeliveryReport> = Vec::with_capacity(reports.len());
+        for report in reports {
+            if let Some(index) = restored
+                .iter()
+                .position(|known| known.post_id == report.post_id)
+            {
+                restored[index] = report;
+            } else {
+                restored.push(report);
+            }
+        }
+        self.reports = restored;
+    }
+
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.reports.is_empty()
@@ -266,5 +304,48 @@ mod tests {
         };
         assert_eq!(empty.delivered_percent(), None);
         assert!(!empty.has_problems());
+    }
+
+    #[test]
+    fn restore_keeps_counters_and_names_with_consent() {
+        let mut book = DeliveryBook::new();
+        book.restore(vec![report("p1", 2, 1)]);
+        assert_eq!(book.report("p1").unwrap().sealed, 2);
+        assert!(
+            book.report("p1").unwrap().recipients.is_empty(),
+            "без согласия имена из снимка не принимаются"
+        );
+
+        let mut consented = DeliveryBook::new();
+        consented.set_detailed(true);
+        consented.restore(vec![report("p1", 2, 1)]);
+        assert_eq!(consented.report("p1").unwrap().recipients.len(), 3);
+    }
+
+    #[test]
+    fn restore_strips_names_when_consent_was_revoked() {
+        // Снимок сделан при включённой аналитике, но запуск — уже без согласия.
+        let mut book = DeliveryBook::new();
+        book.set_detailed(false);
+        book.restore(vec![report("p1", 1, 1)]);
+        assert!(book.report("p1").unwrap().recipients.is_empty());
+        assert_eq!(book.report("p1").unwrap().skipped, 1);
+    }
+
+    #[test]
+    fn restore_is_bounded_and_deduped() {
+        let mut book = DeliveryBook::new();
+        let mut reports: Vec<DeliveryReport> = (0..REPORT_LIMIT + 5)
+            .map(|i| report(&format!("p{i}"), 1, 0))
+            .collect();
+        reports.push(report("p1", 5, 0)); // повтор того же поста — свежий побеждает
+        book.restore(reports);
+        assert_eq!(book.len(), REPORT_LIMIT);
+        assert!(book.report("p4").is_none(), "самые старые вытеснены");
+        assert_eq!(
+            book.report("p1").unwrap().sealed,
+            5,
+            "дубликат по post_id схлопнут в свежий отчёт"
+        );
     }
 }

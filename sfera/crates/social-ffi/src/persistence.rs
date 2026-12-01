@@ -46,6 +46,9 @@ struct Stored {
     /// Согласие на поимённую аналитику доставки. Имена в снимке не хранятся.
     #[serde(default)]
     delivery_detailed: bool,
+    /// Отчёты о доставке: счётчики всегда, отпечатки — только при согласии.
+    #[serde(default)]
+    delivery_reports: Vec<social_app::DeliveryReport>,
 }
 
 fn path(keys_dir: &Path) -> PathBuf { keys_dir.join(FILE) }
@@ -125,6 +128,7 @@ pub fn load_discussion_at(keys_dir: &Path, app: &mut SferaApp) -> Result<(), App
     app.restore_receipts(stored.receipts)?;
     app.set_require_receipt(stored.require_receipt);
     app.set_delivery_analytics(stored.delivery_detailed);
+    app.restore_delivery_reports(stored.delivery_reports);
     Ok(())
 }
 
@@ -144,6 +148,7 @@ pub fn save_at(
     receipts: Vec<social_receipt::SignedPaymentReceipt>,
     require_receipt: bool,
     delivery_detailed: bool,
+    delivery_reports: Vec<social_app::DeliveryReport>,
 ) -> Result<(), AppError> {
     std::fs::create_dir_all(keys_dir).map_err(|e| AppError::Canonical(e.to_string()))?;
     let path = path(keys_dir);
@@ -163,6 +168,7 @@ pub fn save_at(
         receipts,
         require_receipt,
         delivery_detailed,
+        delivery_reports,
     })
     .map_err(|e| AppError::Canonical(e.to_string()))?;
     let mut file = std::fs::File::create(&tmp).map_err(|e| AppError::Canonical(e.to_string()))?;
