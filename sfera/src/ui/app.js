@@ -552,6 +552,14 @@ export function createAppState({
       return bridge.orderRefundReceipt(orderId);
     },
 
+    // Частичный возврат: сумма меньше оплаты, заказ остаётся оплаченным.
+    // Ядро проверяет остаток, UI показывает, сколько ещё можно вернуть.
+    async partialRefundOrder(orderId, refundJson, ts) {
+      const left = await bridge.orderPartialRefund(orderId, refundJson, ts);
+      await load('orders', () => bridge.orderList(null, null));
+      return left;
+    },
+
     // Доверенный ключ платёжного провайдера: без него квитанции в конверте
     // события «оплачено» не принимаются, хотя само событие принимается.
     async setPaymentProvider(providerPubKeyHex) {

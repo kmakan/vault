@@ -63,6 +63,7 @@ export const COMMANDS = Object.freeze({
   orderReceive: 'social_order_receive',
   orderSetPaymentProvider: 'social_order_set_payment_provider',
   orderRefund: 'social_order_refund',
+  orderPartialRefund: 'social_order_partial_refund',
   orderRefundReceipt: 'social_order_refund_receipt',
   orderGrantChannelAccess: 'social_grant_channel_access_for_order',
   orderAutoReplySet: 'social_order_auto_reply_set',
@@ -372,6 +373,10 @@ export function createBridge(invoke) {
       return invoke(COMMANDS.orderGrantChannelAccess, { orderId, now });
     },
 
+    // Частичный возврат: сумма меньше оплаты, заказ не закрывается.
+    orderPartialRefund(orderId, refundJson, ts) {
+      return invoke(COMMANDS.orderPartialRefund, { orderId, refundJson, ts });
+    },
     orderRefundReceipt(orderId) {
       return invoke(COMMANDS.orderRefundReceipt, { orderId });
     },

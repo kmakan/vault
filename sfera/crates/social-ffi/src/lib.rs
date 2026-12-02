@@ -3129,6 +3129,12 @@ pub struct OrderEventDto {
     /// счёта или оплаты, сверять нечего.
     #[serde(default)]
     pub payment_difference_kopecks: Option<i64>,
+    /// Сколько уже вернули (сумма всех принятых возвратов).
+    #[serde(default)]
+    pub refunded_kopecks: u64,
+    /// Сколько ещё можно вернуть. `None` — оплаты не было, считать не от чего.
+    #[serde(default)]
+    pub refundable_kopecks: Option<u64>,
     pub items: Vec<social_orders::OrderItem>,
     pub labels: Vec<String>,
     /// Автоответ продавца, вписанный в `Accepted`. Живёт только в том
@@ -3245,6 +3251,7 @@ fn order_dto(
         .rev()
         .find_map(|event| event.event.auto_reply.clone());
     let check = app.invoice_check(&signed.event.order_id);
+    let refunds = app.refund_summary(&signed.event.order_id);
     Ok(OrderEventDto {
         v: API_VERSION,
         order_id: signed.event.order_id.clone(),
@@ -3254,6 +3261,8 @@ fn order_dto(
         invoice_kopecks: amounts.invoice_kopecks,
         paid_kopecks: amounts.paid_kopecks,
         payment_difference_kopecks: amounts.difference_kopecks,
+        refunded_kopecks: refunds.refunded_kopecks,
+        refundable_kopecks: refunds.refundable_kopecks,
         items,
         labels,
         auto_reply,
@@ -3649,6 +3658,30 @@ fn social_order_refund(
             .refund_order(order_id, refund, &provider, ts)
             .map_err(CommandError::from)?;
         order_dto(app, &signed)
+    })
+}
+
+/// Вернуть часть денег, не закрывая заказ.
+///
+/// Отдельная команда, а не флаг у полного возврата: у них разные последствия —
+/// полный закрывает заказ отменой, частичный оставляет сделку живой. Ответ —
+/// сколько осталось вернуть, чтобы экран не считал это сам.
+#[tauri::command]
+fn social_order_partial_refund(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    refund_json: String,
+    ts: u64,
+) -> Result<u64, CommandError> {
+    let refund: social_receipt::SignedRefundReceipt = serde_json::from_str(&refund_json)
+        .map_err(|e| {
+            CommandError::from(social_app::AppError::Canonical(format!(
+                "refund receipt json: {e}"
+            )))
+        })?;
+    state.mutate(|app| {
+        app.partial_refund_order(order_id, refund, ts)
+            .map_err(CommandError::from)
     })
 }
 
@@ -4224,6 +4257,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_order_payment_provider,
         social_order_set_payment_provider,
         social_order_refund,
+        social_order_partial_refund,
         social_order_refund_receipt,
         social_order_receipt,
         social_order_fulfill,
@@ -4451,6 +4485,85 @@ mod tests {
             dto.amount_kopecks,
             Some(29_900),
             "сумма заказа — счёт, а не последняя оплата"
+        );
+    }
+
+    /// Частичный возврат виден в DTO: сколько вернули и сколько ещё можно.
+    /// Раньше возврат требовал ровного совпадения с оплатой и закрывал заказ —
+    /// вернувшего часть продавца ядро просто не слушало.
+    #[test]
+    fn order_dto_exposes_partial_refund_remainder() {
+        const PROVIDER_SEED: &str =
+            "0700000000000000000000000000000000000000000000000000000000000000";
+        let dir = tempfile::tempdir().unwrap();
+        let store = LocalStore::new(dir.path()).unwrap();
+        let app = SferaApp::new(
+            Identity::from_seed(SEED).unwrap(),
+            Arc::new(store),
+            RetryPolicy::default(),
+            Quota::new(60, 10_000, 10, 0),
+        );
+        let st = SferaState::new(app, None);
+        let dto = st
+            .mutate(|app| {
+                let provider = social_app::Author::from_public_key_hex(
+                    &social_model::post::public_key_hex(PROVIDER_SEED).unwrap(),
+                )
+                .unwrap();
+                app.set_payment_provider(provider.clone());
+                let created = create_order_from_dto(
+                    app,
+                    OrderRequestDto {
+                        v: API_VERSION,
+                        ts: 1_000,
+                        items: vec![social_orders::OrderItem {
+                            sku: "coffee-1".into(),
+                            quantity: 1,
+                        }],
+                        slot: None,
+                        note: None,
+                        to: None,
+                    },
+                )?;
+                let id = created.order_id.clone();
+                app.accept_order(id.clone(), 1_100, vec![], None)
+                    .map_err(CommandError::from)?;
+                app.invoice_order(
+                    id.clone(),
+                    1_200,
+                    29_900,
+                    vec![social_orders::OrderItem {
+                        sku: "coffee-1".into(),
+                        quantity: 1,
+                    }],
+                )
+                .map_err(CommandError::from)?;
+                let paid = app
+                    .pay_order(id.clone(), 1_300, 29_900)
+                    .map_err(CommandError::from)?;
+                let refund = social_receipt::RefundReceiptV1::new(
+                    id.clone(),
+                    app.identity().author().fp.as_str(),
+                    "yk-ffi-partial",
+                    10_000,
+                    social_receipt::DEFAULT_CURRENCY,
+                    1_400,
+                    provider,
+                )
+                .unwrap()
+                .sign(PROVIDER_SEED)
+                .unwrap();
+                app.partial_refund_order(id, refund, 1_400)
+                    .map_err(CommandError::from)?;
+                order_dto(app, &paid)
+            })
+            .unwrap();
+        assert_eq!(dto.refunded_kopecks, 10_000);
+        assert_eq!(dto.refundable_kopecks, Some(19_900));
+        assert_eq!(
+            dto.paid_kopecks,
+            Some(29_900),
+            "оплата остаётся прежней: возврат её не переписывает"
         );
     }
 

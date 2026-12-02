@@ -25,6 +25,7 @@ mod delivery_report;
 mod order_crm;
 mod order_quote;
 mod order_amounts;
+mod order_refunds;
 mod business_transport;
 use social_sync::{ingest, DrainReport, Outbox, Quota, QuotaError, RetryPolicy};
 use storage_api::BlobStore;
@@ -43,6 +44,7 @@ pub use delivery_report::{DeliveryBook, DeliveryKind, DeliveryReport, RecipientO
 pub use order_crm::{AutoReplyRule, OrderCrm};
 pub use order_quote::{InvoiceCheck, OrderQuote, QuoteLine, MAX_QUOTE_LINES};
 pub use order_amounts::OrderAmounts;
+pub use order_refunds::RefundSummary;
 pub use business_transport::{BusinessCardOutcome, MAX_PEER_CARDS};
 pub use social_sync::{OutboxItem, SyncReport};
 pub use storage_api::{StoreCaps, StoreKind};
@@ -1964,7 +1966,12 @@ impl SferaApp {
         Ok(())
     }
 
-    /// Принять чужой возврат: доверенный провайдер + совпадение с оплатой.
+    /// Принять чужой возврат: доверенный провайдер + сумма в пределах остатка.
+    ///
+    /// Раньше требовалось точное равенство с оплатой, и частичный возврат
+    /// отвергался — хотя именно его провайдер и подписывает, когда вернули
+    /// часть. Остаток считается по уже принятым возвратам: два «частичных» по
+    /// половине не должны сложиться в возврат больше оплаты.
     pub fn accept_refund_receipt(
         &mut self,
         refund: social_receipt::SignedRefundReceipt,
@@ -1976,8 +1983,9 @@ impl SferaApp {
         let Some((paid, seller)) = self.paid_facts(&order_id) else {
             return false;
         };
+        let left = paid.saturating_sub(self.refunded_kopecks(&order_id));
         if refund
-            .verify_for_payment(&provider, &order_id, &seller, paid)
+            .verify_for_partial(&provider, &order_id, &seller, left)
             .is_err()
         {
             return false;

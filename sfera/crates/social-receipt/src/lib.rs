@@ -377,6 +377,34 @@ impl RefundReceiptV1 {
         Ok(())
     }
 
+    /// Возврат в пределах суммы: частичный возврат тоже законен.
+    ///
+    /// Провайдер подписывает фактически возвращённую сумму, и требовать от него
+    /// «ровно столько же» — значит запретить честный частичный возврат: за
+    /// испорченный латте продавец вернёт его цену, а не весь заказ. Верхняя
+    /// граница остаётся: вернуть больше, чем заплатили, нельзя.
+    pub fn matches_payment_within(
+        &self,
+        order_id: &str,
+        seller_fp: &Fingerprint,
+        max_kopecks: u64,
+    ) -> Result<(), ReceiptError> {
+        if self.order_id != order_id {
+            return Err(ReceiptError::OrderMismatch);
+        }
+        let paid_to = Fingerprint::from_str(self.seller_fp.trim());
+        if !paid_to.same(seller_fp) {
+            return Err(ReceiptError::SellerMismatch);
+        }
+        if self.amount_kopecks > max_kopecks {
+            return Err(ReceiptError::AmountMismatch {
+                invoiced: max_kopecks,
+                paid: self.amount_kopecks,
+            });
+        }
+        Ok(())
+    }
+
     pub fn sign(self, provider_seed_hex: &str) -> Result<SignedRefundReceipt, ReceiptError> {
         let sig = signing::sign_with_domain(REFUND_DOMAIN, provider_seed_hex, &self)
             .map_err(ReceiptError::Sign)?;
@@ -418,6 +446,20 @@ impl SignedRefundReceipt {
         self.verify_with(provider)?;
         self.receipt
             .matches_payment(order_id, seller_fp, paid_kopecks)
+    }
+
+    /// Проверка частичного возврата: подпись провайдера и сумма в пределах
+    /// остатка (`max_kopecks`), а не ровно равная оплате.
+    pub fn verify_for_partial(
+        &self,
+        provider: &Author,
+        order_id: &str,
+        seller_fp: &Fingerprint,
+        max_kopecks: u64,
+    ) -> Result<(), ReceiptError> {
+        self.verify_with(provider)?;
+        self.receipt
+            .matches_payment_within(order_id, seller_fp, max_kopecks)
     }
 }
 

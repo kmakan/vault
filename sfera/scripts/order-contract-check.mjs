@@ -98,6 +98,7 @@ const orderCrmCommands = ['orderAutoReplySet', 'orderAutoReplies'];
 const orderPaymentCommands = [
   'orderSetPaymentProvider',
   'orderRefund',
+  'orderPartialRefund',
   'orderRefundReceipt',
   'orderGrantChannelAccess',
   'channelPurchaseOrders',
@@ -153,7 +154,7 @@ for (const cmd of businessCardCommands) {
     fail(`метод bridge ${cmd}( не найден`);
   }
 }
-for (const method of ['deliverBusinessCard(', 'loadPeerBusinessCards(']) {
+for (const method of ['partialRefundOrder(', 'deliverBusinessCard(', 'loadPeerBusinessCards(']) {
   if (!appSrc.includes(method)) {
     fail(`метод app ${method} не найден`);
   }
@@ -176,6 +177,9 @@ for (const field of [
   'invoice_kopecks',
   'paid_kopecks',
   'payment_difference_kopecks',
+  // Возвраты: без остатка продавец не знает, сколько ещё можно вернуть.
+  'refunded_kopecks',
+  'refundable_kopecks',
 ]) {
   if (!ordersViewSrc.includes(`.${field}`)) {
     fail(`экран заказов не читает поле ${field} — сверка счёта с каталогом не видна`);

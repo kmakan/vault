@@ -263,6 +263,19 @@ function fulfill() {
   });
 }
 
+// Частичный возврат не закрывает заказ: возвращаем часть, остаток остаётся
+// видимым. Решение «сколько» принимает провайдер, а допустимость — ядро.
+async function partialRefund() {
+  if (!selected.value) return;
+  if (!refundJson.value.trim()) return;
+  busy.value = true;
+  try {
+    await props.api.partialRefundOrder(selected.value, refundJson.value, now());
+  } finally {
+    busy.value = false;
+  }
+}
+
 function refund() {
   return run(async () => {
     await props.api.refundOrder(
@@ -439,6 +452,9 @@ function catalogLabel(item) {
             · {{ api.t('orders_paid_sum') }}: {{ price(current.paid_kopecks) }}
           </template>
         </p>
+        <p v-if="current.refunded_kopecks > 0" class="muted">
+          {{ api.t('order_refunded') }}: {{ price(current.refunded_kopecks) }}
+        </p>
         <p v-if="current.payment_difference_kopecks < 0" class="order-warn">
           {{ api.t('orders_payment_short', { amount: price(-current.payment_difference_kopecks) }) }}
         </p>
@@ -560,6 +576,12 @@ function catalogLabel(item) {
           <button type="button" class="primary" :disabled="busy" @click="refund">
             {{ api.t('order_refund_action') }}
           </button>
+          <button type="button" :disabled="busy" @click="partialRefund">
+            {{ api.t('order_partial_refund_action') }}
+          </button>
+          <p v-if="current.refundable_kopecks != null" class="muted">
+            {{ api.t('order_refund_left') }}: {{ price(current.refundable_kopecks) }}
+          </p>
           <button type="button" class="secondary" :disabled="busy" @click="showRefundReceipt">
             {{ api.t('order_refund_receipt_show') }}
           </button>
