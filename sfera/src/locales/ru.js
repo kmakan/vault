@@ -286,7 +286,7 @@ export default {
   order_refunded: 'Возвращено',
   orders_items_changed: 'Состав счёта отличается от заявки',
   orders_requested_items: 'в заявке было',
-  order_partial_refund_whole_right: 'Доступ к каналу — целое право: здесь возможен только полный возврат.',
+  order_refund_revokes_access: 'Это покупка доступа: возврат отзовёт доступ к каналу целиком, даже если вернуть часть суммы.',
   orders_invoice_above: 'Счёт выше каталога на {amount}',
   orders_invoice_below: 'Счёт ниже каталога на {amount} — скидка',
   orders_empty: 'Заказов пока нет.',

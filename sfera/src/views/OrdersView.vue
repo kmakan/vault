@@ -597,14 +597,15 @@ function catalogLabel(item) {
             {{ api.t('order_refund_action') }}
           </button>
           <button
-            v-if="current.partial_refund_allowed"
             type="button"
             :disabled="busy"
             @click="partialRefund"
           >
             {{ api.t('order_partial_refund_action') }}
           </button>
-          <p v-else class="muted">{{ api.t('order_partial_refund_whole_right') }}</p>
+          <p v-if="current.refund_revokes_access" class="order-warn">
+            {{ api.t('order_refund_revokes_access') }}
+          </p>
           <p v-if="current.refundable_kopecks != null" class="muted">
             {{ api.t('order_refund_left') }}: {{ price(current.refundable_kopecks) }}
           </p>

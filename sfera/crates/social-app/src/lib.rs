@@ -1834,9 +1834,18 @@ impl SferaApp {
         let (paid, seller) = self.paid_facts(&order_id).ok_or_else(|| {
             AppError::Canonical("order has no payment to refund".into())
         })?;
+        // Полный возврат возвращает ОСТАТОК, а не «ещё раз всю сумму»: если
+        // часть уже вернули, квитанция на всю сумму означала бы двойной возврат.
+        let left = paid.saturating_sub(self.refunded_kopecks(&order_id));
         refund
-            .verify_for_payment(&trusted, &order_id, &seller, paid)
+            .verify_for_partial(&trusted, &order_id, &seller, left)
             .map_err(|e| AppError::Canonical(format!("refund receipt: {e}")))?;
+        if refund.receipt.amount_kopecks != left {
+            return Err(AppError::Canonical(format!(
+                "refund must cover the remaining amount: left {left}, receipt {}",
+                refund.receipt.amount_kopecks
+            )));
+        }
 
         self.store_refund(refund.clone());
         let prev = self

@@ -155,7 +155,12 @@ fn refund_is_verified_like_a_payment() {
         .refund_order(id.clone(), bad_amount, &author(PROVIDER_SEED), 1_410)
         .unwrap_err()
         .to_string();
-    assert!(err.contains("refund receipt"), "неполный возврат: {err}");
+    // Неполный возврат не закрывает заказ: провайдер вернул меньше остатка,
+    // и «полный возврат» с недоплатой означал бы деньги, оставшиеся у него.
+    assert!(
+        err.contains("remaining amount") && err.contains("left 29900"),
+        "неполный возврат назван с остатком: {err}"
+    );
 
     let right = RefundReceiptV1::new(
         id.clone(),

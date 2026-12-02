@@ -3169,9 +3169,10 @@ pub struct OrderEventDto {
     /// Сколько ещё можно вернуть. `None` — оплаты не было, считать не от чего.
     #[serde(default)]
     pub refundable_kopecks: Option<u64>,
-    /// Можно ли вернуть часть: по покупке доступа — нельзя, право целое.
+    /// Возврат по этому заказу отзовёт доступ к каналу: право неделимо, даже
+    /// если вернули часть денег. Экран предупреждает человека до нажатия.
     #[serde(default)]
-    pub partial_refund_allowed: bool,
+    pub refund_revokes_access: bool,
     /// Состав счёта отличается от заявки: продавец выставил «не то».
     /// Сумма при этом может сойтись с каталогом, поэтому флаг отдельный.
     #[serde(default)]
@@ -3308,7 +3309,7 @@ fn order_dto(
         payment_difference_kopecks: amounts.difference_kopecks,
         refunded_kopecks: refunds.refunded_kopecks,
         refundable_kopecks: refunds.refundable_kopecks,
-        partial_refund_allowed: app.allows_partial_refund(&signed.event.order_id),
+        refund_revokes_access: app.is_access_purchase(&signed.event.order_id),
         invoice_items_changed: items_change.is_some(),
         requested_items: items_change
             .map(|change| change.requested)
@@ -3787,10 +3788,16 @@ fn social_order_partial_refund(
                 "refund receipt json: {e}"
             )))
         })?;
-    state.mutate(|app| {
-        app.partial_refund_order(order_id, refund, ts)
+    let left = state.mutate(|app| {
+        app.partial_refund_order(order_id.clone(), refund, ts)
             .map_err(CommandError::from)
-    })
+    })?;
+    // Деньги вернули — доступ по этой покупке больше не оплачен, даже если
+    // вернули часть: право неделимо. Отзыв идемпотентен.
+    if state.call(|app| Ok(app.is_access_purchase(&order_id)))? {
+        revoke_channel_access_after_refund(&state, &order_id, ts)?;
+    }
+    Ok(left)
 }
 
 #[tauri::command]
@@ -5590,11 +5597,39 @@ mod tests {
         // Возврат денег отзывает доступ: подписка и право снимаются, ключ
         // канала ротируется (новых постов человек не получит), а факт остаётся
         // в аудите заказа — иначе доступ пропадал бы «сам».
+        // Сначала ЧАСТИЧНЫЙ возврат: право неделимо, поэтому доступ отзывает и
+        // он — «вернул половину, остался доступ» не существует.
+        let partial = social_receipt::RefundReceiptV1::new(
+            order_id.clone(),
+            author_fp.as_str(),
+            "yk-e2e-partial-1",
+            5_000,
+            social_receipt::DEFAULT_CURRENCY,
+            1_470,
+            provider.clone(),
+        )
+        .unwrap()
+        .sign(PROVIDER_SEED)
+        .unwrap();
+        author_state
+            .call(|app| {
+                app.partial_refund_order(order_id.clone(), partial, 1_470)
+                    .map_err(CommandError::from)?;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(
+            revoke_channel_access_after_refund_for_test(&author_state, &order_id, 1_470).unwrap(),
+            Some("paid-news".to_string()),
+            "частичный возврат тоже отзывает доступ"
+        );
+
+        // Затем полный: возвращается ОСТАТОК, а не вся сумма заново.
         let refund = social_receipt::RefundReceiptV1::new(
             order_id.clone(),
             author_fp.as_str(),
             "yk-e2e-refund-1",
-            14_900,
+            9_900,
             social_receipt::DEFAULT_CURRENCY,
             1_500,
             provider.clone(),
@@ -5611,7 +5646,10 @@ mod tests {
             .unwrap();
         let revoked = revoke_channel_access_after_refund_for_test(&author_state, &order_id, 1_500)
             .unwrap();
-        assert_eq!(revoked.as_deref(), Some("paid-news"), "отзыв называет канал");
+        assert_eq!(
+            revoked, None,
+            "частичный возврат уже отозвал доступ — полный отзывать больше нечего"
+        );
         let book = load_paid_book(&author_state).unwrap();
         let channel = book.get("paid-news").unwrap();
         assert!(

@@ -112,15 +112,14 @@ impl super::SferaApp {
         );
     }
 
-    /// Можно ли по этому заказу вернуть часть денег.
+    /// Покупка ли это доступа к каналу (право, а не товар).
     ///
-    /// Заказ с позицией доступа к каналу — покупка целого права: половина права
-    /// не существует, и частичный возврат оставил бы доступ при возвращённых
-    /// деньгах. Экран спрашивает это у ядра, а не разбирает SKU сам.
+    /// Нужно экрану для предупреждения: возврат по такой покупке отзывает
+    /// доступ целиком, даже если вернули часть денег. SKU разбирает ядро, а не
+    /// JavaScript.
     #[must_use]
-    pub fn allows_partial_refund(&self, order_id: &str) -> bool {
-        !self
-            .orders
+    pub fn is_access_purchase(&self, order_id: &str) -> bool {
+        self.orders
             .history(order_id)
             .iter()
             .flat_map(|event| event.event.items.iter())
@@ -142,16 +141,12 @@ impl super::SferaApp {
     ) -> Result<u64, crate::AppError> {
         self.require_order_right(social_staff::StaffAction::Cancel)?;
         self.require_status_seller(&order_id, "refund")?;
-        // Доступ к каналу — целое право на срок: половины права не существует.
-        // Частичный возврат по такой покупке оставил бы заказ оплаченным, и
-        // человек получил бы доступ, вернув часть денег. Поэтому по покупке
-        // доступа возможен только полный возврат (`refund_order`), который
-        // закрывает заказ, — или никакого.
-        if !self.allows_partial_refund(&order_id) {
-            return Err(crate::AppError::Canonical(
-                "channel access is a whole right: partial refund is not possible, refund in full (refund_order) or not at all".into(),
-            ));
-        }
+        // Возврат по покупке доступа разрешён в любой сумме — но доступ при
+        // нём отзывается целиком (это делает слой, который хранит книгу
+        // каналов). Право неделимо: «вернул половину — осталась половина
+        // доступа» не существует, и Apple в своих условиях пишет то же самое —
+        // возврат относится только к оплаченному, но ещё не предоставленному
+        // периоду доступа. Сумма считается остатком (`left`), а не долей права.
         let Some(trusted) = self.payment_provider.clone() else {
             return Err(crate::AppError::Canonical(
                 "refund requires a trusted payment provider".into(),

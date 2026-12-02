@@ -189,7 +189,7 @@ for (const field of [
   // Возвраты: без остатка продавец не знает, сколько ещё можно вернуть.
   'refunded_kopecks',
   'refundable_kopecks',
-  'partial_refund_allowed',
+  'refund_revokes_access',
   // Замена состава: сумма может сойтись, а заказ — нет.
   'invoice_items_changed',
   'requested_items',

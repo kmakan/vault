@@ -285,7 +285,7 @@ export default {
   order_refunded: '已退款',
   orders_items_changed: '账单商品与申请不一致',
   orders_requested_items: '申请的是',
-  order_partial_refund_whole_right: '频道访问是完整权利：这里只能全额退款。',
+  order_refund_revokes_access: '这是访问购买：任何退款（包括部分退款）都会完全撤销频道访问。',
   orders_invoice_above: '账单比目录高 {amount}',
   orders_invoice_below: '账单比目录低 {amount} — 折扣',
   orders_empty: '还没有订单。',

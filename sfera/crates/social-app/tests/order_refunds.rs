@@ -205,10 +205,12 @@ fn buyer_accepts_partial_refund_and_stops_at_paid_sum() {
     );
 }
 
-/// Покупка доступа не дробится: половина права не существует, поэтому и
-/// частичного возврата по ней нет — только полный (он закрывает заказ).
+/// Покупка доступа: частичный возврат разрешён (провайдер подписывает
+/// фактически возвращённую сумму), но право неделимо — доступ при возврате
+/// отзывает слой, который хранит книгу каналов. Здесь проверяем, что запрета
+/// больше нет и остаток считается честно.
 #[test]
-fn channel_purchase_refuses_partial_refund() {
+fn partial_refund_on_access_purchase_is_allowed() {
     let dir = tempfile::tempdir().unwrap();
     let mut seller = app(SELLER_SEED, dir.path());
     seller.set_payment_provider(author(PROVIDER_SEED));
@@ -222,24 +224,80 @@ fn channel_purchase_refuses_partial_refund() {
             quantity: 1,
         }],
     );
+    assert!(seller.is_access_purchase(&id), "покупка доступа распознана ядром");
 
-    let err = seller
+    let left = seller
         .partial_refund_order(
             id.clone(),
             refund(PROVIDER_SEED, &id, 10_000, "yk-channel-1"),
             1_400,
         )
+        .expect("частичный возврат по покупке доступа разрешён");
+    assert_eq!(left, 19_900);
+    assert_eq!(seller.refund_summary(&id).refunded_kopecks, 10_000);
+}
+
+/// Полный возврат после частичного возвращает ОСТАТОК, а не «ещё раз всю
+/// сумму»: иначе провайдер вернул бы больше, чем человек заплатил.
+#[test]
+fn full_refund_after_partial_returns_only_the_remainder() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seller = app(SELLER_SEED, dir.path());
+    seller.set_payment_provider(author(PROVIDER_SEED));
+    let mut buyer = app(BUYER_SEED, dir.path());
+    let id = paid_order(&mut seller, &mut buyer, 29_900);
+
+    seller
+        .partial_refund_order(
+            id.clone(),
+            refund(PROVIDER_SEED, &id, 10_000, "yk-partial-9"),
+            1_400,
+        )
+        .unwrap();
+
+    // Квитанция на всю сумму — двойной возврат: провайдер подписал больше,
+    // чем осталось вернуть.
+    let too_much = seller
+        .refund_order(
+            id.clone(),
+            refund(PROVIDER_SEED, &id, 29_900, "yk-full-1"),
+            &author(PROVIDER_SEED),
+            1_500,
+        )
         .err()
-        .expect("по покупке доступа частичный возврат запрещён");
+        .expect("вся сумма уже частично возвращена");
     assert!(
-        err.to_string().contains("whole right"),
-        "отказ объясняет причину, а не молчит: {err}"
+        too_much.to_string().contains("29900") && too_much.to_string().contains("19900"),
+        "отказ называет обе суммы: {too_much}"
     );
-    assert_eq!(
-        seller.refund_summary(&id).refunded_kopecks,
-        0,
-        "книга возвратов не тронута"
+
+    // Квитанция меньше остатка — возврат неполный, а «полный» закрыл бы заказ
+    // с недоплатой. Отказ называет остаток.
+    let too_little = seller
+        .refund_order(
+            id.clone(),
+            refund(PROVIDER_SEED, &id, 5_000, "yk-full-1b"),
+            &author(PROVIDER_SEED),
+            1_550,
+        )
+        .err()
+        .expect("возврат меньше остатка не закрывает заказ");
+    assert!(
+        too_little.to_string().contains("remaining"),
+        "отказ объясняет, сколько осталось: {too_little}"
     );
+
+    // Остаток закрывает заказ отменой.
+    seller
+        .refund_order(
+            id.clone(),
+            refund(PROVIDER_SEED, &id, 19_900, "yk-full-2"),
+            &author(PROVIDER_SEED),
+            1_600,
+        )
+        .expect("возврат остатка закрывает заказ");
+    assert_eq!(seller.refund_summary(&id).refunded_kopecks, 29_900);
+    assert!(seller.refund_summary(&id).complete);
 }
 
 /// Даже если возврат уже лежит в книге (например, приехал в снимке), покупка

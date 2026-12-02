@@ -285,7 +285,7 @@ export default {
   order_refunded: 'Refunded',
   orders_items_changed: 'Invoice items differ from the request',
   orders_requested_items: 'requested',
-  order_partial_refund_whole_right: 'Channel access is a whole right: only a full refund is possible here.',
+  order_refund_revokes_access: 'This is an access purchase: any refund revokes channel access entirely, even a partial one.',
   orders_invoice_above: 'Invoice is {amount} above the catalog',
   orders_invoice_below: 'Invoice is {amount} below the catalog — discount',
   orders_empty: 'No orders yet.',
