@@ -251,6 +251,48 @@ impl BusinessCardV1 {
     }
 }
 
+/// Версия транспортного конверта карточки.
+pub const ENVELOPE_VERSION: u8 = 1;
+
+/// Адресный конверт с подписанной карточкой организации.
+///
+/// Карточка подписана автором и сама по себе самодостаточна, но inbox не
+/// может угадать, что именно пришло в письме: без отдельной формы конверта
+/// её пытались бы принять как профиль или пост. `v` фиксирует формат, а
+/// проверка подписи остаётся обязательной и здесь — разбор без неё не
+/// возвращает карточку.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BusinessCardEnvelope {
+    pub v: u8,
+    pub card: SignedBusinessCard,
+}
+
+impl BusinessCardEnvelope {
+    #[must_use]
+    pub fn new(card: SignedBusinessCard) -> Self {
+        Self {
+            v: ENVELOPE_VERSION,
+            card,
+        }
+    }
+
+    pub fn to_json(&self) -> Result<String, BusinessError> {
+        serde_json::to_string(self).map_err(|e| BusinessError::Canonical(e.to_string()))
+    }
+
+    /// Разобрать конверт: версия, форма карточки и подпись автора.
+    /// Подменённая карточка или чужой payload карточкой не становятся.
+    pub fn parse_json(text: &str) -> Result<Self, BusinessError> {
+        let envelope: Self =
+            serde_json::from_str(text).map_err(|e| BusinessError::Canonical(e.to_string()))?;
+        if envelope.v != ENVELOPE_VERSION {
+            return Err(BusinessError::InvalidVersion(envelope.v));
+        }
+        envelope.card.verify()?;
+        Ok(envelope)
+    }
+}
+
 impl SignedBusinessCard {
     /// Проверить подпись и форму.
     pub fn verify(&self) -> Result<(), BusinessError> {
@@ -637,6 +679,34 @@ mod tests {
         let b = card().card_id();
         assert_eq!(a, b);
         assert_eq!(a.len(), 64);
+    }
+
+    /// Конверт — не просто упаковка: разбор обязан проверить подпись, иначе
+    /// подменённый каталог доедет до покупателя как «каталог продавца».
+    #[test]
+    fn envelope_round_trip_verifies_signature() {
+        let signed = card().sign(SEED).unwrap();
+        let json = BusinessCardEnvelope::new(signed.clone()).to_json().unwrap();
+        let parsed = BusinessCardEnvelope::parse_json(&json).unwrap();
+        assert_eq!(parsed.v, ENVELOPE_VERSION);
+        assert_eq!(parsed.card, signed);
+    }
+
+    #[test]
+    fn envelope_rejects_tampered_card_unknown_version_and_foreign_payload() {
+        let mut tampered = card().sign(SEED).unwrap();
+        tampered.card.catalog[0].price_kopecks = 1;
+        let json = BusinessCardEnvelope::new(tampered).to_json().unwrap();
+        assert!(BusinessCardEnvelope::parse_json(&json).is_err());
+
+        let mut envelope = BusinessCardEnvelope::new(card().sign(SEED).unwrap());
+        envelope.v = ENVELOPE_VERSION + 1;
+        assert!(BusinessCardEnvelope::parse_json(&envelope.to_json().unwrap()).is_err());
+
+        // Профиль и пост не должны разбираться как карточка: у конверта
+        // обязано быть поле card с подписанной формой.
+        assert!(BusinessCardEnvelope::parse_json(r#"{"v":1,"profile":{}}"#).is_err());
+        assert!(BusinessCardEnvelope::parse_json(r#"{"v":1}"#).is_err());
     }
 }
 

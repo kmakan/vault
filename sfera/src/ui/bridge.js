@@ -44,6 +44,8 @@ export const COMMANDS = Object.freeze({
   businessVerifyDomain: 'social_business_verify_domain',
   businessStorefront: 'social_business_storefront',
   businessStorefrontHtml: 'social_business_storefront_html',
+  deliverBusinessCard: 'social_deliver_business_card',
+  peerBusinessCards: 'social_peer_business_cards',
   orderCreate: 'social_order_create',
   orderAccept: 'social_order_accept',
   orderInvoice: 'social_order_invoice',
@@ -273,6 +275,17 @@ export function createBridge(invoke) {
         avatarMime: avatar?.mime ?? null,
         avatarBase64: avatar?.base64 ?? null,
       });
+    },
+
+    // Подписанная карточка уходит контакту; отчёт о доставке приходит из
+    // Rust, JS не решает, «дошло» или нет.
+    deliverBusinessCard(peer, ts) {
+      return invoke(COMMANDS.deliverBusinessCard, { peer, ts });
+    },
+
+    // Принятые карточки: чьи каталоги уже лежат в книге устройства.
+    peerBusinessCards() {
+      return invoke(COMMANDS.peerBusinessCards);
     },
 
     orderCreate(req) {

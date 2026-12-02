@@ -29,6 +29,9 @@ const newQty = ref('1');
 const newNote = ref('');
 const newSlotStart = ref('');
 const newSlotEnd = ref('');
+const manualSku = ref(false);
+const cardRecipient = ref('');
+const cardReport = ref(null);
 
 const statusFilters = ['Requested', 'Accepted', 'Invoiced', 'Paid', 'Fulfilled', 'Cancelled'];
 const orders = computed(() => props.state.orders ?? []);
@@ -36,10 +39,21 @@ const contacts = computed(() => props.state.contacts ?? []);
 const current = computed(() => orders.value.find((o) => o.order_id === selected.value) ?? null);
 const receipt = computed(() => (selected.value ? props.state.receipts?.[selected.value] : null));
 
+// Каталог продавца — подписанная карточка, принятая почтой. Карточку ищет
+// Rust по автору книги, здесь только выбор записи для показанного контакта:
+// никаких правил о цене и наличии в JS нет.
+const sellerCatalog = computed(() => {
+  const card = (props.state.peerCards ?? []).find(
+    (entry) => entry?.card?.author?.fp === newSeller.value,
+  );
+  return card?.card?.catalog ?? [];
+});
+
 onMounted(async () => {
   await Promise.all([
     props.api.loadOrders(filter.value || null, null),
     props.api.loadOrderSettings(),
+    props.api.loadPeerBusinessCards(),
   ]);
   providerKeySetting.value = props.state.paymentProvider ?? '';
   autoReplies.value = await props.api.loadAutoReplies();
@@ -157,7 +171,7 @@ function createRequest() {
       now(),
       newSeller.value,
     );
-    newSku.value = '';
+    if (manualSku.value || !sellerCatalog.value.length) newSku.value = '';
     newQty.value = '1';
     newNote.value = '';
     newSlotStart.value = '';
@@ -277,6 +291,20 @@ function saveAutoReply() {
     autoReplyText.value = '';
   });
 }
+
+// Продавец отправляет свою подписанную карточку контакту. Отчёт приходит
+// из Rust: «без адресного материала» здесь не превращается в «отправлено».
+function shareCard() {
+  return run(async () => {
+    if (!cardRecipient.value) return;
+    cardReport.value = await props.api.deliverBusinessCard(cardRecipient.value, now());
+  });
+}
+
+function catalogLabel(item) {
+  const stock = item.in_stock ? '' : ` · ${props.api.t('orders_catalog_out_of_stock')}`;
+  return `${item.title} · ${price(item.price_kopecks)} · ${item.sku}${stock}`;
+}
 </script>
 
 <template>
@@ -305,13 +333,38 @@ function saveAutoReply() {
           <h4>{{ api.t('orders_create_title') }}</h4>
           <p class="muted">{{ api.t('orders_create_hint') }}</p>
           <p v-if="!contacts.length" class="muted">{{ api.t('orders_create_no_contacts') }}</p>
+          <p v-if="newSeller && !sellerCatalog.length" class="muted">
+            {{ api.t('orders_catalog_empty') }}
+          </p>
           <select v-model="newSeller" :disabled="!contacts.length">
             <option value="">{{ api.t('orders_create_seller') }}</option>
             <option v-for="contact in contacts" :key="contact.fp" :value="contact.fp">
               {{ contactLabel(contact.fp) }}
             </option>
           </select>
-          <input v-model="newSku" :placeholder="api.t('orders_create_sku')" />
+          <template v-if="sellerCatalog.length && !manualSku">
+            <span class="muted">{{ api.t('orders_catalog') }}</span>
+            <select v-model="newSku">
+              <option value="">{{ api.t('orders_catalog_select') }}</option>
+              <option v-for="item in sellerCatalog" :key="item.sku" :value="item.sku">
+                {{ catalogLabel(item) }}
+              </option>
+            </select>
+            <button type="button" class="link-button" @click="manualSku = true">
+              {{ api.t('orders_catalog_manual') }}
+            </button>
+          </template>
+          <template v-else>
+            <input v-model="newSku" :placeholder="api.t('orders_create_sku')" />
+            <button
+              v-if="sellerCatalog.length"
+              type="button"
+              class="link-button"
+              @click="manualSku = false"
+            >
+              {{ api.t('orders_catalog_select') }}
+            </button>
+          </template>
           <input v-model="newQty" type="number" min="1" :placeholder="api.t('orders_create_qty')" />
           <input v-model="newNote" :placeholder="api.t('orders_create_note')" />
           <label class="order-slot">
@@ -494,6 +547,31 @@ function saveAutoReply() {
         {{ api.t('orders_provider_save') }}
       </button>
 
+      <h4>{{ api.t('orders_share_card') }}</h4>
+      <p class="muted">{{ api.t('orders_share_card_hint') }}</p>
+      <p v-if="!state.businessCard" class="muted">{{ api.t('orders_share_card_none') }}</p>
+      <select v-model="cardRecipient" :disabled="!contacts.length || !state.businessCard">
+        <option value="">{{ api.t('orders_create_seller') }}</option>
+        <option v-for="contact in contacts" :key="contact.fp" :value="contact.fp">
+          {{ contactLabel(contact.fp) }}
+        </option>
+      </select>
+      <button
+        type="button"
+        class="secondary"
+        :disabled="busy || !cardRecipient || !state.businessCard"
+        @click="shareCard"
+      >
+        {{ api.t('orders_share_card_action') }}
+      </button>
+      <p v-if="cardReport" class="muted">
+        {{ api.t('orders_share_card_report', {
+          sealed: cardReport.sealed,
+          skipped: cardReport.skipped,
+          failed: cardReport.failed,
+        }) }}
+      </p>
+
       <h4>{{ api.t('orders_auto_reply') }}</h4>
       <p v-if="!autoReplies.length" class="muted">{{ api.t('orders_auto_reply_empty') }}</p>
       <ul v-else class="order-items">
@@ -534,6 +612,16 @@ function saveAutoReply() {
 .order-check { display: flex; align-items: center; gap: 8px; }
 .order-check input { width: auto; }
 .order-slot { display: flex; flex-direction: column; gap: 4px; }
+.link-button {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent-primary);
+  cursor: pointer;
+  font-size: .875rem;
+  text-decoration: underline;
+}
 .order-json {
   max-height: 260px;
   overflow: auto;

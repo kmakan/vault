@@ -18,6 +18,8 @@ let openCalls = [];
 let receivedProfile = null;
 let avatarCalls = [];
 let inboxCalls = 0;
+let cardDeliveryCalls = [];
+let peerCardCalls = 0;
 
 const bridge = {
   apiVersion: async () => 7,
@@ -157,6 +159,20 @@ const bridge = {
     return { v: 1, token: 't1', plan: 'pro', paid_until: 2000, sub: 7 };
   },
   businessCard: async () => null,
+  deliverBusinessCard: async (peer, ts) => {
+    cardDeliveryCalls.push({ peer, ts });
+    return { id: 'card:peer:fp', kind: 'business_card', ts, sealed: 1, skipped: 0, failed: 0, recipients: [] };
+  },
+  peerBusinessCards: async () => {
+    peerCardCalls += 1;
+    return [{
+      card: {
+        author: { fp: 'peer:fp' },
+        catalog: [{ sku: 'coffee-1', title: 'Coffee', price_kopecks: 29900, in_stock: true }],
+      },
+      sig: 'x',
+    }];
+  },
   setBusinessCard: async (req) => {
     calls.push({ command: 'set-business-card', ...req });
     return { card: { v: 1, type: 'social_business', category: req.category, domain: req.domain }, sig: 's1' };
@@ -370,6 +386,11 @@ receivedProfile = {
 const received = await api.receiveInbox();
 check(inboxCalls === 1 && received.accepted === 1, 'explicit IMAP cycle');
 check(s.receiveReport.accepted === 1, 'receive report comes from Rust');
+check(
+  peerCardCalls === 1 && s.peerCards.length === 1
+    && s.peerCards[0].card.catalog[0].sku === 'coffee-1',
+  'receive inbox refreshes signed seller catalogs from Rust',
+);
 check(s.contactProfiles['peer:fp'].profile.display_name === 'Peer', 'received profile shown by fingerprint');
 check(s.contactProfiles['aa:bb'].profile.display_name === 'Ann', 'own profile is not replaced by peer');
 check(avatarCalls.join(',') === 'peer-profile-id', 'avatar lookup uses Rust profile id, not blob id');
@@ -721,6 +742,21 @@ check(verified === true && s.businessDomainVerified === true, 'domain verified f
 const storefront = await api.exportStorefront(2000);
 check(storefront.includes('exported_at'), 'storefront exported as JSON');
 check(calls.some((c) => c.command === 'storefront' && c.exportedAt === 2000), 'storefront called with export timestamp');
+
+// Транспорт подписанной карточки: отчёт о доставке и книга каталогов
+// приходят из Rust, JS не решает, «дошло» ли письмо.
+const cardReport = await api.deliverBusinessCard('peer:fp', 1000);
+check(cardReport.kind === 'business_card' && cardReport.sealed === 1, 'card delivery report comes from Rust');
+check(
+  cardDeliveryCalls.length === 1 && cardDeliveryCalls[0].peer === 'peer:fp'
+    && cardDeliveryCalls[0].ts === 1000,
+  'card delivery passes peer and clock unchanged',
+);
+const peerCards = await api.loadPeerBusinessCards();
+check(
+  peerCards.length === 1 && s.peerCards[0].card.author.fp === 'peer:fp',
+  'signed seller catalogs loaded from Rust into state',
+);
 
 failFeed = true;
 const loaded = await api.loadFeed();

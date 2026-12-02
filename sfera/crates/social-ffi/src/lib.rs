@@ -148,6 +148,7 @@ impl SferaState {
             app.orders_snapshot(),
             app.license().cloned(),
             app.business_card().cloned(),
+            app.peer_cards_snapshot(),
             app.staff_snapshot(),
             app.audit_snapshot(),
             app.receipts_snapshot(),
@@ -283,6 +284,28 @@ impl SferaState {
                 return Ok((
                     "order".to_string(),
                     "order".to_string(),
+                    outcome,
+                    String::new(),
+                    None,
+                ));
+            }
+            // Подписанная карточка организации приходит тем же адресным
+            // конвертом, что и заказ. Без этой ветки inbox пытался бы принять
+            // её как профиль, и покупатель не увидел бы каталог продавца.
+            if let Ok(envelope) = social_business::BusinessCardEnvelope::parse_json(&plaintext) {
+                let outcome = match app.receive_business_card(envelope.card)? {
+                    social_app::BusinessCardOutcome::Inserted => social_discussion::EventOutcome::Inserted,
+                    social_app::BusinessCardOutcome::Updated => social_discussion::EventOutcome::Updated,
+                    social_app::BusinessCardOutcome::Duplicate => social_discussion::EventOutcome::Duplicate,
+                };
+                // Обновлённый каталог тоже обязан пережить рестарт: повторяем
+                // персист не только для первой карточки контакта.
+                if outcome != social_discussion::EventOutcome::Duplicate {
+                    self.persist_received_profiles(app)?;
+                }
+                return Ok((
+                    "business_card".to_string(),
+                    "business_card".to_string(),
                     outcome,
                     String::new(),
                     None,
@@ -2993,6 +3016,35 @@ fn social_business_storefront_html(
     })
 }
 
+/// Отправить свою подписанную карточку одному контакту. Карточка и ключи
+/// остаются в Rust: JS передаёт только отпечаток получателя и часы.
+#[tauri::command]
+fn social_deliver_business_card(
+    state: tauri::State<'_, SferaState>,
+    peer: String,
+    ts: u64,
+) -> Result<DeliveryReportDto, CommandError> {
+    let fp = social_app::Fingerprint::from_str(&peer);
+    if fp.as_str().is_empty() {
+        return Err(CommandError::input("business card recipient is required"));
+    }
+    state.call(|app| Ok(delivery_report_dto(app.deliver_business_card(&fp, ts)?)))
+}
+
+/// Принятые карточки контактов: покупатель показывает каталог продавца,
+/// а не вводит SKU вручную. Проверку подписи уже сделал приём inbox.
+#[tauri::command]
+fn social_peer_business_cards(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<serde_json::Value>, CommandError> {
+    state.call(|app| {
+        app.peer_cards_snapshot()
+            .into_iter()
+            .map(|card| serde_json::to_value(card).map_err(CommandError::input))
+            .collect()
+    })
+}
+
 #[tauri::command]
 fn social_fetch_license(
     state: tauri::State<'_, SferaState>,
@@ -4071,6 +4123,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_business_verify_domain,
         social_business_storefront,
         social_business_storefront_html,
+        social_deliver_business_card,
+        social_peer_business_cards,
         social_license_request,
         social_license_grant,
         social_license_active,
@@ -4123,8 +4177,12 @@ mod tests {
     const SEED: &str = "0100000000000000000000000000000000000000000000000000000000000000";
 
     fn state() -> SferaState {
-        let dir = tempfile::tempdir().unwrap();
-        let store = LocalStore::new(dir.path()).unwrap();
+        // Каталог живёт до конца теста: `TempDir` удаляет его на выходе, а
+        // `LocalStore` и `keys_dir` должны указывать на существующий путь.
+        // Ключи — в свой каталог, а не в общий `~/.sfera/keys`: иначе
+        // параллельные тесты гоняются за один `received_profiles(.json).tmp`.
+        let dir = tempfile::tempdir().unwrap().keep();
+        let store = LocalStore::new(&dir).unwrap();
         let app = SferaApp::new(
             Identity::from_seed(SEED).unwrap(),
             Arc::new(store),
@@ -4132,6 +4190,8 @@ mod tests {
             Quota::new(60, 10_000, 10, 0),
         );
         SferaState::new(app, None)
+            .with_keys_dir(dir.join("keys"))
+            .with_public_root(dir.join("channels"))
     }
 
     #[test]
@@ -5184,6 +5244,98 @@ mod tests {
         }).unwrap();
     }
 
+    /// Карточка продавца приходит тем же адресным конвертом, что и заказ:
+    /// inbox обязан отличить её от профиля, положить в книгу и сохранить.
+    #[test]
+    fn business_card_envelope_is_routed_and_survives_restart() {
+        const SELLER_SEED: &str = "0200000000000000000000000000000000000000000000000000000000000000";
+        let dir = tempfile::tempdir().unwrap();
+        let recipient = social_keys::EncryptionIdentity::generate([22; 32]).unwrap();
+        let keys_dir = dir.path().join("keys");
+        social_keys::save_at(&keys_dir, &recipient).unwrap();
+        let store = Arc::new(LocalStore::new(dir.path().join("blobs")).unwrap());
+        let app = SferaApp::new(
+            Identity::from_seed(SEED).unwrap(),
+            store.clone(),
+            RetryPolicy::default(),
+            Quota::new(60, 10_000, 10, 0),
+        );
+        let st = SferaState::new(app, None).with_keys_dir(keys_dir.clone());
+
+        let seller = Identity::from_seed(SELLER_SEED).unwrap();
+        let seller_fp = seller.author().fp.clone();
+        let signed = social_business::BusinessCardV1::new(
+            seller.author().clone(),
+            1_000,
+            social_business::BusinessCategory::Cafe,
+            vec![],
+            social_business::BusinessContacts { phone: None, email: None, address: None },
+            vec![social_business::CatalogItem {
+                sku: "coffee-1".into(),
+                title: "Капучино".into(),
+                price_kopecks: 29_900,
+                in_stock: true,
+            }],
+            vec![],
+            None,
+        )
+        .unwrap()
+        .sign(seller.signing_seed())
+        .unwrap();
+        let plaintext = social_business::BusinessCardEnvelope::new(signed).to_json().unwrap();
+        let sender = social_keys::EncryptionIdentity::generate([11; 32]).unwrap();
+        let envelope = social_delivery::seal_payload(
+            &plaintext,
+            &sender.sender_material(),
+            &social_delivery::RecipientKeyMaterial {
+                fp: recipient.fingerprint().unwrap(),
+                x25519_public_hex: recipient.x25519_public_hex().into(),
+                pq_ek_b64: recipient.pq_ek_b64().into(),
+                address: "peer@example.org".into(),
+            },
+        )
+        .unwrap();
+
+        let outcome = st.receive_envelope_at(&envelope, 1_234).unwrap();
+        assert_eq!(outcome.kind.as_deref(), Some("business_card"));
+        assert_eq!(outcome.event.as_deref(), Some("business_card"));
+        assert_eq!(outcome.outcome, "inserted");
+        st.call(|app| {
+            assert_eq!(
+                app.peer_business_card(&seller_fp).unwrap().card.catalog[0].sku,
+                "coffee-1"
+            );
+            Ok::<(), CommandError>(())
+        })
+        .unwrap();
+
+        // Повтор письма — дубль, а не вторая карточка.
+        assert_eq!(st.receive_envelope_at(&envelope, 1_235).unwrap().outcome, "duplicate");
+
+        // Принятый каталог переживает рестарт: подпись проверяется при чтении.
+        let restored = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed(SEED).unwrap(),
+                store,
+                RetryPolicy::default(),
+                Quota::new(60, 10_000, 10, 0),
+            ),
+            None,
+        )
+        .with_keys_dir(keys_dir)
+        .load_received_profiles()
+        .unwrap();
+        restored
+            .call(|app| {
+                assert_eq!(
+                    app.peer_business_card(&seller_fp).unwrap().card.catalog[0].price_kopecks,
+                    29_900
+                );
+                Ok::<(), CommandError>(())
+            })
+            .unwrap();
+    }
+
     #[test]
     fn received_book_survives_new_state_and_profile_dto_has_avatar_id() {
         let dir = tempfile::tempdir().unwrap();
@@ -5210,7 +5362,7 @@ mod tests {
             ).unwrap(),
         ).unwrap();
         st.call(|app| { app.receive_profile(signed.clone())?; Ok(()) }).unwrap();
-        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], false, false, vec![], &[], None, vec![]).unwrap();
+        persistence::save_at(dir.path(), vec![signed.clone()], vec![], &HashMap::from([(social_profile::profile_id(&signed), manifest)]), vec![], vec![], vec![], None, None, vec![], vec![], vec![], vec![], false, false, vec![], &[], None, vec![]).unwrap();
         assert!(dir.path().join(persistence::FILE).exists());
 
         let restored = SferaState::new(
@@ -5689,6 +5841,7 @@ mod tests {
             app.orders_snapshot(),
             None,
             None,
+            vec![],
             app.staff_snapshot(),
             app.audit_snapshot(),
             app.receipts_snapshot(),

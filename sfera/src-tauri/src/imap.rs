@@ -63,6 +63,9 @@ pub struct ReceiveReport {
     #[serde(default)]
     pub delegates: usize,
     pub posts: usize,
+    /// Принятые подписанные карточки организаций (каталог продавца).
+    #[serde(default)]
+    pub business_cards: usize,
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -321,6 +324,7 @@ fn fetch_with_stream<S: ReadWrite>(
                         Some("reaction") => report.reactions += 1,
                         Some("delegate") => report.delegates += 1,
                         Some("post") => report.posts += 1,
+                        Some("business_card") => report.business_cards += 1,
                         _ => {}
                     }
                 }
@@ -476,6 +480,35 @@ mod tests {
         let payload = serde_json::to_string(&envelope).unwrap();
         assert!(envelope.to.same(&recipient.fingerprint().unwrap()));
 
+        // Пятое письмо — подписанная карточка продавца. Проверяем, что общий
+        // inbox отличил её от профиля и посчитал отдельно: иначе каталог
+        // доехал бы, а отчёт приёма промолчал.
+        let seller = social_app::Identity::from_seed("0300000000000000000000000000000000000000000000000000000000000000").unwrap();
+        let card = social_business::BusinessCardV1::new(
+            seller.author().clone(),
+            1_000,
+            social_business::BusinessCategory::Cafe,
+            vec![],
+            social_business::BusinessContacts { phone: None, email: None, address: None },
+            vec![social_business::CatalogItem {
+                sku: "tea-1".into(), title: "Чай".into(), price_kopecks: 15_000, in_stock: true,
+            }],
+            vec![],
+            None,
+        ).unwrap().sign(seller.signing_seed()).unwrap();
+        let card_plaintext = social_business::BusinessCardEnvelope::new(card).to_json().unwrap();
+        let card_envelope = social_delivery::seal_payload(
+            &card_plaintext,
+            &sender.sender_material(),
+            &social_delivery::RecipientKeyMaterial {
+                fp: recipient.fingerprint().unwrap(),
+                x25519_public_hex: recipient.x25519_public_hex().into(),
+                pq_ek_b64: recipient.pq_ek_b64().into(),
+                address: "peer@example.org".into(),
+            },
+        ).unwrap();
+        let card_payload = serde_json::to_string(&card_envelope).unwrap();
+
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let server = std::thread::spawn(move || {
@@ -495,9 +528,9 @@ mod tests {
                 } else if upper.starts_with("LOGIN") {
                     // Пароль не сохраняем в transcript assertions.
                 } else if upper.starts_with("SELECT") {
-                    socket.write_all(b"* 4 EXISTS\r\n").unwrap();
+                    socket.write_all(b"* 5 EXISTS\r\n").unwrap();
                 } else if upper.starts_with("UID SEARCH") {
-                    socket.write_all(b"* SEARCH 1 2 3 4\r\n").unwrap();
+                    socket.write_all(b"* SEARCH 1 2 3 4 5\r\n").unwrap();
                 } else if upper.contains("HEADER.FIELDS") {
                     let subject = if command.contains(" 1 ") { "ordinary mail" } else { "" };
                     socket.write_all(format!("* 1 FETCH (UID 1 BODY[HEADER.FIELDS (SUBJECT)] {{{}}}\r\nSubject: {}\r\n\r\n)\r\n", subject.len() + 11, subject).as_bytes()).unwrap();
@@ -508,6 +541,7 @@ mod tests {
                     let (uid, body) = match () {
                         _ if command.contains(" 2 ") => (2, payload.as_str()),
                         _ if command.contains(" 3 ") => (3, post_payload.as_str()),
+                        _ if command.contains(" 5 ") => (5, card_payload.as_str()),
                         _ => (4, foreign_payload.as_str()),
                     };
                     socket.write_all(format!("* {uid} FETCH (UID {uid} BODY[] {{{}}}\r\n{}\r\n)\r\n", body.len(), body).as_bytes()).unwrap();
@@ -537,8 +571,9 @@ mod tests {
         let stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
         let report = fetch_with_stream(stream, &config, dir.path(), &state).unwrap();
         assert_eq!(report, ReceiveReport {
-            scanned: 4, candidates: 3, accepted: 2, duplicates: 0, rejected: 1,
+            scanned: 5, candidates: 4, accepted: 3, duplicates: 0, rejected: 1,
             profiles: 1, comments: 0, reactions: 0, delegates: 0, posts: 1,
+            business_cards: 1,
             diagnostic: vec!["recipient fingerprint does not match".into()],
         });
         state.call(|app| {
@@ -551,7 +586,11 @@ mod tests {
             &config, dir.path(), &state,
         ).unwrap();
         assert_eq!(repeated.accepted, 0);
-        assert_eq!(repeated.profiles + repeated.comments + repeated.reactions + repeated.posts, 0);
+        assert_eq!(
+            repeated.profiles + repeated.comments + repeated.reactions + repeated.posts
+                + repeated.business_cards,
+            0
+        );
         let reloaded = SferaApp::new(Identity::from_seed(SEED).unwrap(),
             Arc::new(LocalStore::new(dir.path().join("new-blobs")).unwrap()),
             RetryPolicy::default(), Quota::new(60, 1_000_000, 10, 0));
@@ -563,7 +602,7 @@ mod tests {
             Ok::<(), social_ffi::CommandError>(())
         }).unwrap();
         let commands = server.join().unwrap();
-        assert!(commands.iter().filter(|c| c.contains("BODY.PEEK[]")).count() == 3);
+        assert!(commands.iter().filter(|c| c.contains("BODY.PEEK[]")).count() == 4);
         assert!(commands.iter().all(|c| !c.contains("RFC822") && !c.to_ascii_uppercase().contains("STORE")));
         assert!(commands.iter().all(|c| c.contains("PEEK") || !c.contains("BODY")));
     }

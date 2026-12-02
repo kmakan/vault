@@ -23,6 +23,7 @@ mod discussion;
 mod post_delivery;
 mod delivery_report;
 mod order_crm;
+mod business_transport;
 use social_sync::{ingest, DrainReport, Outbox, Quota, QuotaError, RetryPolicy};
 use storage_api::BlobStore;
 
@@ -38,6 +39,7 @@ pub use social_profile::UpsertOutcome as ProfileUpsertOutcome;
 pub use social_rights::{Access, Audience, Role};
 pub use delivery_report::{DeliveryBook, DeliveryKind, DeliveryReport, RecipientOutcome, RecipientStatus};
 pub use order_crm::{AutoReplyRule, OrderCrm};
+pub use business_transport::{BusinessCardOutcome, MAX_PEER_CARDS};
 pub use social_sync::{OutboxItem, SyncReport};
 pub use storage_api::{StoreCaps, StoreKind};
 
@@ -149,6 +151,8 @@ pub struct SferaApp {
     license: Option<social_license::LicenseGrant>,
     link_device_cert: Option<social_device::DeviceCert>,
     business_card: Option<social_business::SignedBusinessCard>,
+    /// Подписанные карточки контактов: каталог продавца после приёма почты.
+    peer_cards: BTreeMap<String, social_business::SignedBusinessCard>,
     orders: social_orders::OrderQueue,
     crm: OrderCrm,
     staff: social_staff::StaffBook,
@@ -202,6 +206,7 @@ impl SferaApp {
             license: None,
             link_device_cert: None,
             business_card: None,
+            peer_cards: BTreeMap::new(),
             orders: social_orders::OrderQueue::new(),
             crm: OrderCrm::new(),
             staff: social_staff::StaffBook::new(),

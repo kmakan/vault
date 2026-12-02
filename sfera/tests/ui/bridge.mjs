@@ -42,8 +42,20 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.receiveProfile) return { v: 1, outcome: 'updated' };
   if (name === COMMANDS.receiveInbox) return {
     scanned: 2, candidates: 1, accepted: 1, duplicates: 0, rejected: 0,
-    profiles: 0, comments: 1, reactions: 0,
+    profiles: 0, comments: 1, reactions: 0, business_cards: 1,
   };
+  if (name === COMMANDS.deliverBusinessCard) {
+    return { id: 'card:peer:fp', kind: 'business_card', ts: 1000, sealed: 1, skipped: 0, failed: 0, recipients: [] };
+  }
+  if (name === COMMANDS.peerBusinessCards) {
+    return [{
+      card: {
+        author: { fp: 'peer:fp' },
+        catalog: [{ sku: 'coffee-1', title: 'Coffee', price_kopecks: 29900, in_stock: true }],
+      },
+      sig: 'x',
+    }];
+  }
   if (name === COMMANDS.openReceivedAvatar) {
     return { v: 1, blob_id: 'aa', mime: 'image/png', kind: 'Image', size: 3, data_base64: 'AAA' };
   }
@@ -114,8 +126,15 @@ const requireReceipt = await bridge.orderRequireReceipt();
 check(requireReceipt === true, 'require-receipt setting comes from Rust');
 const provider = await bridge.orderPaymentProvider();
 check(provider === 'ab'.repeat(32), 'trusted provider key comes from Rust');
+const cardReport = await bridge.deliverBusinessCard('peer:fp', 1000);
+check(cardReport.kind === 'business_card' && cardReport.sealed === 1, 'business-card delivery report from Rust');
+const peerCards = await bridge.peerBusinessCards();
+check(
+  peerCards.length === 1 && peerCards[0].card.catalog[0].sku === 'coffee-1',
+  'signed peer catalog read from Rust',
+);
 
-check(calls.length === 31, `expected 31 invoke calls, got ${calls.length}`);
+check(calls.length === 33, `expected 33 invoke calls, got ${calls.length}`);
 check(calls.every((c) => typeof c.name === 'string'), 'command names');
 check(calls[9].args.deepLinkHandled === true, 'companion arg');
 check(calls[13].args.role === 'viewer', 'org role arg');
@@ -136,6 +155,15 @@ check(calls[27].args.req.role === 'friend' && calls[27].args.req.fp === 'aa:bb',
 check(calls[28].name === COMMANDS.channelPurchaseOrders && calls[28].args.channelId === 'paid-news', 'channel orders arg');
 check(calls[29].name === COMMANDS.orderRequireReceipt && calls[29].args === undefined, 'require-receipt command has no args');
 check(calls[30].name === COMMANDS.orderPaymentProvider && calls[30].args === undefined, 'provider command has no args');
+check(
+  calls[31].name === COMMANDS.deliverBusinessCard
+    && calls[31].args.peer === 'peer:fp' && calls[31].args.ts === 1000,
+  'business-card delivery passes peer and clock',
+);
+check(
+  calls[32].name === COMMANDS.peerBusinessCards && calls[32].args === undefined,
+  'peer catalog command has no args',
+);
 check(calls[6].args.req === req, 'publish request passed unchanged');
 
 let threw = false;

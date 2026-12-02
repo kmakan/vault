@@ -57,6 +57,9 @@ pub enum DeliveryKind {
     /// Событие заказа (заявка, счёт, выполнение): уходит адресату отдельным
     /// конвертом, и молча теряться не должно так же, как пост.
     Order,
+    /// Подписанная карточка организации: каталог продавца уходит покупателю
+    /// тем же адресным конвертом.
+    BusinessCard,
 }
 
 impl DeliveryKind {
@@ -67,6 +70,7 @@ impl DeliveryKind {
             Self::Comment => "comment",
             Self::Reaction => "reaction",
             Self::Order => "order",
+            Self::BusinessCard => "business_card",
         }
     }
 }

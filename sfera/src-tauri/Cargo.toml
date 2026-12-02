@@ -43,3 +43,4 @@ base64 = "0.22"
 [dev-dependencies]
 tempfile = "3"
 social-profile = { path = "../crates/social-profile" }
+social-business = { path = "../crates/social-business" }

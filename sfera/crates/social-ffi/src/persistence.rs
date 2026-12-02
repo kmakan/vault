@@ -35,6 +35,9 @@ struct Stored {
     license: Option<social_license::LicenseGrant>,
     #[serde(default)]
     business_card: Option<social_business::SignedBusinessCard>,
+    /// Подписанные карточки контактов: чей каталог показать покупателю.
+    #[serde(default)]
+    peer_cards: Vec<social_business::SignedBusinessCard>,
     #[serde(default)]
     staff: Vec<SignedStaffGrant>,
     #[serde(default)]
@@ -101,6 +104,11 @@ fn read_at(keys_dir: &Path) -> Result<Option<Stored>, AppError> {
     for order in &stored.orders {
         order.verify().map_err(|e| AppError::Canonical(format!("stored order: {e}")))?;
     }
+    // Карточка контакта — не просто данные формы: подпись продавца обязана
+    // пережить перезапись файла, иначе в книгу вернётся подменённый каталог.
+    for card in &stored.peer_cards {
+        card.verify().map_err(|e| AppError::Canonical(format!("stored peer business card: {e}")))?;
+    }
     Ok(Some(stored))
 }
 
@@ -133,6 +141,7 @@ pub fn load_discussion_at(keys_dir: &Path, app: &mut SferaApp) -> Result<(), App
     app.restore_orders(stored.orders)?;
     app.restore_license(stored.license);
     app.restore_business_card(stored.business_card);
+    app.restore_peer_cards(stored.peer_cards)?;
     app.restore_staff(stored.staff)?;
     app.restore_audit(stored.audit);
     app.restore_receipts(stored.receipts)?;
@@ -160,6 +169,7 @@ pub fn save_at(
     orders: Vec<SignedOrderEvent>,
     license: Option<social_license::LicenseGrant>,
     business_card: Option<social_business::SignedBusinessCard>,
+    peer_cards: Vec<social_business::SignedBusinessCard>,
     staff: Vec<SignedStaffGrant>,
     audit: Vec<SignedAuditEntry>,
     receipts: Vec<social_receipt::SignedPaymentReceipt>,
@@ -172,7 +182,11 @@ pub fn save_at(
 ) -> Result<(), AppError> {
     std::fs::create_dir_all(keys_dir).map_err(|e| AppError::Canonical(e.to_string()))?;
     let path = path(keys_dir);
-    let tmp = path.with_extension("tmp");
+    // Уникальный tmp: два писателя (два окна, параллельные тесты) не должны
+    // перетирать один файл — иначе rename после них падает с ENOENT.
+    static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = path.with_extension(format!("tmp.{}.{seq}", std::process::id()));
     let body = serde_json::to_vec(&Stored {
         v: 1,
         profiles,
@@ -183,6 +197,7 @@ pub fn save_at(
         orders,
         license,
         business_card,
+        peer_cards,
         staff,
         audit,
         receipts,

@@ -216,8 +216,12 @@ pub fn save_at(data_dir: &Path, identity: &EncryptionIdentity) -> Result<(), Key
         .map_err(|e| KeyError::Io(format!("serialize: {e}")))?;
 
     // Атомарность: пишем во временный файл рядом и переименовываем. Обрыв
-    // посреди записи не оставит половину ключа на месте целого.
-    let tmp = path.with_extension("json.tmp");
+    // посреди записи не оставит половину ключа на месте целого. Имя tmp
+    // уникально для писателя: иначе два параллельных сохранения перетирают
+    // файл друг друга и rename падает с ENOENT.
+    static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = path.with_extension(format!("json.tmp.{}.{seq}", std::process::id()));
     {
         let mut f = fs::File::create(&tmp)
             .map_err(|e| KeyError::Io(format!("{}: {e}", tmp.display())))?;

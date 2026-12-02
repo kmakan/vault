@@ -46,6 +46,9 @@ export function createAppState({
     licenseActive: false,
     businessCard: null,
     businessDomainVerified: false,
+    // Подписанные карточки контактов: покупатель выбирает SKU из каталога
+    // продавца, а не вводит его руками. Список целиком приходит из Rust.
+    peerCards: [],
     orders: [],
     // Настройки заказов приходят из Rust: «требовать квитанцию» и доверенный
     // ключ провайдера — состояние книги, а не догадка интерфейса.
@@ -420,6 +423,21 @@ export function createAppState({
 
     async exportStorefront(exportedAt) {
       return bridge.businessStorefront(exportedAt);
+    },
+
+    // Отправить свою подписанную карточку контакту: каталог доедет тому, кто
+    // будет оформлять заявку. Отчёт о доставке — знание отправителя из Rust.
+    async deliverBusinessCard(peer, ts) {
+      const report = await bridge.deliverBusinessCard(peer, ts);
+      return report;
+    },
+
+    // Каталоги продавцов после приёма почты. Индексацию по автору и выбор
+    // «какую карточку показать» делает экран по данным из Rust, без правил
+    // о цене и наличии: это просто список подписанных карточек.
+    async loadPeerBusinessCards() {
+      state.peerCards = await bridge.peerBusinessCards();
+      return state.peerCards;
     },
 
     // ── Заявки / заказы / брони ──────────────────────────────────────────
@@ -797,6 +815,9 @@ export function createAppState({
       await loadSync();
       await load('paidInbox', () => bridge.paidInbox(clock()));
       await loadAllDiscussions();
+      // Каталоги продавцов приходят теми же письмами: после приёма inbox
+      // форма заявки обязана увидеть свежий каталог без перезапуска.
+      await load('peerCards', () => bridge.peerBusinessCards());
       return report;
     },
 
