@@ -3048,6 +3048,23 @@ fn social_deliver_business_card(
     state.call(|app| Ok(delivery_report_dto(app.deliver_business_card(&fp, ts)?)))
 }
 
+/// Разослать свою карточку всей книге контактов.
+///
+/// Отдельная команда, а не цикл в UI: обход по одному молчит о тех, кому
+/// материал не ушёл, а продавец должен видеть, что его новый каталог дошёл не
+/// до всех.
+#[tauri::command]
+fn social_deliver_business_card_to_contacts(
+    state: tauri::State<'_, SferaState>,
+    ts: u64,
+) -> Result<DeliveryReportDto, CommandError> {
+    state.call(|app| {
+        Ok(delivery_report_dto(
+            app.deliver_business_card_to_contacts(ts)?,
+        ))
+    })
+}
+
 /// Принятые карточки контактов: покупатель показывает каталог продавца,
 /// а не вводит SKU вручную. Проверку подписи уже сделал приём inbox.
 #[tauri::command]
@@ -4333,6 +4350,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_business_storefront,
         social_business_storefront_html,
         social_deliver_business_card,
+        social_deliver_business_card_to_contacts,
         social_peer_business_cards,
         social_license_request,
         social_license_grant,

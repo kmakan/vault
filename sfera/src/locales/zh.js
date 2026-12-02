@@ -366,6 +366,7 @@ export default {
   orders_share_card: '发送我的名片',
   orders_share_card_hint: '带目录的签名名片将发送给所选联系人：对方创建请求时可选择商品。',
   orders_share_card_none: '请先创建并保存企业名片。',
+  orders_share_card_all_action: '向所有联系人发送目录',
   orders_share_card_action: '发送名片',
   orders_share_card_report: '已发送：{sealed}，跳过：{skipped}，失败：{failed}。',
 };

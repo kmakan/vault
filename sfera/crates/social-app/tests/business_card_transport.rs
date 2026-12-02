@@ -229,6 +229,85 @@ fn delivery_reports_missing_card_and_unreachable_contact() {
     assert!(seller.outbox().due(1_050).is_empty(), "слать нечего");
 }
 
+/// Новая цена уходит всей книге контактов, а не тем, кого вспомнил продавец.
+#[test]
+fn catalog_reaches_every_linked_contact() {
+    const THIRD_SEED: &str = "0300000000000000000000000000000000000000000000000000000000000000";
+    let dir = tempfile::tempdir().unwrap();
+    let seller_keys = social_keys::EncryptionIdentity::generate([2u8; 32]).unwrap();
+    let buyer_keys = social_keys::EncryptionIdentity::generate([1u8; 32]).unwrap();
+    let third_keys = social_keys::EncryptionIdentity::generate([3u8; 32]).unwrap();
+
+    let mut seller = app(SELLER_SEED, &dir.path().join("seller"));
+    seller.set_encryption_identity(seller_keys.sender_material());
+    seller.merge_link_contacts([
+        linked(
+            fingerprint(BUYER_SEED),
+            &social_model::post::public_key_hex(BUYER_SEED).unwrap(),
+            &buyer_keys,
+            "buyer@example.org",
+        ),
+        linked(
+            fingerprint(THIRD_SEED),
+            &social_model::post::public_key_hex(THIRD_SEED).unwrap(),
+            &third_keys,
+            "third@example.org",
+        ),
+    ]);
+    seller.set_business_card(card(&seller, 1_000, 29_900));
+
+    let report = seller.deliver_business_card_to_contacts(1_050).unwrap();
+    assert_eq!(report.kind, DeliveryKind::BusinessCard);
+    assert_eq!((report.sealed, report.skipped, report.failed), (2, 0, 0));
+    assert_eq!(
+        seller.outbox().due(1_050).len(),
+        2,
+        "по конверту на каждого адресата"
+    );
+    assert_eq!(report.recipients.len(), 2);
+
+    // Повторная рассылка той же версии не плодит писем: ключ очереди включает
+    // идентификатор карточки и адресата.
+    let again = seller.deliver_business_card_to_contacts(1_060).unwrap();
+    assert_eq!(again.sealed, 2);
+    assert_eq!(
+        seller.outbox().due(1_060).len(),
+        2,
+        "очередь не удвоилась — та же версия карточки уже стоит"
+    );
+
+    // Отчёт о доставке сохранён и говорит правду о числе адресатов.
+    let stored = seller
+        .delivery_reports()
+        .into_iter()
+        .find(|entry| entry.kind == DeliveryKind::BusinessCard)
+        .expect("отчёт о рассылке карточки записан");
+    assert_eq!(stored.sealed, 2);
+}
+
+/// Рассылать нечего: без своей карточки и без контактов это явная ошибка, а не
+/// тихое «отправлено».
+#[test]
+fn catalog_broadcast_requires_card_and_contacts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seller = app(SELLER_SEED, dir.path());
+    seller.set_encryption_identity(
+        social_keys::EncryptionIdentity::generate([2u8; 32]).unwrap().sender_material(),
+    );
+    let no_card = seller.deliver_business_card_to_contacts(1_000).unwrap_err();
+    assert!(
+        no_card.to_string().contains("no business card"),
+        "причина названа: {no_card}"
+    );
+
+    seller.set_business_card(card(&seller, 1_000, 29_900));
+    let no_contacts = seller.deliver_business_card_to_contacts(1_000).unwrap_err();
+    assert!(
+        no_contacts.to_string().contains("no linked contacts"),
+        "причина названа: {no_contacts}"
+    );
+}
+
 /// Снимок с битой подписью не восстанавливается в доверенный каталог.
 #[test]
 fn restore_rejects_forged_snapshot() {

@@ -45,6 +45,7 @@ export const COMMANDS = Object.freeze({
   businessStorefront: 'social_business_storefront',
   businessStorefrontHtml: 'social_business_storefront_html',
   deliverBusinessCard: 'social_deliver_business_card',
+  deliverBusinessCardToContacts: 'social_deliver_business_card_to_contacts',
   peerBusinessCards: 'social_peer_business_cards',
   orderCreate: 'social_order_create',
   orderAccept: 'social_order_accept',
@@ -280,6 +281,10 @@ export function createBridge(invoke) {
 
     // Подписанная карточка уходит контакту; отчёт о доставке приходит из
     // Rust, JS не решает, «дошло» или нет.
+    // Рассылка каталога всей книге контактов: отчёт считает Rust.
+    deliverBusinessCardToContacts(ts) {
+      return invoke(COMMANDS.deliverBusinessCardToContacts, { ts });
+    },
     deliverBusinessCard(peer, ts) {
       return invoke(COMMANDS.deliverBusinessCard, { peer, ts });
     },

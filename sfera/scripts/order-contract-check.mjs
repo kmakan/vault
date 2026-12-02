@@ -145,7 +145,11 @@ for (const method of deliveryAppMethods) {
 // 7. Транспорт подписанной карточки: без команд доставки и чтения книга
 //    каталогов продавцов молча остаётся пустой, а форма заявки не покажет
 //    ни одной позиции. Подпись и проверка остаются в Rust.
-const businessCardCommands = ['deliverBusinessCard', 'peerBusinessCards'];
+const businessCardCommands = [
+  'deliverBusinessCard',
+  'deliverBusinessCardToContacts',
+  'peerBusinessCards',
+];
 for (const cmd of businessCardCommands) {
   if (!bridgeSrc.includes(`${cmd}:`)) {
     fail(`команда ${cmd} отсутствует в bridge.js COMMANDS`);
@@ -154,7 +158,12 @@ for (const cmd of businessCardCommands) {
     fail(`метод bridge ${cmd}( не найден`);
   }
 }
-for (const method of ['partialRefundOrder(', 'deliverBusinessCard(', 'loadPeerBusinessCards(']) {
+for (const method of [
+  'partialRefundOrder(',
+  'deliverBusinessCard(',
+  'deliverBusinessCardToContacts(',
+  'loadPeerBusinessCards(',
+]) {
   if (!appSrc.includes(method)) {
     fail(`метод app ${method} не найден`);
   }

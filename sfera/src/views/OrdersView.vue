@@ -331,6 +331,17 @@ function saveAutoReply() {
 
 // Продавец отправляет свою подписанную карточку контакту. Отчёт приходит
 // из Rust: «без адресного материала» здесь не превращается в «отправлено».
+// Разослать каталог всем контактам: отчёт о доставке считает ядро, экран
+// только показывает результат.
+async function shareCardToAll() {
+  busy.value = true;
+  try {
+    cardReport.value = await props.api.deliverBusinessCardToContacts(now());
+  } finally {
+    busy.value = false;
+  }
+}
+
 function shareCard() {
   return run(async () => {
     if (!cardRecipient.value) return;
@@ -650,6 +661,14 @@ function catalogLabel(item) {
         @click="shareCard"
       >
         {{ api.t('orders_share_card_action') }}
+      </button>
+      <button
+        type="button"
+        class="secondary"
+        :disabled="busy || !state.businessCard || !contacts.length"
+        @click="shareCardToAll"
+      >
+        {{ api.t('orders_share_card_all_action') }}
       </button>
       <p v-if="cardReport" class="muted">
         {{ api.t('orders_share_card_report', {

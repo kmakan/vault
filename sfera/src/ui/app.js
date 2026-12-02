@@ -427,6 +427,14 @@ export function createAppState({
 
     // Отправить свою подписанную карточку контакту: каталог доедет тому, кто
     // будет оформлять заявку. Отчёт о доставке — знание отправителя из Rust.
+    // Рассылка каталога всей книге контактов: продавец меняет цены — и должен
+    // видеть, кому материал не ушёл, а не догадываться.
+    async deliverBusinessCardToContacts(ts) {
+      const report = await bridge.deliverBusinessCardToContacts(ts);
+      await load('deliveryReports', () => bridge.deliveryReports());
+      return report;
+    },
+
     async deliverBusinessCard(peer, ts) {
       const report = await bridge.deliverBusinessCard(peer, ts);
       return report;

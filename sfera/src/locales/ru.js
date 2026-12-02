@@ -367,6 +367,7 @@ export default {
   orders_share_card: 'Отправить свою карточку',
   orders_share_card_hint: 'Подписанная карточка с каталогом уйдёт выбранному контакту: он сможет выбрать позицию при оформлении заявки.',
   orders_share_card_none: 'Сначала создайте и сохраните карточку организации.',
+  orders_share_card_all_action: 'Разослать каталог всем контактам',
   orders_share_card_action: 'Отправить карточку',
   orders_share_card_report: 'Отправлено: {sealed}, пропущено: {skipped}, ошибок: {failed}.',
 };

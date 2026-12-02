@@ -366,6 +366,7 @@ export default {
   orders_share_card: 'Share your card',
   orders_share_card_hint: 'The signed card with your catalog goes to the chosen contact: they can pick an item when creating a request.',
   orders_share_card_none: 'Create and save your business card first.',
+  orders_share_card_all_action: 'Send catalog to all contacts',
   orders_share_card_action: 'Send card',
   orders_share_card_report: 'Sent: {sealed}, skipped: {skipped}, failed: {failed}.',
 };
