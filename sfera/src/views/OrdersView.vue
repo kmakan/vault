@@ -89,6 +89,36 @@ function invoiceVerdict(order) {
   return '';
 }
 
+// Короткие факты для очереди: недоплата, счёт ≠ каталог, состав ≠ заявка,
+// возврат. Считает ядро — здесь только слова, поэтому JS не решает, «плохо»
+// это или нет.
+function orderFacts(order) {
+  const facts = [];
+  const diff = order?.payment_difference_kopecks;
+  if (diff != null && diff < 0) {
+    facts.push(props.api.t('orders_fact_short', { amount: price(-diff) }));
+  }
+  const catalogGap = order?.invoice_difference_kopecks;
+  if (catalogGap) {
+    facts.push(
+      props.api.t(
+        catalogGap > 0 ? 'orders_fact_catalog_above' : 'orders_fact_catalog_below',
+        { amount: price(Math.abs(catalogGap)) },
+      ),
+    );
+  }
+  if (order?.invoice_items_changed) facts.push(props.api.t('orders_fact_items'));
+  if (order?.refunded_kopecks > 0) {
+    facts.push(props.api.t('orders_fact_refunded', { amount: price(order.refunded_kopecks) }));
+  }
+  return facts;
+}
+
+function orderHasProblem(order) {
+  const diff = order?.payment_difference_kopecks;
+  return Boolean((diff != null && diff < 0) || order?.invoice_difference_kopecks || order?.invoice_items_changed);
+}
+
 function invoiceVerdictClass(order) {
   const diff = order?.invoice_difference_kopecks;
   if (diff == null) return 'muted';
@@ -445,6 +475,15 @@ function catalogLabel(item) {
           <span v-if="order.counterparty" class="muted">{{ contactLabel(order.counterparty) }}</span>
           <span class="muted">{{ order.order_id }}</span>
           <span class="muted">{{ price(order.amount_kopecks) }} · {{ when(order.ts) }}</span>
+          <!-- Что не так с заказом, видно в очереди, а не только в карточке:
+               иначе недоплату замечают, лишь открыв каждый заказ подряд. -->
+          <span
+            v-if="orderFacts(order).length"
+            class="order-facts"
+            :class="orderHasProblem(order) ? 'order-warn' : 'muted'"
+          >
+            {{ orderFacts(order).join(' · ') }}
+          </span>
         </button>
       </div>
 
@@ -711,6 +750,7 @@ function catalogLabel(item) {
   gap: 4px;
 }
 .order-card.active { border-color: var(--accent-primary); }
+.order-facts { font-size: .8125rem; }
 .order-detail { display: flex; flex-direction: column; gap: 10px; }
 .order-form { display: flex; flex-direction: column; gap: 8px; }
 .order-form input, .order-form textarea { width: 100%; box-sizing: border-box; }

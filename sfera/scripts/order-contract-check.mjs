@@ -198,6 +198,23 @@ for (const field of [
     fail(`экран заказов не читает поле ${field} — сверка счёта с каталогом не видна`);
   }
 }
+// Факты должны быть видны в ОЧЕРЕДИ, а не только в открытой карточке: иначе
+// недоплату замечают, лишь пролистав каждый заказ.
+for (const helper of ['orderFacts(', 'orderHasProblem(']) {
+  if (!ordersViewSrc.includes(helper)) {
+    fail(`экран заказов не выводит факты в списке (${helper})`);
+  }
+}
+for (const key of [
+  'orders_fact_short',
+  'orders_fact_catalog_above',
+  'orders_fact_items',
+  'orders_fact_refunded',
+]) {
+  if (!ordersViewSrc.includes(key)) {
+    fail(`очередь заказов не показывает ${key}`);
+  }
+}
 for (const key of ['orders_catalog_total', 'orders_invoice_above', 'orders_invoice_below']) {
   if (!ordersViewSrc.includes(key)) {
     fail(`экран заказов не показывает ${key}`);
