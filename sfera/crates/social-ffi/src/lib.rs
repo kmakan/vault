@@ -3137,7 +3137,67 @@ pub struct OrderEventDto {
     /// и «чья сторона»), чтобы экран не выводил кнопки из статуса сам.
     #[serde(default)]
     pub allowed: Vec<String>,
+    /// Сумма заказа по каталогу продавца. `None` — каталога нет, сверять нечем;
+    /// это не «всё честно», поэтому поле отдельное, а не нулевая сумма.
+    #[serde(default)]
+    pub quote: Option<OrderQuoteDto>,
+    /// Счёт минус каталог: плюс — продавец выставил дороже каталога, минус —
+    /// скидка. `None` — счёта ещё нет или сверять нечем.
+    #[serde(default)]
+    pub invoice_difference_kopecks: Option<i64>,
+    /// Счёт совпал с каталогом и каталог покрыл все позиции. `false` при
+    /// отсутствии каталога: зелёная галочка на несверенном счёте — ложь.
+    #[serde(default)]
+    pub invoice_matches_catalog: bool,
     pub signed: serde_json::Value,
+}
+
+/// Строка сверки счёта с каталогом продавца.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct QuoteLineDto {
+    pub sku: String,
+    pub title: String,
+    pub quantity: u32,
+    pub price_kopecks: u64,
+    pub sum_kopecks: u64,
+    pub in_stock: bool,
+}
+
+/// Сумма заказа по каталогу продавца.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct OrderQuoteDto {
+    /// Отпечаток продавца, чей каталог считал сумму.
+    pub seller: String,
+    pub total_kopecks: u64,
+    /// Все позиции нашлись в каталоге — сумме можно верить целиком.
+    pub complete: bool,
+    /// SKU, которых в каталоге нет: их сумма не посчитана.
+    pub unknown: Vec<String>,
+    /// SKU, помеченные продавцом «нет в наличии».
+    pub out_of_stock: Vec<String>,
+    pub lines: Vec<QuoteLineDto>,
+}
+
+fn order_quote_dto(quote: social_app::OrderQuote) -> OrderQuoteDto {
+    OrderQuoteDto {
+        seller: quote.seller,
+        total_kopecks: quote.total_kopecks,
+        complete: quote.complete,
+        unknown: quote.unknown,
+        out_of_stock: quote.out_of_stock,
+        lines: quote
+            .lines
+            .into_iter()
+            .map(|line| QuoteLineDto {
+                sku: line.sku,
+                title: line.title,
+                quantity: line.quantity,
+                price_kopecks: line.price_kopecks,
+                sum_kopecks: line.sum_kopecks,
+                in_stock: line.in_stock,
+            })
+            .collect(),
+    }
 }
 
 fn order_dto(
@@ -3170,6 +3230,7 @@ fn order_dto(
         .iter()
         .rev()
         .find_map(|event| event.event.auto_reply.clone());
+    let check = app.invoice_check(&signed.event.order_id);
     Ok(OrderEventDto {
         v: API_VERSION,
         order_id: signed.event.order_id.clone(),
@@ -3189,6 +3250,13 @@ fn order_dto(
             .into_iter()
             .map(str::to_string)
             .collect(),
+        // Сверка счёта с каталогом: без неё покупатель видел сумму счёта, но
+        // не мог понять, та ли это цена, что была в карточке продавца.
+        quote: check.as_ref().map(|check| order_quote_dto(check.quote.clone())),
+        invoice_difference_kopecks: check
+            .as_ref()
+            .and_then(|check| check.invoiced_kopecks.map(|_| check.difference_kopecks)),
+        invoice_matches_catalog: check.as_ref().is_some_and(|check| check.matches),
         signed: serde_json::to_value(signed).map_err(CommandError::input)?,
     })
 }
@@ -4225,6 +4293,89 @@ mod tests {
         assert_eq!(dto.slot.map(|s| (s.start, s.end)), Some((2_000, 3_600)));
         assert_eq!(dto.counterparty.as_deref(), Some(seller));
         assert_eq!(dto.items[0].quantity, 2);
+    }
+
+    /// Счёт сверяется с каталогом на стороне ядра, а не в JS: DTO несёт и
+    /// сумму по каталогу, и разницу со счётом. Иначе экран показывал «к оплате
+    /// 350 ₽» и человек не знал, что в каталоге было 299 ₽.
+    #[test]
+    fn order_dto_carries_catalog_sum_and_invoice_gap() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = LocalStore::new(dir.path()).unwrap();
+        let app = SferaApp::new(
+            Identity::from_seed(SEED).unwrap(),
+            Arc::new(store),
+            RetryPolicy::default(),
+            Quota::new(60, 10_000, 10, 0),
+        );
+        let st = SferaState::new(app, None);
+        let dto = st
+            .mutate(|app| {
+                let card = social_business::BusinessCardV1::new(
+                    app.identity().author().clone(),
+                    900,
+                    social_business::BusinessCategory::Cafe,
+                    vec![],
+                    social_business::BusinessContacts {
+                        phone: None,
+                        email: None,
+                        address: None,
+                    },
+                    vec![social_business::CatalogItem {
+                        sku: "coffee-1".into(),
+                        title: "Капучино".into(),
+                        price_kopecks: 29_900,
+                        in_stock: true,
+                    }],
+                    vec![],
+                    None,
+                )
+                .unwrap()
+                .sign(app.identity().signing_seed())
+                .unwrap();
+                app.set_business_card(card);
+                let created = create_order_from_dto(
+                    app,
+                    OrderRequestDto {
+                        v: API_VERSION,
+                        ts: 1_000,
+                        items: vec![social_orders::OrderItem {
+                            sku: "coffee-1".into(),
+                            quantity: 2,
+                        }],
+                        slot: None,
+                        note: None,
+                        to: None,
+                    },
+                )?;
+                let id = created.order_id.clone();
+                app.accept_order(id.clone(), 1_100, vec![], None)
+                    .map_err(CommandError::from)?;
+                let invoice = app
+                    .invoice_order(
+                        id,
+                        1_200,
+                        35_000,
+                        vec![social_orders::OrderItem {
+                            sku: "coffee-1".into(),
+                            quantity: 2,
+                        }],
+                    )
+                    .map_err(CommandError::from)?;
+                order_dto(app, &invoice)
+            })
+            .unwrap();
+        let quote = dto.quote.expect("каталог свой — сумма считается");
+        assert_eq!(quote.total_kopecks, 59_800, "29 900 × 2");
+        assert!(quote.complete);
+        assert_eq!(quote.lines.len(), 1);
+        assert_eq!(dto.invoice_difference_kopecks, Some(-24_800));
+        assert_eq!(
+            dto.amount_kopecks,
+            Some(35_000),
+            "счёт показывается как есть"
+        );
+        assert!(!dto.invoice_matches_catalog, "35 000 ≠ 59 800");
     }
 
     #[test]

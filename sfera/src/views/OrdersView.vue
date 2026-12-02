@@ -71,6 +71,30 @@ function when(ts) {
   return ts ? new Date(ts * 1000).toLocaleString() : '—';
 }
 
+// Счёт против каталога. Текст считает ядро (`quote`/`invoice_difference_kopecks`
+// в DTO), экран только переводит разницу в слова: покупатель должен видеть,
+// что счёт выше или ниже каталога, ещё до оплаты.
+function invoiceVerdict(order) {
+  if (!order?.quote || order.invoice_difference_kopecks == null) return '';
+  const diff = order.invoice_difference_kopecks;
+  if (diff === 0 && order.invoice_matches_catalog) {
+    return props.api.t('orders_invoice_matches');
+  }
+  if (diff > 0) {
+    return props.api.t('orders_invoice_above', { amount: price(diff) });
+  }
+  if (diff < 0) {
+    return props.api.t('orders_invoice_below', { amount: price(-diff) });
+  }
+  return '';
+}
+
+function invoiceVerdictClass(order) {
+  const diff = order?.invoice_difference_kopecks;
+  if (diff == null) return 'muted';
+  return diff === 0 && order.invoice_matches_catalog ? 'order-ok' : 'order-warn';
+}
+
 // Имя второй стороны берём из своей книги контактов; отпечаток остаётся
 // запасным вариантом, чтобы заказ не стал безымянным.
 function contactLabel(fp) {
@@ -414,6 +438,23 @@ function catalogLabel(item) {
             <code>{{ item.sku }}</code> × {{ item.quantity }}
           </li>
         </ul>
+        <p v-if="current.quote" class="muted">
+          {{ api.t('orders_catalog_total') }}: {{ price(current.quote.total_kopecks) }}
+          <template v-if="!current.quote.complete">
+            · {{ api.t('orders_catalog_incomplete') }}
+          </template>
+        </p>
+        <p v-if="current.quote?.unknown?.length" class="muted">
+          {{ api.t('orders_catalog_unknown') }}:
+          <code v-for="sku in current.quote.unknown" :key="sku">{{ sku }}</code>
+        </p>
+        <p v-if="current.quote?.out_of_stock?.length" class="muted">
+          {{ api.t('orders_catalog_out_of_stock') }}:
+          <code v-for="sku in current.quote.out_of_stock" :key="sku">{{ sku }}</code>
+        </p>
+        <p v-if="invoiceVerdict(current)" :class="invoiceVerdictClass(current)">
+          {{ invoiceVerdict(current) }}
+        </p>
         <p v-if="current.labels?.length" class="muted">
           {{ api.t('order_labels') }}: {{ current.labels.join(', ') }}
         </p>
@@ -608,6 +649,10 @@ function catalogLabel(item) {
 .order-form { display: flex; flex-direction: column; gap: 8px; }
 .order-form input, .order-form textarea { width: 100%; box-sizing: border-box; }
 .order-items { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+/* Счёт против каталога: расхождение должно бросаться в глаза, совпадение —
+   успокаивать, а не сливаться с подписями. */
+.order-warn { color: var(--accent-warn, #e0a347); margin: 0; }
+.order-ok { color: var(--accent-ok, #4caf7d); margin: 0; }
 .order-history { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .order-check { display: flex; align-items: center; gap: 8px; }
 .order-check input { width: auto; }

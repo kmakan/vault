@@ -23,6 +23,7 @@ mod discussion;
 mod post_delivery;
 mod delivery_report;
 mod order_crm;
+mod order_quote;
 mod business_transport;
 use social_sync::{ingest, DrainReport, Outbox, Quota, QuotaError, RetryPolicy};
 use storage_api::BlobStore;
@@ -39,6 +40,7 @@ pub use social_profile::UpsertOutcome as ProfileUpsertOutcome;
 pub use social_rights::{Access, Audience, Role};
 pub use delivery_report::{DeliveryBook, DeliveryKind, DeliveryReport, RecipientOutcome, RecipientStatus};
 pub use order_crm::{AutoReplyRule, OrderCrm};
+pub use order_quote::{InvoiceCheck, OrderQuote, QuoteLine, MAX_QUOTE_LINES};
 pub use business_transport::{BusinessCardOutcome, MAX_PEER_CARDS};
 pub use social_sync::{OutboxItem, SyncReport};
 pub use storage_api::{StoreCaps, StoreKind};
@@ -1513,7 +1515,13 @@ impl SferaApp {
             }
         }
         let status = signed.event.status;
+        let ts = signed.event.ts;
         self.orders.push(signed);
+        // Счёт сверяется с каталогом в момент приёма: покупатель должен узнать
+        // о расхождении из заказа, а не из списания.
+        if status == social_orders::OrderStatus::Invoiced {
+            self.note_invoice_against_catalog(&order_id, ts);
+        }
         Ok((status, social_discussion::EventOutcome::Inserted))
     }
     pub fn accept_order(
@@ -1580,7 +1588,10 @@ impl SferaApp {
             .map_err(|e| AppError::Canonical(e.to_string()))?;
         let id = signed.event.order_id.clone();
         self.orders.push(signed.clone());
-        self.log_action("order.invoice", id, ts, Some(format!("amount={amount_kopecks}")));
+        self.log_action("order.invoice", id.clone(), ts, Some(format!("amount={amount_kopecks}")));
+        // Свой счёт тоже сверяется: «вы выставили 3 500 ₽, в каталоге 2 990 ₽» —
+        // это факт для продавца, а не ошибка покупателя.
+        self.note_invoice_against_catalog(&id, ts);
         Ok(signed)
     }
 

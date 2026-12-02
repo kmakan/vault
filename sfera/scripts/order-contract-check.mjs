@@ -159,4 +159,23 @@ for (const method of ['deliverBusinessCard(', 'loadPeerBusinessCards(']) {
   }
 }
 
+// 8. Сверка счёта с каталогом: поля приходят из ядра (`quote`,
+//    `invoice_difference_kopecks`, `invoice_matches_catalog`). Если экран их не
+//    читает, покупатель снова видит только сумму счёта и не знает, что она
+//    выше каталога, по которому собирал заявку.
+const ordersViewSrc = readFileSync(
+  join(here, '..', 'src', 'views', 'OrdersView.vue'),
+  'utf8',
+);
+for (const field of ['quote', 'invoice_difference_kopecks', 'invoice_matches_catalog']) {
+  if (!ordersViewSrc.includes(`.${field}`)) {
+    fail(`экран заказов не читает поле ${field} — сверка счёта с каталогом не видна`);
+  }
+}
+for (const key of ['orders_catalog_total', 'orders_invoice_above', 'orders_invoice_below']) {
+  if (!ordersViewSrc.includes(key)) {
+    fail(`экран заказов не показывает ${key}`);
+  }
+}
+
 console.log('OK: заказы, сотрудники, доставка и карточки — bridge + app контракт соблюдён');
