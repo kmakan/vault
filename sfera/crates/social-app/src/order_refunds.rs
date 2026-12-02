@@ -55,6 +55,40 @@ impl super::SferaApp {
         }
     }
 
+    /// Позиция доступа к каналу в заказе — независимо от статуса.
+    ///
+    /// `channel_purchase` после возврата отвечает «нет» (заказ закрыт или
+    /// деньги вернули), но отзыву доступа нужно знать, о каком канале речь.
+    /// Поэтому здесь читается состав заказа, а не факт покупки.
+    #[must_use]
+    pub fn channel_sku_in_order(&self, order_id: &str) -> Option<(String, u16)> {
+        self.orders
+            .history(order_id)
+            .iter()
+            .flat_map(|event| event.event.items.iter())
+            .find_map(|item| crate::parse_channel_sku(&item.sku))
+    }
+
+    /// Записать в аудит отзыв доступа, случившийся из-за возврата денег.
+    ///
+    /// Отзыв делает слой, который хранит книгу каналов (книга живёт снаружи
+    /// ядра заказов), но факт должен остаться в аудите заказа: иначе доступ
+    /// пропадает «сам», и человек не понимает, почему.
+    pub fn note_channel_access_revoked(
+        &mut self,
+        order_id: &str,
+        channel_id: &str,
+        subject: &str,
+        ts: u64,
+    ) {
+        self.log_action(
+            "channel.access.revoked",
+            order_id.to_string(),
+            ts,
+            Some(format!("channel={channel_id} subject={subject}")),
+        );
+    }
+
     /// Можно ли по этому заказу вернуть часть денег.
     ///
     /// Заказ с позицией доступа к каналу — покупка целого права: половина права

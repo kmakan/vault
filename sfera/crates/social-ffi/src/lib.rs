@@ -3657,12 +3657,70 @@ fn social_order_refund(
             "payment provider key: {e}"
         )))
     })?;
-    state.mutate(|app| {
+    let dto = state.mutate(|app| {
         let signed = app
-            .refund_order(order_id, refund, &provider, ts)
+            .refund_order(order_id.clone(), refund, &provider, ts)
             .map_err(CommandError::from)?;
         order_dto(app, &signed)
-    })
+    })?;
+    // Деньги вернули — доступ по этой покупке больше не оплачен. Отзыв делает
+    // слой, который хранит книгу каналов, а факт остаётся в аудите заказа.
+    revoke_channel_access_after_refund(&state, &order_id, ts)?;
+    Ok(dto)
+}
+
+/// Отозвать доступ по возвращённой покупке канала.
+///
+/// Возвращает id канала, если отзыв был. Устройство, на котором канала нет в
+/// книге, ничего не отзывает: чужая покупка не делает его хозяином канала.
+///
+/// Честная граница отзыва: `unsubscribe` ротирует ключ канала, поэтому новых
+/// постов человек не получит. Уже скачанные эпохи отозвать нельзя — это
+/// свойство E2E-доставки, а не дефект: обещать «мы забрали скачанное» было бы
+/// ложью.
+#[doc(hidden)]
+pub fn revoke_channel_access_after_refund_for_test(
+    state: &SferaState,
+    order_id: &str,
+    ts: u64,
+) -> Result<Option<String>, CommandError> {
+    revoke_channel_access_after_refund(state, order_id, ts)
+}
+
+fn revoke_channel_access_after_refund(
+    state: &SferaState,
+    order_id: &str,
+    ts: u64,
+) -> Result<Option<String>, CommandError> {
+    let (channel_sku, buyer) = state.call(|app| {
+        Ok((
+            app.channel_sku_in_order(order_id),
+            app.order_roles(order_id).map(|(buyer, _)| buyer),
+        ))
+    })?;
+    let (Some((channel_id, _months)), Some(buyer)) = (channel_sku, buyer) else {
+        return Ok(None);
+    };
+    let mut book = load_paid_book(state)?;
+    let Some(channel) = book.get_mut(&channel_id) else {
+        return Ok(None);
+    };
+    if buyer.same(channel.creator()) {
+        return Ok(None);
+    }
+    let was_member = channel.is_subscriber(&buyer);
+    let had_entitlement = channel.forget_entitlement(&buyer).is_some();
+    channel.unsubscribe(&buyer);
+    if !was_member && !had_entitlement {
+        return Ok(None);
+    }
+    save_paid_book(state, &book)?;
+    let subject = buyer.as_str().to_string();
+    state.mutate(|app| {
+        app.note_channel_access_revoked(order_id, &channel_id, &subject, ts);
+        Ok(())
+    })?;
+    Ok(Some(channel_id))
 }
 
 /// Вернуть часть денег, не закрывая заказ.
@@ -5416,6 +5474,56 @@ mod tests {
         assert!(
             channel_purchase_orders_for_test(&author_state, "paid-news").unwrap().is_empty(),
             "выданный заказ больше не предлагается к выдаче"
+        );
+
+        // Возврат денег отзывает доступ: подписка и право снимаются, ключ
+        // канала ротируется (новых постов человек не получит), а факт остаётся
+        // в аудите заказа — иначе доступ пропадал бы «сам».
+        let refund = social_receipt::RefundReceiptV1::new(
+            order_id.clone(),
+            author_fp.as_str(),
+            "yk-e2e-refund-1",
+            14_900,
+            social_receipt::DEFAULT_CURRENCY,
+            1_500,
+            provider.clone(),
+        )
+        .unwrap()
+        .sign(PROVIDER_SEED)
+        .unwrap();
+        author_state
+            .call(|app| {
+                app.refund_order(order_id.clone(), refund, &provider, 1_500)
+                    .map_err(CommandError::from)?;
+                Ok(())
+            })
+            .unwrap();
+        let revoked = revoke_channel_access_after_refund_for_test(&author_state, &order_id, 1_500)
+            .unwrap();
+        assert_eq!(revoked.as_deref(), Some("paid-news"), "отзыв называет канал");
+        let book = load_paid_book(&author_state).unwrap();
+        let channel = book.get("paid-news").unwrap();
+        assert!(
+            !channel.is_subscriber(&buyer_fp),
+            "после возврата подписки нет: новых постов он не получит"
+        );
+        assert!(
+            channel.entitlement_for(&buyer_fp).is_none(),
+            "право снято, а не просто скрыто"
+        );
+        assert!(
+            author_state
+                .call(|app| Ok(app
+                    .audit_log()
+                    .iter()
+                    .any(|entry| entry.entry.action == "channel.access.revoked")))
+                .unwrap(),
+            "отзыв записан в аудит"
+        );
+        // Повторный отзыв ничего не ломает: отзывать больше нечего.
+        assert_eq!(
+            revoke_channel_access_after_refund_for_test(&author_state, &order_id, 1_600).unwrap(),
+            None
         );
     }
 

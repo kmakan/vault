@@ -119,6 +119,15 @@ impl PaidChannel {
         self.entitlements.get(fp.as_str())
     }
 
+    /// Забыть право: деньги вернули, значит права у этого человека больше нет.
+    ///
+    /// Возвращаем снятое право, чтобы вызывающий мог записать в аудит, что
+    /// именно отозвано, а не «что-то удалили». Идемпотентно: повторный отзыв
+    /// даёт `None` и ничего не ломает.
+    pub fn forget_entitlement(&mut self, fp: &Fingerprint) -> Option<CreatorEntitlement> {
+        self.entitlements.remove(fp.as_str())
+    }
+
     pub fn entitlements(&self) -> impl Iterator<Item = &CreatorEntitlement> {
         self.entitlements.values()
     }
