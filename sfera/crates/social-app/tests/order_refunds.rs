@@ -46,14 +46,24 @@ fn items() -> Vec<OrderItem> {
 
 /// Заказ, доведённый до оплаты: заявка → принятие → счёт → оплата.
 fn paid_order(seller: &mut SferaApp, buyer: &mut SferaApp, amount: u64) -> String {
+    paid_order_with(seller, buyer, amount, items())
+}
+
+/// То же, но с произвольными позициями: покупка доступа отличается только SKU.
+fn paid_order_with(
+    seller: &mut SferaApp,
+    buyer: &mut SferaApp,
+    amount: u64,
+    items: Vec<OrderItem>,
+) -> String {
     let order = buyer
-        .create_order_to(1_000, items(), None, None, Some(fp(SELLER_SEED).as_str()))
+        .create_order_to(1_000, items.clone(), None, None, Some(fp(SELLER_SEED).as_str()))
         .unwrap();
     let id = order.event.order_id.clone();
     seller.receive_order_event(order).unwrap();
     let accepted = seller.accept_order(id.clone(), 1_100, vec![], None).unwrap();
     let invoice = seller
-        .invoice_order(id.clone(), 1_200, amount, items())
+        .invoice_order(id.clone(), 1_200, amount, items)
         .unwrap();
     buyer.receive_order_event(accepted).unwrap();
     buyer.receive_order_event(invoice).unwrap();
@@ -192,6 +202,106 @@ fn buyer_accepts_partial_refund_and_stops_at_paid_sum() {
     assert!(
         !buyer.accept_refund_receipt(refund(PROVIDER_SEED, &id, 1, "yk-partial-7")),
         "после полного возврата остатка нет"
+    );
+}
+
+/// Покупка доступа не дробится: половина права не существует, поэтому и
+/// частичного возврата по ней нет — только полный (он закрывает заказ).
+#[test]
+fn channel_purchase_refuses_partial_refund() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seller = app(SELLER_SEED, dir.path());
+    seller.set_payment_provider(author(PROVIDER_SEED));
+    let mut buyer = app(BUYER_SEED, dir.path());
+    let id = paid_order_with(
+        &mut seller,
+        &mut buyer,
+        29_900,
+        vec![OrderItem {
+            sku: "channel:chan-1:1".into(),
+            quantity: 1,
+        }],
+    );
+
+    let err = seller
+        .partial_refund_order(
+            id.clone(),
+            refund(PROVIDER_SEED, &id, 10_000, "yk-channel-1"),
+            1_400,
+        )
+        .err()
+        .expect("по покупке доступа частичный возврат запрещён");
+    assert!(
+        err.to_string().contains("whole right"),
+        "отказ объясняет причину, а не молчит: {err}"
+    );
+    assert_eq!(
+        seller.refund_summary(&id).refunded_kopecks,
+        0,
+        "книга возвратов не тронута"
+    );
+}
+
+/// Даже если возврат уже лежит в книге (например, приехал в снимке), покупка
+/// доступа по такому заказу не признаётся: «оплачено и вернули» — не «куплено».
+#[test]
+fn refunded_order_is_not_a_channel_purchase() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seller = app(SELLER_SEED, dir.path());
+    seller.set_payment_provider(author(PROVIDER_SEED));
+    let mut buyer = app(BUYER_SEED, dir.path());
+    buyer.set_payment_provider(author(PROVIDER_SEED));
+
+    let channel_item = vec![OrderItem {
+        sku: "channel:chan-1:1".into(),
+        quantity: 1,
+    }];
+    let order = buyer
+        .create_order_to(
+            1_000,
+            channel_item.clone(),
+            None,
+            None,
+            Some(fp(SELLER_SEED).as_str()),
+        )
+        .unwrap();
+    let id = order.event.order_id.clone();
+    seller.receive_order_event(order).unwrap();
+    let accepted = seller.accept_order(id.clone(), 1_100, vec![], None).unwrap();
+    let invoice = seller
+        .invoice_order(id.clone(), 1_200, 29_900, channel_item)
+        .unwrap();
+    buyer.receive_order_event(accepted).unwrap();
+    buyer.receive_order_event(invoice).unwrap();
+
+    // Покупку распознают только по принятой квитанции провайдера, а не по
+    // слову покупателя «я оплатил».
+    let receipt = social_receipt::PaymentReceiptV1::new(
+        id.clone(),
+        fp(SELLER_SEED).as_str(),
+        "yk-channel-buy",
+        29_900,
+        social_receipt::DEFAULT_CURRENCY,
+        1_300,
+        author(PROVIDER_SEED),
+    )
+    .unwrap()
+    .sign(PROVIDER_SEED)
+    .unwrap();
+    buyer
+        .attach_payment_proof(id.clone(), receipt, &author(PROVIDER_SEED), 1_300)
+        .unwrap();
+    assert!(
+        buyer.channel_purchase(&id).is_some(),
+        "покупка без возвратов распознаётся"
+    );
+
+    // Восстановление из снимка — путь, который не спрашивает провайдера.
+    let stored = refund(PROVIDER_SEED, &id, 10_000, "yk-channel-2");
+    buyer.restore_refunds(vec![stored]).unwrap();
+    assert!(
+        buyer.channel_purchase(&id).is_none(),
+        "деньги вернули — права по заказу нет"
     );
 }
 

@@ -55,6 +55,21 @@ impl super::SferaApp {
         }
     }
 
+    /// Можно ли по этому заказу вернуть часть денег.
+    ///
+    /// Заказ с позицией доступа к каналу — покупка целого права: половина права
+    /// не существует, и частичный возврат оставил бы доступ при возвращённых
+    /// деньгах. Экран спрашивает это у ядра, а не разбирает SKU сам.
+    #[must_use]
+    pub fn allows_partial_refund(&self, order_id: &str) -> bool {
+        !self
+            .orders
+            .history(order_id)
+            .iter()
+            .flat_map(|event| event.event.items.iter())
+            .any(|item| crate::parse_channel_sku(&item.sku).is_some())
+    }
+
     /// Вернуть часть денег, не закрывая заказ.
     ///
     /// Требования те же, что у полного возврата: право отмены, доверенный
@@ -70,6 +85,16 @@ impl super::SferaApp {
     ) -> Result<u64, crate::AppError> {
         self.require_order_right(social_staff::StaffAction::Cancel)?;
         self.require_status_seller(&order_id, "refund")?;
+        // Доступ к каналу — целое право на срок: половины права не существует.
+        // Частичный возврат по такой покупке оставил бы заказ оплаченным, и
+        // человек получил бы доступ, вернув часть денег. Поэтому по покупке
+        // доступа возможен только полный возврат (`refund_order`), который
+        // закрывает заказ, — или никакого.
+        if !self.allows_partial_refund(&order_id) {
+            return Err(crate::AppError::Canonical(
+                "channel access is a whole right: partial refund is not possible, refund in full (refund_order) or not at all".into(),
+            ));
+        }
         let Some(trusted) = self.payment_provider.clone() else {
             return Err(crate::AppError::Canonical(
                 "refund requires a trusted payment provider".into(),

@@ -284,6 +284,7 @@ export default {
   order_partial_refund_action: 'Вернуть часть',
   order_refund_left: 'Ещё можно вернуть',
   order_refunded: 'Возвращено',
+  order_partial_refund_whole_right: 'Доступ к каналу — целое право: здесь возможен только полный возврат.',
   orders_invoice_above: 'Счёт выше каталога на {amount}',
   orders_invoice_below: 'Счёт ниже каталога на {amount} — скидка',
   orders_empty: 'Заказов пока нет.',

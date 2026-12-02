@@ -180,6 +180,7 @@ for (const field of [
   // Возвраты: без остатка продавец не знает, сколько ещё можно вернуть.
   'refunded_kopecks',
   'refundable_kopecks',
+  'partial_refund_allowed',
 ]) {
   if (!ordersViewSrc.includes(`.${field}`)) {
     fail(`экран заказов не читает поле ${field} — сверка счёта с каталогом не видна`);

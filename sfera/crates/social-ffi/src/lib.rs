@@ -3135,6 +3135,9 @@ pub struct OrderEventDto {
     /// Сколько ещё можно вернуть. `None` — оплаты не было, считать не от чего.
     #[serde(default)]
     pub refundable_kopecks: Option<u64>,
+    /// Можно ли вернуть часть: по покупке доступа — нельзя, право целое.
+    #[serde(default)]
+    pub partial_refund_allowed: bool,
     pub items: Vec<social_orders::OrderItem>,
     pub labels: Vec<String>,
     /// Автоответ продавца, вписанный в `Accepted`. Живёт только в том
@@ -3263,6 +3266,7 @@ fn order_dto(
         payment_difference_kopecks: amounts.difference_kopecks,
         refunded_kopecks: refunds.refunded_kopecks,
         refundable_kopecks: refunds.refundable_kopecks,
+        partial_refund_allowed: app.allows_partial_refund(&signed.event.order_id),
         items,
         labels,
         auto_reply,

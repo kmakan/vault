@@ -283,6 +283,7 @@ export default {
   order_partial_refund_action: '部分退款',
   order_refund_left: '还可退款',
   order_refunded: '已退款',
+  order_partial_refund_whole_right: '频道访问是完整权利：这里只能全额退款。',
   orders_invoice_above: '账单比目录高 {amount}',
   orders_invoice_below: '账单比目录低 {amount} — 折扣',
   orders_empty: '还没有订单。',
