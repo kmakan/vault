@@ -246,6 +246,115 @@ fn without_seller_card_there_is_nothing_to_compare() {
     );
 }
 
+/// Продавец выставил счёт на ДРУГОЙ состав: сумма может сойтись с каталогом,
+/// а заказ — нет. Факт замены виден и попадает в аудит.
+#[test]
+fn invoice_with_other_items_is_visible_and_audited() {
+    let dir = tempfile::tempdir().unwrap();
+    let seller = app(SELLER_SEED, dir.path());
+    let mut buyer = app(BUYER_SEED, dir.path());
+    let card = signed_card(&seller, 1_000);
+    buyer.receive_business_card(card).unwrap();
+
+    let order = buyer
+        .create_order_to(
+            1_100,
+            vec![item("coffee-1", 2)],
+            None,
+            None,
+            Some(fp(SELLER_SEED).as_str()),
+        )
+        .unwrap();
+    let id = order.event.order_id.clone();
+    let mut seller = app(SELLER_SEED, dir.path());
+    seller.receive_order_event(order).unwrap();
+    let accepted = seller.accept_order(id.clone(), 1_200, vec![], None).unwrap();
+    // Вместо двух капучино продавец выставил латте — тот же каталог, другая вещь.
+    let invoice = seller
+        .invoice_order(id.clone(), 1_300, 31_050, vec![item("latte-1", 1)])
+        .unwrap();
+    buyer.receive_order_event(accepted).unwrap();
+    buyer.receive_order_event(invoice).unwrap();
+
+    let change = buyer
+        .invoice_items_change(&id)
+        .expect("состав счёта отличается от заявки");
+    assert_eq!(change.requested, vec![item("coffee-1", 2)]);
+    assert_eq!(change.invoiced, vec![item("latte-1", 1)]);
+
+    let audits: Vec<String> = buyer
+        .audit_log()
+        .iter()
+        .filter(|entry| entry.entry.action == "order.invoice.items_changed")
+        .map(|entry| entry.entry.note.clone().unwrap_or_default())
+        .collect();
+    assert_eq!(audits.len(), 1, "замена состава записана один раз");
+    assert!(
+        audits[0].contains("coffee-1x2") && audits[0].contains("latte-1x1"),
+        "в аудите оба состава, иначе запись бесполезна: {}",
+        audits[0]
+    );
+}
+
+/// Тот же состав в другом порядке — не замена: сравниваем содержимое, а не
+/// порядок строк в JSON.
+#[test]
+fn same_items_in_other_order_are_not_a_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seller = app(SELLER_SEED, dir.path());
+    let mut buyer = app(BUYER_SEED, dir.path());
+
+    let order = buyer
+        .create_order_to(
+            1_100,
+            vec![item("coffee-1", 1), item("latte-1", 2)],
+            None,
+            None,
+            Some(fp(SELLER_SEED).as_str()),
+        )
+        .unwrap();
+    let id = order.event.order_id.clone();
+    seller.receive_order_event(order).unwrap();
+    let accepted = seller.accept_order(id.clone(), 1_200, vec![], None).unwrap();
+    let invoice = seller
+        .invoice_order(
+            id.clone(),
+            1_300,
+            91_100,
+            vec![item("latte-1", 2), item("coffee-1", 1)],
+        )
+        .unwrap();
+    buyer.receive_order_event(accepted).unwrap();
+    buyer.receive_order_event(invoice).unwrap();
+
+    assert!(
+        buyer.invoice_items_change(&id).is_none(),
+        "порядок позиций — не повод для тревоги"
+    );
+    assert!(
+        !buyer
+            .audit_log()
+            .iter()
+            .any(|entry| entry.entry.action == "order.invoice.items_changed"),
+        "совпавший состав аудит не пишет"
+    );
+}
+
+/// Счёт без позиций: продавец состав не подтверждал, значит и «изменил» — не
+/// факт. Иначе пустой счёт выглядел бы заменой всего заказа.
+#[test]
+fn invoice_without_items_is_not_a_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seller = app(SELLER_SEED, dir.path());
+    let order = seller
+        .create_order_to(1_100, vec![item("coffee-1", 1)], None, None, None)
+        .unwrap();
+    let id = order.event.order_id.clone();
+    seller.accept_order(id.clone(), 1_200, vec![], None).unwrap();
+    seller.invoice_order(id.clone(), 1_300, 29_900, vec![]).unwrap();
+    assert!(seller.invoice_items_change(&id).is_none());
+}
+
 /// Личная продажа одним ключом: адресата в заявке нет, каталог — своя карточка.
 #[test]
 fn personal_sale_quotes_own_card() {

@@ -3155,6 +3155,13 @@ pub struct OrderEventDto {
     /// Можно ли вернуть часть: по покупке доступа — нельзя, право целое.
     #[serde(default)]
     pub partial_refund_allowed: bool,
+    /// Состав счёта отличается от заявки: продавец выставил «не то».
+    /// Сумма при этом может сойтись с каталогом, поэтому флаг отдельный.
+    #[serde(default)]
+    pub invoice_items_changed: bool,
+    /// Позиции, которые просил покупатель (для показа рядом с составом счёта).
+    #[serde(default)]
+    pub requested_items: Vec<social_orders::OrderItem>,
     pub items: Vec<social_orders::OrderItem>,
     pub labels: Vec<String>,
     /// Автоответ продавца, вписанный в `Accepted`. Живёт только в том
@@ -3272,6 +3279,7 @@ fn order_dto(
         .find_map(|event| event.event.auto_reply.clone());
     let check = app.invoice_check(&signed.event.order_id);
     let refunds = app.refund_summary(&signed.event.order_id);
+    let items_change = app.invoice_items_change(&signed.event.order_id);
     Ok(OrderEventDto {
         v: API_VERSION,
         order_id: signed.event.order_id.clone(),
@@ -3284,6 +3292,10 @@ fn order_dto(
         refunded_kopecks: refunds.refunded_kopecks,
         refundable_kopecks: refunds.refundable_kopecks,
         partial_refund_allowed: app.allows_partial_refund(&signed.event.order_id),
+        invoice_items_changed: items_change.is_some(),
+        requested_items: items_change
+            .map(|change| change.requested)
+            .unwrap_or_default(),
         items,
         labels,
         auto_reply,
@@ -4506,6 +4518,67 @@ mod tests {
             "счёт показывается как есть"
         );
         assert!(!dto.invoice_matches_catalog, "35 000 ≠ 59 800");
+        assert!(
+            !dto.invoice_items_changed,
+            "состав в счёте тот же, что в заявке — тревоги нет"
+        );
+    }
+
+    /// Счёт на другой состав виден в DTO отдельно от суммы: цифры могут сойтись
+    /// с каталогом, а заказ — нет.
+    #[test]
+    fn order_dto_reports_changed_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = LocalStore::new(dir.path()).unwrap();
+        let app = SferaApp::new(
+            Identity::from_seed(SEED).unwrap(),
+            Arc::new(store),
+            RetryPolicy::default(),
+            Quota::new(60, 10_000, 10, 0),
+        );
+        let st = SferaState::new(app, None);
+        let dto = st
+            .mutate(|app| {
+                let created = create_order_from_dto(
+                    app,
+                    OrderRequestDto {
+                        v: API_VERSION,
+                        ts: 1_000,
+                        items: vec![social_orders::OrderItem {
+                            sku: "coffee-1".into(),
+                            quantity: 2,
+                        }],
+                        slot: None,
+                        note: None,
+                        to: None,
+                    },
+                )?;
+                let id = created.order_id.clone();
+                app.accept_order(id.clone(), 1_100, vec![], None)
+                    .map_err(CommandError::from)?;
+                let invoice = app
+                    .invoice_order(
+                        id,
+                        1_200,
+                        29_900,
+                        vec![social_orders::OrderItem {
+                            sku: "tea-9".into(),
+                            quantity: 1,
+                        }],
+                    )
+                    .map_err(CommandError::from)?;
+                order_dto(app, &invoice)
+            })
+            .unwrap();
+        assert!(dto.invoice_items_changed, "состав заменён — флаг стоит");
+        assert_eq!(
+            dto.requested_items.len(),
+            1,
+            "покупатель видит, что просил"
+        );
+        assert_eq!(dto.requested_items[0].sku, "coffee-1");
+        assert_eq!(dto.requested_items[0].quantity, 2);
+        assert_eq!(dto.items[0].sku, "tea-9", "в счёте — другой товар");
     }
 
     /// Оплата не затирает счёт: DTO отдаёт обе суммы и разницу. Раньше

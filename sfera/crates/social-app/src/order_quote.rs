@@ -48,6 +48,21 @@ pub struct OrderQuote {
     pub complete: bool,
 }
 
+/// Состав заказа разошёлся между заявкой и счётом.
+///
+/// Счёт несёт свои позиции, и продавец может выставить другой состав: заменил
+/// товар, убрал позицию, добавил услугу. Сумма при этом может совпасть с
+/// каталогом — и сверка по деньгам промолчит, хотя человек заказывал не это.
+/// Поэтому состав сравнивается отдельно: факт замены виден, даже когда цифры
+/// сходятся.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ItemsChange {
+    /// Позиции, которые просил покупатель.
+    pub requested: Vec<OrderItem>,
+    /// Позиции, которые продавец выставил в счёте.
+    pub invoiced: Vec<OrderItem>,
+}
+
 /// Расхождение выставленного счёта с каталогом.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InvoiceCheck {
@@ -158,6 +173,71 @@ impl super::SferaApp {
             matches,
             difference_kopecks,
         })
+    }
+
+    /// Разошёлся ли состав: заявка против счёта.
+    ///
+    /// `None` — сравнивать нечего: счёта ещё нет или он без позиций (тогда
+    /// продавец состав не подтверждал, и «изменил» было бы выдумкой).
+    #[must_use]
+    pub fn invoice_items_change(&self, order_id: &str) -> Option<ItemsChange> {
+        let history = self.orders.history(order_id);
+        let requested = history
+            .iter()
+            .find(|event| event.event.status == social_orders::OrderStatus::Requested)
+            .map(|event| event.event.items.clone())
+            .unwrap_or_default();
+        let invoiced = history
+            .iter()
+            .rev()
+            .find(|event| event.event.status == social_orders::OrderStatus::Invoiced)
+            .map(|event| event.event.items.clone())?;
+        if invoiced.is_empty() {
+            return None;
+        }
+        let normalize = |items: &[OrderItem]| {
+            let mut sorted: Vec<(String, u32)> = items
+                .iter()
+                .map(|item| (item.sku.clone(), item.quantity))
+                .collect();
+            sorted.sort();
+            sorted
+        };
+        if normalize(&requested) == normalize(&invoiced) {
+            return None;
+        }
+        Some(ItemsChange {
+            requested,
+            invoiced,
+        })
+    }
+
+    /// Записать в аудит замену состава заказа счётом.
+    pub(crate) fn note_invoice_items_changed(&mut self, order_id: &str, ts: u64) {
+        let Some(change) = self.invoice_items_change(order_id) else {
+            return;
+        };
+        let describe = |items: &[OrderItem]| {
+            items
+                .iter()
+                .map(|item| format!("{}x{}", item.sku, item.quantity))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let subject = order_id.to_string();
+        let detail = format!(
+            "requested={} invoiced={}",
+            describe(&change.requested),
+            describe(&change.invoiced)
+        );
+        if self.audit.iter().any(|entry| {
+            entry.entry.action == "order.invoice.items_changed"
+                && entry.entry.subject == subject
+                && entry.entry.note.as_deref() == Some(detail.as_str())
+        }) {
+            return;
+        }
+        self.log_action("order.invoice.items_changed", subject, ts, Some(detail));
     }
 
     /// Записать расхождение счёта с каталогом в аудит.

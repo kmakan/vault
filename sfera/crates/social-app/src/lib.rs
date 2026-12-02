@@ -42,7 +42,7 @@ pub use social_profile::UpsertOutcome as ProfileUpsertOutcome;
 pub use social_rights::{Access, Audience, Role};
 pub use delivery_report::{DeliveryBook, DeliveryKind, DeliveryReport, RecipientOutcome, RecipientStatus};
 pub use order_crm::{AutoReplyRule, OrderCrm};
-pub use order_quote::{InvoiceCheck, OrderQuote, QuoteLine, MAX_QUOTE_LINES};
+pub use order_quote::{InvoiceCheck, ItemsChange, OrderQuote, QuoteLine, MAX_QUOTE_LINES};
 pub use order_amounts::OrderAmounts;
 pub use order_refunds::RefundSummary;
 pub use business_transport::{BusinessCardOutcome, MAX_PEER_CARDS};
@@ -1525,6 +1525,9 @@ impl SferaApp {
         // о расхождении из заказа, а не из списания.
         if status == social_orders::OrderStatus::Invoiced {
             self.note_invoice_against_catalog(&order_id, ts);
+            // Состав сверяется отдельно от суммы: счёт на «не то» может сойтись
+            // по деньгам с каталогом, и сверка сумм промолчала бы.
+            self.note_invoice_items_changed(&order_id, ts);
         }
         if status == social_orders::OrderStatus::Paid {
             self.note_payment_against_invoice(&order_id, ts);
@@ -1599,6 +1602,7 @@ impl SferaApp {
         // Свой счёт тоже сверяется: «вы выставили 3 500 ₽, в каталоге 2 990 ₽» —
         // это факт для продавца, а не ошибка покупателя.
         self.note_invoice_against_catalog(&id, ts);
+        self.note_invoice_items_changed(&id, ts);
         Ok(signed)
     }
 

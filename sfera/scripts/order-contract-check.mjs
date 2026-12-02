@@ -181,6 +181,9 @@ for (const field of [
   'refunded_kopecks',
   'refundable_kopecks',
   'partial_refund_allowed',
+  // Замена состава: сумма может сойтись, а заказ — нет.
+  'invoice_items_changed',
+  'requested_items',
 ]) {
   if (!ordersViewSrc.includes(`.${field}`)) {
     fail(`экран заказов не читает поле ${field} — сверка счёта с каталогом не видна`);

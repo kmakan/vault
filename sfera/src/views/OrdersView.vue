@@ -463,6 +463,15 @@ function catalogLabel(item) {
             <code>{{ item.sku }}</code> × {{ item.quantity }}
           </li>
         </ul>
+        <p v-if="current.invoice_items_changed" class="order-warn">
+          {{ api.t('orders_items_changed') }}
+          <template v-if="current.requested_items?.length">
+            · {{ api.t('orders_requested_items') }}:
+            <code v-for="(item, index) in current.requested_items" :key="index">
+              {{ item.sku }} × {{ item.quantity }}
+            </code>
+          </template>
+        </p>
         <p v-if="current.quote" class="muted">
           {{ api.t('orders_catalog_total') }}: {{ price(current.quote.total_kopecks) }}
           <template v-if="!current.quote.complete">
