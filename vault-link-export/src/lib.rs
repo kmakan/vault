@@ -83,6 +83,15 @@ pub fn export_bundle_with_contacts(
             fp,
             pub_key: sign_key.clone(),
             label: peer.label.clone().unwrap_or_else(|| peer.email.clone()),
+            // Ключи шифрования контакта: X25519 — та самая peer-книга, которой
+            // шифруются письма; PQ-ek — ML-KEM-768, если контакт уже с PQ.
+            // Без них Sfera не соберёт получателям конверты (LinkedContact
+            // требует ключи шифрования, а не только подписи).
+            x25519_pub: peer.public_key.clone(),
+            pq_ek: peer.pq_public_key.clone().unwrap_or_default(),
+            // Адрес в книге мессенджера: по нему Sfera находит получателя,
+            // когда отпечаток не совпал (алиас/смена адреса).
+            address: peer.email.clone(),
         });
     }
 
@@ -146,6 +155,15 @@ mod tests {
         let bundle = export_bundle_with_contacts(dir.path(), DEVICE, 1).unwrap();
         assert_eq!(bundle.payload.contacts.len(), 1);
         assert_eq!(bundle.payload.contacts[0].label, "signed@example");
+        // Ключи ШИФРОВАНИЯ и адрес переносятся вместе с подписью: без них
+        // получатель в Sfera не соберёт конверт (LinkedContact с пустыми
+        // ключами = «контакт есть, а написать ему нельзя»).
+        assert_eq!(
+            bundle.payload.contacts[0].x25519_pub,
+            "0300000000000000000000000000000000000000000000000000000000000000"
+        );
+        assert_eq!(bundle.payload.contacts[0].address, "signed@example");
+        assert!(bundle.payload.contacts[0].pq_ek.is_empty(), "PQ-ключа у контакта нет");
         assert!(bundle.verify(0).is_ok());
     }
 

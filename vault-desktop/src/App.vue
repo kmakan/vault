@@ -1052,6 +1052,7 @@ import * as ChatUiRulesFeature from './features/chat-ui-rules.js';
 import * as AccountLoadFeature from './features/account-load.js';
 import * as ProPlanFeature from './features/pro-plan.js';
 import * as PdnNotice from './features/pdn-notice.js';
+import * as AutoLoginRetry from './features/auto-login-retry.js';
 import * as EnvelopeBuildFeature from './features/envelope-build.js';
 import * as LocalStoreFeature from './features/local-store.js';
 import * as RelayFeature from './features/relay.js';
@@ -3333,8 +3334,22 @@ export default {
       // учётные данные почты зашифрованы на устройстве (device-ключ) —
       // восстанавливаем подключение без повторного ввода пароля.
       this.restoringSession = true;
+      // Бесшовное обновление: сразу после установки пакета сеть часто ещё не
+      // готова, и ОДНА неудачная попытка раньше выбрасывала на форму входа при
+      // живых кредах. Повтор по переходным причинам — в
+      // features/auto-login-retry.js (окончательные: auth, throttled).
       let restored = false;
-      try { restored = await api.restoreSession(); } catch (e) { console.error('restoreSession error:', e); }
+      try {
+        const rr = await AutoLoginRetry.restoreWithRetry({
+          attempt: () => api.restoreSession(),
+          reasonOf: () => api.lastRestoreError,
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        });
+        restored = rr.ok;
+        if (!rr.ok && rr.attempts > 1) {
+          console.warn('auto-login: попыток', rr.attempts, 'причина', rr.reason);
+        }
+      } catch (e) { console.error('restoreSession error:', e); }
       if (!restored) {
         // Авто-вход не удался — показываем форму входа с объяснением,
         // чтобы пользователь мог исправить пароль/настройки серверов.
