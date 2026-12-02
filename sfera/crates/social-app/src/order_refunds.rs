@@ -81,11 +81,34 @@ impl super::SferaApp {
         subject: &str,
         ts: u64,
     ) {
-        self.log_action(
+        self.note_channel_membership(
             "channel.access.revoked",
-            order_id.to_string(),
+            order_id,
+            channel_id,
+            subject,
             ts,
-            Some(format!("channel={channel_id} subject={subject}")),
+        );
+    }
+
+    /// Записать в аудит изменение состава канала.
+    ///
+    /// Ручное добавление и удаление подписчика — такое же действие, как отзыв
+    /// по возврату, и должно быть видно в аудите: иначе состав меняется «сам»,
+    /// а спросить некого. `subject` — контекст (заказ или сам канал), в
+    /// пояснении остаются канал и человек.
+    pub fn note_channel_membership(
+        &mut self,
+        action: &'static str,
+        subject: &str,
+        channel_id: &str,
+        member: &str,
+        ts: u64,
+    ) {
+        self.log_action(
+            action,
+            subject.to_string(),
+            ts,
+            Some(format!("channel={channel_id} subject={member}")),
         );
     }
 

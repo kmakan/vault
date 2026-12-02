@@ -545,6 +545,9 @@ export function createAppState({
         ts,
       );
       await load('orders', () => bridge.orderList(null, null));
+      // Возврат мог отозвать доступ к каналу: список каналов перезагружаем
+      // сразу, иначе человек видит старый состав до переключения вкладки.
+      await load('paidChannels', () => bridge.paidChannels());
       return event;
     },
 
@@ -670,7 +673,7 @@ export function createAppState({
       if (!channelId || !fp) throw new Error('channel and fingerprint required');
       if (state.apiVersion == null) throw new Error('bridge not initialized');
       const view = await bridge.addPaidSubscriber({
-        v: state.apiVersion, channel_id: channelId, fp,
+        v: state.apiVersion, channel_id: channelId, fp, ts: clock(),
       });
       state.paidChannelViews[channelId] = view;
       await load('paidChannels', () => bridge.paidChannels());
@@ -681,7 +684,7 @@ export function createAppState({
       if (!channelId || !fp) throw new Error('channel and fingerprint required');
       if (state.apiVersion == null) throw new Error('bridge not initialized');
       const view = await bridge.removePaidSubscriber({
-        v: state.apiVersion, channel_id: channelId, fp,
+        v: state.apiVersion, channel_id: channelId, fp, ts: clock(),
       });
       state.paidChannelViews[channelId] = view;
       await load('paidChannels', () => bridge.paidChannels());

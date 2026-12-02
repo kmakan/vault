@@ -1816,6 +1816,10 @@ pub struct PaidSubscriberRequest {
     pub v: u8,
     pub channel_id: String,
     pub fp: String,
+    /// Время действия для аудита. `0` допустим (старый интерфейс), но тогда
+    /// запись аудита не сможет сказать «когда» — поэтому UI присылает своё.
+    #[serde(default)]
+    pub ts: u64,
 }
 
 #[tauri::command]
@@ -1862,6 +1866,19 @@ fn social_paid_subscriber_impl(
     }
     let view = paid_channel_view(channel);
     save_paid_book(state, &book)?;
+    // Ручное изменение состава видно в аудите так же, как отзыв по возврату:
+    // иначе «убрали подписчика» остаётся без следа и без объяснения.
+    let action = if add {
+        "channel.access.granted"
+    } else {
+        "channel.access.revoked"
+    };
+    let channel_id = req.channel_id.clone();
+    let member = req.fp.clone();
+    state.mutate(|app| {
+        app.note_channel_membership(action, &channel_id, &channel_id, &member, req.ts);
+        Ok(())
+    })?;
     Ok(view)
 }
 
@@ -4878,6 +4895,7 @@ mod tests {
                 v: API_VERSION,
                 channel_id: "paid-news".into(),
                 fp: subscriber_fp.as_str().to_string(),
+                ts: 1_000,
             },
             true,
         )
@@ -4963,6 +4981,7 @@ mod tests {
                 v: API_VERSION,
                 channel_id: "paid-news".into(),
                 fp: outsider.into(),
+                ts: 1_000,
             },
             true,
         )
@@ -5074,6 +5093,7 @@ mod tests {
                 v: API_VERSION,
                 channel_id: "paid-news".into(),
                 fp: subscriber_fp.as_str().to_string(),
+                ts: 1_000,
             },
             true,
         ).unwrap();
@@ -5524,6 +5544,69 @@ mod tests {
         assert_eq!(
             revoke_channel_access_after_refund_for_test(&author_state, &order_id, 1_600).unwrap(),
             None
+        );
+    }
+
+    /// Ручное добавление и удаление подписчика видно в аудите: состав канала не
+    /// меняется «сам», и спросить потом есть кого.
+    #[test]
+    fn manual_membership_change_is_audited() {
+        let st = state();
+        create_paid_channel_for_test(
+            &st,
+            CreatePaidChannelRequest {
+                v: API_VERSION,
+                id: "manual-chan".into(),
+                title: "Ручной".into(),
+            },
+        )
+        .unwrap();
+        let member = "0200000000000000000000000000000000000000000000000000000000000002";
+        social_paid_subscriber_impl(
+            &st,
+            PaidSubscriberRequest {
+                v: API_VERSION,
+                channel_id: "manual-chan".into(),
+                fp: member.into(),
+                ts: 1_000,
+            },
+            true,
+        )
+        .unwrap();
+        social_paid_subscriber_impl(
+            &st,
+            PaidSubscriberRequest {
+                v: API_VERSION,
+                channel_id: "manual-chan".into(),
+                fp: member.into(),
+                ts: 1_100,
+            },
+            false,
+        )
+        .unwrap();
+        let actions = st
+            .call(|app| {
+                let entries = app
+                    .audit_log()
+                    .iter()
+                    .filter(|entry| entry.entry.action.starts_with("channel.access"))
+                    .map(|entry| {
+                        (
+                            entry.entry.action.clone(),
+                            entry.entry.note.clone().unwrap_or_default(),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                Ok(entries)
+            })
+            .unwrap();
+        assert_eq!(actions.len(), 2, "два действия — две записи: {actions:?}");
+        assert_eq!(actions[0].0, "channel.access.granted");
+        assert_eq!(actions[1].0, "channel.access.revoked");
+        assert!(
+            actions[1].1.contains("channel=manual-chan") && actions[1].1.contains(member),
+            "в записи есть канал и человек: {}",
+            actions[1].1
         );
     }
 
