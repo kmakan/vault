@@ -3116,7 +3116,19 @@ pub struct OrderEventDto {
     pub order_id: String,
     pub ts: u64,
     pub status: String,
+    /// Сумма заказа для отображения: счёт, а если счёта нет — оплата.
     pub amount_kopecks: Option<u64>,
+    /// Сколько просили (последний счёт). Отдельно от оплаты: одно не должно
+    /// затирать другое.
+    #[serde(default)]
+    pub invoice_kopecks: Option<u64>,
+    /// Сколько заплатили (последняя оплата).
+    #[serde(default)]
+    pub paid_kopecks: Option<u64>,
+    /// Оплата минус счёт: минус — недоплата, плюс — переплата. `None` — нет
+    /// счёта или оплаты, сверять нечего.
+    #[serde(default)]
+    pub payment_difference_kopecks: Option<i64>,
     pub items: Vec<social_orders::OrderItem>,
     pub labels: Vec<String>,
     /// Автоответ продавца, вписанный в `Accepted`. Живёт только в том
@@ -3222,10 +3234,12 @@ fn order_dto(
         .find(|event| !event.event.labels.is_empty())
         .map(|event| event.event.labels.clone())
         .unwrap_or_default();
-    let amount_kopecks = history
-        .iter()
-        .rev()
-        .find_map(|event| event.event.amount_kopecks);
+    // Сумм в заказе две: счёт («сколько просят») и оплата («сколько
+    // заплатили»). Раньше здесь бралась последняя сумма из истории, и оплата
+    // затирала выставленный счёт — продавец видел «оплачено 1 ₽» без суммы,
+    // которую сам просил.
+    let amounts = app.order_amounts(&signed.event.order_id);
+    let amount_kopecks = amounts.invoice_kopecks.or(amounts.paid_kopecks);
     let auto_reply = history
         .iter()
         .rev()
@@ -3237,6 +3251,9 @@ fn order_dto(
         ts: signed.event.ts,
         status: format!("{:?}", signed.event.status),
         amount_kopecks,
+        invoice_kopecks: amounts.invoice_kopecks,
+        paid_kopecks: amounts.paid_kopecks,
+        payment_difference_kopecks: amounts.difference_kopecks,
         items,
         labels,
         auto_reply,
@@ -4376,6 +4393,65 @@ mod tests {
             "счёт показывается как есть"
         );
         assert!(!dto.invoice_matches_catalog, "35 000 ≠ 59 800");
+    }
+
+    /// Оплата не затирает счёт: DTO отдаёт обе суммы и разницу. Раньше
+    /// `amount_kopecks` брался как «последняя сумма в истории», и после оплаты
+    /// в 1 ₽ продавец видел заказ на 1 ₽ вместо выставленных 299 ₽.
+    #[test]
+    fn order_dto_keeps_invoice_sum_after_payment() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = LocalStore::new(dir.path()).unwrap();
+        let app = SferaApp::new(
+            Identity::from_seed(SEED).unwrap(),
+            Arc::new(store),
+            RetryPolicy::default(),
+            Quota::new(60, 10_000, 10, 0),
+        );
+        let st = SferaState::new(app, None);
+        let dto = st
+            .mutate(|app| {
+                let created = create_order_from_dto(
+                    app,
+                    OrderRequestDto {
+                        v: API_VERSION,
+                        ts: 1_000,
+                        items: vec![social_orders::OrderItem {
+                            sku: "coffee-1".into(),
+                            quantity: 1,
+                        }],
+                        slot: None,
+                        note: None,
+                        to: None,
+                    },
+                )?;
+                let id = created.order_id.clone();
+                app.accept_order(id.clone(), 1_100, vec![], None)
+                    .map_err(CommandError::from)?;
+                app.invoice_order(
+                    id.clone(),
+                    1_200,
+                    29_900,
+                    vec![social_orders::OrderItem {
+                        sku: "coffee-1".into(),
+                        quantity: 1,
+                    }],
+                )
+                .map_err(CommandError::from)?;
+                let paid = app
+                    .pay_order(id, 1_300, 100)
+                    .map_err(CommandError::from)?;
+                order_dto(app, &paid)
+            })
+            .unwrap();
+        assert_eq!(dto.invoice_kopecks, Some(29_900), "счёт сохранился");
+        assert_eq!(dto.paid_kopecks, Some(100));
+        assert_eq!(dto.payment_difference_kopecks, Some(-29_800));
+        assert_eq!(
+            dto.amount_kopecks,
+            Some(29_900),
+            "сумма заказа — счёт, а не последняя оплата"
+        );
     }
 
     #[test]

@@ -433,6 +433,15 @@ function catalogLabel(item) {
         <p v-if="current.counterparty" class="muted">
           {{ api.t('orders_counterparty') }}: {{ contactLabel(current.counterparty) }}
         </p>
+        <p v-if="current.invoice_kopecks != null" class="muted">
+          {{ api.t('orders_invoice_sum') }}: {{ price(current.invoice_kopecks) }}
+          <template v-if="current.paid_kopecks != null">
+            · {{ api.t('orders_paid_sum') }}: {{ price(current.paid_kopecks) }}
+          </template>
+        </p>
+        <p v-if="current.payment_difference_kopecks < 0" class="order-warn">
+          {{ api.t('orders_payment_short', { amount: price(-current.payment_difference_kopecks) }) }}
+        </p>
         <ul class="order-items">
           <li v-for="(item, index) in current.items" :key="index">
             <code>{{ item.sku }}</code> × {{ item.quantity }}

@@ -167,7 +167,16 @@ const ordersViewSrc = readFileSync(
   join(here, '..', 'src', 'views', 'OrdersView.vue'),
   'utf8',
 );
-for (const field of ['quote', 'invoice_difference_kopecks', 'invoice_matches_catalog']) {
+for (const field of [
+  'quote',
+  'invoice_difference_kopecks',
+  'invoice_matches_catalog',
+  // Счёт и оплата — две суммы: если экран читает только одну, оплата снова
+  // затрёт выставленный счёт.
+  'invoice_kopecks',
+  'paid_kopecks',
+  'payment_difference_kopecks',
+]) {
   if (!ordersViewSrc.includes(`.${field}`)) {
     fail(`экран заказов не читает поле ${field} — сверка счёта с каталогом не видна`);
   }

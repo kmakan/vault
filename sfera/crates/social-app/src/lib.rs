@@ -24,6 +24,7 @@ mod post_delivery;
 mod delivery_report;
 mod order_crm;
 mod order_quote;
+mod order_amounts;
 mod business_transport;
 use social_sync::{ingest, DrainReport, Outbox, Quota, QuotaError, RetryPolicy};
 use storage_api::BlobStore;
@@ -41,6 +42,7 @@ pub use social_rights::{Access, Audience, Role};
 pub use delivery_report::{DeliveryBook, DeliveryKind, DeliveryReport, RecipientOutcome, RecipientStatus};
 pub use order_crm::{AutoReplyRule, OrderCrm};
 pub use order_quote::{InvoiceCheck, OrderQuote, QuoteLine, MAX_QUOTE_LINES};
+pub use order_amounts::OrderAmounts;
 pub use business_transport::{BusinessCardOutcome, MAX_PEER_CARDS};
 pub use social_sync::{OutboxItem, SyncReport};
 pub use storage_api::{StoreCaps, StoreKind};
@@ -1522,6 +1524,9 @@ impl SferaApp {
         if status == social_orders::OrderStatus::Invoiced {
             self.note_invoice_against_catalog(&order_id, ts);
         }
+        if status == social_orders::OrderStatus::Paid {
+            self.note_payment_against_invoice(&order_id, ts);
+        }
         Ok((status, social_discussion::EventOutcome::Inserted))
     }
     pub fn accept_order(
@@ -1621,6 +1626,10 @@ impl SferaApp {
             .sign(self.identity.signing_seed())
             .map_err(|e| AppError::Canonical(e.to_string()))?;
         self.orders.push(signed.clone());
+        // «Сколько просили» и «сколько заплатили» — разные суммы: если оплата
+        // не покрывает счёт, это факт в аудите, а не тишина.
+        let id = signed.event.order_id.clone();
+        self.note_payment_against_invoice(&id, ts);
         Ok(signed)
     }
 
