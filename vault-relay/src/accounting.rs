@@ -29,6 +29,9 @@ const MSK_OFFSET_SECS: u64 = 3 * 3600;
 pub const RECEIPT_DAY: u32 = 9;
 /// Налог за месяц — до 28-го числа следующего месяца.
 pub const TAX_DAY: u32 = 28;
+/// Минимальная сумма к уплате. Если налог за период меньше 100 ₽, он не
+/// платится отдельно, а добавляется к следующему периоду (422-ФЗ ст. 11 ч. 2).
+pub const TAX_MIN_KOPECKS: u64 = 100 * 100;
 
 const MONTHS_RU: [&str; 12] = [
     "январь", "февраль", "март", "апрель", "май", "июнь",
@@ -277,6 +280,13 @@ pub struct Month {
     pub income_text: String,
     pub tax_kopecks: u64,
     pub tax_text: String,
+    /// Сколько из накопленного налога реально платится за этот период.
+    /// Если сумма меньше 100 ₽, здесь 0, а сумма уходит в следующий период.
+    pub tax_due_kopecks: u64,
+    pub tax_due_text: String,
+    /// Перенесено на следующий период (422-ФЗ ст. 11 ч. 2: < 100 ₽).
+    pub tax_carried_kopecks: u64,
+    pub tax_carried_text: String,
     pub unaccounted: u32,
     pub tax_paid: bool,
     pub receipt_deadline: String,
@@ -295,6 +305,11 @@ pub struct Report {
     pub income_text: String,
     pub tax_kopecks: u64,
     pub tax_text: String,
+    /// Сколько налога к уплате по всем периодам (с учётом переносов < 100 ₽).
+    pub tax_due_kopecks: u64,
+    pub tax_due_text: String,
+    /// Остаток, перенесённый на следующий период (не платится сейчас).
+    pub tax_carried_kopecks: u64,
     pub deduction_left_kopecks: u64,
     pub pending: u32,
     pub canceled: u32,
@@ -376,6 +391,9 @@ pub fn build_report(rows: &[PaymentRow], ledger: &Ledger, now_unix: u64) -> Repo
     let mut deduction_left = DEDUCTION_KOPECKS;
     let mut income_total = 0u64;
     let mut tax_total = 0u64;
+    let mut tax_due_total = 0u64;
+    let mut tax_carried_total = 0u64;
+    let mut carry = 0u64;
     let mut unaccounted = 0u32;
     for (key, acc) in &by_month {
         let gross = acc.income_kopecks.saturating_mul(RATE_PERCENT) / 100;
@@ -387,6 +405,19 @@ pub fn build_report(rows: &[PaymentRow], ledger: &Ledger, now_unix: u64) -> Repo
         let receipt_deadline = Date { y: ny, m: nm, d: RECEIPT_DAY };
         let tax_deadline = Date { y: ny, m: nm, d: TAX_DAY };
         let paid = ledger.tax_paid.contains_key(key);
+        // 422-ФЗ ст. 11 ч. 2: сумма меньше 100 ₽ не платится отдельно, а
+        // прибавляется к следующему периоду. Накопленное платится тогда, когда
+        // вместе с налогом периода достигает порога.
+        let (due, carried) = if paid {
+            (0, 0)
+        } else {
+            let combined = carry.saturating_add(tax);
+            if combined > 0 && combined < TAX_MIN_KOPECKS {
+                (0, combined)
+            } else {
+                (combined, 0)
+            }
+        };
         months.push(Month {
             key: key.clone(),
             label: month_label(acc.y, acc.m),
@@ -394,15 +425,22 @@ pub fn build_report(rows: &[PaymentRow], ledger: &Ledger, now_unix: u64) -> Repo
             income_text: money_text(acc.income_kopecks),
             tax_kopecks: tax,
             tax_text: money_text(tax),
+            tax_due_kopecks: due,
+            tax_due_text: money_text(due),
+            tax_carried_kopecks: carried,
+            tax_carried_text: money_text(carried),
             unaccounted: acc.unaccounted,
             tax_paid: paid,
             receipt_deadline: date_text(receipt_deadline),
             tax_deadline: date_text(tax_deadline),
             receipt_overdue: acc.unaccounted > 0 && today > receipt_deadline,
-            tax_overdue: !paid && today > tax_deadline,
+            tax_overdue: due > 0 && !paid && today > tax_deadline,
         });
+        carry = carried;
         income_total = income_total.saturating_add(acc.income_kopecks);
         tax_total = tax_total.saturating_add(tax);
+        tax_due_total = tax_due_total.saturating_add(due);
+        tax_carried_total = carry;
         unaccounted += acc.unaccounted;
     }
 
@@ -422,6 +460,9 @@ pub fn build_report(rows: &[PaymentRow], ledger: &Ledger, now_unix: u64) -> Repo
         income_text: money_text(income_total),
         tax_kopecks: tax_total,
         tax_text: money_text(tax_total),
+        tax_due_kopecks: tax_due_total,
+        tax_due_text: money_text(tax_due_total),
+        tax_carried_kopecks: tax_carried_total,
         deduction_left_kopecks: deduction_left,
         pending,
         canceled,
@@ -549,10 +590,16 @@ pub fn page_html(r: &Report, csrf: &str, error: Option<&str>) -> String {
 
     if !r.months.is_empty() {
         h.push_str("<h2>Месяцы и налог</h2><table>");
-        h.push_str("<tr><th>Месяц</th><th>Доход</th><th>Налог (оценка)</th><th>Без чека</th><th>Чек до</th><th>Налог до</th><th>Статус</th></tr>");
+        h.push_str("<tr><th>Месяц</th><th>Доход</th><th>Налог (оценка)</th><th>К уплате</th><th>Без чека</th><th>Чек до</th><th>Налог до</th><th>Статус</th></tr>");
         for m in &r.months {
             let status = if m.tax_paid {
                 "<span class=\"ok\">налог отмечен уплаченным</span>".to_string()
+            } else if m.tax_carried_kopecks > 0 {
+                // 422-ФЗ ст. 11 ч. 2: сумма < 100 ₽ не платится отдельно.
+                format!(
+                    "<span>перенесён: {} меньше 100 ₽</span>",
+                    escape_html(&m.tax_carried_text)
+                )
             } else if m.tax_overdue {
                 "<span class=\"bad\">срок уплаты прошёл</span>".to_string()
             } else {
@@ -565,17 +612,23 @@ pub fn page_html(r: &Report, csrf: &str, error: Option<&str>) -> String {
                     escape_html(&m.key),
                 )
             };
+            let due_cell = if m.tax_carried_kopecks > 0 {
+                "—".to_string()
+            } else {
+                escape_html(&m.tax_deadline)
+            };
             h.push_str(&format!(
-                "<tr><td>{}</td><td>{}</td><td>{}</td><td class=\"{}\">{}</td><td class=\"{}\">{}</td><td class=\"{}\">{}</td><td>{}</td></tr>",
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td class=\"{}\">{}</td><td class=\"{}\">{}</td><td class=\"{}\">{}</td><td>{}</td></tr>",
                 escape_html(&m.label),
                 escape_html(&m.income_text),
                 escape_html(&m.tax_text),
+                escape_html(&m.tax_due_text),
                 if m.unaccounted > 0 { "bad" } else { "" },
                 m.unaccounted,
                 if m.receipt_overdue { "bad" } else { "" },
                 escape_html(&m.receipt_deadline),
                 if m.tax_overdue { "bad" } else { "" },
-                escape_html(&m.tax_deadline),
+                due_cell,
                 status,
             ));
         }
@@ -597,6 +650,7 @@ pub fn page_html(r: &Report, csrf: &str, error: Option<&str>) -> String {
     h.push_str(
         "<h2>Правила</h2><ul class=\"note\">\
          <li>НПД: 4% с доходов от физлиц; вычет 10 000 ₽ ФНС применяет автоматически — пока он не исчерпан, ставка фактически 3%.</li>\
+         <li>Если налог за период меньше 100 ₽, он не платится отдельно, а переносится на следующий период (422-ФЗ ст. 11 ч. 2) — в колонке «К уплате» тогда 0, а «Налог до» не действует.</li>\
          <li>Чек при безналичном расчёте — не позднее 9-го числа следующего месяца (422-ФЗ); штраф за непредставление — 20% суммы расчёта, минимум 1000 ₽.</li>\
          <li>Налог ФНС начисляет сама: сумма появляется в «Мой налог» до 12-го числа, платить — до 28-го. Здесь только оценка.</li>\
          <li>ЮKassa перечисляет деньги сводной выплатой; каждый платёж виден в кабинете «Платежи» и на этой странице.</li>\
@@ -697,6 +751,46 @@ mod tests {
         assert!(!m.receipt_overdue, "срок чека ещё не прошёл");
         assert!(!m.tax_overdue);
         assert!(!m.tax_paid);
+        // 8,94 ₽ < 100 ₽: отдельно не платится, переносится (422-ФЗ ст. 11 ч. 2).
+        assert_eq!(m.tax_due_kopecks, 0);
+        assert_eq!(m.tax_carried_kopecks, 894);
+        assert_eq!(m.tax_carried_text, "8,94 ₽");
+        assert_eq!(r.tax_due_kopecks, 0);
+        assert_eq!(r.tax_carried_kopecks, 894);
+    }
+
+    #[test]
+    fn small_tax_carries_until_threshold() {
+        let rows = vec![
+            row("p_sep", "succeeded", "2026-09-10T10:00:00Z", "2000.00"),
+            row("p_oct", "succeeded", "2026-10-10T10:00:00Z", "2000.00"),
+        ];
+        let r = report_for(&rows, &[], &[], NOW);
+        assert_eq!(r.months.len(), 2);
+        // Каждый месяц: 4% − 1% = 3% от 2000 ₽ = 60 ₽.
+        assert_eq!(r.months[0].tax_kopecks, 6_000);
+        assert_eq!(r.months[0].tax_due_kopecks, 0, "60 ₽ < 100 ₽ — перенос");
+        assert_eq!(r.months[0].tax_carried_kopecks, 6_000);
+        // Второй период: 60 + 60 = 120 ₽ ≥ 100 ₽ — платится вместе.
+        assert_eq!(r.months[1].tax_due_kopecks, 12_000);
+        assert_eq!(r.months[1].tax_carried_kopecks, 0);
+        assert_eq!(r.tax_due_kopecks, 12_000);
+        assert_eq!(r.tax_carried_kopecks, 0);
+        assert!(!r.months[1].tax_overdue, "срок 28.11 ещё не прошёл");
+    }
+
+    #[test]
+    fn paid_month_stops_the_carry() {
+        let rows = vec![
+            row("p_sep", "succeeded", "2026-09-10T10:00:00Z", "2000.00"),
+            row("p_oct", "succeeded", "2026-10-10T10:00:00Z", "2000.00"),
+        ];
+        let r = report_for(&rows, &[], &["2026-10"], NOW);
+        assert!(r.months[1].tax_paid);
+        assert_eq!(r.months[1].tax_due_kopecks, 0);
+        assert_eq!(r.months[1].tax_carried_kopecks, 0);
+        assert_eq!(r.tax_carried_kopecks, 0);
+        assert!(!r.months[1].tax_overdue);
     }
 
     #[test]
@@ -718,9 +812,11 @@ mod tests {
     #[test]
     fn overdue_receipt_and_tax_are_flagged() {
         // 10.12.2026 09:00 MSK: октябрьский чек (до 09.11) и налог (до 28.11)
-        // просрочены.
+        // просрочены. Налог 149 ₽ слишком мал (< 100 ₽) — он переносится и
+        // просроченным не считается (422-ФЗ ст. 11 ч. 2), поэтому для проверки
+        // срока берём доход, дающий налог 150 ₽.
         let now = 1_796_882_400;
-        let rows = vec![row("pay_a", "succeeded", "2026-10-31T06:45:44Z", "149.00")];
+        let rows = vec![row("pay_a", "succeeded", "2026-10-31T06:45:44Z", "5000.00")];
         let r = report_for(&rows, &[], &[], now);
         assert!(r.entries[0].receipt_overdue);
         assert!(r.months[0].receipt_overdue);
@@ -729,6 +825,12 @@ mod tests {
         assert!(!paid.entries[0].receipt_overdue);
         assert!(paid.months[0].tax_paid);
         assert!(!paid.months[0].tax_overdue);
+
+        // Маленький налог после срока всё равно не «просрочен» — он перенесён.
+        let small = vec![row("pay_s", "succeeded", "2026-10-31T06:45:44Z", "149.00")];
+        let rs = report_for(&small, &[], &[], now);
+        assert_eq!(rs.months[0].tax_due_kopecks, 0);
+        assert!(!rs.months[0].tax_overdue, "4,47 ₽ перенесены, а не просрочены");
     }
 
     #[test]
@@ -747,7 +849,9 @@ mod tests {
 
     #[test]
     fn html_escapes_provider_text_and_carries_csrf() {
-        let mut rows = vec![row("pay_a", "succeeded", "2026-10-31T06:45:44Z", "149.00")];
+        // Доход даёт налог 150 ₽: строка налога — форма с кнопкой, а не
+        // «перенесён», поэтому CSRF обязан стоять в двух формах.
+        let mut rows = vec![row("pay_a", "succeeded", "2026-10-31T06:45:44Z", "5000.00")];
         rows[0].description = "Vault <script>alert(1)</script>".into();
         let r = report_for(&rows, &[], &[], NOW);
         let html = page_html(&r, "csrf-токен", None);
