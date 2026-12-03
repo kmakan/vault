@@ -403,7 +403,13 @@ pub fn build_report(rows: &[PaymentRow], ledger: &Ledger, now_unix: u64) -> Repo
         let tax = gross.saturating_sub(deduction);
         let (ny, nm) = next_month(acc.y, acc.m);
         let receipt_deadline = Date { y: ny, m: nm, d: RECEIPT_DAY };
-        let tax_deadline = Date { y: ny, m: nm, d: TAX_DAY };
+        // Первый налоговый период — с 29.10.2026 по 30.11.2026 (422-ФЗ ст. 9
+        // ч. 1), поэтому налог за октябрь и ноябрь платится до 28.12.2026.
+        let tax_deadline = if acc.y == 2026 && (acc.m == 10 || acc.m == 11) {
+            Date { y: 2026, m: 12, d: TAX_DAY }
+        } else {
+            Date { y: ny, m: nm, d: TAX_DAY }
+        };
         let paid = ledger.tax_paid.contains_key(key);
         // 422-ФЗ ст. 11 ч. 2: сумма меньше 100 ₽ не платится отдельно, а
         // прибавляется к следующему периоду. Накопленное платится тогда, когда
@@ -747,7 +753,7 @@ mod tests {
         let m = &r.months[0];
         assert_eq!(m.key, "2026-10");
         assert_eq!(m.receipt_deadline, "09.11.2026");
-        assert_eq!(m.tax_deadline, "28.11.2026");
+        assert_eq!(m.tax_deadline, "28.12.2026", "первый период — до 28.12");
         assert!(!m.receipt_overdue, "срок чека ещё не прошёл");
         assert!(!m.tax_overdue);
         assert!(!m.tax_paid);
@@ -811,11 +817,11 @@ mod tests {
 
     #[test]
     fn overdue_receipt_and_tax_are_flagged() {
-        // 10.12.2026 09:00 MSK: октябрьский чек (до 09.11) и налог (до 28.11)
-        // просрочены. Налог 149 ₽ слишком мал (< 100 ₽) — он переносится и
+        // 10.01.2027 09:00 MSK: октябрьский чек (до 09.11) и налог первого
+        // периода (до 28.12) просрочены. Налог 4,47 ₽ (< 100 ₽) переносится и
         // просроченным не считается (422-ФЗ ст. 11 ч. 2), поэтому для проверки
         // срока берём доход, дающий налог 150 ₽.
-        let now = 1_796_882_400;
+        let now = 1_799_560_800;
         let rows = vec![row("pay_a", "succeeded", "2026-10-31T06:45:44Z", "5000.00")];
         let r = report_for(&rows, &[], &[], now);
         assert!(r.entries[0].receipt_overdue);
