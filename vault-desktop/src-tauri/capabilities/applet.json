@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "applet",
+  "description": "Мини-приложения (M3.1): окна applet-* НЕ получают ни одного разрешения Tauri. Пустой permissions — это и есть песочница: invoke из апплета невозможен, данные идут только через протокол applet://.",
+  "windows": [
+    "applet-*"
+  ],
+  "permissions": []
+}

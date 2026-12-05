@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Голосовалка</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Голосовалка</h1>
+    <p class="hint" id="ctx">мини-приложение Vault</p>
+  </header>
+
+  <section id="question-block">
+    <label for="q">Вопрос</label>
+    <input id="q" maxlength="120" placeholder="Например: где обедаем?">
+    <label for="opts">Варианты (по одному в строке)</label>
+    <textarea id="opts" rows="4" placeholder="Пицца&#10;Суши&#10;Шаурма"></textarea>
+    <button id="start">Начать опрос</button>
+  </section>
+
+  <section id="vote-block" hidden>
+    <h2 id="vote-q"></h2>
+    <ul id="options"></ul>
+    <p class="hint" id="progress"></p>
+  </section>
+
+  <section id="result-block" hidden>
+    <h2 id="res-q"></h2>
+    <ul id="results"></ul>
+    <button id="again">Новый опрос</button>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>

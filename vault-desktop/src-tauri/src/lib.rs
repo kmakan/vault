@@ -32,6 +32,8 @@ pub(crate) fn env_test_guard() -> std::sync::MutexGuard<'static, ()> {
     ENV_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+mod applets;
+mod applets_host;
 mod audio;
 mod channel_signing;
 mod channels;
@@ -2495,6 +2497,14 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_barcode_scanner::init());
     }
     builder
+        // M3.1: мини-приложения — своё состояние (привязка апплета к чату).
+        .manage(applets_host::AppletsHostState::default())
+        // M3.1: протокол applet://<id>/<файл>. Апплет живёт в своём origin и
+        // получает файлы только отсюда; мост __vault/send обрабатывается здесь же,
+        // в сеть запрос не уходит.
+        .register_uri_scheme_protocol("applet", |ctx, req| {
+            applets_host::handle_uri(ctx.app_handle(), req)
+        })
         .manage(CryptoState::default())
         .manage(EmailState::default())
         .manage(IdleMonitor::default())
@@ -2713,6 +2723,12 @@ pub fn run() {
             vault_bridge::vault_download_attachment,
             vault_bridge::vault_save_file,
             sfera_link::vault_sfera_link_bundle,
+            // M3.1: мини-приложения (пакет, окно, мост сообщений).
+            applets_host::applets_list,
+            applets_host::applets_install,
+            applets_host::applet_open,
+            applets_host::applet_deliver,
+            applets_host::applet_close,
         ])
         .setup(|app| {
             // Mobile (Android/iOS): dirs::home_dir() returns None without a

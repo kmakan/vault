@@ -1,0 +1,368 @@
+//! M3.1: host-часть мини-приложений.
+//!
+//! Здесь всё, что связывает `applets` (разбор пакета) с Tauri:
+//!  * протокол `applet://<id>/<файл>` — отдача файлов пакета, ничего из ФС вне каталога;
+//!  * мост `POST applet://<id>/__vault/send` — сообщение из апплета в чат (в сеть не уходит);
+//!  * окно `applet-<id>` с capability без прав и строгой CSP;
+//!  * доставка данных из чата в апплет через `window.__vaultDeliver`.
+//!
+//! Правило, которое здесь нельзя нарушать: апплет не получает ни одной команды
+//! Tauri. Единственный канал — этот протокол, и он же единственная точка, где
+//! мы валидируем то, что пришло «изнутри» апплета.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::http::{Request, Response, StatusCode};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+use crate::applets;
+
+/// Строгая CSP для апплетных окон: ни одного внешнего хоста.
+/// `connect-src 'self'` оставляет рабочим только `applet://` — то есть мост.
+pub const APPLET_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self'; object-src 'none'; \
+base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/// Максимальный размер сообщения из апплета в чат.
+pub const MAX_MESSAGE_BYTES: usize = 64 * 1024;
+
+/// Состояние хоста: какой апплет к какому чату привязан.
+#[derive(Default)]
+pub struct AppletsHostState {
+    /// applet_id -> chat_id (для маршрутизации `__vault/send`).
+    pub chat_of: Mutex<HashMap<String, String>>,
+}
+
+fn root() -> Result<PathBuf, String> {
+    let home = dirs::home_dir().ok_or_else(|| "не определить домашний каталог".to_string())?;
+    let dir = home.join(".vault").join("applets");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("не создать каталог апплетов: {e}"))?;
+    Ok(dir)
+}
+
+/// Вставляет `<meta http-equiv="Content-Security-Policy">` в HTML.
+/// Tauri держит CSP глобально, а апплетам нужен свой — поэтому правим документ
+/// на отдаче. Так ограничение действует, даже если глобальный CSP ослабят.
+fn inject_csp(html: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(html).to_string();
+    let meta = format!(
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"{APPLET_CSP}\">\n<meta name=\"referrer\" content=\"no-referrer\">\n"
+    );
+    let lower = text.to_ascii_lowercase();
+    if let Some(pos) = lower.find("<head") {
+        // Вставляем сразу после открывающего тега <head ...>
+        if let Some(gt) = text[pos..].find('>') {
+            let at = pos + gt + 1;
+            let mut out = String::with_capacity(text.len() + meta.len());
+            out.push_str(&text[..at]);
+            out.push('\n');
+            out.push_str(&meta);
+            out.push_str(&text[at..]);
+            return out.into_bytes();
+        }
+    }
+    // Нет <head> — ставим перед документом (браузер всё равно применит).
+    let mut out = meta.into_bytes();
+    out.extend_from_slice(html);
+    out
+}
+
+fn plain(status: StatusCode, body: &str) -> Response<Cow<'static, [u8]>> {
+    Response::builder()
+        .status(status)
+        .header("content-type", "text/plain; charset=utf-8")
+        .body(Cow::Owned(body.as_bytes().to_vec()))
+        .unwrap_or_else(|_| Response::new(Cow::Owned(Vec::new())))
+}
+
+/// Обработчик протокола `applet://`.
+///
+/// URL: `applet://<id>/<путь>`; id — это host. Спецпуть `/__vault/send` — мост.
+pub fn handle_uri(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+    let uri = request.uri().to_string();
+    let id = request.uri().host().unwrap_or("").to_ascii_lowercase();
+    if id.is_empty() || applets::validate_id(&id).is_err() {
+        return plain(StatusCode::BAD_REQUEST, "некорректный id апплета");
+    }
+    let path = request.uri().path().to_string();
+
+    // ---- мост: апплет -> чат ----
+    if path == "/__vault/send" {
+        if request.method() != "POST" {
+            return plain(StatusCode::METHOD_NOT_ALLOWED, "только POST");
+        }
+        let body = request.body();
+        if body.len() > MAX_MESSAGE_BYTES {
+            return plain(StatusCode::PAYLOAD_TOO_LARGE, "сообщение больше 64 КиБ");
+        }
+        let payload: serde_json::Value = match serde_json::from_slice(body) {
+            Ok(v) => v,
+            Err(_) => return plain(StatusCode::BAD_REQUEST, "тело должно быть JSON"),
+        };
+        let chat_id = app
+            .try_state::<AppletsHostState>()
+            .and_then(|s| s.chat_of.lock().ok().and_then(|m| m.get(&id).cloned()));
+        let Some(chat_id) = chat_id else {
+            return plain(StatusCode::CONFLICT, "апплет не привязан к чату");
+        };
+        #[derive(Serialize, Clone)]
+        struct Out<'a> {
+            applet_id: &'a str,
+            chat_id: &'a str,
+            payload: &'a serde_json::Value,
+        }
+        let _ = app.emit(
+            "applet-message",
+            Out {
+                applet_id: &id,
+                chat_id: &chat_id,
+                payload: &payload,
+            },
+        );
+        return Response::builder()
+            .status(StatusCode::NO_CONTENT)
+            .header("access-control-allow-origin", format!("applet://{id}"))
+            .body(Cow::Owned(Vec::new()))
+            .unwrap_or_else(|_| Response::new(Cow::Owned(Vec::new())));
+    }
+
+    // ---- отдача файлов пакета ----
+    let base = match root() {
+        Ok(p) => p,
+        Err(e) => return plain(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    };
+    let version = match latest_version(&base, &id) {
+        Some(v) => v,
+        None => return plain(StatusCode::NOT_FOUND, "апплет не установлен"),
+    };
+    let dir = applets::applet_dir(&base, &id, &version);
+    match applets::read_applet_file(&dir, &path) {
+        Some((mime, mut data)) => {
+            if mime.starts_with("text/html") {
+                data = inject_csp(&data);
+            }
+            Response::builder()
+                .status(StatusCode::OK)
+                .header("content-type", mime)
+                .header("content-security-policy", APPLET_CSP)
+                .header("x-content-type-options", "nosniff")
+                // Разрешаем только своему origin (для fetch к мосту).
+                .header("access-control-allow-origin", format!("applet://{id}"))
+                .body(Cow::Owned(data))
+                .unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR, "не собрать ответ"))
+        }
+        None => {
+            let _ = uri;
+            plain(StatusCode::NOT_FOUND, "файл не найден")
+        }
+    }
+}
+
+/// Последняя установленная версия апплета (по числовому сравнению частей).
+fn latest_version(base: &std::path::Path, id: &str) -> Option<String> {
+    let dir = base.join(id);
+    let mut versions: Vec<String> = std::fs::read_dir(&dir)
+        .ok()?
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|v| applets::validate_version(v).is_ok())
+        .collect();
+    versions.sort_by_key(|v| {
+        let mut parts = v.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+        (
+            parts.next().unwrap_or(0),
+            parts.next().unwrap_or(0),
+            parts.next().unwrap_or(0),
+        )
+    });
+    versions.pop()
+}
+
+#[derive(Serialize)]
+pub struct InstalledApplet {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub entry: String,
+}
+
+/// Список установленных апплетов (последняя версия каждого).
+#[tauri::command]
+pub fn applets_list() -> Result<Vec<InstalledApplet>, String> {
+    let base = root()?;
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(&base) else {
+        return Ok(out);
+    };
+    for e in entries.flatten() {
+        let id = match e.file_name().into_string() {
+            Ok(s) => s,
+            Err(_) => continue,
+        };
+        if applets::validate_id(&id).is_err() {
+            continue;
+        }
+        let Some(version) = latest_version(&base, &id) else {
+            continue;
+        };
+        let dir = applets::applet_dir(&base, &id, &version);
+        let Ok(raw) = std::fs::read(dir.join("manifest.json")) else {
+            continue;
+        };
+        let Ok(m) = serde_json::from_slice::<applets::Manifest>(&raw) else {
+            continue;
+        };
+        out.push(InstalledApplet {
+            id,
+            name: m.name,
+            version,
+            entry: m.entry,
+        });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+/// Устанавливает апплет из ZIP, переданного как base64 (файл приходит вложением чата).
+#[tauri::command]
+pub fn applets_install(data_b64: String) -> Result<serde_json::Value, String> {
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_b64.as_bytes())
+        .map_err(|e| format!("не декодируется base64: {e}"))?;
+    let base = root()?;
+    let manifest = applets::install(&bytes, &base)?;
+    serde_json::to_value(manifest).map_err(|e| e.to_string())
+}
+
+/// Открывает апплет в отдельном окне `applet-<id>` (без прав Tauri).
+#[tauri::command]
+pub async fn applet_open(
+    app: AppHandle,
+    id: String,
+    chat_id: String,
+    state: tauri::State<'_, AppletsHostState>,
+) -> Result<(), String> {
+    applets::validate_id(&id)?;
+    let base = root()?;
+    let version = latest_version(&base, &id).ok_or_else(|| "апплет не установлен".to_string())?;
+    let dir = applets::applet_dir(&base, &id, &version);
+    let raw = std::fs::read(dir.join("manifest.json")).map_err(|e| e.to_string())?;
+    let manifest: applets::Manifest = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+
+    let label = format!("applet-{id}");
+    if let Some(existing) = app.get_webview_window(&label) {
+        existing.set_focus().ok();
+        if let Ok(mut m) = state.chat_of.lock() {
+            m.insert(id.clone(), chat_id.clone());
+        }
+        return Ok(());
+    }
+    if let Ok(mut m) = state.chat_of.lock() {
+        m.insert(id.clone(), chat_id.clone());
+    }
+
+    let url = tauri::Url::parse(&format!("applet://{id}/{}", manifest.entry))
+        .map_err(|e| format!("не собрать URL апплета: {e}"))?;
+
+    // Контекст — только то, что апплету действительно нужно знать.
+    let ctx = serde_json::json!({
+        "appletId": id,
+        "version": version,
+        "chatId": chat_id,
+    });
+    let init = format!(
+        r#"
+window.vaultContext = {ctx};
+window.__vaultQueue = [];
+window.__vaultDeliver = function (m) {{
+  window.__vaultQueue.push(m);
+  if (typeof window.onVaultMessage === 'function') {{
+    try {{ window.onVaultMessage(m); }} catch (e) {{}}
+  }}
+}};
+window.vaultSend = function (payload) {{
+  return fetch('applet://' + location.host + '/__vault/send', {{
+    method: 'POST',
+    headers: {{ 'content-type': 'application/json' }},
+    body: JSON.stringify(payload)
+  }});
+}};
+"#,
+        ctx = ctx
+    );
+
+    WebviewWindowBuilder::new(&app, &label, WebviewUrl::CustomProtocol(url))
+        .title(manifest.name.clone())
+        .inner_size(480.0, 640.0)
+        .min_inner_size(320.0, 400.0)
+        .initialization_script(&init)
+        .build()
+        .map_err(|e| format!("не открыть окно апплета: {e}"))?;
+    Ok(())
+}
+
+/// Доставляет данные из чата в открытый апплет.
+#[tauri::command]
+pub fn applet_deliver(
+    app: AppHandle,
+    id: String,
+    payload: serde_json::Value,
+) -> Result<(), String> {
+    applets::validate_id(&id)?;
+    let label = format!("applet-{id}");
+    let win = app
+        .get_webview_window(&label)
+        .ok_or_else(|| "окно апплета не открыто".to_string())?;
+    let json = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+    let script = format!("window.__vaultDeliver({json});");
+    win.eval(&script)
+        .map_err(|e| format!("не доставить данные: {e}"))
+}
+
+/// Закрывает окно апплета и снимает привязку к чату.
+#[tauri::command]
+pub fn applet_close(
+    app: AppHandle,
+    id: String,
+    state: tauri::State<'_, AppletsHostState>,
+) -> Result<(), String> {
+    let label = format!("applet-{id}");
+    if let Some(win) = app.get_webview_window(&label) {
+        win.close().ok();
+    }
+    if let Ok(mut m) = state.chat_of.lock() {
+        m.remove(&id);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csp_meta_is_injected_into_head() {
+        let html = b"<!doctype html><html><head><title>x</title></head><body>hi</body></html>";
+        let out = String::from_utf8(inject_csp(html)).unwrap();
+        assert!(out.contains("Content-Security-Policy"), "meta не вставлена");
+        // Мета должна стоять внутри head, до </head>
+        let head_end = out.find("</head>").unwrap();
+        let meta_pos = out.find("Content-Security-Policy").unwrap();
+        assert!(meta_pos < head_end, "meta попала вне head");
+        // CSP не должна разрешать внешние хосты
+        assert!(APPLET_CSP.contains("connect-src 'self'"));
+        assert!(!APPLET_CSP.contains("https://"));
+    }
+
+    #[test]
+    fn csp_is_prepended_when_no_head() {
+        let out = String::from_utf8(inject_csp(b"<p>hi</p>")).unwrap();
+        assert!(out.starts_with("<meta http-equiv=\"Content-Security-Policy\""));
+    }
+}

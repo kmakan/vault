@@ -1,0 +1,438 @@
+//! M3.1: мини-приложения (applets).
+//!
+//! Апплет — это ZIP с HTML/JS/CSS, который открывается в отдельном webview с
+//! origin `applet://<id>` и БЕЗ единого разрешения Tauri (см. docs/design/applets.md).
+//! Здесь живёт «серверная» часть: разбор и валидация пакета, распаковка в
+//! каталог профиля, безопасная выдача файлов для протокола `applet://`.
+//!
+//! Правила безопасности, которые проверяются до записи на диск:
+//!  * размер архива ≤ 2 МиБ, распакованный объём ≤ 16 МиБ, файлов ≤ 200;
+//!  * никаких `..`, абсолютных путей, симлинков и исполняемых расширений;
+//!  * `manifest.json` обязателен и валиден (id, name, version, entry);
+//!  * `entry` обязан существовать в архиве.
+
+use std::collections::HashSet;
+use std::io::{Cursor, Read};
+use std::path::{Component, Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// Максимальный размер ZIP-архива апплета — совпадает с лимитом вложений.
+pub const MAX_ZIP_BYTES: usize = 2 * 1024 * 1024;
+/// Максимальный суммарный размер распакованных файлов.
+pub const MAX_UNPACKED_BYTES: u64 = 16 * 1024 * 1024;
+/// Максимальное число файлов в пакете.
+pub const MAX_FILES: usize = 200;
+
+/// Разрешённые расширения. Всё остальное — повод отказать, а не «пропустить».
+const ALLOWED_EXT: &[&str] = &[
+    "html", "htm", "js", "mjs", "css", "json", "png", "jpg", "jpeg", "gif", "webp", "svg", "ico",
+    "woff", "woff2", "ttf", "txt", "md", "wasm",
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Manifest {
+    /// Обратный домен: `vault.polls`.
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    #[serde(default = "default_entry")]
+    pub entry: String,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub min_vault: Option<String>,
+    /// Зарезервировано: пустой список в M3.1, права появятся не раньше M3.3.
+    #[serde(default)]
+    pub permissions: Vec<String>,
+}
+
+fn default_entry() -> String {
+    "index.html".to_string()
+}
+
+/// Проверка идентификатора: обратный домен, только строчные буквы/цифры/точки/дефис.
+pub fn validate_id(id: &str) -> Result<(), String> {
+    if id.len() < 3 || id.len() > 64 {
+        return Err(format!("id «{id}»: длина должна быть 3–64 символа"));
+    }
+    if !id.contains('.') {
+        return Err(format!("id «{id}»: нужен обратный домен, например vault.polls"));
+    }
+    if !id
+        .bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+    {
+        return Err(format!(
+            "id «{id}»: допустимы только строчные латинские буквы, цифры, точка и дефис"
+        ));
+    }
+    if id.starts_with('.') || id.ends_with('.') || id.contains("..") {
+        return Err(format!("id «{id}»: точки не могут стоять в начале, конце или идти подряд"));
+    }
+    Ok(())
+}
+
+/// Проверка версии: `1.2.3` (без префиксов и суффиксов — упрощённый semver).
+pub fn validate_version(version: &str) -> Result<(), String> {
+    let parts: Vec<&str> = version.split('.').collect();
+    if parts.len() != 3 {
+        return Err(format!("version «{version}»: ожидается формат 1.2.3"));
+    }
+    for p in parts {
+        if p.is_empty() || p.len() > 6 || !p.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!("version «{version}»: каждая часть должна быть числом"));
+        }
+    }
+    Ok(())
+}
+
+/// Нормализует путь внутри архива. Возвращает относительный путь либо ошибку.
+fn safe_rel_path(raw: &str) -> Result<String, String> {
+    if raw.is_empty() {
+        return Err("пустой путь в архиве".to_string());
+    }
+    // Windows-разделители и NUL — сразу отказ: они ломают нормализацию.
+    if raw.contains('\\') || raw.contains('\0') {
+        return Err(format!("недопустимый путь в архиве: «{raw}»"));
+    }
+    let path = Path::new(raw);
+    if path.is_absolute() {
+        return Err(format!("абсолютный путь в архиве: «{raw}»"));
+    }
+    let mut depth = 0i32;
+    for comp in path.components() {
+        match comp {
+            Component::Normal(_) => depth += 1,
+            Component::CurDir => {}
+            Component::ParentDir => {
+                depth -= 1;
+                if depth < 0 {
+                    return Err(format!("выход за пределы пакета (..): «{raw}»"));
+                }
+            }
+            Component::RootDir | Component::Prefix(_) => {
+                return Err(format!("абсолютный путь в архиве: «{raw}»"))
+            }
+        }
+    }
+    if depth == 0 && !raw.ends_with('/') {
+        return Err(format!("пустой путь после нормализации: «{raw}»"));
+    }
+    Ok(raw.trim_end_matches('/').to_string())
+}
+
+fn ext_allowed(name: &str) -> bool {
+    match name.rsplit_once('.') {
+        Some((_, ext)) => ALLOWED_EXT.contains(&ext.to_ascii_lowercase().as_str()),
+        None => false,
+    }
+}
+
+/// Разобранный пакет: манифест + файлы, готовые к записи.
+#[derive(Debug)]
+pub struct Package {
+    pub manifest: Manifest,
+    /// (относительный путь, содержимое)
+    pub files: Vec<(String, Vec<u8>)>,
+    pub total_bytes: u64,
+}
+
+/// Проверяет ZIP и возвращает пакет в памяти. Ничего не пишет на диск.
+pub fn read_package(zip_bytes: &[u8]) -> Result<Package, String> {
+    if zip_bytes.len() > MAX_ZIP_BYTES {
+        return Err(format!(
+            "пакет больше {} МиБ (сейчас {} КиБ)",
+            MAX_ZIP_BYTES / (1024 * 1024),
+            zip_bytes.len() / 1024
+        ));
+    }
+    let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes))
+        .map_err(|e| format!("не читается как ZIP: {e}"))?;
+    if archive.len() > MAX_FILES {
+        return Err(format!(
+            "слишком много файлов в пакете: {} (максимум {MAX_FILES})",
+            archive.len()
+        ));
+    }
+
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut total_bytes: u64 = 0;
+
+    for i in 0..archive.len() {
+        let mut entry = archive
+            .by_index(i)
+            .map_err(|e| format!("не читается запись №{i}: {e}"))?;
+        let raw_name = entry.name().to_string();
+
+        // Каталоги пропускаем: структуру создаёт запись файлов.
+        if entry.is_dir() {
+            continue;
+        }
+        // Симлинки/устройства: unix mode в старших битах.
+        if let Some(mode) = entry.unix_mode() {
+            let kind = mode & 0o170000;
+            if kind != 0 && kind != 0o100000 {
+                return Err(format!("в пакете есть не обычный файл: «{raw_name}»"));
+            }
+        }
+        let name = safe_rel_path(&raw_name)?;
+        if !ext_allowed(&name) {
+            return Err(format!(
+                "файл «{name}»: расширение не разрешено (разрешены: {})",
+                ALLOWED_EXT.join(", ")
+            ));
+        }
+        if !seen.insert(name.clone()) {
+            return Err(format!("файл «{name}» встречается в архиве дважды"));
+        }
+        if entry.size() > MAX_UNPACKED_BYTES {
+            return Err(format!("файл «{name}» больше допустимого"));
+        }
+        let mut buf = Vec::with_capacity(entry.size() as usize);
+        entry
+            .read_to_end(&mut buf)
+            .map_err(|e| format!("не читается «{name}»: {e}"))?;
+        total_bytes += buf.len() as u64;
+        if total_bytes > MAX_UNPACKED_BYTES {
+            return Err(format!(
+                "распакованный пакет больше {} МиБ",
+                MAX_UNPACKED_BYTES / (1024 * 1024)
+            ));
+        }
+        files.push((name, buf));
+    }
+
+    let manifest_raw = files
+        .iter()
+        .find(|(n, _)| n == "manifest.json")
+        .map(|(_, b)| b.clone())
+        .ok_or_else(|| "в пакете нет manifest.json".to_string())?;
+    let manifest: Manifest = serde_json::from_slice(&manifest_raw)
+        .map_err(|e| format!("manifest.json не разбирается: {e}"))?;
+    validate_id(&manifest.id)?;
+    validate_version(&manifest.version)?;
+    if manifest.name.trim().is_empty() || manifest.name.len() > 64 {
+        return Err("manifest.name: пустое или длиннее 64 символов".to_string());
+    }
+    let entry = safe_rel_path(&manifest.entry)?;
+    if !files.iter().any(|(n, _)| n == &entry) {
+        return Err(format!("точка входа «{entry}» отсутствует в пакете"));
+    }
+
+    Ok(Package {
+        manifest,
+        files,
+        total_bytes,
+    })
+}
+
+/// Каталог установленного апплета: `<root>/<id>/<version>`.
+pub fn applet_dir(root: &Path, id: &str, version: &str) -> PathBuf {
+    root.join(id).join(version)
+}
+
+/// Устанавливает пакет в `<root>/<id>/<version>`. Существующая версия отклоняется.
+pub fn install(zip_bytes: &[u8], root: &Path) -> Result<Manifest, String> {
+    let pkg = read_package(zip_bytes)?;
+    let target = applet_dir(root, &pkg.manifest.id, &pkg.manifest.version);
+    if target.exists() {
+        return Err(format!(
+            "версия {} уже установлена",
+            pkg.manifest.version
+        ));
+    }
+    std::fs::create_dir_all(&target).map_err(|e| format!("не создать каталог: {e}"))?;
+    for (rel, data) in &pkg.files {
+        let out = target.join(rel);
+        if let Some(parent) = out.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("не создать каталог: {e}"))?;
+        }
+        std::fs::write(&out, data).map_err(|e| format!("не записать «{rel}»: {e}"))?;
+    }
+    Ok(pkg.manifest)
+}
+
+/// MIME по расширению — только для разрешённых типов.
+pub fn mime_for(path: &str) -> &'static str {
+    match path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()) {
+        Some(e) if e == "html" || e == "htm" => "text/html; charset=utf-8",
+        Some(e) if e == "js" || e == "mjs" => "text/javascript; charset=utf-8",
+        Some(e) if e == "css" => "text/css; charset=utf-8",
+        Some(e) if e == "json" => "application/json; charset=utf-8",
+        Some(e) if e == "svg" => "image/svg+xml",
+        Some(e) if e == "png" => "image/png",
+        Some(e) if e == "jpg" || e == "jpeg" => "image/jpeg",
+        Some(e) if e == "gif" => "image/gif",
+        Some(e) if e == "webp" => "image/webp",
+        Some(e) if e == "ico" => "image/x-icon",
+        Some(e) if e == "wasm" => "application/wasm",
+        Some(e) if e == "woff" => "font/woff",
+        Some(e) if e == "woff2" => "font/woff2",
+        Some(e) if e == "ttf" => "font/ttf",
+        Some(e) if e == "txt" || e == "md" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Читает файл апплета по пути из URL. Возвращает (mime, содержимое).
+/// Любая попытка выйти за каталог апплета — None.
+pub fn read_applet_file(dir: &Path, req_path: &str) -> Option<(&'static str, Vec<u8>)> {
+    let cleaned = req_path.trim_start_matches('/');
+    let rel = if cleaned.is_empty() {
+        "index.html".to_string()
+    } else {
+        match safe_rel_path(cleaned) {
+            Ok(p) => p,
+            Err(_) => return None,
+        }
+    };
+    if !ext_allowed(&rel) {
+        return None;
+    }
+    let full = dir.join(&rel);
+    // Дополнительная страховка: канонизируем и сверяем префикс.
+    let canon_dir = dir.canonicalize().ok()?;
+    let canon = full.canonicalize().ok()?;
+    if !canon.starts_with(&canon_dir) {
+        return None;
+    }
+    let data = std::fs::read(&canon).ok()?;
+    Some((mime_for(&rel), data))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+
+    fn make_zip(files: &[(&str, &str)]) -> Vec<u8> {
+        let mut buf = Vec::new();
+        {
+            let mut w = zip::ZipWriter::new(Cursor::new(&mut buf));
+            let opts = SimpleFileOptions::default();
+            for (name, body) in files {
+                w.start_file(*name, opts).unwrap();
+                w.write_all(body.as_bytes()).unwrap();
+            }
+            w.finish().unwrap();
+        }
+        buf
+    }
+
+    fn manifest(id: &str, version: &str) -> String {
+        format!(
+            r#"{{"id":"{id}","name":"Голосовалка","version":"{version}","entry":"index.html"}}"#
+        )
+    }
+
+    #[test]
+    fn valid_package_is_accepted() {
+        let zip = make_zip(&[
+            ("manifest.json", &manifest("vault.polls", "1.0.0")),
+            ("index.html", "<h1>hi</h1>"),
+            ("app.js", "console.log(1)"),
+        ]);
+        let pkg = read_package(&zip).expect("пакет должен пройти");
+        assert_eq!(pkg.manifest.id, "vault.polls");
+        assert_eq!(pkg.files.len(), 3);
+    }
+
+    #[test]
+    fn path_traversal_is_rejected() {
+        let zip = make_zip(&[
+            ("manifest.json", &manifest("vault.polls", "1.0.0")),
+            ("index.html", "x"),
+            ("../evil.js", "alert(1)"),
+        ]);
+        let err = read_package(&zip).unwrap_err();
+        assert!(err.contains(".."), "ожидали отказ по обходу пути, получили: {err}");
+    }
+
+    #[test]
+    fn absolute_path_is_rejected() {
+        let zip = make_zip(&[
+            ("manifest.json", &manifest("vault.polls", "1.0.0")),
+            ("index.html", "x"),
+            ("/etc/passwd", "root"),
+        ]);
+        assert!(read_package(&zip).is_err());
+    }
+
+    #[test]
+    fn executable_extension_is_rejected() {
+        let zip = make_zip(&[
+            ("manifest.json", &manifest("vault.polls", "1.0.0")),
+            ("index.html", "x"),
+            ("run.sh", "rm -rf /"),
+        ]);
+        let err = read_package(&zip).unwrap_err();
+        assert!(err.contains("не разрешено"), "получили: {err}");
+    }
+
+    #[test]
+    fn missing_manifest_is_rejected() {
+        let zip = make_zip(&[("index.html", "x")]);
+        assert!(read_package(&zip).unwrap_err().contains("manifest.json"));
+    }
+
+    #[test]
+    fn missing_entry_is_rejected() {
+        let zip = make_zip(&[("manifest.json", &manifest("vault.polls", "1.0.0"))]);
+        let err = read_package(&zip).unwrap_err();
+        assert!(err.contains("точка входа"), "получили: {err}");
+    }
+
+    #[test]
+    fn bad_id_and_version_are_rejected() {
+        let zip = make_zip(&[
+            ("manifest.json", &manifest("Vault Polls", "1.0.0")),
+            ("index.html", "x"),
+        ]);
+        assert!(read_package(&zip).is_err());
+
+        let zip2 = make_zip(&[
+            ("manifest.json", &manifest("vault.polls", "1.0")),
+            ("index.html", "x"),
+        ]);
+        assert!(read_package(&zip2).is_err());
+    }
+
+    /// Эталонный апплет из репозитория должен собираться и устанавливаться
+    /// без правок: это защита от расхождения спеки и примера.
+    #[test]
+    fn demo_applet_from_repo_is_valid() {
+        let files = [
+            ("manifest.json", include_str!("../../../applets/polls/manifest.json")),
+            ("index.html", include_str!("../../../applets/polls/index.html")),
+            ("app.js", include_str!("../../../applets/polls/app.js")),
+            ("style.css", include_str!("../../../applets/polls/style.css")),
+        ];
+        let zip = make_zip(&files);
+        let pkg = read_package(&zip).expect("эталонный апплет должен проходить валидацию");
+        assert_eq!(pkg.manifest.id, "vault.polls");
+        assert_eq!(pkg.manifest.entry, "index.html");
+        assert!(pkg.manifest.permissions.is_empty(), "у апплета не должно быть прав");
+    }
+
+    #[test]
+    fn oversized_zip_is_rejected() {
+        let big = vec![0u8; MAX_ZIP_BYTES + 1];
+        let err = read_package(&big).unwrap_err();
+        assert!(err.contains("больше"), "получили: {err}");
+    }
+
+    #[test]
+    fn serve_rejects_escape_and_unknown_ext() {
+        let dir = std::env::temp_dir().join(format!("applet-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.html"), b"<h1>ok</h1>").unwrap();
+        assert!(read_applet_file(&dir, "/index.html").is_some());
+        assert!(read_applet_file(&dir, "").is_some());
+        assert!(read_applet_file(&dir, "/../../../etc/passwd").is_none());
+        assert!(read_applet_file(&dir, "/run.sh").is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
