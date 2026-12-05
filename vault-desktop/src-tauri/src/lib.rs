@@ -2479,8 +2479,6 @@ fn db_emails_clear(account: String) -> Result<(), String> {
     open_db()?.clear_emails(&account).map_err(|e| e.to_string())
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-
 /// Обработчик IPC с гейтом по окну.
 ///
 /// Пустой capability закрывает плагины и core, но СВОИ команды приложения
@@ -2744,6 +2742,7 @@ fn applet_guarded_ipc() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
     }
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // RUST_LOG: без инициализации лога error!/debug! из webrtc/rtc
     // не видны — ICE-gathering падал молча («ICE gathering timed out»).
