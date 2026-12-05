@@ -26,6 +26,24 @@ export function companionLabelKey(installed) {
   return installed ? COMPANION.openLabelKey : COMPANION.installLabelKey;
 }
 
+/// Вкладка, которую переключает сочетание Ctrl+1…N, или null.
+///
+/// Функция чистая и не трогает DOM: GUI-приёмка проверяет её в node.
+/// Ввод в поле не перехватываем — Ctrl+1 в тексте поста не должен уводить
+/// с экрана, где человек пишет.
+const EDITABLE_TAGS = Object.freeze(['INPUT', 'TEXTAREA', 'SELECT']);
+
+export function tabForShortcut(ev, tabs = TABS) {
+  if (!ev || !ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return null;
+  const match = /^Digit([1-9])$/.exec(String(ev.code || ''));
+  if (!match) return null;
+  const target = ev.target || {};
+  const tag = String(target.tagName || '').toUpperCase();
+  if (EDITABLE_TAGS.includes(tag) || target.isContentEditable) return null;
+  const tab = tabs[Number(match[1]) - 1];
+  return tab ? tab.id : null;
+}
+
 export function createShell(initial = 'feed') {
   let active = TABS.some((t) => t.id === initial) ? initial : TABS[0].id;
   return {

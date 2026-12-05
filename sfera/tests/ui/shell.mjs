@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Гейт лёгкого UI: семь вкладок, без раздувания навигации.
-import { TABS, COMPANION, companionLabelKey, createShell } from '../../src/ui/shell.js';
+import { TABS, COMPANION, companionLabelKey, createShell, tabForShortcut } from '../../src/ui/shell.js';
 
 function fail(msg) { console.error(`FAIL: ${msg}`); process.exit(1); }
 
@@ -20,4 +20,29 @@ if (shell.active() !== 'profile') fail('failed select changed state');
 if (companionLabelKey(true) !== COMPANION.openLabelKey) fail('installed companion label');
 if (companionLabelKey(false) !== COMPANION.installLabelKey) fail('missing companion label');
 
-console.log('OK: Sfera UI shell — 7 вкладок, контекстная кнопка мессенджера');
+// Горячие клавиши вкладок: Ctrl+1…7 в порядке навигации.
+const key = (code, tag = 'BODY', extra = {}) => ({
+  code,
+  ctrlKey: true,
+  target: { tagName: tag },
+  ...extra,
+});
+TABS.forEach((tab, i) => {
+  const got = tabForShortcut(key(`Digit${i + 1}`));
+  if (got !== tab.id) fail(`Ctrl+${i + 1} должен открывать ${tab.id}, получено ${got}`);
+});
+if (tabForShortcut(key('Digit8')) !== null) fail('Ctrl+8 не должен открывать вкладку');
+// Ввод в поле не перехватывается: человек пишет пост, а не листает вкладки.
+for (const tag of ['INPUT', 'TEXTAREA', 'SELECT']) {
+  if (tabForShortcut(key('Digit2', tag)) !== null) fail(`Ctrl+2 внутри ${tag} не должен переключать вкладку`);
+}
+if (tabForShortcut({ code: 'Digit2', ctrlKey: true, target: { tagName: 'DIV', isContentEditable: true } }) !== null) {
+  fail('Ctrl+2 в редактируемом блоке не должен переключать вкладку');
+}
+// Без Ctrl или с другими модификаторами — не навигация.
+if (tabForShortcut({ code: 'Digit2', target: { tagName: 'BODY' } }) !== null) fail('без Ctrl не переключаем');
+if (tabForShortcut(key('Digit2', 'BODY', { altKey: true })) !== null) fail('Alt+Ctrl не наш случай');
+if (tabForShortcut(key('Digit2', 'BODY', { metaKey: true })) !== null) fail('Meta+Ctrl не наш случай');
+if (tabForShortcut(key('KeyA')) !== null) fail('нецифровая клавиша не переключает');
+
+console.log('OK: Sfera UI shell — 7 вкладок, Ctrl+1…7, контекстная кнопка мессенджера');
