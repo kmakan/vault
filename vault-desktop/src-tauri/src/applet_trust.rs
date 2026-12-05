@@ -116,7 +116,11 @@ pub fn catalog_keys() -> Vec<String> {
 ///    осознанное, а не подгружаемое по сети;
 ///  * скомпрометированный якорь убирается релизом И попадает в
 ///    `REVOKED_CATALOG_KEYS`, иначе отзыв был бы неотличим от «ещё не добавлен».
-pub const PINNED_CATALOG_KEYS: &[&str] = &[];
+pub const PINNED_CATALOG_KEYS: &[&str] = &[
+    // Издатель официального каталога Vault. Отпечаток 8977429f.
+    // Приватная часть: ~/.secrets/vault-catalog-signing.json (600), вне репозитория.
+    "8977429f7915873db1c1ec3bbc2d8b8dbbb73784aa0bb8e148680e416b6d1593",
+];
 
 /// Отозванные якоря: даже если ключ ещё вшит в старую сборку, доверять ему нельзя.
 pub const REVOKED_CATALOG_KEYS: &[&str] = &[];
@@ -285,6 +289,31 @@ mod tests {
                 assert!(all.contains(&k.to_ascii_lowercase()), "якорь участвует в доверии");
             }
         });
+    }
+
+    /// Вшитый якорь и настоящий подписанный каталог должны сходиться.
+    /// Тест держит связь «ключ в сборке ↔ артефакт, который публикуем»:
+    /// если ключ пересоздадут, а каталог не переподпишут, это упадёт.
+    #[test]
+    fn pinned_key_accepts_repo_catalog() {
+        let text = include_str!("../../../applets/catalog/index.json");
+        let trusted: Vec<String> = PINNED_CATALOG_KEYS
+            .iter()
+            .filter(|k| !REVOKED_CATALOG_KEYS.iter().any(|r| r.eq_ignore_ascii_case(k)))
+            .map(|k| k.to_ascii_lowercase())
+            .collect();
+        let (catalog, trust) = vault_client::vault::applet_catalog::parse_catalog(text, &trusted)
+            .expect("подписанный каталог должен разбираться");
+        assert_eq!(
+            trust,
+            vault_client::vault::applet_catalog::CatalogTrust::Trusted,
+            "вшитый ключ должен доверять этому каталогу"
+        );
+        assert!(!catalog.entries.is_empty(), "каталог не должен быть пустым");
+        assert!(
+            catalog.entries.iter().any(|e| e.id == "vault.polls"),
+            "в каталоге должен быть эталонный апплет"
+        );
     }
 
     #[test]
