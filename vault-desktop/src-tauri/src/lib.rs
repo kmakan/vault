@@ -2448,72 +2448,18 @@ fn db_emails_clear(account: String) -> Result<(), String> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    // RUST_LOG: без инициализации лога error!/debug! из webrtc/rtc
-    // не видны — ICE-gathering падал молча («ICE gathering timed out»).
-    let rust_log = std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_string());
-    if std::env::var("VAULT_LOG_INIT").is_err() {
-        set_env_safe("VAULT_LOG_INIT", "1");
-        let _ = env_logger::Builder::new()
-            .filter_level(log::LevelFilter::Info)
-            .parse_filters(&rust_log)
-            .try_init();
-        // Android Rust-логи → logcat.
-        #[cfg(target_os = "android")]
-        let _ = android_logger::init_once(
-            android_logger::Config::default()
-                .with_max_level(log::LevelFilter::Debug)
-                .with_tag("VaultRust"),
-        );
-    }
-    // ── Барьер восстановления на старте (t_12f15e61) ──────────────────
-    // ДО Builder: если при прошлом запуске импорт оборвался на середине,
-    // доводим/откатываем активный журнал из RAW-резолва путей (без публичных
-    // guarded-функций key_store и без Storage::open(None) — рекурсии/дедлока
-    // нет). При ошибке восстановления — аварийно останавливаем старт
-    // фикс-сообщением (НЕ генерируем ключи, не читаем частичный стор).
-    // REGRESSION FIX (10.10, пойман device-приёмкой на эмуляторе): на mobile
-    // HOME появляется только в setup() — ранний вызов здесь падал
-    // «Cannot determine local data directory» и exit(1) крутил старт в
-    // крэш-луп (FORTIFY SIGABRT). На mobile барьер вызывается в setup()
-    // сразу после set_var("HOME"); fail-closed семантика не меняется.
-    #[cfg(not(mobile))]
-    {
-        if let Err(e) = backup_import::recover_pending_default() {
-            log::error!("vault: recovery import barrier failed on startup: {e:?}");
-            eprintln!("vault: не удалось восстановить прерванный импорт. Запуск остановлен.");
-            std::process::exit(1);
-        }
-    }
-    let mut builder = tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_http::init());
-    // Плагин мобильный: весь crate под #![cfg(mobile)] — на desktop init() не существует.
-    #[cfg(all(
-        feature = "barcode-scanner",
-        any(target_os = "android", target_os = "ios")
-    ))]
-    {
-        builder = builder.plugin(tauri_plugin_barcode_scanner::init());
-    }
-    builder
-        // M3.1: мини-приложения — своё состояние (привязка апплета к чату).
-        .manage(applets_host::AppletsHostState::default())
-        // M3.1: протокол applet://<id>/<файл>. Апплет живёт в своём origin и
-        // получает файлы только отсюда; мост __vault/send обрабатывается здесь же,
-        // в сеть запрос не уходит.
-        .register_uri_scheme_protocol("applet", |ctx, req| {
-            applets_host::handle_uri(ctx.app_handle(), req)
-        })
-        .manage(CryptoState::default())
-        .manage(EmailState::default())
-        .manage(IdleMonitor::default())
-        .manage(tokio::sync::Mutex::new(media::CallMediaManager::new()))
-        // M1.9: vault-client core singleton state.
-        .manage(vault_bridge::VaultBridgeState::default())
-        .invoke_handler(tauri::generate_handler![
+
+/// Обработчик IPC с гейтом по окну.
+///
+/// Пустой capability закрывает плагины и core, но СВОИ команды приложения
+/// Tauri 2 по умолчанию не гейтит. Поэтому окна апплетов отсекаются здесь:
+/// у них нет ни одной легитимной причины вызывать команды Vault, весь их
+/// канал — протокол `applet://`.
+fn applet_guarded_ipc() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    // Аннотация обязательна: макрос выводит тип замыкания из контекста, а
+    // `let` контекста не даёт — без неё компилятор просит type annotations.
+    let inner: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
+        Box::new(tauri::generate_handler![
             generate_keypair,
             encrypt_message,
             decrypt_message,
@@ -2753,8 +2699,104 @@ pub fn run() {
             applets_host::applet_open,
             applets_host::applet_deliver,
             applets_host::applet_close,
-        ])
+        ]);
+    move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
+        let label = invoke.message.webview().label().to_string();
+        if label.starts_with("applet-") {
+            invoke.resolver.reject("апплетам запрещены команды Vault");
+            return true;
+        }
+        inner(invoke)
+    }
+}
+
+pub fn run() {
+    // RUST_LOG: без инициализации лога error!/debug! из webrtc/rtc
+    // не видны — ICE-gathering падал молча («ICE gathering timed out»).
+    let rust_log = std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_string());
+    if std::env::var("VAULT_LOG_INIT").is_err() {
+        set_env_safe("VAULT_LOG_INIT", "1");
+        let _ = env_logger::Builder::new()
+            .filter_level(log::LevelFilter::Info)
+            .parse_filters(&rust_log)
+            .try_init();
+        // Android Rust-логи → logcat.
+        #[cfg(target_os = "android")]
+        let _ = android_logger::init_once(
+            android_logger::Config::default()
+                .with_max_level(log::LevelFilter::Debug)
+                .with_tag("VaultRust"),
+        );
+    }
+    // ── Барьер восстановления на старте (t_12f15e61) ──────────────────
+    // ДО Builder: если при прошлом запуске импорт оборвался на середине,
+    // доводим/откатываем активный журнал из RAW-резолва путей (без публичных
+    // guarded-функций key_store и без Storage::open(None) — рекурсии/дедлока
+    // нет). При ошибке восстановления — аварийно останавливаем старт
+    // фикс-сообщением (НЕ генерируем ключи, не читаем частичный стор).
+    // REGRESSION FIX (10.10, пойман device-приёмкой на эмуляторе): на mobile
+    // HOME появляется только в setup() — ранний вызов здесь падал
+    // «Cannot determine local data directory» и exit(1) крутил старт в
+    // крэш-луп (FORTIFY SIGABRT). На mobile барьер вызывается в setup()
+    // сразу после set_var("HOME"); fail-closed семантика не меняется.
+    #[cfg(not(mobile))]
+    {
+        if let Err(e) = backup_import::recover_pending_default() {
+            log::error!("vault: recovery import barrier failed on startup: {e:?}");
+            eprintln!("vault: не удалось восстановить прерванный импорт. Запуск остановлен.");
+            std::process::exit(1);
+        }
+    }
+    let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_http::init());
+    // Плагин мобильный: весь crate под #![cfg(mobile)] — на desktop init() не существует.
+    #[cfg(all(
+        feature = "barcode-scanner",
+        any(target_os = "android", target_os = "ios")
+    ))]
+    {
+        builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    }
+    builder
+        // M3.1: мини-приложения — своё состояние (привязка апплета к чату).
+        .manage(applets_host::AppletsHostState::default())
+        // M3.1: протокол applet://<id>/<файл>. Апплет живёт в своём origin и
+        // получает файлы только отсюда; мост __vault/send обрабатывается здесь же,
+        // в сеть запрос не уходит.
+        .register_uri_scheme_protocol("applet", |ctx, req| {
+            applets_host::handle_uri(ctx.app_handle(), req)
+        })
+        .manage(CryptoState::default())
+        .manage(EmailState::default())
+        .manage(IdleMonitor::default())
+        .manage(tokio::sync::Mutex::new(media::CallMediaManager::new()))
+        // M1.9: vault-client core singleton state.
+        .manage(vault_bridge::VaultBridgeState::default())
+        .invoke_handler(applet_guarded_ipc())
         .setup(|app| {
+            // Отладочный смоук мини-приложений: в DEBUG-сборке при
+            // VAULT_APPLETS_SMOKE=<id> окно апплета открывается само. Нужен,
+            // чтобы проверить applet:// и CSP в настоящем webview без кликов
+            // (в release-сборку этот код не попадает).
+            #[cfg(debug_assertions)]
+            {
+                if let Ok(id) = std::env::var("VAULT_APPLETS_SMOKE") {
+                    let handle = app.handle().clone();
+                    let id = id.trim().to_string();
+                    if !id.is_empty() {
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_secs(6));
+                            match crate::applets_host::open_window(&handle, &id, "smoke") {
+                                Ok(()) => eprintln!("[applets-smoke] окно {id} открыто"),
+                                Err(e) => eprintln!("[applets-smoke] ОШИБКА: {e}"),
+                            }
+                        });
+                    }
+                }
+            }
             // Mobile (Android/iOS): dirs::home_dir() returns None without a
             // $HOME env var, so all ~/.vault storage (keys, groups,
             // credentials) would fail with "Cannot determine home directory".

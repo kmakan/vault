@@ -325,23 +325,45 @@ pub async fn applet_open(
     chat_id: String,
     state: tauri::State<'_, AppletsHostState>,
 ) -> Result<(), String> {
+    if let Ok(mut m) = state.chat_of.lock() {
+        m.insert(id.clone(), chat_id.clone());
+    }
+    open_window(&app, &id, &chat_id)
+}
+
+/// Имя окна апплета.
+///
+/// Tauri разрешает в label только alphanumeric, `-`, `/`, `:` и `_`, а валидный
+/// id апплета — обратный домен с точкой (`vault.polls`). Поэтому точку кодируем
+/// в `_`: в id подчёркивание запрещено, значит соответствие однозначное и
+/// коллизий между `vault.polls` и `vault-polls` не возникает.
+pub fn window_label(id: &str) -> String {
+    format!("applet-{}", id.replace('.', "_"))
+}
+
+/// Открывает окно апплета. Вынесено из команды, чтобы тот же путь могли звать
+/// отладочные смоуки (по образцу `key_escrow_smoke`/`body_decode_smoke`).
+pub fn open_window(app: &AppHandle, id: &str, chat_id: &str) -> Result<(), String> {
+    let id = id.to_string();
+    let chat_id = chat_id.to_string();
     applets::validate_id(&id)?;
+    // Привязка к чату живёт здесь, а не в команде: иначе путь «открыть окно
+    // напрямую» (смоуки, будущие сценарии) даёт мост, который отвечает 409.
+    if let Some(st) = app.try_state::<AppletsHostState>() {
+        if let Ok(mut m) = st.chat_of.lock() {
+            m.insert(id.clone(), chat_id.clone());
+        }
+    }
     let base = root()?;
     let version = latest_version(&base, &id).ok_or_else(|| "апплет не установлен".to_string())?;
     let dir = applets::applet_dir(&base, &id, &version);
     let raw = std::fs::read(dir.join("manifest.json")).map_err(|e| e.to_string())?;
     let manifest: applets::Manifest = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
 
-    let label = format!("applet-{id}");
+    let label = window_label(&id);
     if let Some(existing) = app.get_webview_window(&label) {
         existing.set_focus().ok();
-        if let Ok(mut m) = state.chat_of.lock() {
-            m.insert(id.clone(), chat_id.clone());
-        }
         return Ok(());
-    }
-    if let Ok(mut m) = state.chat_of.lock() {
-        m.insert(id.clone(), chat_id.clone());
     }
 
     let url = tauri::Url::parse(&format!("applet://{id}/{}", manifest.entry))
@@ -355,6 +377,31 @@ pub async fn applet_open(
     });
     let init = format!(
         r#"
+// Апплет не должен иметь IPC: убираем мост Tauri из его окна. Пустой capability
+// закрывает плагины и core, но СВОИ команды приложения Tauri 2 по умолчанию не
+// гейтит — поэтому мост убираем ещё и здесь. CSP `connect-src 'self'` не даёт
+// ходить на ipc://, но window.ipc.postMessage — обычный DOM-объект, его гасим
+// отдельно. Это не «защита от дурака», а фактическое закрытие канала.
+(function () {{
+  // Наши init-скрипты выполняются ДО инъекции моста Tauri, поэтому `delete`
+  // бесполезен: мост создаётся после нас. Ставим ловушки-свойства: чтение даёт
+  // undefined, запись проглатывается, переопределить нельзя (configurable:
+  // false). Апплету IPC не нужен вовсе — весь его канал идёт через applet://.
+  function shade(name) {{
+    try {{
+      Object.defineProperty(window, name, {{
+        configurable: false,
+        enumerable: false,
+        get: function () {{ return undefined; }},
+        set: function () {{ /* мост не появится */ }}
+      }});
+    }} catch (e) {{}}
+  }}
+  shade('__TAURI_INTERNALS__');
+  shade('__TAURI__');
+  shade('ipc');
+  shade('webkit');
+}})();
 window.vaultContext = {ctx};
 window.__vaultQueue = [];
 window.__vaultDeliver = function (m) {{
@@ -374,7 +421,7 @@ window.vaultSend = function (payload) {{
         ctx = ctx
     );
 
-    WebviewWindowBuilder::new(&app, &label, WebviewUrl::CustomProtocol(url))
+    WebviewWindowBuilder::new(app, &label, WebviewUrl::CustomProtocol(url))
         .title(manifest.name.clone())
         .inner_size(480.0, 640.0)
         .min_inner_size(320.0, 400.0)
@@ -392,7 +439,7 @@ pub fn applet_deliver(
     payload: serde_json::Value,
 ) -> Result<(), String> {
     applets::validate_id(&id)?;
-    let label = format!("applet-{id}");
+    let label = window_label(&id);
     let win = app
         .get_webview_window(&label)
         .ok_or_else(|| "окно апплета не открыто".to_string())?;
@@ -409,7 +456,7 @@ pub fn applet_close(
     id: String,
     state: tauri::State<'_, AppletsHostState>,
 ) -> Result<(), String> {
-    let label = format!("applet-{id}");
+    let label = window_label(&id);
     if let Some(win) = app.get_webview_window(&label) {
         win.close().ok();
     }
@@ -524,6 +571,24 @@ mod tests {
             std::env::remove_var("VAULT_APPLETS_ROOT");
         }
         std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// Регрессия живой приёмки 05.12: окно апплета не открывалось, потому что
+    /// Tauri запрещает точки в label, а id апплета — всегда домен с точкой.
+    /// Тест держит инвариант: label состоит только из разрешённых символов и
+    /// однозначно соответствует id.
+    #[test]
+    fn window_label_is_allowed_by_tauri_and_reversible() {
+        let id = "vault.polls";
+        let label = window_label(id);
+        assert!(
+            label.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '/' | ':' | '_')),
+            "label содержит недопустимый символ: {label}"
+        );
+        assert_eq!(label, "applet-vault_polls");
+        // Разные id не должны давать одинаковый label.
+        assert_ne!(window_label("vault.polls"), window_label("vault-polls"));
+        assert_ne!(window_label("vault.polls"), window_label("vault.polls.dev"));
     }
 
     #[test]

@@ -484,6 +484,8 @@ mod tests {
                 vec![
                     ("manifest.json", include_str!("../../../applets/probe/manifest.json")),
                     ("index.html", include_str!("../../../applets/probe/index.html")),
+                    // Скрипт обязан быть внешним: инлайн блокирует CSP апплета.
+                    ("app.js", include_str!("../../../applets/probe/app.js")),
                 ],
             ),
         ];
