@@ -35,6 +35,9 @@ pub const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 pub struct AppletsHostState {
     /// applet_id -> chat_id (для маршрутизации `__vault/send`).
     pub chat_of: Mutex<HashMap<String, String>>,
+    /// Апплеты, открытые в демо-режиме (платные без квитанции). Мост им закрыт:
+    /// демо показывает интерфейс, но не пишет в чат от имени человека.
+    pub demo: Mutex<std::collections::HashSet<String>>,
 }
 
 pub(crate) fn root() -> Result<PathBuf, String> {
@@ -120,6 +123,15 @@ pub fn handle_uri<R: tauri::Runtime>(
         let Some(chat_id) = chat_id else {
             return plain(StatusCode::CONFLICT, "апплет не привязан к чату");
         };
+        // Демо-режим: платный апплет без квитанции не пишет в чат вовсе —
+        // сначала оплата, потом разговор о правах.
+        let in_demo = app
+            .try_state::<AppletsHostState>()
+            .and_then(|s| s.demo.lock().ok().map(|d| d.contains(&id)))
+            .unwrap_or(false);
+        if in_demo {
+            return plain(StatusCode::FORBIDDEN, "апплет не оплачен: демо-режим без записи в чат");
+        }
         // Мост в чат — не данность, а выданное право: без него апплет остаётся
         // в песочнице и не может писать от имени пользователя. Проверяем после
         // привязки к чату, чтобы 409 не подменялся отказом по правам.
@@ -362,6 +374,39 @@ pub async fn applet_open(
     open_window(&app, &id, &chat_id)
 }
 
+/// Оплачен ли запуск этого апплета.
+///
+/// Бесплатный апплет оплачен всегда. Платный — только если на ключ покупателя
+/// есть квитанция, покрывающая этот major. Ошибки чтения трактуем как «не
+/// оплачено»: при сомнении демо, а не полный доступ.
+pub(crate) fn is_paid_with_buyer(
+    base: &std::path::Path,
+    id: &str,
+    version: &str,
+    buyer_pubkey: Option<&str>,
+) -> bool {
+    let Ok(version_dir) = manifest_price(base, id, version) else {
+        return false;
+    };
+    if version_dir == 0 {
+        return true;
+    }
+    let Some(buyer) = buyer_pubkey.filter(|b| !b.is_empty()) else {
+        return false;
+    };
+    crate::applet_receipts_store::has_purchase_at(base, id, version, buyer)
+}
+
+/// Цена из манифеста установленной версии (копейки). `0` — бесплатно.
+fn manifest_price(base: &std::path::Path, id: &str, version: &str) -> Result<u64, String> {
+    let dir = applets::applet_dir(base, id, version);
+    let raw = std::fs::read(dir.join("manifest.json"))
+        .map_err(|e| format!("не прочитать манифест «{id}»: {e}"))?;
+    let manifest: applets::Manifest =
+        serde_json::from_slice(&raw).map_err(|e| format!("манифест «{id}» не разбирается: {e}"))?;
+    Ok(manifest.price)
+}
+
 /// Имя окна апплета.
 ///
 /// Tauri разрешает в label только alphanumeric, `-`, `/`, `:` и `_`, а валидный
@@ -400,11 +445,30 @@ pub fn open_window(app: &AppHandle, id: &str, chat_id: &str) -> Result<(), Strin
     let url = tauri::Url::parse(&format!("applet://{id}/{}", manifest.entry))
         .map_err(|e| format!("не собрать URL апплета: {e}"))?;
 
+    // Платный апплет без квитанции открывается в демо: интерфейс виден,
+    // мост закрыт. Ключ покупателя берём из хранилища ключей устройства —
+    // спрашивать его у фронтенда нельзя, это решение о правах.
+    let buyer = crate::key_store::load_keypair()
+        .ok()
+        .flatten()
+        .map(|k| k.public_key);
+    let paid = is_paid_with_buyer(&base, &id, &version, buyer.as_deref());
+    if let Some(st) = app.try_state::<AppletsHostState>() {
+        if let Ok(mut demo) = st.demo.lock() {
+            if paid {
+                demo.remove(&id);
+            } else {
+                demo.insert(id.clone());
+            }
+        }
+    }
+
     // Контекст — только то, что апплету действительно нужно знать.
     let ctx = serde_json::json!({
         "appletId": id,
         "version": version,
         "chatId": chat_id,
+        "paid": paid,
     });
     let init = format!(
         r#"
@@ -434,6 +498,8 @@ pub fn open_window(app: &AppHandle, id: &str, chat_id: &str) -> Result<(), Strin
   shade('webkit');
 }})();
 window.vaultContext = {ctx};
+// Демо-режим: апплет видит флаг и может честно показать ограничение сам.
+window.vaultPaid = !!({ctx}).paid;
 window.__vaultQueue = [];
 window.__vaultDeliver = function (m) {{
   window.__vaultQueue.push(m);
@@ -695,6 +761,86 @@ mod tests {
 
         // Совпадающая цена — установка проходит.
         applets_install(b64, None, None, Some(19900)).expect("совпадающая цена должна приниматься");
+
+        crate::clear_env_safe("VAULT_APPLETS_ROOT");
+        drop(_env);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// Демо-режим: платный апплет без квитанции не должен писать в чат.
+    /// Бесплатный — должен, как и раньше.
+    #[test]
+    fn bridge_is_closed_in_demo_mode() {
+        use tauri::Manager;
+
+        let tmp = std::env::temp_dir().join(format!("applets-demo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let _env = crate::env_test_guard();
+        crate::set_env_safe("VAULT_APPLETS_ROOT", &tmp);
+
+        let free = make_zip(&[
+            (
+                "manifest.json",
+                r#"{"id":"vault.free","name":"Бесплатный","version":"1.0.0","entry":"index.html","permissions":["chat.send"]}"#,
+            ),
+            ("index.html", "<!doctype html><html><body>ok</body></html>"),
+        ]);
+        applets::install(&free, &tmp).unwrap();
+        let paid_zip = make_zip(&[
+            (
+                "manifest.json",
+                r#"{"id":"vault.paid","name":"Платный","version":"1.0.0","entry":"index.html","permissions":["chat.send"],"price":19900}"#,
+            ),
+            ("index.html", "<!doctype html><html><body>ok</body></html>"),
+        ]);
+        applets::install(&paid_zip, &tmp).unwrap();
+
+        // Предикат оплаты: цена из манифеста, а не из головы вызывающего.
+        assert!(
+            is_paid_with_buyer(&tmp, "vault.free", "1.0.0", None),
+            "бесплатный апплет оплачен всегда"
+        );
+        assert!(
+            !is_paid_with_buyer(&tmp, "vault.paid", "1.0.0", Some(&"a".repeat(64))),
+            "без квитанции платный апплет не оплачен"
+        );
+        assert!(
+            !is_paid_with_buyer(&tmp, "vault.paid", "1.0.0", None),
+            "без ключа покупателя покупку проверить нечем"
+        );
+
+        let app = tauri::test::mock_app();
+        app.manage(AppletsHostState::default());
+        {
+            let state = app.state::<AppletsHostState>();
+            let mut chats = state.chat_of.lock().unwrap();
+            chats.insert("vault.paid".to_string(), "chat-1".to_string());
+            chats.insert("vault.free".to_string(), "chat-1".to_string());
+            // Право выдано обоим — значит отказ ниже вызван именно демо-режимом.
+            drop(chats);
+            state.demo.lock().unwrap().insert("vault.paid".to_string());
+        }
+        std::fs::write(
+            tmp.join("permissions.json"),
+            r#"{"version":1,"applets":{"vault.paid":["chat.send"],"vault.free":["chat.send"]}}"#,
+        )
+        .unwrap();
+
+        let send = |id: &str| {
+            let req = Request::builder()
+                .method("POST")
+                .uri(format!("applet://{id}/__vault/send"))
+                .body(br#"{"type":"x"}"#.to_vec())
+                .unwrap();
+            handle_uri(app.handle(), req)
+        };
+
+        let resp = send("vault.paid");
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN, "демо не пишет в чат");
+        let body = String::from_utf8_lossy(resp.body()).to_string();
+        assert!(body.contains("не оплачен"), "отказ должен объяснять причину: {body}");
+        assert_eq!(send("vault.free").status(), StatusCode::NO_CONTENT, "бесплатный работает");
 
         crate::clear_env_safe("VAULT_APPLETS_ROOT");
         drop(_env);
