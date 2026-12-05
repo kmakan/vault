@@ -42,9 +42,39 @@ pub struct Manifest {
     pub icon: Option<String>,
     #[serde(default)]
     pub min_vault: Option<String>,
-    /// Зарезервировано: пустой список в M3.1, права появятся не раньше M3.3.
+    /// Права, которые апплет заявляет (M3.3). Выдаёт их человек, не автор.
     #[serde(default)]
     pub permissions: Vec<String>,
+    /// Цена в копейках (M3.5). `0` — бесплатно.
+    ///
+    /// Пока только разбирается и проверяется: продажи включатся после того,
+    /// как будет готов путь выплат. Ноль по умолчанию означает, что старые
+    /// пакеты без поля остаются бесплатными, а не «сломанными».
+    #[serde(default)]
+    pub price: u64,
+}
+
+/// Максимальная цена апплета: 10 000 ₽. Выше — почти наверняка ошибка в
+/// единицах (рубли вместо копеек), и лучше отказать, чем выставить счёт в сто
+/// раз больше задуманного.
+pub const MAX_APPLET_PRICE_KOPECKS: u64 = 1_000_000;
+
+/// Проверка цены: либо бесплатно, либо разумная сумма.
+pub fn validate_price(price: u64) -> Result<(), String> {
+    if price == 0 {
+        return Ok(());
+    }
+    if price < 100 {
+        return Err(format!(
+            "цена {price} копеек: минимальная платная цена — 1 ₽ (100 копеек)"
+        ));
+    }
+    if price > MAX_APPLET_PRICE_KOPECKS {
+        return Err(format!(
+            "цена {price} копеек больше предела {MAX_APPLET_PRICE_KOPECKS} — проверьте единицы (ожидаются копейки)"
+        ));
+    }
+    Ok(())
 }
 
 fn default_entry() -> String {
@@ -213,6 +243,7 @@ pub fn read_package(zip_bytes: &[u8]) -> Result<Package, String> {
         .map_err(|e| format!("manifest.json не разбирается: {e}"))?;
     validate_id(&manifest.id)?;
     validate_version(&manifest.version)?;
+    validate_price(manifest.price).map_err(|e| format!("manifest.json: {e}"))?;
     if manifest.name.trim().is_empty() || manifest.name.len() > 64 {
         return Err("manifest.name: пустое или длиннее 64 символов".to_string());
     }
@@ -520,6 +551,17 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn price_validation_rejects_suspicious_values() {
+        assert!(validate_price(0).is_ok(), "бесплатно — всегда допустимо");
+        assert!(validate_price(100).is_ok(), "1 ₽ — минимум");
+        assert!(validate_price(99).is_err(), "меньше рубля — ошибка в единицах");
+        assert!(validate_price(MAX_APPLET_PRICE_KOPECKS).is_ok());
+        assert!(validate_price(MAX_APPLET_PRICE_KOPECKS + 1).is_err());
+        // Типичная ошибка: рубли вместо копеек.
+        assert!(validate_price(199_00_00).is_err(), "огромная цена должна отклоняться");
     }
 
     #[test]
