@@ -471,10 +471,21 @@ fn set_close_to_tray(enabled: bool) {
 // умолчание зависит от среды: на Hyprland заголовок скрыт, иначе показан.
 
 /// Показать или скрыть заголовок окна (системные кнопки).
+///
+/// `set_decorations` есть только на desktop: на Android окно одно и системных
+/// заголовков нет, поэтому там команда — no-op, а не ошибка. Без разделения
+/// по платформе Android-сборка падает с E0599 (метод не существует).
 #[tauri::command]
 fn set_window_decorations(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window("main") {
-        win.set_decorations(enabled).map_err(|e| e.to_string())?;
+    #[cfg(desktop)]
+    {
+        if let Some(win) = app.get_webview_window("main") {
+            win.set_decorations(enabled).map_err(|e| e.to_string())?;
+        }
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, enabled);
     }
     Ok(())
 }
