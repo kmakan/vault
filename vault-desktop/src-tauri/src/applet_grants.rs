@@ -95,6 +95,10 @@ pub struct PermissionStatus {
     pub missing: Vec<String>,
     /// Выдано раньше, но в текущем манифесте не заявлено — можно убрать.
     pub unused: Vec<String>,
+    /// Апплет пытался писать в чат без права. Для пакетов, которые право не
+    /// заявляют вовсе, это единственный сигнал: выдать нечего, нужна новая
+    /// версия пакета — и человек должен видеть именно это, а не пустоту.
+    pub bridge_denied: bool,
 }
 
 fn status_at(base: &Path, id: &str) -> Result<PermissionStatus, String> {
@@ -105,6 +109,7 @@ fn status_at(base: &Path, id: &str) -> Result<PermissionStatus, String> {
     Ok(PermissionStatus {
         id: id.to_string(),
         version: GRANTS_VERSION,
+        bridge_denied: base.join(format!("{id}.bridge-denied")).exists(),
         requested: requested.iter().map(|p| p.as_str().to_string()).collect(),
         granted: granted.iter().map(|p| p.as_str().to_string()).collect(),
         missing: decision.missing.iter().map(|p| p.as_str().to_string()).collect(),
@@ -134,6 +139,7 @@ fn revoke_at(base: &Path, id: &str) -> Result<PermissionStatus, String> {
     let mut grants = load_at(base)?;
     grants.revoke_all(id);
     save_at(base, &grants)?;
+    clear_bridge_hint(base, id);
     status_at(base, id)
 }
 

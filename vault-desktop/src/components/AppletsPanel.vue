@@ -40,6 +40,9 @@
             <span v-if="pendingLabels(a)" class="perm warn">
               Нужны права: {{ pendingLabels(a) }}
             </span>
+            <span v-else-if="bridgeDenied(a) && !pendingLabels(a)" class="perm warn">
+              Апплет пытался писать в чат, но права не заявляет — нужна версия пакета с правом chat.send
+            </span>
             <span v-else-if="grantedLabels(a)" class="perm">
               Права: {{ grantedLabels(a) }}
             </span>
@@ -185,6 +188,10 @@ export default {
     },
     permissionLabel(key) {
       return permissionLabelOf(key);
+    },
+    bridgeDenied(a) {
+      const s = this.permStatus[a.id];
+      return !!(s && s.bridge_denied);
     },
     pendingLabels(a) {
       const s = this.permStatus[a.id];
