@@ -2726,6 +2726,8 @@ pub fn run() {
             // M3.2: конверты мини-приложений — правила в ядре, мост в vault_bridge.
             vault_bridge::vault_miniapp_build_meta,
             vault_bridge::vault_miniapp_parse_meta,
+            vault_bridge::vault_miniapp_build_package,
+            vault_bridge::vault_miniapp_parse_package,
             vault_bridge::vault_miniapp_sha256,
             vault_bridge::vault_miniapp_build_state,
             vault_bridge::vault_miniapp_parse_state,
@@ -2736,6 +2738,7 @@ pub fn run() {
             applets_host::applets_list,
             applets_host::applets_install,
             applets_host::applets_meta_of_zip,
+            applets_host::applets_export_zip,
             applets_host::applet_open,
             applets_host::applet_deliver,
             applets_host::applet_close,

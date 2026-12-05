@@ -54,6 +54,54 @@ export async function sha256OfFile(file) {
   return invoke('vault_miniapp_sha256', { bytes: Array.from(bytes) });
 }
 
+/**
+ * Собирает тело конверта `miniapp`: метаданные + архив (или DoD-ссылка).
+ * Согласованность размера и отпечатка проверяет ядро — фронт их не считает.
+ */
+export async function buildPackage(meta, { name, mime, dataB64, dod } = {}) {
+  return invoke('vault_miniapp_build_package', {
+    metaJson: JSON.stringify(meta),
+    name: name || `applet-${meta.id}-${meta.version}.zip`,
+    mime: mime || 'application/zip',
+    dataB64: dataB64 || null,
+    dod: dod || null,
+  });
+}
+
+/** Разбирает тело конверта `miniapp` (проверка размера и отпечатка — в ядре). */
+export async function parsePackage(text) {
+  return invoke('vault_miniapp_parse_package', { text });
+}
+
+/**
+ * Готовит файл и метаданные установленного апплета к отправке в чат.
+ * Установленный апплет лежит распакованным, поэтому архив собирает Rust.
+ */
+export async function exportPackageFile(id, version) {
+  const b64 = await invoke('applets_export_zip', { id, version });
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  const file = new File([bytes], `${id}-${version}.zip`, { type: 'application/zip' });
+  const meta = await metaFromZip(file);
+  return { file, meta };
+}
+
+/**
+ * payloadBuilder для handleFileSelect: тело конверта `miniapp`.
+ * Для крупных пакетов данные уезжают отдельным data-письмом (download-on-demand),
+ * в конверте остаётся ссылка — как у обычных вложений.
+ */
+export function packagePayloadBuilder(meta) {
+  return async ({ base64, useDod, dodMid }) =>
+    buildPackage(meta, {
+      name: `${meta.id}-${meta.version}.zip`,
+      mime: 'application/zip',
+      dataB64: useDod ? null : base64,
+      dod: useDod ? dodMid : null,
+    });
+}
+
 /** Собирает текст конверта `miniapp_update` (состояние апплета). */
 export async function buildState(appletId, rev, state) {
   return invoke('vault_miniapp_build_state', { appletId, rev, state });

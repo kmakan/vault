@@ -38,7 +38,10 @@
             <strong>{{ a.name }}</strong>
             <span class="sub">{{ a.id }} · {{ a.version }}</span>
           </div>
-          <button class="primary" @click="open(a)">Открыть</button>
+          <div class="actions">
+            <button class="ghost-btn" :disabled="!chatId" @click="$emit('send', a)" title="Отправить в текущий чат">В чат</button>
+            <button class="primary" @click="open(a)">Открыть</button>
+          </div>
         </li>
       </ul>
     </div>
@@ -54,7 +57,7 @@ export default {
     // Чат, из которого открыта панель: апплет привязывается к нему для моста.
     chatId: { type: String, default: 'local' },
   },
-  emits: ['close'],
+  emits: ['close', 'send'],
   data() {
     return {
       applets: [],
@@ -161,5 +164,11 @@ button.ghost { background: none; border: 0; color: #7f8ba3; font-size: 12px; cur
   padding: 10px 0; border-top: 1px solid var(--border-color, #2b303a);
 }
 .applet-list .meta { display: flex; flex-direction: column; }
+.applet-list .actions { display: flex; align-items: center; gap: 6px; }
+button.ghost-btn {
+  padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-color, #2b303a);
+  background: none; color: inherit; font-size: 12px; cursor: pointer;
+}
+button.ghost-btn:disabled { opacity: .45; cursor: default; }
 .applet-list .sub { font-size: 11px; color: #8b93a1; }
 </style>

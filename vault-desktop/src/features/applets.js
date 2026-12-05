@@ -41,6 +41,12 @@ export async function installAppletFromFile(file) {
   return manifest;
 }
 
+/** Устанавливает апплет из base64 (когда пакет пришёл сообщением в чат). */
+export async function installAppletFromBase64(dataB64) {
+  if (!dataB64) throw new Error('нет данных пакета');
+  return invoke('applets_install', { dataB64 });
+}
+
 /** Открывает апплет в отдельном окне без прав Tauri. */
 export async function openApplet(id, chatId) {
   return invoke('applet_open', { id, chatId: chatId || 'local' });

@@ -251,6 +251,25 @@ pub fn applets_install(data_b64: String) -> Result<serde_json::Value, String> {
     serde_json::to_value(manifest).map_err(|e| e.to_string())
 }
 
+/// Собирает ZIP из установленного апплета (для отправки в чат).
+///
+/// Нужен, потому что после установки от исходного файла остаётся только
+/// распакованный каталог: без этой команды «Отправить в чат» работало бы лишь
+/// сразу после выбора файла, а после перезапуска — нет.
+#[tauri::command]
+pub fn applets_export_zip(id: String, version: String) -> Result<String, String> {
+    use base64::Engine as _;
+    applets::validate_id(&id)?;
+    applets::validate_version(&version)?;
+    let base = root()?;
+    let dir = applets::applet_dir(&base, &id, &version);
+    if !dir.is_dir() {
+        return Err(format!("апплет {id} {version} не установлен"));
+    }
+    let bytes = applets::pack_dir(&dir)?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
 /// Метаданные пакета из ZIP: id, name, version, entry, sha256, size.
 ///
 /// Нужны, чтобы отправить апплет в чат конвертом `miniapp` (M3.2): отпечаток и

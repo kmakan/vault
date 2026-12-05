@@ -595,6 +595,33 @@ pub fn vault_miniapp_parse_state(text: String) -> Result<serde_json::Value, Stri
     serde_json::to_value(st).map_err(|e| e.to_string())
 }
 
+/// Собирает тело конверта `miniapp` (метаданные + архив либо DoD-ссылка).
+#[tauri::command]
+pub fn vault_miniapp_build_package(
+    meta_json: String,
+    name: String,
+    mime: String,
+    data_b64: Option<String>,
+    dod: Option<String>,
+) -> Result<String, String> {
+    let meta: vault_client::vault::miniapp::MiniAppMeta = serde_json::from_str(&meta_json)
+        .map_err(|e| format!("метаданные не разбираются: {e}"))?;
+    vault_client::vault::miniapp::build_package(
+        &meta,
+        &name,
+        &mime,
+        data_b64.as_deref(),
+        dod.as_deref(),
+    )
+}
+
+/// Разбирает тело конверта `miniapp`, проверяя размер и отпечаток.
+#[tauri::command]
+pub fn vault_miniapp_parse_package(text: String) -> Result<serde_json::Value, String> {
+    let pkg = vault_client::vault::miniapp::parse_package(&text)?;
+    serde_json::to_value(pkg).map_err(|e| e.to_string())
+}
+
 /// Применять ли пришедшее состояние: только если его ревизия новее.
 #[tauri::command]
 pub fn vault_miniapp_should_apply(current_rev: Option<u64>, incoming_rev: u64) -> bool {

@@ -22,7 +22,7 @@
 import api, { db } from '../api.js';
 import crypto from '../crypto.js';
 
-export async function buildEnvelope(deps, text, ttl = 0) {
+export async function buildEnvelope(deps, text, ttl = 0, msgType = null) {
   const dn = deps.displayName() || (await api.getDisplayName()) || '';
   // Не слать email как имя: получатель считает name==email «нет имени»
   // (см. nameOf) — иначе он перезаписывает настоящее имя почтой.
@@ -75,5 +75,7 @@ export async function buildEnvelope(deps, text, ttl = 0) {
     tok,
     ttlSecs: Number(ttl) || 0,
     tsMs: Date.now(),
+    // Тип конверта: обычное сообщение — null, апплет — 'miniapp'.
+    msgType: msgType || null,
   });
 }

@@ -34,8 +34,26 @@
       </template>
       <template v-else>
       <div v-if="hasReplyQuote(msg.content)" class="reply-quote">{{ replyQuote(msg.content) }}</div>
+      <!-- Мини-приложение (M3.2): карточка вместо JSON-текста конверта -->
+      <div v-if="msg.miniappBroken" class="miniapp-card miniapp-broken">
+        <div class="miniapp-head"><Icon name="ban" :size="14" /> Мини-приложение</div>
+        <div class="miniapp-sub">пакет повреждён или подменён</div>
+      </div>
+      <div v-else-if="msg.miniapp" class="miniapp-card">
+        <div class="miniapp-head">
+          <Icon name="square" :size="14" />
+          <strong class="miniapp-name">{{ msg.miniapp.meta.name }}</strong>
+          <span class="miniapp-ver">v{{ msg.miniapp.meta.version }}</span>
+        </div>
+        <div class="miniapp-sub">{{ msg.miniapp.meta.id }} · {{ miniappSize(msg.miniapp.size) }}</div>
+        <div class="miniapp-actions">
+          <button v-if="msg.miniapp.data" class="miniapp-btn" @click.stop="$emit('miniapp-install', msg)">Установить</button>
+          <span v-else class="miniapp-sub">данные — отдельным письмом</span>
+          <button class="miniapp-btn ghost" @click.stop="$emit('miniapp-open', msg)">Открыть</button>
+        </div>
+      </div>
       <!-- Голосование: карточка вместо текста (poll-конверт) -->
-      <div v-if="msg.poll" class="poll-card">
+      <div v-else-if="msg.poll" class="poll-card">
         <div class="poll-title"><Icon name="bar-chart" :size="14" /> {{ msg.poll.question }}</div>
         <button v-for="(opt, i) in msg.poll.options" :key="i"
                 class="poll-option"
@@ -50,7 +68,7 @@
           {{ pollVotes(msg.poll).voters }} {{ t('poll_voted') }} · {{ pollLeadLabel(msg.poll) }}
         </div>
       </div>
-      <span v-else v-html="linkify(replyBody(msg.content))" @click="$emit('text-click')"></span>
+      <span v-else-if="!msg.miniapp && !msg.miniappBroken" v-html="linkify(replyBody(msg.content))" @click="$emit('text-click')"></span>
       <span v-if="msg.edited" class="message-edited-badge" :title="t('edited') || 'Отредактировано'">✎</span>
       <!-- ADR-001 fix: DoD-карточка живёт только ПОКА данных нет.
            Раньше условие было `msg.attachment.isDod`, а fetchDodAttachment
@@ -197,13 +215,44 @@ defineProps({
   pollLeadLabel: { type: Function, required: true },
 })
 
+/** Размер пакета для карточки: «3.1 КБ» вместо голых байт. */
+function miniappSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} Б`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} КБ`;
+  return `${(n / (1024 * 1024)).toFixed(1)} МБ`;
+}
+
 defineEmits([
   'context-menu', 'toggle-reaction-picker', 'toggle-reaction', 'add-reaction',
   'note-drag-start', 'note-drag-over', 'note-drag-leave', 'note-drop', 'note-drag-end',
   'reply', 'copy-text', 'pin', 'edit', 'delete', 'poll-vote',
+  'miniapp-install', 'miniapp-open',
   'open-image', 'download', 'text-click', 'call-back', 'dod-download', 'voice-play',
 ])
 </script>
+
+<style scoped>
+.miniapp-card {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 2px 0;
+  background: rgba(255, 255, 255, 0.04);
+  max-width: 320px;
+}
+.miniapp-head { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.miniapp-name { font-weight: 600; }
+.miniapp-ver { font-size: 11px; opacity: 0.6; }
+.miniapp-sub { font-size: 11px; opacity: 0.6; margin-top: 2px; }
+.miniapp-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.miniapp-btn {
+  border: 0; border-radius: 7px; padding: 5px 10px;
+  background: #3d6cf0; color: #fff; font-size: 12px; cursor: pointer;
+}
+.miniapp-btn.ghost { background: none; border: 1px solid rgba(255, 255, 255, 0.18); color: inherit; }
+.miniapp-broken { border-color: rgba(242, 119, 122, 0.5); }
+</style>
 
 <!-- Стили карточки (.message*, call-pill, attachment*, reaction*, poll-card
      внутри сообщения) — scoped здесь; глобально в App.vue пока остаются

@@ -8,6 +8,7 @@
 //! Правило ADR-005: решение «принять / отклонить» принимает ядро, а UI лишь
 //! показывает результат. Поэтому лимиты и проверки живут здесь.
 
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -206,6 +207,227 @@ fn is_older(a: &str, b: &str) -> bool {
         )
     };
     parse(a) < parse(b)
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Полезная нагрузка пакета в конверте `miniapp`
+//
+// Архив едет в том же JSON, что и метаданные: отдельного поля для бинарника в
+// конверте нет, а разносить метаданные и данные по двум письмам — значит
+// получать карточку без архива при любом сбое. Для крупных пакетов работает тот
+// же download-on-demand, что у вложений: данные уезжают отдельным data-письмом,
+// а здесь остаётся `dod`-идентификатор.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Максимальный размер base64-хвоста: 2 МиБ данных ≈ 2.8 МиБ base64.
+pub const MAX_PAYLOAD_B64: usize = 2_900_000;
+
+/// Тело конверта `miniapp`: метаданные + архив (или ссылка на data-письмо).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackagePayload {
+    /// Метка формата: 1. Отличает пакет апплета от обычного вложения.
+    pub vault_miniapp: u8,
+    pub meta: MiniAppMeta,
+    /// Имя файла для получателя.
+    pub name: String,
+    /// MIME архива.
+    pub mime: String,
+    /// Размер архива в байтах (дублирует `meta.size` — сверяется при разборе).
+    pub size: u64,
+    /// Содержимое архива в base64 (нет при download-on-demand).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+    /// Message-ID data-письма (только для DoD).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dod: Option<String>,
+}
+
+impl PackagePayload {
+    /// Собран ли пакет в режиме download-on-demand (данные приедут отдельно).
+    pub fn is_deferred(&self) -> bool {
+        self.data.is_none() && self.dod.as_deref().map(|s| !s.is_empty()).unwrap_or(false)
+    }
+}
+
+/// Собирает тело конверта `miniapp` с проверкой согласованности.
+///
+/// Проверяется, что заявленный размер совпадает с фактическим, а отпечаток —
+/// с содержимым: иначе получатель установит не тот пакет, который отправитель
+/// видел у себя.
+pub fn build_package(
+    meta: &MiniAppMeta,
+    name: &str,
+    mime: &str,
+    data_b64: Option<&str>,
+    dod: Option<&str>,
+) -> Result<String, String> {
+    validate_meta(meta)?;
+    if name.trim().is_empty() || name.len() > 128 {
+        return Err("имя файла: пустое или длиннее 128 символов".to_string());
+    }
+    let payload = PackagePayload {
+        vault_miniapp: 1,
+        meta: meta.clone(),
+        name: name.to_string(),
+        mime: if mime.trim().is_empty() {
+            "application/zip".to_string()
+        } else {
+            mime.to_string()
+        },
+        size: meta.size,
+        data: data_b64.map(|s| s.to_string()),
+        dod: dod.map(|s| s.to_string()),
+    };
+    let text = serde_json::to_string(&payload).map_err(|e| format!("не собрать пакет: {e}"))?;
+    if text.len() > MAX_PAYLOAD_B64 {
+        return Err(format!(
+            "пакет в конверте больше {} байт — используйте download-on-demand",
+            MAX_PAYLOAD_B64
+        ));
+    }
+    // Сверяем отпечаток и размер с фактическими данными, если они есть.
+    if let Some(b64) = data_b64 {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(b64.as_bytes())
+            .map_err(|e| format!("данные пакета не декодируются: {e}"))?;
+        if bytes.len() as u64 != meta.size {
+            return Err(format!(
+                "размер не совпадает: в метаданных {}, в данных {}",
+                meta.size,
+                bytes.len()
+            ));
+        }
+        let actual = sha256_hex(&bytes);
+        if actual != meta.sha256 {
+            return Err("отпечаток не совпадает с содержимым архива".to_string());
+        }
+    } else if !payload.is_deferred() {
+        return Err("нет ни данных, ни ссылки на data-письмо".to_string());
+    }
+    Ok(text)
+}
+
+/// Разбирает тело конверта `miniapp` и проверяет его так же строго.
+pub fn parse_package(text: &str) -> Result<PackagePayload, String> {
+    if text.len() > MAX_PAYLOAD_B64 {
+        return Err("тело конверта апплета слишком большое".to_string());
+    }
+    let payload: PackagePayload =
+        serde_json::from_str(text).map_err(|e| format!("пакет не разбирается: {e}"))?;
+    if payload.vault_miniapp != 1 {
+        return Err(format!(
+            "неизвестная версия формата пакета: {}",
+            payload.vault_miniapp
+        ));
+    }
+    validate_meta(&payload.meta)?;
+    if payload.size != payload.meta.size {
+        return Err("размер в теле не совпадает с метаданными".to_string());
+    }
+    if payload.name.trim().is_empty() || payload.name.contains('/') || payload.name.contains('\\') {
+        return Err("имя файла недопустимо".to_string());
+    }
+    match (&payload.data, &payload.dod) {
+        (Some(b64), _) => {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(b64.as_bytes())
+                .map_err(|e| format!("данные пакета не декодируются: {e}"))?;
+            if bytes.len() as u64 != payload.meta.size {
+                return Err("размер данных не совпадает с заявленным".to_string());
+            }
+            if sha256_hex(&bytes) != payload.meta.sha256 {
+                return Err("отпечаток данных не совпадает с заявленным".to_string());
+            }
+        }
+        (None, Some(mid)) if !mid.is_empty() => {}
+        _ => return Err("пакет пуст: нет ни данных, ни ссылки на data-письмо".to_string()),
+    }
+    Ok(payload)
+}
+
+#[cfg(test)]
+mod payload_tests {
+    use super::*;
+
+    fn fixture() -> (MiniAppMeta, String, String) {
+        // Реальные байты архива не нужны: важно, что размер/отпечаток согласованы.
+        let data = b"PK test payload";
+        let b64 = base64::engine::general_purpose::STANDARD.encode(data);
+        let meta = MiniAppMeta {
+            id: "vault.polls".into(),
+            name: "Голосовалка".into(),
+            version: "1.0.0".into(),
+            entry: "index.html".into(),
+            sha256: sha256_hex(data),
+            size: data.len() as u64,
+        };
+        (meta, b64, "polls.zip".to_string())
+    }
+
+    #[test]
+    fn package_roundtrip_with_data() {
+        let (meta, b64, name) = fixture();
+        let text = build_package(&meta, &name, "application/zip", Some(&b64), None)
+            .expect("пакет должен собираться");
+        let back = parse_package(&text).expect("и разбираться");
+        assert_eq!(back.meta, meta);
+        assert_eq!(back.size, meta.size);
+        assert!(!back.is_deferred());
+    }
+
+    #[test]
+    fn size_mismatch_is_rejected() {
+        let (mut meta, b64, name) = fixture();
+        meta.size += 1;
+        let err = build_package(&meta, &name, "application/zip", Some(&b64), None).unwrap_err();
+        assert!(err.contains("размер"), "получили: {err}");
+    }
+
+    #[test]
+    fn sha_mismatch_is_rejected() {
+        let (mut meta, b64, name) = fixture();
+        meta.sha256 = "b".repeat(64);
+        let err = build_package(&meta, &name, "application/zip", Some(&b64), None).unwrap_err();
+        assert!(err.contains("отпечаток"), "получили: {err}");
+    }
+
+    #[test]
+    fn deferred_package_requires_dod_mid() {
+        let (meta, _b64, name) = fixture();
+        let err = build_package(&meta, &name, "application/zip", None, None).unwrap_err();
+        assert!(err.contains("data-письмо"), "получили: {err}");
+        let text = build_package(&meta, &name, "application/zip", None, Some("<dod@x>"))
+            .expect("DoD-пакет собирается");
+        let back = parse_package(&text).expect("и разбирается");
+        assert!(back.is_deferred());
+    }
+
+    #[test]
+    fn tampered_payload_is_rejected_on_parse() {
+        let (meta, b64, name) = fixture();
+        let text = build_package(&meta, &name, "application/zip", Some(&b64), None).unwrap();
+        // Меняем данные, оставляя отпечаток прежним.
+        let tampered = text.replace(&b64, &base64::engine::general_purpose::STANDARD.encode(b"other"));
+        assert!(parse_package(&tampered).is_err(), "подмена данных должна ловиться");
+    }
+
+    #[test]
+    fn bad_format_version_is_rejected() {
+        let (meta, b64, name) = fixture();
+        let text = build_package(&meta, &name, "application/zip", Some(&b64), None).unwrap();
+        let broken = text.replace("\"vault_miniapp\":1", "\"vault_miniapp\":2");
+        let err = parse_package(&broken).unwrap_err();
+        assert!(err.contains("версия"), "получили: {err}");
+    }
+
+    #[test]
+    fn path_in_file_name_is_rejected() {
+        let (meta, b64, _) = fixture();
+        let text = build_package(&meta, "ok.zip", "application/zip", Some(&b64), None).unwrap();
+        let broken = text.replace("\"ok.zip\"", "\"../evil.zip\"");
+        assert!(parse_package(&broken).is_err(), "путь в имени файла недопустим");
+    }
 }
 
 #[cfg(test)]

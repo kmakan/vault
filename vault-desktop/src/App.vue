@@ -298,6 +298,8 @@
             @pin="pinGroupMessage"
             @edit="startEditMessage"
             @delete="deleteMessage"
+            @miniapp-install="installMiniapp"
+            @miniapp-open="openMiniapp"
             @poll-vote="castPollVote"
             @open-image="openImageViewer"
             @download="downloadAttachmentFile"
@@ -829,6 +831,7 @@
       v-if="showAppletsPanel"
       :chatId="activeChat || 'local'"
       @close="showAppletsPanel = false"
+      @send="sendAppletToChat"
     />
 
     <div v-if="showChannelPanel" class="modal-overlay" @click.self="showChannelPanel = false">
@@ -956,6 +959,8 @@ import CallOverlay from './components/CallOverlay.vue';
 import EmailSettings from './components/EmailSettings.vue';
 import KeyManager from './components/KeyManager.vue';
 import AppletsPanel from './components/AppletsPanel.vue';
+import * as MiniappFeature from './features/miniapp.js';
+import * as AppletsFeature from './features/applets.js';
 import LanguageSelector from './components/LanguageSelector.vue';
 import UserAvatar from './components/UserAvatar.vue';
 import GroupSettings from './components/GroupSettings.vue';
@@ -3959,7 +3964,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // если сжатие не удалось/не помогло — отправляем оригинал (письмо стерпит
     // 200KB, а вот пустой аватар = собеседник никогда не увидит картинку).
     // Обернуть текст в конверт перед шифрованием.
-    async buildEnvelope(text, ttl = 0) { return EnvelopeBuildFeature.buildEnvelope(this.envelopeBuildDeps, text, ttl); },
+    async buildEnvelope(text, ttl = 0, msgType = null) { return EnvelopeBuildFeature.buildEnvelope(this.envelopeBuildDeps, text, ttl, msgType); },
     // Распарсить расшифрованный конверт. null = старый формат (простой текст).
     async parseEnvelope(decrypted) { return MsgFormat.parseEnvelope(decrypted); },
     // ── Гео-сообщение ──────────────────────────────────────────────
@@ -4038,6 +4043,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         replyGroupAvatarHeal: (id) => this.replyGroupAvatarHeal(id),
         healGroupAvatarFromMessage: (id, av) => this.healGroupAvatarFromMessage(id, av),
         parsePollEnvelope: (env) => this.parsePollEnvelope(env),
+        // M3.2: разбор пакета апплета — в ядре (размер и отпечаток сверяются там).
+        parseMiniAppPackage: (text) => MiniappFeature.parsePackage(text),
         loadProfiles: () => this.loadProfiles(),
         mergeHistory: (chatKey, list) => this.mergeHistory(chatKey, list),
         mergePending: (chatKey, list) => this.mergePending(chatKey, list),
@@ -4236,6 +4243,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         filterDeleted: (list) => this.filterDeleted(list),
         loadProfiles: () => this.loadProfiles(),
         parsePollEnvelope: (env) => this.parsePollEnvelope(env),
+        // M3.2: разбор пакета апплета — в ядре (размер и отпечаток сверяются там).
+        parseMiniAppPackage: (text) => MiniappFeature.parsePackage(text),
         parseCallSignal: (text) => this.parseCallSignal(text),
         noteSeen: (e, ts) => this.noteSeen(e, ts),
         migratePeerGroups: (a, b) => this.migratePeerGroups(a, b),
@@ -4426,7 +4435,51 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     insertEmoji(emoji) { return ChatUiRulesFeature.insertEmoji(this.chatUiRulesDeps, emoji); },
     // ── Аудио/файлы-вложения (логика в features/attachments.js) ──
     async sendAudioMessage(audioData) { return AttachmentsFeature.sendAudioMessage({ resolveChatKey: ChatFeature.resolveChatKey, notes: this.notes, chat: this.chat, groupKeys: this.groupKeys, cryptoReady: this.cryptoReady, buildEnvelope: (p) => this.buildEnvelope(p), markPending: (k, m) => this.markPending(k, m), saveCurrentHistory: (k) => this.saveCurrentHistory(k), hideAudioRecorder: () => (this.showAudioRecorder = false) }, audioData); },
-    async handleFileSelect(event) { return AttachmentsFeature.handleFileSelect({ resolveChatKey: ChatFeature.resolveChatKey, notes: this.notes, chat: this.chat, groupKeys: this.groupKeys, cryptoReady: this.cryptoReady, buildEnvelope: (p) => this.buildEnvelope(p), markPending: (k, m) => this.markPending(k, m), saveCurrentHistory: (k) => this.saveCurrentHistory(k), compressImage: (d, s, q) => this.compressImage(d, s, q) }, event); },
+    async handleFileSelect(event, options) { return AttachmentsFeature.handleFileSelect({ resolveChatKey: ChatFeature.resolveChatKey, notes: this.notes, chat: this.chat, groupKeys: this.groupKeys, cryptoReady: this.cryptoReady, buildEnvelope: (p, ttl, mt) => this.buildEnvelope(p, ttl, mt), markPending: (k, m) => this.markPending(k, m), saveCurrentHistory: (k) => this.saveCurrentHistory(k), compressImage: (d, s, q) => this.compressImage(d, s, q) }, event, options); },
+    // M3.2: установка апплета из сообщения. Данные пришли в конверте, установку
+    // и проверки делает Rust (тот же валидатор, что для файла из панели).
+    async installMiniapp(msg) {
+      try {
+        const data = msg && msg.miniapp && msg.miniapp.data;
+        if (!data) throw new Error('в сообщении нет данных пакета');
+        const manifest = await AppletsFeature.installAppletFromBase64(data);
+        uiStore.toast(`Установлено: ${manifest.name} ${manifest.version}`, 4000);
+        return manifest;
+      } catch (e) {
+        uiStore.toast(String((e && e.message) || e || 'Не удалось установить апплет'), 6000);
+        return null;
+      }
+    },
+    // M3.2: открыть апплет из сообщения (при необходимости — сначала установить).
+    async openMiniapp(msg) {
+      try {
+        let meta = msg && msg.miniapp && msg.miniapp.meta;
+        if (!meta) throw new Error('нет метаданных апплета');
+        if (msg.miniapp.data) {
+          const manifest = await this.installMiniapp(msg);
+          if (!manifest) return;
+          meta = manifest;
+        }
+        await AppletsFeature.openApplet(meta.id, this.activeChat || 'local');
+      } catch (e) {
+        uiStore.toast(String((e && e.message) || e || 'Не удалось открыть апплет'), 6000);
+      }
+    },
+    // M3.2: отправка установленного апплета в текущий чат конвертом `miniapp`.
+    // Архив собирает Rust (после установки он лежит распакованным), тело
+    // конверта — тоже Rust: фронт не считает ни размер, ни отпечаток.
+    async sendAppletToChat(applet) {
+      try {
+        const { file, meta } = await MiniappFeature.exportPackageFile(applet.id, applet.version);
+        await this.handleFileSelect({ target: { files: [file] } }, {
+          msgType: MiniappFeature.MINIAPP_TYPE,
+          payloadBuilder: MiniappFeature.packagePayloadBuilder(meta),
+          displayContent: () => `🧩 ${meta.name} ${meta.version}`,
+        });
+      } catch (e) {
+        uiStore.toast(String((e && e.message) || e || 'Не удалось отправить апплет'), 6000);
+      }
+    },
     // Мерж сохранённых реакций + реакций из писем — features/reactions.js.
     // Отправитель письма — мы сами: sender_id это сырой заголовок From
     // («Имя <email>» или просто email). userId — рудимент серверной эпохи,

@@ -353,6 +353,38 @@ export async function loadMessages(deps, email) {
                 if (env.type === 'sos') {
                   content = '🚨 SOS: ' + (env.text || '');
                 }
+                // Мини-приложение (M3.2): пакет едет в конверте `miniapp`.
+                // Разбор — в ядре (размер и отпечаток сверяются там), поэтому
+                // битый пакет не превращается в карточку: показываем отказ.
+                if (env.type === 'miniapp') {
+                  const pkg = await deps.parseMiniAppPackage(env.text);
+                  if (!pkg) {
+                    return {
+                      id: msgId,
+                      content: '🧩 Мини-приложение (повреждённый пакет)',
+                      attachment: null,
+                      from: isOut ? 'them' : 'me',
+                      time: m.date ? new Date(m.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+                      encrypted: true,
+                      vault: true,
+                      mid: m.message_id || '',
+                      email: m,
+                      miniappBroken: true,
+                    };
+                  }
+                  return {
+                    id: msgId,
+                    content: pkg.meta.name,
+                    attachment: null,
+                    from: isOut ? 'them' : 'me',
+                    time: m.date ? new Date(m.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+                    encrypted: true,
+                    vault: true,
+                    mid: m.message_id || '',
+                    email: m,
+                    miniapp: pkg,
+                  };
+                }
                 // Голосование (poll): карточка вместо текста.
                 if (env.type === 'poll') {
                   const p = deps.parsePollEnvelope(env);

@@ -262,6 +262,62 @@ pub fn install(zip_bytes: &[u8], root: &Path) -> Result<Manifest, String> {
     Ok(pkg.manifest)
 }
 
+/// Упаковывает каталог апплета обратно в ZIP (только разрешённые файлы).
+///
+/// Нужна для отправки установленного апплета в чат: исходный архив после
+/// установки не хранится, а собранный заново проходит ту же валидацию при
+/// получении — то есть получатель проверит его так же, как первый раз.
+pub fn pack_dir(dir: &Path) -> Result<Vec<u8>, String> {
+    let mut buf = Vec::new();
+    {
+        let mut w = zip::ZipWriter::new(Cursor::new(&mut buf));
+        let opts = zip::write::SimpleFileOptions::default();
+        let mut stack = vec![dir.to_path_buf()];
+        let mut count = 0usize;
+        let mut total: u64 = 0;
+        while let Some(cur) = stack.pop() {
+            let entries = std::fs::read_dir(&cur).map_err(|e| format!("не прочитать каталог: {e}"))?;
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let rel = path
+                    .strip_prefix(dir)
+                    .map_err(|e| format!("путь вне пакета: {e}"))?
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if !ext_allowed(&rel) {
+                    continue;
+                }
+                let data = std::fs::read(&path).map_err(|e| format!("не прочитать «{rel}»: {e}"))?;
+                count += 1;
+                total += data.len() as u64;
+                if count > MAX_FILES {
+                    return Err(format!("в пакете больше {MAX_FILES} файлов"));
+                }
+                if total > MAX_UNPACKED_BYTES {
+                    return Err("распакованный пакет больше допустимого".to_string());
+                }
+                w.start_file(&rel, opts)
+                    .map_err(|e| format!("не собрать архив: {e}"))?;
+                use std::io::Write as _;
+                w.write_all(&data)
+                    .map_err(|e| format!("не записать «{rel}» в архив: {e}"))?;
+            }
+        }
+        w.finish().map_err(|e| format!("не завершить архив: {e}"))?;
+    }
+    if buf.len() > MAX_ZIP_BYTES {
+        return Err(format!(
+            "собранный пакет больше {} МиБ",
+            MAX_ZIP_BYTES / (1024 * 1024)
+        ));
+    }
+    Ok(buf)
+}
+
 /// MIME по расширению — только для разрешённых типов.
 pub fn mime_for(path: &str) -> &'static str {
     match path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()) {
@@ -449,6 +505,34 @@ mod tests {
         let big = vec![0u8; MAX_ZIP_BYTES + 1];
         let err = read_package(&big).unwrap_err();
         assert!(err.contains("больше"), "получили: {err}");
+    }
+
+    /// Упаковка установленного апплета даёт пакет, который проходит ту же
+    /// валидацию: иначе «Отправить в чат» слал бы архив, который получатель
+    /// не сможет установить.
+    #[test]
+    fn pack_dir_roundtrip_is_valid_package() {
+        let root = std::env::temp_dir().join(format!("applets-pack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = applet_dir(&root, "vault.polls", "1.0.0");
+        std::fs::create_dir_all(dir.join("assets")).unwrap();
+        std::fs::write(
+            dir.join("manifest.json"),
+            r#"{"id":"vault.polls","name":"Голосовалка","version":"1.0.0","entry":"index.html"}"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("index.html"), "<h1>ok</h1>").unwrap();
+        std::fs::write(dir.join("assets/app.js"), "console.log(1)").unwrap();
+        // Посторонний файл не должен попасть в архив.
+        std::fs::write(dir.join("secret.sh"), "rm -rf /").unwrap();
+
+        let zip = pack_dir(&dir).expect("каталог должен упаковываться");
+        let pkg = read_package(&zip).expect("собранный пакет должен проходить валидацию");
+        assert_eq!(pkg.manifest.id, "vault.polls");
+        let names: Vec<&str> = pkg.files.iter().map(|(n, _)| n.as_str()).collect();
+        assert!(names.contains(&"assets/app.js"), "вложенный файл потерялся: {names:?}");
+        assert!(!names.contains(&"secret.sh"), "недопустимый файл попал в архив");
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

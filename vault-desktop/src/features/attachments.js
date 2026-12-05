@@ -270,19 +270,19 @@ export function buildNoteWithAttachment(file, { displayContent, base64, isImage,
 // шифрования между sendAudioMessage и handleFileSelect.
 export async function encryptAttachmentEnvelope(payload, {
   activeChatType, activeChat, currentGroup, groupKeys, peerKeys, peerPqKeys, cryptoReady,
-  buildEnvelope, crypto, envelopeIdOf,
+  buildEnvelope, crypto, envelopeIdOf, msgType = null,
 }) {
   let wire = payload;
   let envelopeId = '';
   if (activeChatType === 'group' && currentGroup) {
     const groupKey = groupKeys[currentGroup.id];
     if (groupKey) {
-      const envelope = await buildEnvelope(payload);
+      const envelope = await buildEnvelope(payload, 0, msgType);
       envelopeId = await envelopeIdOf(envelope);
       wire = await crypto.encryptWithGroupKey(envelope, groupKey);
     }
   } else if (cryptoReady && peerKeys[activeChat]) {
-    wire = await encryptPeerVaultEnvelope(await buildEnvelope(payload), {
+    wire = await encryptPeerVaultEnvelope(await buildEnvelope(payload, 0, msgType), {
       activeChat, peerKeys, peerPqKeys, cryptoReady, crypto,
     });
     envelopeId = ''; // id будет pending в caller
@@ -386,7 +386,20 @@ export async function sendAudioMessage(deps, audioData) {
 // ── Выбор файлов-вложений (лимиты, сжатие, DoD-разбиение, отправка) ──
 // `deps`: заметки/переписка (per-app владельцы), эффекты отправки и сжатие
 // картинки. Состояние чата/ключи/адрес/письма — у владельцев (см. шапку).
-export async function handleFileSelect(deps, event) {
+/**
+ * Отправка выбранных файлов.
+ *
+ * `options` — необязательный третий параметр (M3.2): позволяет отправить файл
+ * конвертом другого типа. Существующие вызовы передают только (deps, event),
+ * поэтому их поведение не меняется.
+ *
+ *   options.msgType       — тип конверта ('miniapp' для пакета апплета);
+ *   options.payloadBuilder — (info) => строка тела конверта; по умолчанию —
+ *                            JSON обычного вложения;
+ *   options.displayContent — (info) => текст карточки в чате.
+ */
+export async function handleFileSelect(deps, event, options = {}) {
+  const opt = options || {};
   const files = event.target.files;
   if (!files || files.length === 0) return;
 
@@ -458,25 +471,35 @@ export async function handleFileSelect(deps, event) {
         const useDod = fileSize > DOD_THRESHOLD;
         let dodMid = '';
         if (useDod) dodMid = `<vault-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}@${(myEmail() || 'localhost').split('@')[1] || 'localhost'}>`;
-        const attachmentPayload = useDod
-          ? JSON.stringify({
-              vault_attachment: true,
-              name: fileName,
-              type: fileType,
-              size: fileSize,
-              dod: dodMid,
-            })
-          : JSON.stringify({
-              vault_attachment: true,
-              name: fileName,
-              type: fileType,
-              size: fileSize,
-              data: base64,
-            });
+        // Тело конверта: по умолчанию — обычное вложение; для апплета
+        // (msgType='miniapp') вызывающий передаёт свой payloadBuilder, чтобы
+        // в тексте ехали метаданные пакета, а не «vault_attachment».
+        const payloadInfo = {
+          fileName, fileType, fileSize, base64, useDod, dodMid,
+        };
+        const attachmentPayload = typeof opt.payloadBuilder === 'function'
+          ? await opt.payloadBuilder(payloadInfo)
+          : (useDod
+            ? JSON.stringify({
+                vault_attachment: true,
+                name: fileName,
+                type: fileType,
+                size: fileSize,
+                dod: dodMid,
+              })
+            : JSON.stringify({
+                vault_attachment: true,
+                name: fileName,
+                type: fileType,
+                size: fileSize,
+                data: base64,
+              }));
 
-        const displayContent = isImage
-          ? `📎 ${fileName}`
-          : `📎 ${fileName} (${(fileSize / 1024).toFixed(1)}KB)`;
+        const displayContent = typeof opt.displayContent === 'function'
+          ? opt.displayContent({ ...payloadInfo, attachmentPayload })
+          : (isImage
+            ? `📎 ${fileName}`
+            : `📎 ${fileName} (${(fileSize / 1024).toFixed(1)}KB)`);
 
         // Заметки для себя: файл хранится ЛОКАЛЬНО (localStorage), без
         // шифрования и почты — так же, как текст заметок.
@@ -505,7 +528,8 @@ export async function handleFileSelect(deps, event) {
         const { wire, envelopeId } = await encryptAttachmentEnvelope(attachmentPayload, {
           activeChatType: chatUi.activeChatType, activeChat: chatUi.activeChat, currentGroup: chatUi.currentGroup,
           groupKeys: deps.groupKeys, peerKeys: identityStore.state.peerKeys, peerPqKeys: identityStore.state.peerPqKeys, cryptoReady: deps.cryptoReady,
-          buildEnvelope: (p) => deps.buildEnvelope(p), crypto, envelopeIdOf: EnvelopeId.envelopeIdOf,
+          buildEnvelope: (p, ttl, mt) => deps.buildEnvelope(p, ttl, mt), crypto, envelopeIdOf: EnvelopeId.envelopeIdOf,
+          msgType: opt.msgType || null,
         });
 
         // Create preview message

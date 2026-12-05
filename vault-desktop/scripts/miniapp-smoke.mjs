@@ -25,6 +25,8 @@ export async function invoke(cmd, args) {
   if (cmd === 'vault_miniapp_is_message') return args.msgType === 'miniapp';
   if (cmd === 'vault_miniapp_is_acceptable_update') return true;
   if (cmd === 'vault_miniapp_sha256') return 'b'.repeat(64);
+  if (cmd === 'applets_export_zip') return Buffer.from([80, 75, 3, 4, 9]).toString('base64');
+  if (cmd === 'vault_miniapp_build_package') return '{"vault_miniapp":1}';
   return { applet_id: 'vault.polls', rev: 2 };
 }
 `,
@@ -134,6 +136,33 @@ ok(
   core.calls[0]?.args?.installedVersion === '1.0.0' &&
     String(core.calls[0]?.args?.metaJson).includes('1.1.0'),
 );
+
+// ── тело конверта: обычный путь и download-on-demand ─────────────────
+core.calls.length = 0;
+const builder = M.packagePayloadBuilder({ id: 'vault.polls', version: '1.0.0' });
+await builder({ base64: 'AAAA', useDod: false, dodMid: '' });
+ok(
+  'payloadBuilder: данные едут в конверте',
+  core.calls[0]?.cmd === 'vault_miniapp_build_package' &&
+    core.calls[0]?.args?.dataB64 === 'AAAA' &&
+    core.calls[0]?.args?.dod === null,
+  JSON.stringify(core.calls[0] || {}),
+);
+
+core.calls.length = 0;
+const dodBuilder = M.packagePayloadBuilder({ id: 'vault.polls', version: '1.0.0' });
+await dodBuilder({ base64: 'AAAA', useDod: true, dodMid: '<mid@x>' });
+ok(
+  'payloadBuilder: при DoD данные не едут, едет ссылка',
+  core.calls[0]?.args?.dataB64 === null && core.calls[0]?.args?.dod === '<mid@x>',
+  JSON.stringify(core.calls[0] || {}),
+);
+
+// ── экспорт установленного апплета в файл ────────────────────────────
+const exported = await M.exportPackageFile('vault.polls', '1.0.0');
+ok('exportPackageFile вернул File', exported.file instanceof File, String(exported.file));
+ok('имя файла содержит id и версию', exported.file.name === 'vault.polls-1.0.0.zip');
+ok('метаданные посчитаны из архива', exported.meta && exported.meta.id === 'vault.polls');
 
 // ── константы совпадают с ядром ───────────────────────────────────────
 ok('MINIAPP_TYPE = miniapp', M.MINIAPP_TYPE === 'miniapp');
