@@ -2736,6 +2736,7 @@ fn applet_guarded_ipc() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
             vault_bridge::vault_miniapp_is_acceptable_update,
             // M3.1: мини-приложения (пакет, окно, мост сообщений).
             applets_host::applets_list,
+            applets_host::applet_is_paid,
             applet_grants::applet_permissions_status,
             applet_grants::applet_permissions_grant,
             applet_grants::applet_permissions_revoke,

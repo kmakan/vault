@@ -26,6 +26,9 @@ export async function invoke(cmd, args) {
   if (cmd === 'applet_permissions_revoke') {
     return { id: args.id, version: 1, requested: ['chat.send'], granted: [], missing: ['chat.send'], unused: [] };
   }
+  if (cmd === 'applet_is_paid') {
+    return args.id === 'vault.free';
+  }
   return null;
 }
 `,
@@ -104,6 +107,25 @@ for (const fn of [P.permissionStatus, P.grantPermissions, P.revokePermissions]) 
   }
 }
 ok('без id все три функции отказывают локально', noId === 3 && core.calls.length === 0);
+
+// ── оплата запуска (M3.5): панель спрашивает ядро, а не решает сама ────
+core.calls.length = 0;
+const freePaid = await P.isAppletPaid('vault.free');
+const paidCall = core.calls[0];
+ok('оплата спрашивается командой applet_is_paid', paidCall?.cmd === 'applet_is_paid');
+ok('в оплату передаётся id апплета', paidCall?.args?.id === 'vault.free');
+ok('бесплатный апплет приходит как оплаченный', freePaid === true);
+const paidApp = await P.isAppletPaid('vault.paid');
+ok('платный без покупки — не оплачен', paidApp === false);
+
+core.calls.length = 0;
+let paidNoId = 0;
+try {
+  await P.isAppletPaid('');
+} catch {
+  paidNoId++;
+}
+ok('оплата без id не дёргает Rust', paidNoId === 1 && core.calls.length === 0);
 
 // ── подписи прав: известные переведены, неизвестное не теряется ────────
 ok('известное право получает человеческую подпись', P.permissionLabel('chat.send') !== 'chat.send');

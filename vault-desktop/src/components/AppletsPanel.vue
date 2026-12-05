@@ -46,6 +46,9 @@
             <span v-else-if="grantedLabels(a)" class="perm">
               Права: {{ grantedLabels(a) }}
             </span>
+            <span v-if="paidStatus[a.id] === false" class="perm warn">
+              Демо: запись в чат закрыта до оплаты
+            </span>
           </div>
           <div class="actions">
             <button v-if="pendingLabels(a)" class="ghost-btn" @click="grantAll(a)" title="Выдать запрошенные права">Разрешить</button>
@@ -116,7 +119,8 @@ import {
 } from '../features/miniapp.js';
 import { installAppletFromBase64 } from '../features/applets.js';
 import {
-  permissionStatus, grantPermissions, revokePermissions, permissionLabel as permissionLabelOf,
+  permissionStatus, grantPermissions, revokePermissions, isAppletPaid,
+  permissionLabel as permissionLabelOf,
 } from '../features/applet-permissions.js';
 
 export default {
@@ -147,6 +151,8 @@ export default {
       // Права по апплетам: запись `id -> статус` из ядра. Интерфейс не решает,
       // что выдано, он только показывает ответ Rust и просит выдать.
       permStatus: {},
+      // Оплачен ли запуск (M3.5): платный без квитанции открывается в демо.
+      paidStatus: {},
       busy: false,
       pickedFile: null,
       pickedName: '',
@@ -182,6 +188,12 @@ export default {
           next[a.id] = await permissionStatus(a.id);
         } catch (e) {
           next[a.id] = null;
+        }
+        try {
+          this.paidStatus[a.id] = await isAppletPaid(a.id);
+        } catch (e) {
+          // Не смогли узнать — не показываем «демо» наугад.
+          this.paidStatus[a.id] = true;
         }
       }
       this.permStatus = next;

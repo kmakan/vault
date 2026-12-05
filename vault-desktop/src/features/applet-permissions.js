@@ -18,6 +18,12 @@ export async function grantPermissions(id, perms) {
   return invoke('applet_permissions_grant', { id, perms });
 }
 
+/** Оплачен ли запуск апплета (M3.5). Нужно панели, чтобы показать демо заранее. */
+export async function isAppletPaid(id) {
+  if (!id) throw new Error('не указан апплет');
+  return invoke('applet_is_paid', { id });
+}
+
 /** Снять все права апплета. */
 export async function revokePermissions(id) {
   if (!id) throw new Error('не указан апплет');

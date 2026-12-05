@@ -528,6 +528,18 @@ window.vaultSend = function (payload) {{
     Ok(())
 }
 
+/// Оплачен ли запуск апплета: нужен панели, чтобы показать демо до открытия.
+#[tauri::command]
+pub fn applet_is_paid(id: String) -> Result<bool, String> {
+    let base = root()?;
+    let version = latest_version(&base, &id).ok_or_else(|| format!("апплет «{id}» не установлен"))?;
+    let buyer = crate::key_store::load_keypair()
+        .ok()
+        .flatten()
+        .map(|k| k.public_key);
+    Ok(is_paid_with_buyer(&base, &id, &version, buyer.as_deref()))
+}
+
 /// Доставляет данные из чата в открытый апплет.
 #[tauri::command]
 pub fn applet_deliver(
