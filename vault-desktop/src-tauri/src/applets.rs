@@ -244,6 +244,11 @@ pub fn applet_dir(root: &Path, id: &str, version: &str) -> PathBuf {
 /// Устанавливает пакет в `<root>/<id>/<version>`. Существующая версия отклоняется.
 pub fn install(zip_bytes: &[u8], root: &Path) -> Result<Manifest, String> {
     let pkg = read_package(zip_bytes)?;
+    // Права проверяем ДО распаковки: пакет, просящий неизвестное право, не
+    // должен осесть на диске «наполовину установленным». Список прав закрытый,
+    // и опечатка автора — повод отказать, а не тихо выдать меньше.
+    vault_client::vault::applet_permissions::normalize(&pkg.manifest.permissions)
+        .map_err(|e| format!("manifest.json: {e}"))?;
     let target = applet_dir(root, &pkg.manifest.id, &pkg.manifest.version);
     if target.exists() {
         return Err(format!(

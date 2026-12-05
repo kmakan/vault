@@ -11,6 +11,15 @@ pub fn set_env_safe(key: &str, value: impl AsRef<std::ffi::OsStr>) {
     std::env::set_var(key, value);
 }
 
+/// Снимает тестовый редирект под тем же замком, что и запись переменной.
+///
+/// Нужен, чтобы тесты не вызывали `std::env::remove_var` напрямую: прямой вызов
+/// обходит `ENV_MUTEX` и гейт изоляции справедливо считает это общей записью env.
+pub fn clear_env_safe(key: &str) {
+    let _guard = ENV_MUTEX.lock().unwrap();
+    std::env::remove_var(key);
+}
+
 /// ЕДИНЫЙ замок для тестов, которые редиректят переменные окружения
 /// (`VAULT_TEST_DB_FILE`, `VAULT_TEST_KEYS_DIR`, `VAULT_GROUPS_FILE`, …).
 ///
@@ -36,6 +45,7 @@ mod applet_signing;
 mod applet_trust;
 mod applets;
 mod applets_host;
+mod applet_grants;
 mod audio;
 mod channel_signing;
 mod channels;
@@ -2725,6 +2735,9 @@ fn applet_guarded_ipc() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
             vault_bridge::vault_miniapp_is_acceptable_update,
             // M3.1: мини-приложения (пакет, окно, мост сообщений).
             applets_host::applets_list,
+            applet_grants::applet_permissions_status,
+            applet_grants::applet_permissions_grant,
+            applet_grants::applet_permissions_revoke,
             applets_host::applets_install,
             applets_host::applets_meta_of_zip,
             applets_host::applets_export_zip,

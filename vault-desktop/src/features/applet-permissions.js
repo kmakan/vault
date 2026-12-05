@@ -1,0 +1,38 @@
+// Права апплетов (M3.3): тонкие обёртки над командами Rust.
+//
+// Решение «можно ли» принимает ядро (vault_client::vault::applet_permissions)
+// и хранит приложение в permissions.json. Здесь — только вызовы: ни списков
+// прав, ни проверок в JS, иначе появятся две правды и одна из них устареет.
+import { invoke } from '@tauri-apps/api/core';
+
+/** Что апплет просит, что выдано и чего не хватает. */
+export async function permissionStatus(id) {
+  if (!id) throw new Error('не указан апплет');
+  return invoke('applet_permissions_status', { id });
+}
+
+/** Выдать права. Rust откажет, если пакет их не заявлял. */
+export async function grantPermissions(id, perms) {
+  if (!id) throw new Error('не указан апплет');
+  if (!Array.isArray(perms) || !perms.length) throw new Error('нет прав для выдачи');
+  return invoke('applet_permissions_grant', { id, perms });
+}
+
+/** Снять все права апплета. */
+export async function revokePermissions(id) {
+  if (!id) throw new Error('не указан апплет');
+  return invoke('applet_permissions_revoke', { id });
+}
+
+/**
+ * Человекочитаемое название права. Текст живёт рядом с интерфейсом, а не в
+ * ядре: ядро знает машинные имена, а формулировки меняются без миграций.
+ */
+export function permissionLabel(key) {
+  const map = {
+    'chat.send': 'отправка сообщений в чат',
+    'state.persist': 'сохранение своего состояния',
+    'links.open': 'открытие внешних ссылок',
+  };
+  return map[key] || key;
+}

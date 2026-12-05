@@ -12,6 +12,7 @@ pub mod semver;
 pub mod signals;
 pub mod timings;
 pub mod applet_catalog;
+pub mod applet_permissions;
 pub mod ephemeral;
 pub mod miniapp;
 pub mod filter;

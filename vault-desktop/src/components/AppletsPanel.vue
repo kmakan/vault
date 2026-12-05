@@ -37,8 +37,16 @@
           <div class="meta">
             <strong>{{ a.name }}</strong>
             <span class="sub">{{ a.id }} · {{ a.version }}</span>
+            <span v-if="pendingLabels(a)" class="perm warn">
+              Нужны права: {{ pendingLabels(a) }}
+            </span>
+            <span v-else-if="grantedLabels(a)" class="perm">
+              Права: {{ grantedLabels(a) }}
+            </span>
           </div>
           <div class="actions">
+            <button v-if="pendingLabels(a)" class="ghost-btn" @click="grantAll(a)" title="Выдать запрошенные права">Разрешить</button>
+            <button v-else-if="grantedLabels(a)" class="ghost-btn" @click="revokeAll(a)" title="Снять все права">Снять</button>
             <button class="ghost-btn" :disabled="!chatId" @click="$emit('send', a)" title="Отправить в текущий чат">В чат</button>
             <button class="primary" @click="open(a)">Открыть</button>
           </div>
@@ -104,6 +112,9 @@ import {
   catalogDownload, catalogParse, packageDownload,
 } from '../features/miniapp.js';
 import { installAppletFromBase64 } from '../features/applets.js';
+import {
+  permissionStatus, grantPermissions, revokePermissions, permissionLabel as permissionLabelOf,
+} from '../features/applet-permissions.js';
 
 export default {
   name: 'AppletsPanel',
@@ -130,6 +141,9 @@ export default {
       catalogBusy: false,
       catalogError: '',
       loading: false,
+      // Права по апплетам: запись `id -> статус` из ядра. Интерфейс не решает,
+      // что выдано, он только показывает ответ Rust и просит выдать.
+      permStatus: {},
       busy: false,
       pickedFile: null,
       pickedName: '',
@@ -150,10 +164,54 @@ export default {
       this.error = '';
       try {
         this.applets = await listApplets();
+        await this.loadPermissions();
       } catch (e) {
         this.error = 'Не удалось получить список: ' + (e?.message || e);
       } finally {
         this.loading = false;
+      }
+    },
+    /** Статусы прав: панель должна работать и если ядро не ответило. */
+    async loadPermissions() {
+      const next = {};
+      for (const a of this.applets) {
+        try {
+          next[a.id] = await permissionStatus(a.id);
+        } catch (e) {
+          next[a.id] = null;
+        }
+      }
+      this.permStatus = next;
+    },
+    permissionLabel(key) {
+      return permissionLabelOf(key);
+    },
+    pendingLabels(a) {
+      const s = this.permStatus[a.id];
+      return s && s.missing ? s.missing.map(permissionLabelOf).join(', ') : '';
+    },
+    grantedLabels(a) {
+      const s = this.permStatus[a.id];
+      return s && s.granted ? s.granted.map(permissionLabelOf).join(', ') : '';
+    },
+    async grantAll(a) {
+      const s = this.permStatus[a.id];
+      if (!s || !s.missing || !s.missing.length) return;
+      this.error = '';
+      try {
+        await grantPermissions(a.id, s.missing);
+        await this.loadPermissions();
+      } catch (e) {
+        this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось выдать права');
+      }
+    },
+    async revokeAll(a) {
+      this.error = '';
+      try {
+        await revokePermissions(a.id);
+        await this.loadPermissions();
+      } catch (e) {
+        this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось снять права');
       }
     },
     onPick(evt) {
@@ -350,4 +408,6 @@ button.ghost-btn {
 }
 button.ghost-btn:disabled { opacity: .45; cursor: default; }
 .applet-list .sub { font-size: 11px; color: #8b93a1; }
+.perm { font-size: 11px; color: #8b93a1; margin-top: 2px; }
+.perm.warn { color: #f59e0b; }
 </style>

@@ -37,7 +37,7 @@ pub struct AppletsHostState {
     pub chat_of: Mutex<HashMap<String, String>>,
 }
 
-fn root() -> Result<PathBuf, String> {
+pub(crate) fn root() -> Result<PathBuf, String> {
     // Тестовый шов: тесты протокола направляют каталог во временную папку и
     // не зависят от того, что установлено у пользователя в ~/.vault/applets.
     if let Ok(p) = std::env::var("VAULT_APPLETS_ROOT") {
@@ -120,6 +120,18 @@ pub fn handle_uri<R: tauri::Runtime>(
         let Some(chat_id) = chat_id else {
             return plain(StatusCode::CONFLICT, "апплет не привязан к чату");
         };
+        // Мост в чат — не данность, а выданное право: без него апплет остаётся
+        // в песочнице и не может писать от имени пользователя. Проверяем после
+        // привязки к чату, чтобы 409 не подменялся отказом по правам.
+        if !crate::applet_grants::is_allowed(
+            &id,
+            vault_client::vault::applet_permissions::Permission::ChatSend,
+        ) {
+            if let Ok(base) = root() {
+                crate::applet_grants::note_bridge_denied(&base, &id);
+            }
+            return plain(StatusCode::FORBIDDEN, "мост в чат не разрешён для этого апплета");
+        }
         #[derive(Serialize, Clone)]
         struct Out<'a> {
             applet_id: &'a str,
@@ -174,7 +186,7 @@ pub fn handle_uri<R: tauri::Runtime>(
 }
 
 /// Последняя установленная версия апплета (по числовому сравнению частей).
-fn latest_version(base: &std::path::Path, id: &str) -> Option<String> {
+pub(crate) fn latest_version(base: &std::path::Path, id: &str) -> Option<String> {
     let dir = base.join(id);
     let mut versions: Vec<String> = std::fs::read_dir(&dir)
         .ok()?
@@ -273,6 +285,9 @@ pub fn applets_install(
 
     let base = root()?;
     let manifest = applets::install(&bytes, &base)?;
+    // Удалённые пакеты не должны оставлять за собой выдачи: переиспользованный
+    // id иначе получил бы чужие права без вопроса.
+    let _ = crate::applet_grants::prune_to_installed();
     serde_json::to_value(manifest).map_err(|e| e.to_string())
 }
 
@@ -497,12 +512,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         // Тестовый шов: не трогаем настоящий ~/.vault/applets.
-        // Замок обязателен: cargo гоняет тесты параллельно в одном процессе,
-        // и правка переменной без замка ломает чужой редирект (правило test-isolation-gate).
-        {
-            let _env = crate::env_test_guard();
-            crate::set_env_safe("VAULT_APPLETS_ROOT", &tmp);
-        }
+        // Замок держим ВЕСЬ тест, а не только на запись переменной: иначе
+        // параллельный тест успевает перевести редирект на свой каталог, и
+        // оба видят чужие файлы (правило test-isolation-gate).
+        let _env = crate::env_test_guard();
+        crate::set_env_safe("VAULT_APPLETS_ROOT", &tmp);
 
         let zip = make_zip(&[
             (
@@ -566,10 +580,71 @@ mod tests {
         let resp = handle_uri(app.handle(), req);
         assert_eq!(resp.status(), StatusCode::NOT_FOUND);
 
+        crate::clear_env_safe("VAULT_APPLETS_ROOT");
+        drop(_env);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// Мост — выданное право, а не свойство песочницы.
+    ///
+    /// Без `chat.send` апплет не должен писать в чат: 403 и маркер-подсказка
+    /// для интерфейса. После выдачи права тот же запрос проходит (204).
+    #[test]
+    fn bridge_requires_chat_send_permission() {
+        use tauri::Manager;
+
+        let tmp = std::env::temp_dir().join(format!("applets-bridge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let _env = crate::env_test_guard();
+        crate::set_env_safe("VAULT_APPLETS_ROOT", &tmp);
+
+        let zip = make_zip(&[
+            (
+                "manifest.json",
+                r#"{"id":"vault.probe","name":"Проба","version":"1.0.0","entry":"index.html","permissions":["chat.send"]}"#,
+            ),
+            ("index.html", "<!doctype html><html><body>ok</body></html>"),
+        ]);
+        applets::install(&zip, &tmp).expect("пакет должен установиться");
+
+        let app = tauri::test::mock_app();
+        app.manage(AppletsHostState::default());
         {
-            let _env = crate::env_test_guard();
-            std::env::remove_var("VAULT_APPLETS_ROOT");
+            let state = app.state::<AppletsHostState>();
+            state
+                .chat_of
+                .lock()
+                .unwrap()
+                .insert("vault.probe".to_string(), "chat-1".to_string());
         }
+
+        let post = || {
+            let req = Request::builder()
+                .method("POST")
+                .uri("applet://vault.probe/__vault/send")
+                .body(br#"{"type":"x"}"#.to_vec())
+                .unwrap();
+            handle_uri(app.handle(), req)
+        };
+
+        // Без права — отказ и подсказка интерфейсу.
+        assert_eq!(post().status(), StatusCode::FORBIDDEN, "без права мост должен отказывать");
+        assert!(
+            tmp.join("vault.probe.bridge-denied").exists(),
+            "отказ должен оставлять подсказку для интерфейса"
+        );
+
+        // Выдали право — тот же запрос проходит.
+        std::fs::write(
+            tmp.join("permissions.json"),
+            r#"{"version":1,"applets":{"vault.probe":["chat.send"]}}"#,
+        )
+        .unwrap();
+        assert_eq!(post().status(), StatusCode::NO_CONTENT, "с выданным правом мост работает");
+
+        crate::clear_env_safe("VAULT_APPLETS_ROOT");
+        drop(_env);
         std::fs::remove_dir_all(&tmp).ok();
     }
 
