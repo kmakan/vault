@@ -153,6 +153,17 @@
           <span>{{ t('settings_notif_tray') }}</span>
           <label class="toggle"><input type="checkbox" v-model="notifTray" /><span class="slider"></span></label>
         </div>
+        <div class="setting-row">
+          <span>Заголовок окна{{ windowDecorations ? ' — показан' : ' — скрыт' }}</span>
+          <label class="toggle">
+            <input type="checkbox" v-model="windowDecorations" @change="$emit('window-decorations', windowDecorations)" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <p class="setting-hint">
+          Системные кнопки свернуть и закрыть. В тайловом Hyprland заголовок обычно не нужен,
+          в KDE и GNOME без него окно нельзя закрыть мышью.
+        </p>
       </div>
 
       <!-- ЗВОНКИ: тумблеры возможностей, рингтон входящего, сигнал ожидания, превью -->
@@ -626,6 +637,8 @@ export default {
       feedbackStatus: '',
       feedbackStatusIsErr: false,
       notifTray: true,
+      // Заголовок окна: значение приходит из App.vue (kv + умолчание среды).
+      windowDecorations: true,
       notifSystem: notificationsEnabled(),
       hideLastSeen: false,
       presenceEnabled: false,

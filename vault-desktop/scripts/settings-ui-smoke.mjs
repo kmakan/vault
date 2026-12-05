@@ -181,5 +181,39 @@ function makeDeps(over = {}) {
     broken.s.expCalls === true, broken.s);
 }
 
+
+// ── Заголовок окна: выбор пользователя и умолчание среды ──────────────
+{
+  const calls = [];
+  const kv = {};
+  const deps = {
+    invoke: async (cmd, args) => {
+      calls.push([cmd, args && args.enabled]);
+      if (cmd === 'window_decorations_default') return false; // как на Hyprland
+      return null;
+    },
+    kvGet: async (key) => (key in kv ? kv[key] : null),
+    kvSet: async (key, value) => { kv[key] = value; },
+  };
+
+  const first = await S.loadWindowDecorations(deps);
+  check('первый запуск берёт умолчание среды', first === false);
+  check('умолчание применено к окну', calls.some((c) => c[0] === 'set_window_decorations' && c[1] === false));
+  check('выбор сохранён в kv', kv['window-decorations'] === '0');
+
+  calls.length = 0;
+  const second = await S.loadWindowDecorations(deps);
+  check('повторный запуск читает kv, а не среду', second === false && !calls.some((c) => c[0] === 'window_decorations_default'));
+
+  calls.length = 0;
+  const set = await S.setWindowDecorations(deps, true);
+  check('включение заголовка применяется сразу', set === true && calls[0][1] === true);
+  check('и запоминается', kv['window-decorations'] === '1');
+
+  calls.length = 0;
+  const again = await S.loadWindowDecorations(deps);
+  check('после выбора пользователя среда больше не спрашивается', again === true && !calls.some((c) => c[0] === 'window_decorations_default'));
+}
+
 console.log('\n=== ИТОГ: ' + pass + ' pass, ' + fail + ' fail ===');
 process.exit(fail ? 1 : 0);

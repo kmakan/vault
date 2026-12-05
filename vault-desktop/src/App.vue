@@ -490,7 +490,7 @@
       <div v-if="showSettings" class="modal-overlay" @click.self="showSettings = false">
         <div class="modal-settings">
           <button class="modal-close-x" @click="showSettings = false"><Icon name="x" :size="20" /></button>
-          <SettingsPage :email="email" :userAvatarUrl="userAvatarUrl" :displayName="displayName" :bio="myBio" @avatar-update="onAvatarUpdate" @icon-changed="onAppIconChanged" @logout="handleLogout" @name-update="onNameUpdate" @change-email="openChangeEmail" @bio-save="onBioSave" @profile-save="onProfileSave" @experiments-calls="onExperimentsCalls" @experiments-video="onExperimentsVideo" @autoclean-change="runAutoclean" @eco-mode="onEcoMode" @relay-enabled="onRelayEnabled" @presence-enabled="onPresenceEnabled" @pro-state="onProState" />
+          <SettingsPage :email="email" :userAvatarUrl="userAvatarUrl" :displayName="displayName" :bio="myBio" @avatar-update="onAvatarUpdate" @icon-changed="onAppIconChanged" @logout="handleLogout" @name-update="onNameUpdate" @change-email="openChangeEmail" @bio-save="onBioSave" @profile-save="onProfileSave" :windowDecorations="windowDecorations" @window-decorations="onWindowDecorations" @experiments-calls="onExperimentsCalls" @experiments-video="onExperimentsVideo" @autoclean-change="runAutoclean" @eco-mode="onEcoMode" @relay-enabled="onRelayEnabled" @presence-enabled="onPresenceEnabled" @pro-state="onProState" />
         </div>
       </div>
 
@@ -1433,6 +1433,8 @@ export default {
       // Экспериментальные функции: «ещё не прочитано» — дефолт считает Rust
       // (vault-core::settings → api.settingsFlag), здесь не вторая копия правила.
       expCalls: false,
+      // Заголовок окна: показывать системные кнопки (см. features/settings-ui.js).
+      windowDecorations: true,
       expVideo: false,
       // Выбор транспорта (чип в рядку фич). Значение до прочтения — «авто»:
       // так же считает Rust для аккаунта без настройки, поэтому подпись чипа
@@ -3138,6 +3140,10 @@ export default {
   },
 
   async mounted() {
+    // Заголовок окна: применить выбор пользователя (или умолчание среды).
+    try {
+      this.windowDecorations = await SettingsUiFeature.loadWindowDecorations(this.windowDeps());
+    } catch (e) { /* окно без декораций — не повод ломать запуск */ }
     // M3.2: мост «апплет → чат». Подписка живёт всё время работы приложения,
     // даже если панель закрыта: апплет может быть открыт отдельным окном.
     this.initAppletBridge();
@@ -4158,6 +4164,18 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async mediaQuality() { return MsgStore.mediaQuality(); },
     // Центр-масштаб до maxSide по большей стороне, JPEG q. Возвращает dataURL.
     async onExperimentsCalls(on) { return SettingsUiFeature.onExperimentsCalls(this.settingsUiDeps, on); },
+    // Заголовок окна: пользователь выбирает сам, выбор переживает перезапуск.
+    async onWindowDecorations(on) {
+      this.windowDecorations = await SettingsUiFeature.setWindowDecorations(this.windowDeps(), on);
+      return this.windowDecorations;
+    },
+    windowDeps() {
+      return {
+        invoke: (cmd, args) => invoke(cmd, args),
+        kvGet: (key) => db.kvGet('anon', key),
+        kvSet: (key, value) => db.kvSet('anon', key, value),
+      };
+    },
     async onExperimentsVideo(on) { return SettingsUiFeature.onExperimentsVideo(this.settingsUiDeps, on); },
     // M2.4: тумблер релея в настройках — живое обновление кэша
     // (гейты автообмена токенами env.tok смотрят на this.relayEnabled).

@@ -464,6 +464,27 @@ fn set_close_to_tray(enabled: bool) {
     CLOSE_TO_TRAY.store(enabled, Ordering::Relaxed);
 }
 
+// --- Заголовок окна (декорации) ---
+//
+// Пользователь решает сам: на тайловом Hyprland заголовок мешает, в KDE/GNOME
+// без него окно не свернуть мышью. Значение хранится в kv приложения, а
+// умолчание зависит от среды: на Hyprland заголовок скрыт, иначе показан.
+
+/// Показать или скрыть заголовок окна (системные кнопки).
+#[tauri::command]
+fn set_window_decorations(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        win.set_decorations(enabled).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Умолчание для текущей среды: на Hyprland — скрыт, иначе — показан.
+#[tauri::command]
+fn window_decorations_default() -> bool {
+    std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none()
+}
+
 // --- Saved mailbox credentials (encrypted on device, auto-login on start) ---
 
 #[tauri::command]
@@ -2478,6 +2499,8 @@ fn applet_guarded_ipc() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
             get_key_store_metadata,
             delete_all_keys,
             set_close_to_tray,
+            set_window_decorations,
+            window_decorations_default,
             get_close_to_tray,
             save_credentials,
             load_credentials,

@@ -319,10 +319,11 @@ export default {
 }
 .picked { font-size: 12px; color: #8b93a1; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.primary {
-  padding: 8px 14px; border: 0; border-radius: 8px; background: #3d6cf0; color: #fff;
-  font-size: 13px; cursor: pointer;
+  padding: 8px 14px; border: 0; border-radius: 8px; color: #fff; font-size: 13px; cursor: pointer;
+  background: linear-gradient(135deg, var(--accent-primary, #6366f1), var(--accent-secondary, #818cf8));
 }
-button.primary:disabled { background: #2b3548; opacity: .5; cursor: default; }
+button.primary:hover { filter: brightness(1.07); }
+button.primary:disabled { background: rgba(255, 255, 255, .08); color: inherit; opacity: .5; cursor: default; filter: none; }
 button.ghost { background: none; border: 0; color: #7f8ba3; font-size: 12px; cursor: pointer; }
 .msg { font-size: 13px; margin: 10px 0 0; }
 .msg.error { color: #f2777a; }
@@ -341,7 +342,7 @@ button.ghost { background: none; border: 0; color: #7f8ba3; font-size: 12px; cur
   flex: 1 1 220px; min-width: 180px; padding: 7px 9px; border-radius: 8px;
   border: 1px solid var(--border-color, #2b303a); background: #1b1f26; color: inherit; font-size: 12px;
 }
-.msg.warn { color: #e0c26a; }
+.msg.warn { color: #f59e0b; }
 .applet-list .actions { display: flex; align-items: center; gap: 6px; }
 button.ghost-btn {
   padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-color, #2b303a);

@@ -267,13 +267,14 @@ defineEmits([
 .miniapp-sub { font-size: 11px; opacity: 0.6; margin-top: 2px; }
 .miniapp-trust { font-size: 11px; margin-top: 4px; }
 .miniapp-trust.trust-ok { color: #86c58b; }
-.miniapp-trust.trust-warn { color: #e0c26a; }
+.miniapp-trust.trust-warn { color: #f59e0b; }
 .miniapp-trust-btn { margin-top: 6px; }
 .miniapp-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .miniapp-btn {
-  border: 0; border-radius: 7px; padding: 5px 10px;
-  background: #3d6cf0; color: #fff; font-size: 12px; cursor: pointer;
+  border: 0; border-radius: 7px; padding: 5px 10px; color: #fff; font-size: 12px; cursor: pointer;
+  background: linear-gradient(135deg, var(--accent-primary, #6366f1), var(--accent-secondary, #818cf8));
 }
+.miniapp-btn:hover { filter: brightness(1.07); }
 .miniapp-btn.ghost { background: none; border: 1px solid rgba(255, 255, 255, 0.18); color: inherit; }
 .miniapp-broken { border-color: rgba(242, 119, 122, 0.5); }
 </style>

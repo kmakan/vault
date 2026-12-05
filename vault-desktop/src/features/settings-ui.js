@@ -19,6 +19,34 @@ import { findProvider, CUSTOM_PROVIDER_ID } from '../mailProviders.js';
 export const EXP_CALLS_FLAG = 'exp-calls';
 export const EXP_VIDEO_FLAG = 'exp-video';
 
+// ── Заголовок окна ───────────────────────────────────────────────────────
+// Пользователь выбирает сам: в тайловом Hyprland заголовок мешает, в KDE/GNOME
+// без него окно нельзя свернуть мышью. Выбор хранится в kv, чтобы пережить
+// перезапуск; умолчание для среды отдаёт Rust (window_decorations_default).
+export const WINDOW_DECORATIONS_KEY = 'window-decorations';
+
+export async function setWindowDecorations(deps, on) {
+  const enabled = !!on;
+  await deps.invoke('set_window_decorations', { enabled });
+  await deps.kvSet(WINDOW_DECORATIONS_KEY, enabled ? '1' : '0');
+  return enabled;
+}
+
+export async function loadWindowDecorations(deps) {
+  let raw = null;
+  try { raw = await deps.kvGet(WINDOW_DECORATIONS_KEY); } catch (e) { raw = null; }
+  if (raw === '1' || raw === '0') {
+    const enabled = raw === '1';
+    await deps.invoke('set_window_decorations', { enabled });
+    return enabled;
+  }
+  // Первый запуск: спрашиваем среду и запоминаем ответ как выбор пользователя.
+  const def = await deps.invoke('window_decorations_default');
+  await deps.invoke('set_window_decorations', { enabled: !!def });
+  await deps.kvSet(WINDOW_DECORATIONS_KEY, def ? '1' : '0');
+  return !!def;
+}
+
 export function applyMailProvider(deps, id) {
   deps.setMailProvider(id);
   const p = findProvider(id);
