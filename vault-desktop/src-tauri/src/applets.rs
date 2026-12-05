@@ -500,10 +500,25 @@ mod tests {
                 .unwrap_or_else(|e| panic!("апплет {expected_id} не прошёл валидацию: {e}"));
             assert_eq!(pkg.manifest.id, expected_id);
             assert_eq!(pkg.manifest.entry, "index.html");
-            assert!(
-                pkg.manifest.permissions.is_empty(),
-                "у апплета {expected_id} не должно быть прав"
-            );
+
+            // Права: манифест обязан оставаться разбираемым и заявлять только
+            // известные платформе права. Раньше здесь стояло «прав не должно
+            // быть» — это было верно до M3.3 и мешало апплету, которому мост
+            // в чат действительно нужен.
+            let perms = vault_client::vault::applet_permissions::normalize(&pkg.manifest.permissions)
+                .unwrap_or_else(|e| panic!("апплет {expected_id}: {e}"));
+
+            // Апплет, который вызывает мост, ОБЯЗАН заявить chat.send: иначе
+            // после установки он молча получит 403 и будет выглядеть сломанным.
+            let uses_bridge = files.iter().any(|(name, body)| {
+                name.ends_with(".js") && body.contains("__vault/send")
+            });
+            if uses_bridge {
+                assert!(
+                    perms.contains(&vault_client::vault::applet_permissions::Permission::ChatSend),
+                    "апплет {expected_id} вызывает мост, но не заявляет chat.send"
+                );
+            }
         }
     }
 
