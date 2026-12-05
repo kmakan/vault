@@ -251,6 +251,28 @@ pub fn applets_install(data_b64: String) -> Result<serde_json::Value, String> {
     serde_json::to_value(manifest).map_err(|e| e.to_string())
 }
 
+/// Метаданные пакета из ZIP: id, name, version, entry, sha256, size.
+///
+/// Нужны, чтобы отправить апплет в чат конвертом `miniapp` (M3.2): отпечаток и
+/// размер считает Rust, а не JS — иначе отправитель мог бы заявить одно, а
+/// положить в архив другое.
+#[tauri::command]
+pub fn applets_meta_of_zip(data_b64: String) -> Result<serde_json::Value, String> {
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_b64.as_bytes())
+        .map_err(|e| format!("не декодируется base64: {e}"))?;
+    let pkg = applets::read_package(&bytes)?;
+    Ok(serde_json::json!({
+        "id": pkg.manifest.id,
+        "name": pkg.manifest.name,
+        "version": pkg.manifest.version,
+        "entry": pkg.manifest.entry,
+        "sha256": applets::sha256_hex(&bytes),
+        "size": bytes.len(),
+    }))
+}
+
 /// Открывает апплет в отдельном окне `applet-<id>` (без прав Tauri).
 #[tauri::command]
 pub async fn applet_open(
@@ -384,7 +406,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         // Тестовый шов: не трогаем настоящий ~/.vault/applets.
-        std::env::set_var("VAULT_APPLETS_ROOT", &tmp);
+        // Замок обязателен: cargo гоняет тесты параллельно в одном процессе,
+        // и правка переменной без замка ломает чужой редирект (правило test-isolation-gate).
+        {
+            let _env = crate::env_test_guard();
+            crate::set_env_safe("VAULT_APPLETS_ROOT", &tmp);
+        }
 
         let zip = make_zip(&[
             (
@@ -448,7 +475,10 @@ mod tests {
         let resp = handle_uri(app.handle(), req);
         assert_eq!(resp.status(), StatusCode::NOT_FOUND);
 
-        std::env::remove_var("VAULT_APPLETS_ROOT");
+        {
+            let _env = crate::env_test_guard();
+            std::env::remove_var("VAULT_APPLETS_ROOT");
+        }
         std::fs::remove_dir_all(&tmp).ok();
     }
 

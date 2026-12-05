@@ -1,0 +1,87 @@
+// Мини-приложения в переписке (M3.2): конверты `miniapp` и `miniapp_update`.
+//
+// Логика — в ядре Rust (`vault_client::vault::miniapp`): что считается валидным
+// пакетом, какой отпечаток сверять, чья ревизия состояния новее. Здесь только
+// вызовы моста и подготовка данных. Ни одно правило не дублируется в JS —
+// иначе фронт и ядро разойдутся в трактовке, и «принято» станет делом вкуса.
+import { invoke } from '@tauri-apps/api/core';
+
+/** Тип конверта с пакетом апплета. */
+export const MINIAPP_TYPE = 'miniapp';
+/** Тип конверта с состоянием апплета. */
+export const MINIAPP_UPDATE_TYPE = 'miniapp_update';
+/** Лимит пакета, байт (совпадает с ядром и валидатором). */
+export const MAX_PACKAGE_BYTES = 2 * 1024 * 1024;
+/** Лимит состояния, байт. */
+export const MAX_STATE_BYTES = 64 * 1024;
+
+function bytesToBase64(bytes) {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Метаданные пакета из ZIP: id, name, version, entry, sha256, size.
+ * Отпечаток и размер считает Rust — отправитель не может заявить одно,
+ * а положить в архив другое.
+ */
+export async function metaFromZip(file) {
+  if (!file) throw new Error('файл не выбран');
+  if (file.size > MAX_PACKAGE_BYTES) {
+    throw new Error(`пакет больше 2 МиБ (${Math.round(file.size / 1024)} КиБ)`);
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return invoke('applets_meta_of_zip', { dataB64: bytesToBase64(bytes) });
+}
+
+/** Собирает текст конверта `miniapp` (проверка — в ядре). */
+export async function buildMeta(meta) {
+  return invoke('vault_miniapp_build_meta', { metaJson: JSON.stringify(meta) });
+}
+
+/** Разбирает текст конверта `miniapp`. */
+export async function parseMeta(text) {
+  return invoke('vault_miniapp_parse_meta', { text });
+}
+
+/** SHA-256 архива по тем же правилам, что в ядре. */
+export async function sha256OfFile(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return invoke('vault_miniapp_sha256', { bytes: Array.from(bytes) });
+}
+
+/** Собирает текст конверта `miniapp_update` (состояние апплета). */
+export async function buildState(appletId, rev, state) {
+  return invoke('vault_miniapp_build_state', { appletId, rev, state });
+}
+
+/** Разбирает состояние из конверта. */
+export async function parseState(text) {
+  return invoke('vault_miniapp_parse_state', { text });
+}
+
+/** Применять ли пришедшее состояние: только если ревизия новее. */
+export async function shouldApplyState(currentRev, incomingRev) {
+  return invoke('vault_miniapp_should_apply', {
+    currentRev: currentRev == null ? null : Number(currentRev),
+    incomingRev: Number(incomingRev),
+  });
+}
+
+/** Относится ли тип конверта к апплетам. */
+export async function isAppletMessage(msgType) {
+  return invoke('vault_miniapp_is_message', { msgType: msgType || '' });
+}
+
+/** Допустимо ли обновление: тот же апплет и не даунгрейд. */
+export async function isAcceptableUpdate(installedId, installedVersion, meta) {
+  return invoke('vault_miniapp_is_acceptable_update', {
+    installedId,
+    installedVersion,
+    metaJson: JSON.stringify(meta),
+  });
+}

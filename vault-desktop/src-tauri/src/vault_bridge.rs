@@ -547,6 +547,82 @@ pub async fn vault_save_file(
     Ok(path.to_string_lossy().to_string())
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// M3.2: мини-приложения в переписке. Правила — в ядре (vault_client::vault::miniapp),
+// здесь только мост: JS не должен сам решать, валиден ли пакет и чья ревизия новее.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Собирает текст конверта `miniapp` из метаданных (проверяет ядро).
+/// Возвращает текст либо причину отказа — её показываем пользователю как есть.
+#[tauri::command]
+pub fn vault_miniapp_build_meta(meta_json: String) -> Result<String, String> {
+    let meta: vault_client::vault::miniapp::MiniAppMeta = serde_json::from_str(&meta_json)
+        .map_err(|e| format!("метаданные не разбираются: {e}"))?;
+    vault_client::vault::miniapp::build_meta(&meta)
+}
+
+/// Разбирает текст конверта `miniapp`, возвращая объект метаданных.
+#[tauri::command]
+pub fn vault_miniapp_parse_meta(text: String) -> Result<serde_json::Value, String> {
+    let meta = vault_client::vault::miniapp::parse_meta(&text)?;
+    serde_json::to_value(meta).map_err(|e| e.to_string())
+}
+
+/// Отпечаток архива (SHA-256, hex) — для сверки пакета при получении.
+#[tauri::command]
+pub fn vault_miniapp_sha256(bytes: Vec<u8>) -> String {
+    vault_client::vault::miniapp::sha256_hex(&bytes)
+}
+
+/// Собирает текст конверта `miniapp_update` (состояние апплета).
+#[tauri::command]
+pub fn vault_miniapp_build_state(
+    applet_id: String,
+    rev: u64,
+    state: serde_json::Value,
+) -> Result<String, String> {
+    vault_client::vault::miniapp::build_state(&vault_client::vault::miniapp::MiniAppState {
+        applet_id,
+        rev,
+        state,
+    })
+}
+
+/// Разбирает состояние апплета из текста конверта.
+#[tauri::command]
+pub fn vault_miniapp_parse_state(text: String) -> Result<serde_json::Value, String> {
+    let st = vault_client::vault::miniapp::parse_state(&text)?;
+    serde_json::to_value(st).map_err(|e| e.to_string())
+}
+
+/// Применять ли пришедшее состояние: только если его ревизия новее.
+#[tauri::command]
+pub fn vault_miniapp_should_apply(current_rev: Option<u64>, incoming_rev: u64) -> bool {
+    vault_client::vault::miniapp::should_apply_state(current_rev, incoming_rev)
+}
+
+/// Тип конверта относится к апплетам (пакет или состояние).
+#[tauri::command]
+pub fn vault_miniapp_is_message(msg_type: String) -> bool {
+    vault_client::vault::miniapp::is_applet_message(&msg_type)
+}
+
+/// Допустимо ли обновление: тот же апплет и не даунгрейд.
+#[tauri::command]
+pub fn vault_miniapp_is_acceptable_update(
+    installed_id: String,
+    installed_version: String,
+    meta_json: String,
+) -> Result<bool, String> {
+    let meta: vault_client::vault::miniapp::MiniAppMeta = serde_json::from_str(&meta_json)
+        .map_err(|e| format!("метаданные не разбираются: {e}"))?;
+    Ok(vault_client::vault::miniapp::is_acceptable_update(
+        &installed_id,
+        &installed_version,
+        &meta,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

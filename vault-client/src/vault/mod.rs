@@ -12,6 +12,7 @@ pub mod semver;
 pub mod signals;
 pub mod timings;
 pub mod ephemeral;
+pub mod miniapp;
 pub mod filter;
 pub mod folders;
 pub mod groups;

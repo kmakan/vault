@@ -228,6 +228,14 @@ pub fn read_package(zip_bytes: &[u8]) -> Result<Package, String> {
     })
 }
 
+/// SHA-256 в hex — тем же правилом, что и в ядре (`vault_client::vault::miniapp`).
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    format!("{:x}", hasher.finalize())
+}
+
 /// Каталог установленного апплета: `<root>/<id>/<version>`.
 pub fn applet_dir(root: &Path, id: &str, version: &str) -> PathBuf {
     root.join(id).join(version)
