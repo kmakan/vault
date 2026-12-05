@@ -7,6 +7,8 @@ import { companionLabelKey } from './shell.js';
 // Имена команд совпадают с #[tauri::command] в social-ffi / social-ffi-extra.
 export const COMMANDS = Object.freeze({
   apiVersion: 'social_api_version',
+  // Жалоба на контент: текст письма собирается в Rust (src/complaint.rs).
+  reportContent: 'sfera_report_content',
   linkStatus: 'social_link_status',
   linkAccept: 'social_link_accept',
   identity: 'social_identity',
@@ -122,6 +124,10 @@ export function createBridge(invoke) {
   return {
     apiVersion() {
       return invoke(COMMANDS.apiVersion);
+    },
+
+    reportContent(fields) {
+      return invoke(COMMANDS.reportContent, fields);
     },
 
     linkStatus() {

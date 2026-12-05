@@ -167,6 +167,15 @@ check(
 check(calls[6].args.req === req, 'publish request passed unchanged');
 
 let threw = false;
+// Жалоба на контент: адаптер только передаёт поля, ничего не решая сам.
+calls.length = 0;
+await bridge.reportContent({ postId: 'p1', authorFp: 'aa:bb', postTs: 1, body: 'x', reason: null, reporterFp: 'cc:dd' });
+check(calls.length === 1, 'reportContent must call Rust once');
+check(calls[0].name === COMMANDS.reportContent, 'reportContent command name');
+check(calls[0].args?.postId === 'p1', 'postId must be forwarded');
+check(calls[0].args?.reporterFp === 'cc:dd', 'reporter fingerprint must be forwarded');
+check(COMMANDS.reportContent === 'sfera_report_content', 'command name must match Rust');
+
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');
 

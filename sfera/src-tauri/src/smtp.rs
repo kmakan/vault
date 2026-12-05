@@ -50,7 +50,7 @@ impl SmtpConfig {
         })
     }
 
-    async fn send(&self, to: &str, subject: &str, payload: &str) -> Result<(), String> {
+    pub(crate) async fn send(&self, to: &str, subject: &str, payload: &str) -> Result<(), String> {
         if !self.allow_insecure {
             return self.client().send_email(to, subject, payload).await
                 .map_err(|e| format!("SMTP send failed: {e}"));

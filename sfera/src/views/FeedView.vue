@@ -6,6 +6,18 @@ import PostDiscussion from '../components/PostDiscussion.vue';
 const props = defineProps({ state: Object, api: Object });
 
 const kinds = ref({});
+// Результат жалобы: держим рядом с лентой, а не в глобальной ошибке —
+// иначе сообщение «отправлено» выглядело бы как сбой приложения.
+const reportNote = ref('');
+
+async function report(entry) {
+  reportNote.value = '';
+  if (!window.confirm(props.api.t('report_confirm'))) return;
+  const ok = await props.api.reportContent(entry);
+  reportNote.value = ok
+    ? props.api.t('report_sent')
+    : props.api.t('report_failed', { reason: props.state.error || '—' });
+}
 const mediaStatus = ref('');
 // Фильтр по сфере — локальное состояние экрана; какие сферы есть, знает Rust.
 const filter = ref('all');
@@ -113,6 +125,7 @@ function when(ts) {
     </div>
 
     <p v-if="state.error" class="error">{{ state.error }}</p>
+    <p v-if="reportNote" class="muted">{{ reportNote }}</p>
     <p v-if="mediaStatus" class="error">{{ mediaStatus }}</p>
 
     <div v-if="!visible.length" class="empty">{{ api.t('feed_empty') }}</div>
@@ -122,6 +135,8 @@ function when(ts) {
         <span class="fp">{{ entry.post?.post?.author?.fp }}</span>
         <span class="muted audience">{{ audienceLabel(entry) }}</span>
         <time class="muted">{{ when(entry.post?.post?.ts) }}</time>
+        <button type="button" class="report-btn" :title="api.t('report_action')"
+                @click="report(entry)">{{ api.t('report_action') }}</button>
       </div>
       <p class="post-body">{{ entry.post?.post?.body }}</p>
       <div v-if="entry.post?.post?.media?.length" class="media-row">

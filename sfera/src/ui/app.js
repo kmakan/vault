@@ -233,6 +233,30 @@ export function createAppState({
       return THEMES[state.theme].vars;
     },
 
+    /// Жалоба на контент (RuStore §3.5).
+    ///
+    /// Текст письма собирает Rust: форма того, что увидит оператор, — контракт,
+    /// а не деталь вёрстки. Здесь только сбор полей из DTO и вызов.
+    async reportContent(entry, reason = null) {
+      state.error = null;
+      const post = entry?.post?.post ?? {};
+      const author = post.author ?? {};
+      try {
+        await bridge.reportContent({
+          postId: post.id ?? entry?.id ?? null,
+          authorFp: author.fp ?? null,
+          postTs: post.ts ?? null,
+          body: post.body ?? null,
+          reason: reason ?? null,
+          reporterFp: state.identity?.fp ?? null,
+        });
+        return true;
+      } catch (e) {
+        state.error = String(e?.message ?? e);
+        return false;
+      }
+    },
+
     openTab(id) {
       const ok = shell.select(id);
       if (ok) state.tab = shell.active();

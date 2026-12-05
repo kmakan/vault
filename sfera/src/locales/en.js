@@ -123,6 +123,10 @@ export default {
   feed_audience_selected: 'Selected: {n}',
   feed_audience_except: 'All except {n}',
   feed_sync_unknown: 'Updated {at} · queue state unknown',
+  report_action: 'Report',
+  report_confirm: 'Send a report about this post to the operator? The post text will be included.',
+  report_sent: 'Report sent to the operator',
+  report_failed: 'Report was not sent: {reason}',
   feed_sync_no_transport: 'Updated {at} · {n} queued · no delivery port',
   feed_sync_queued: 'Updated {at} · {n} queued',
 

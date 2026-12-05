@@ -124,6 +124,10 @@ export default {
   feed_audience_selected: 'Выбранные: {n}',
   feed_audience_except: 'Все, кроме {n}',
   feed_sync_unknown: 'Обновлено {at} · состояние очереди неизвестно',
+  report_action: 'Пожаловаться',
+  report_confirm: 'Отправить жалобу на этот пост оператору? Текст поста будет приложен.',
+  report_sent: 'Жалоба отправлена оператору',
+  report_failed: 'Жалоба не отправлена: {reason}',
   feed_sync_no_transport: 'Обновлено {at} · {n} в очереди · транспорт не подключён',
   feed_sync_queued: 'Обновлено {at} · {n} в очереди',
 
