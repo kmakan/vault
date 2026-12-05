@@ -640,6 +640,27 @@ pub fn vault_miniapp_build_package_signed(
     )
 }
 
+/// Список доверенных авторов апплетов.
+#[tauri::command]
+pub fn applets_trust_list() -> Result<serde_json::Value, String> {
+    let items = crate::applet_trust::list().map_err(|e| e.to_string())?;
+    serde_json::to_value(items).map_err(|e| e.to_string())
+}
+
+/// Поставить доверие автору по открытому ключу подписи (только по действию человека).
+#[tauri::command]
+pub fn applets_trust_add(key_hex: String, label: String) -> Result<serde_json::Value, String> {
+    let now = chrono::Utc::now().timestamp_millis();
+    let entry = crate::applet_trust::add(&key_hex, &label, now).map_err(|e| e.to_string())?;
+    serde_json::to_value(entry).map_err(|e| e.to_string())
+}
+
+/// Снять доверие. Возвращает true, если запись была и удалена.
+#[tauri::command]
+pub fn applets_trust_forget(key_hex: String) -> Result<bool, String> {
+    crate::applet_trust::remove(&key_hex).map_err(|e| e.to_string())
+}
+
 /// Отпечаток ключа подписи этого устройства (hex, только открытый ключ).
 #[tauri::command]
 pub fn applets_signing_fingerprint() -> Result<String, String> {
@@ -659,8 +680,16 @@ pub fn vault_miniapp_trust(
     use vault_client::vault::miniapp::AppletTrust;
     let payload: vault_client::vault::miniapp::PackagePayload = serde_json::from_str(&payload_json)
         .map_err(|e| format!("пакет не разбирается: {e}"))?;
+    // Известные ключи — из хранилища доверия, а не «пусто по умолчанию»:
+    // иначе кнопка «доверять автору» ни на что не влияла бы.
+    let mut known = known_keys;
+    for k in crate::applet_trust::known_keys() {
+        if !known.iter().any(|x| x.eq_ignore_ascii_case(&k)) {
+            known.push(k);
+        }
+    }
     let local = crate::applet_signing::public_hex().ok();
-    let trust = match vault_client::vault::miniapp::classify_trust(&payload, local.as_deref(), &known_keys) {
+    let trust = match vault_client::vault::miniapp::classify_trust(&payload, local.as_deref(), &known) {
         AppletTrust::SelfSigned => "self",
         AppletTrust::SignedKnown => "known",
         AppletTrust::SignedUnknown => "unknown",

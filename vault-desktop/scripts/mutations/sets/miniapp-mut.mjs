@@ -77,6 +77,11 @@ export default {
       replacement: "    trust = { trust: 'self', fingerprint: '' };",
     },
     {
+      name: 'ключ автора не передаётся при добавлении доверия',
+      pattern: '  return invoke(\'applets_trust_add\', { keyHex, label: label || \'\' });',
+      replacement: "  return invoke('applets_trust_add', { label: label || '' });",
+    },
+    {
       name: 'вердикт доверия не запрашивается вовсе',
       pattern: "    trust = await invoke('vault_miniapp_trust', {",
       replacement: "    trust = await Promise.resolve({ trust: 'self', fingerprint: '' }); void ({",

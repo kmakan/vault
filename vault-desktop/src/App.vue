@@ -298,6 +298,7 @@
             @pin="pinGroupMessage"
             @edit="startEditMessage"
             @delete="deleteMessage"
+            @miniapp-trust="trustMiniAppAuthor"
             @miniapp-install="installMiniapp"
             @miniapp-open="openMiniapp"
             @poll-vote="castPollVote"
@@ -4492,6 +4493,24 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async handleMiniAppState(st) {
       return MiniappFeature.applyIncomingState(st, (payload) =>
         AppletsFeature.deliverToApplet(st.applet_id, payload));
+    },
+    // M3.2: доверие автору апплета — только по явному действию человека.
+    // После добавления ключа пересчитываем вердикт у этого сообщения, чтобы
+    // карточка сразу перестала пугать «автор не проверен».
+    async trustMiniAppAuthor(msg) {
+      try {
+        const pub = msg && msg.miniapp && msg.miniapp.pub;
+        if (!pub) throw new Error('в пакете нет ключа автора');
+        const label = (msg.miniapp.meta && msg.miniapp.meta.name) || 'автор апплета';
+        await MiniappFeature.trustAdd(pub, label);
+        if (msg.miniapp) {
+          msg.miniapp.trust = 'known';
+          msg.miniapp.fingerprint = String(pub).slice(0, 8).toLowerCase();
+        }
+        uiStore.toast('Автор добавлен в доверенные', 4000);
+      } catch (e) {
+        uiStore.toast(String((e && e.message) || e || 'Не удалось добавить доверие'), 6000);
+      }
     },
     // M3.2: установка апплета из сообщения. Данные пришли в конверте, установку
     // и проверки делает Rust (тот же валидатор, что для файла из панели).

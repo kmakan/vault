@@ -47,6 +47,10 @@
         </div>
         <div class="miniapp-sub">{{ msg.miniapp.meta.id }} · {{ miniappSize(msg.miniapp.size) }}</div>
         <div class="miniapp-trust" :class="'trust-' + miniappTrust(msg).kind">{{ miniappTrust(msg).text }}</div>
+        <button
+          v-if="msg.miniapp.trust === 'unknown' && msg.miniapp.pub"
+          class="miniapp-btn ghost miniapp-trust-btn"
+          @click.stop="$emit('miniapp-trust', msg)">Доверять этому автору</button>
         <div class="miniapp-actions">
           <button v-if="msg.miniapp.data" class="miniapp-btn" @click.stop="$emit('miniapp-install', msg)">Установить</button>
           <span v-else class="miniapp-sub">данные — отдельным письмом</span>
@@ -243,7 +247,7 @@ defineEmits([
   'context-menu', 'toggle-reaction-picker', 'toggle-reaction', 'add-reaction',
   'note-drag-start', 'note-drag-over', 'note-drag-leave', 'note-drop', 'note-drag-end',
   'reply', 'copy-text', 'pin', 'edit', 'delete', 'poll-vote',
-  'miniapp-install', 'miniapp-open',
+  'miniapp-install', 'miniapp-open', 'miniapp-trust',
   'open-image', 'download', 'text-click', 'call-back', 'dod-download', 'voice-play',
 ])
 </script>
@@ -264,6 +268,7 @@ defineEmits([
 .miniapp-trust { font-size: 11px; margin-top: 4px; }
 .miniapp-trust.trust-ok { color: #86c58b; }
 .miniapp-trust.trust-warn { color: #e0c26a; }
+.miniapp-trust-btn { margin-top: 6px; }
 .miniapp-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .miniapp-btn {
   border: 0; border-radius: 7px; padding: 5px 10px;

@@ -1,0 +1,213 @@
+//! Доверенные ключи авторов апплетов.
+//!
+//! Зачем. Подпись доказывает, что пакет собран конкретным ключом, но не отвечает
+//! на вопрос «а этому автору можно верить». Без хранилища доверия каждая чужая
+//! подпись навсегда остаётся «автор не проверен», и подпись превращается в
+//! красивое поле, которое никто не читает.
+//!
+//! Правила:
+//!  * доверие ставится только человеком и только по явному действию;
+//!  * ключ хранится вместе с меткой (что это за автор) и временем добавления;
+//!  * снять доверие можно в любой момент — запись удаляется, а не помечается;
+//!  * файл `~/.vault/applets/trusted_keys.json`, права 0600.
+//!
+//! Чего здесь СОЗНАТЕЛЬНО нет: автоматического доверия «раз пакет пришёл в чате».
+//! Отправитель письма и автор пакета — разные вещи, и склеивать их нельзя.
+
+use std::path::PathBuf;
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+
+/// Одна запись доверия.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TrustEntry {
+    /// Открытый ключ подписи, hex (64 символа).
+    pub key_hex: String,
+    /// Человеческая метка: имя автора или проект.
+    #[serde(default)]
+    pub label: String,
+    /// Когда доверие поставлено, мс Unix.
+    #[serde(default)]
+    pub added_ms: i64,
+}
+
+fn trust_path() -> Result<PathBuf> {
+    // Тестовый шов: тесты направляют файл во временный каталог.
+    if let Ok(p) = std::env::var("VAULT_APPLET_TRUST_FILE") {
+        return Ok(PathBuf::from(p));
+    }
+    let home = dirs::home_dir().context("не определить домашний каталог")?;
+    Ok(home.join(".vault").join("applets").join("trusted_keys.json"))
+}
+
+fn is_valid_key(key_hex: &str) -> bool {
+    key_hex.len() == 64 && key_hex.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn load_raw() -> Result<Vec<TrustEntry>> {
+    let path = trust_path()?;
+    match std::fs::read(&path) {
+        Ok(raw) => {
+            let list: Vec<TrustEntry> = serde_json::from_slice(&raw)
+                .with_context(|| format!("файл доверия повреждён: {}", path.display()))?;
+            Ok(list)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(anyhow::anyhow!("не прочитать файл доверия: {e}")),
+    }
+}
+
+fn save_raw(list: &[TrustEntry]) -> Result<()> {
+    let path = trust_path()?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).context("не создать каталог доверия")?;
+    }
+    let json = serde_json::to_vec_pretty(list)?;
+    std::fs::write(&path, &json).context("не записать файл доверия")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+/// Список доверенных авторов (для настроек и для классификации доверия).
+pub fn list() -> Result<Vec<TrustEntry>> {
+    load_raw()
+}
+
+/// Только ключи — то, что нужно проверке доверия.
+pub fn known_keys() -> Vec<String> {
+    load_raw().unwrap_or_default().into_iter().map(|e| e.key_hex).collect()
+}
+
+/// Добавляет доверие. Повторное добавление того же ключа обновляет метку,
+/// а не плодит дубли: два разных ярлыка на один ключ — это путаница, а не история.
+pub fn add(key_hex: &str, label: &str, now_ms: i64) -> Result<TrustEntry> {
+    let key_hex = key_hex.trim().to_ascii_lowercase();
+    if !is_valid_key(&key_hex) {
+        anyhow::bail!("ключ автора: ожидаются 64 hex-символа");
+    }
+    let label = label.trim();
+    if label.chars().count() > 64 {
+        anyhow::bail!("метка длиннее 64 символов");
+    }
+    let mut list = load_raw()?;
+    let entry = TrustEntry {
+        key_hex: key_hex.clone(),
+        label: label.to_string(),
+        added_ms: now_ms,
+    };
+    if let Some(pos) = list.iter().position(|e| e.key_hex == key_hex) {
+        // Метка обновляется, время первого доверия сохраняется.
+        list[pos].label = entry.label.clone();
+    } else {
+        list.push(entry.clone());
+    }
+    list.sort_by(|a, b| a.label.cmp(&b.label));
+    save_raw(&list)?;
+    Ok(entry)
+}
+
+/// Снимает доверие. Возвращает true, если запись действительно была.
+pub fn remove(key_hex: &str) -> Result<bool> {
+    let key_hex = key_hex.trim().to_ascii_lowercase();
+    let mut list = load_raw()?;
+    let before = list.len();
+    list.retain(|e| e.key_hex != key_hex);
+    if list.len() == before {
+        return Ok(false);
+    }
+    save_raw(&list)?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_tmp<T>(name: &str, f: impl FnOnce() -> T) -> T {
+        let dir = std::env::temp_dir().join(format!("applet-trust-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Замок держим ВЕСЬ тест: cargo гоняет тесты параллельно в одном
+        // процессе, и снятие переменной соседним тестом ломает этот редирект.
+        let _guard = crate::env_test_guard();
+        crate::set_env_safe("VAULT_APPLET_TRUST_FILE", dir.join("trust.json"));
+        let out = f();
+        std::env::remove_var("VAULT_APPLET_TRUST_FILE");
+        std::fs::remove_dir_all(&dir).ok();
+        out
+    }
+
+    #[test]
+    fn empty_store_has_no_keys() {
+        with_tmp("empty", || {
+            assert!(list().unwrap().is_empty());
+            assert!(known_keys().is_empty());
+        });
+    }
+
+    #[test]
+    fn add_list_remove_roundtrip() {
+        with_tmp("roundtrip", || {
+            let key = "a".repeat(64);
+            add(&key, "Анна", 1000).unwrap();
+            let items = list().unwrap();
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].label, "Анна");
+            assert!(known_keys().contains(&key));
+
+            assert!(remove(&key).unwrap());
+            assert!(list().unwrap().is_empty());
+            // Повторное снятие — не ошибка, но и не «сняли несуществующее».
+            assert!(!remove(&key).unwrap());
+        });
+    }
+
+    #[test]
+    fn duplicate_key_updates_label_without_duplicating() {
+        with_tmp("dedupe", || {
+            let key = "b".repeat(64);
+            add(&key, "Анна", 1000).unwrap();
+            add(&key, "Анна (проект)", 2000).unwrap();
+            let items = list().unwrap();
+            assert_eq!(items.len(), 1, "дубли не появляются");
+            assert_eq!(items[0].label, "Анна (проект)");
+        });
+    }
+
+    #[test]
+    fn invalid_key_is_rejected() {
+        with_tmp("invalid", || {
+            assert!(add("zz", "x", 1).is_err());
+            assert!(add(&"a".repeat(63), "x", 1).is_err());
+            assert!(add(&format!("{}g", "a".repeat(63)), "x", 1).is_err());
+        });
+    }
+
+    #[test]
+    fn key_is_normalized_to_lowercase() {
+        with_tmp("case", || {
+            let key = "ABCDEF".to_string() + &"0".repeat(58);
+            add(&key, "X", 1).unwrap();
+            assert!(known_keys().iter().all(|k| k == &k.to_ascii_lowercase()));
+            assert!(remove(&key.to_ascii_lowercase()).unwrap());
+        });
+    }
+
+    #[test]
+    fn corrupt_file_is_reported_not_silently_reset() {
+        with_tmp("corrupt", || {
+            let path = std::env::var("VAULT_APPLET_TRUST_FILE").unwrap();
+            std::fs::write(&path, b"{not json").unwrap();
+            assert!(list().is_err(), "повреждённый файл должен сообщать об ошибке");
+            // known_keys не паникует: в худшем случае — пустой список.
+            assert!(known_keys().is_empty());
+            // add при повреждённом файле не должен молча перезаписать доверие.
+            assert!(add(&"c".repeat(64), "x", 1).is_err());
+        });
+    }
+}

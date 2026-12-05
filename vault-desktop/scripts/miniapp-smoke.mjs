@@ -38,6 +38,9 @@ export async function invoke(cmd, args) {
   if (cmd === 'applets_export_zip') return Buffer.from([80, 75, 3, 4, 9]).toString('base64');
   if (cmd === 'vault_miniapp_build_package') return '{"vault_miniapp":1}';
   if (cmd === 'vault_miniapp_build_package_signed') return '{"vault_miniapp":1,"sig":"S","pub":"P"}';
+  if (cmd === 'applets_trust_list') return [{ key_hex: 'a'.repeat(64), label: 'Анна', added_ms: 1000 }];
+  if (cmd === 'applets_trust_add') return { key_hex: args.keyHex, label: args.label, added_ms: 2000 };
+  if (cmd === 'applets_trust_forget') return true;
   if (cmd === 'vault_miniapp_trust') {
     if (failTrust) throw new Error('trust bridge down');
     return { trust: 'self', fingerprint: 'abcd1234' };
@@ -282,6 +285,29 @@ core.setTrustFail(true);
 const parsed2 = await M.parsePackage('{"vault_miniapp":1}');
 core.setTrustFail(false);
 ok('без вердикта доверия пакет помечается как неподписанный', parsed2.trust === 'unsigned');
+
+// ── доверенные авторы ────────────────────────────────────────────────
+const list0 = await M.trustList();
+ok('trustList возвращает список авторов', Array.isArray(list0) && list0.length === 1);
+
+core.calls.length = 0;
+await M.trustAdd('a'.repeat(64), 'Анна');
+ok(
+  'trustAdd передаёт ключ и метку',
+  core.calls[0]?.cmd === 'applets_trust_add' &&
+    core.calls[0]?.args?.keyHex === 'a'.repeat(64) &&
+    core.calls[0]?.args?.label === 'Анна',
+  JSON.stringify(core.calls[0] || {}),
+);
+
+core.calls.length = 0;
+let noKeyErr = '';
+try { await M.trustAdd('', 'x'); } catch (e) { noKeyErr = String(e.message || e); }
+ok('trustAdd без ключа не ходит в мост', noKeyErr.includes('ключ') && core.calls.length === 0);
+
+core.calls.length = 0;
+await M.trustForget('b'.repeat(64));
+ok('trustForget передаёт ключ', core.calls[0]?.args?.keyHex === 'b'.repeat(64));
 
 // ── константы совпадают с ядром ───────────────────────────────────────
 ok('MINIAPP_TYPE = miniapp', M.MINIAPP_TYPE === 'miniapp');

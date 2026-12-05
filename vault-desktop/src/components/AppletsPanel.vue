@@ -44,12 +44,29 @@
           </div>
         </li>
       </ul>
+
+      <div class="list-head">
+        <span>Доверенные авторы</span>
+      </div>
+      <p v-if="!trusted.length" class="hint">
+        Пока пусто. Доверие ставится на карточке пакета в чате — кнопкой «Доверять этому автору».
+      </p>
+      <ul v-else class="applet-list">
+        <li v-for="t in trusted" :key="t.key_hex">
+          <div class="meta">
+            <strong>{{ t.label || 'без метки' }}</strong>
+            <span class="sub">{{ String(t.key_hex).slice(0, 8) }} · {{ t.added_ms ? new Date(t.added_ms).toLocaleDateString() : '' }}</span>
+          </div>
+          <button class="ghost-btn" @click="forget(t.key_hex)">Снять</button>
+        </li>
+      </ul>
     </div>
   </div>
 </template>
 
 <script>
 import { listApplets, installAppletFromFile, openApplet } from '../features/applets.js';
+import { trustList, trustForget } from '../features/miniapp.js';
 
 export default {
   name: 'AppletsPanel',
@@ -61,6 +78,7 @@ export default {
   data() {
     return {
       applets: [],
+      trusted: [],
       loading: false,
       busy: false,
       pickedFile: null,
@@ -71,6 +89,7 @@ export default {
   },
   mounted() {
     this.refresh();
+    this.loadTrusted();
   },
   methods: {
     async refresh() {
@@ -108,6 +127,22 @@ export default {
         this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось установить');
       } finally {
         this.busy = false;
+      }
+    },
+    async loadTrusted() {
+      try {
+        this.trusted = await trustList();
+      } catch (e) {
+        // Доверие — вспомогательная функция: панель не должна падать из-за неё.
+        this.trusted = [];
+      }
+    },
+    async forget(keyHex) {
+      try {
+        await trustForget(keyHex);
+        await this.loadTrusted();
+      } catch (e) {
+        this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось снять доверие');
       }
     },
     async open(a) {

@@ -104,6 +104,27 @@ export async function parsePackage(text) {
   return { ...pkg, trust: trust.trust, fingerprint: trust.fingerprint };
 }
 
+/** Список доверенных авторов апплетов (ключ, метка, когда добавлен). */
+export async function trustList() {
+  return invoke('applets_trust_list');
+}
+
+/**
+ * Доверие автору — только по явному действию человека.
+ * Автоматически доверять «раз пакет пришёл в чате» нельзя: отправитель письма
+ * и автор подписи — разные сущности.
+ */
+export async function trustAdd(keyHex, label) {
+  if (!keyHex) throw new Error('нет ключа автора');
+  return invoke('applets_trust_add', { keyHex, label: label || '' });
+}
+
+/** Снять доверие. Возвращает true, если запись была. */
+export async function trustForget(keyHex) {
+  if (!keyHex) throw new Error('нет ключа автора');
+  return invoke('applets_trust_forget', { keyHex });
+}
+
 /** Отпечаток ключа подписи этого устройства (для настроек и карточек). */
 export async function signingFingerprint() {
   return invoke('applets_signing_fingerprint');
