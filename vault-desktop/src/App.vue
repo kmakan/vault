@@ -122,6 +122,7 @@
             <Icon name="user-plus" :size="22" gradient cls="group-create-icon" />
           </button>
           <button :title="t('nav_channels') || 'Каналы'" @click="showChannelPanel = true"><Icon name="megaphone" :size="20" /></button>
+          <button title="Мини-приложения" @click="showAppletsPanel = true"><Icon name="square" :size="20" /></button>
           <button :title="t('nav_add_contact')" @click="showQRCode = true"><Icon name="link" :size="20" /></button>
           <button :title="t('nav_keys')" @click="showKeyManager = true"><Icon name="key" :size="20" /></button>
           <button :title="t('cipher_title')" @click="showCipher = true"><Icon name="shield" :size="20" /></button>
@@ -824,6 +825,12 @@
     </div>
     <!-- CHANNELS panel (M2): единая точка входа вместо двух кнопок в шапке
          (7 кнопок не влезали в 320px сайдбар и залезали за край). -->
+    <AppletsPanel
+      v-if="showAppletsPanel"
+      :chatId="activeChat || 'local'"
+      @close="showAppletsPanel = false"
+    />
+
     <div v-if="showChannelPanel" class="modal-overlay" @click.self="showChannelPanel = false">
       <div class="modal-card">
         <div class="modal-header">
@@ -948,6 +955,7 @@ import SettingsPage from './components/SettingsPage.vue';
 import CallOverlay from './components/CallOverlay.vue';
 import EmailSettings from './components/EmailSettings.vue';
 import KeyManager from './components/KeyManager.vue';
+import AppletsPanel from './components/AppletsPanel.vue';
 import LanguageSelector from './components/LanguageSelector.vue';
 import UserAvatar from './components/UserAvatar.vue';
 import GroupSettings from './components/GroupSettings.vue';
@@ -1091,6 +1099,7 @@ export default {
     SettingsPage,
     EmailSettings,
     KeyManager,
+    AppletsPanel,
     LanguageSelector,
     UserAvatar,
     GroupSettings,
@@ -1622,6 +1631,7 @@ export default {
     mailProvider: { get() { return uiStore.getFormField('mailProvider'); }, set(v) { uiStore.setFormField('mailProvider', v); } },
     // UI toggle flagsinj в uiStore.modalFlags (J.5b):
     showChannelPanel: { get() { return uiStore.getModal('showChannelPanel'); }, set(v) { uiStore.setModal('showChannelPanel', v); } },
+    showAppletsPanel: { get() { return uiStore.getModal('showAppletsPanel'); }, set(v) { uiStore.setModal('showAppletsPanel', v); } },
     showCreateChannel: { get() { return uiStore.getModal('showCreateChannel'); }, set(v) { uiStore.setModal('showCreateChannel', v); } },
     showJoinChannel: { get() { return uiStore.getModal('showJoinChannel'); }, set(v) { uiStore.setModal('showJoinChannel', v); } },
     postingChannel: { get() { return uiStore.getModal('postingChannel'); }, set(v) { uiStore.setModal('postingChannel', v); } },

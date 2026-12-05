@@ -1,0 +1,165 @@
+<template>
+  <div class="applets-overlay" @click.self="$emit('close')">
+    <div class="applets-panel">
+      <header class="applets-head">
+        <h2>Мини-приложения</h2>
+        <button class="close-x" @click="$emit('close')" title="Закрыть">✕</button>
+      </header>
+
+      <p class="hint">
+        Апплет открывается в отдельном окне без доступа к Vault и без интернета:
+        данные он получает только из чата. Пакет — ZIP с manifest.json, до 2 МиБ.
+      </p>
+
+      <div class="install-row">
+        <label class="file-label">
+          <input ref="fileInput" type="file" accept=".zip,application/zip" @change="onPick" />
+          <span>Выбрать .zip</span>
+        </label>
+        <span v-if="pickedName" class="picked">{{ pickedName }}</span>
+        <button class="primary" :disabled="!pickedFile || busy" @click="install">
+          {{ busy ? 'Устанавливаю…' : 'Установить' }}
+        </button>
+      </div>
+
+      <p v-if="error" class="msg error">{{ error }}</p>
+      <p v-if="ok" class="msg ok">{{ ok }}</p>
+
+      <div class="list-head">
+        <span>Установленные</span>
+        <button class="ghost" :disabled="loading" @click="refresh">Обновить</button>
+      </div>
+
+      <p v-if="loading" class="hint">Загружаю…</p>
+      <p v-else-if="!applets.length" class="hint">Пока ничего не установлено.</p>
+      <ul v-else class="applet-list">
+        <li v-for="a in applets" :key="a.id">
+          <div class="meta">
+            <strong>{{ a.name }}</strong>
+            <span class="sub">{{ a.id }} · {{ a.version }}</span>
+          </div>
+          <button class="primary" @click="open(a)">Открыть</button>
+        </li>
+      </ul>
+    </div>
+  </div>
+</template>
+
+<script>
+import { listApplets, installAppletFromFile, openApplet } from '../features/applets.js';
+
+export default {
+  name: 'AppletsPanel',
+  props: {
+    // Чат, из которого открыта панель: апплет привязывается к нему для моста.
+    chatId: { type: String, default: 'local' },
+  },
+  emits: ['close'],
+  data() {
+    return {
+      applets: [],
+      loading: false,
+      busy: false,
+      pickedFile: null,
+      pickedName: '',
+      error: '',
+      ok: '',
+    };
+  },
+  mounted() {
+    this.refresh();
+  },
+  methods: {
+    async refresh() {
+      this.loading = true;
+      this.error = '';
+      try {
+        this.applets = await listApplets();
+      } catch (e) {
+        this.error = 'Не удалось получить список: ' + (e?.message || e);
+      } finally {
+        this.loading = false;
+      }
+    },
+    onPick(evt) {
+      const f = evt.target.files && evt.target.files[0];
+      this.pickedFile = f || null;
+      this.pickedName = f ? f.name : '';
+      this.error = '';
+      this.ok = '';
+    },
+    async install() {
+      if (!this.pickedFile) return;
+      this.busy = true;
+      this.error = '';
+      this.ok = '';
+      try {
+        const m = await installAppletFromFile(this.pickedFile);
+        this.ok = `Установлено: ${m.name} ${m.version}`;
+        this.pickedFile = null;
+        this.pickedName = '';
+        if (this.$refs.fileInput) this.$refs.fileInput.value = '';
+        await this.refresh();
+      } catch (e) {
+        // Rust отдаёт текст отказа как строку — показываем его как есть.
+        this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось установить');
+      } finally {
+        this.busy = false;
+      }
+    },
+    async open(a) {
+      this.error = '';
+      try {
+        await openApplet(a.id, this.chatId);
+      } catch (e) {
+        this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось открыть');
+      }
+    },
+  },
+};
+</script>
+
+<style scoped>
+.applets-overlay {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55);
+  display: flex; align-items: center; justify-content: center; z-index: 60;
+}
+.applets-panel {
+  width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto;
+  background: var(--bg-secondary, #1b1f26); color: var(--text-primary, #e7e9ee);
+  border: 1px solid var(--border-color, #2b303a); border-radius: 12px; padding: 18px;
+}
+.applets-head { display: flex; align-items: center; justify-content: space-between; }
+.applets-head h2 { margin: 0; font-size: 17px; }
+.close-x { background: none; border: 0; color: inherit; font-size: 16px; cursor: pointer; opacity: .7; }
+.close-x:hover { opacity: 1; }
+.hint { color: #8b93a1; font-size: 12px; line-height: 1.4; margin: 8px 0 14px; }
+.install-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.file-label { position: relative; overflow: hidden; display: inline-block; }
+.file-label input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-label span {
+  display: inline-block; padding: 8px 12px; border-radius: 8px;
+  border: 1px solid var(--border-color, #2b303a); font-size: 13px; cursor: pointer;
+}
+.picked { font-size: 12px; color: #8b93a1; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.primary {
+  padding: 8px 14px; border: 0; border-radius: 8px; background: #3d6cf0; color: #fff;
+  font-size: 13px; cursor: pointer;
+}
+button.primary:disabled { background: #2b3548; opacity: .5; cursor: default; }
+button.ghost { background: none; border: 0; color: #7f8ba3; font-size: 12px; cursor: pointer; }
+.msg { font-size: 13px; margin: 10px 0 0; }
+.msg.error { color: #f2777a; }
+.msg.ok { color: #86c58b; }
+.list-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 18px 0 8px; font-size: 12px; color: #8b93a1; text-transform: uppercase; letter-spacing: .04em;
+}
+.applet-list { list-style: none; margin: 0; padding: 0; }
+.applet-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 0; border-top: 1px solid var(--border-color, #2b303a);
+}
+.applet-list .meta { display: flex; flex-direction: column; }
+.applet-list .sub { font-size: 11px; color: #8b93a1; }
+</style>
