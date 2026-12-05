@@ -45,6 +45,14 @@ pub struct CatalogEntry {
     /// Необязательное описание для списка.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Цена в копейках, если апплет платный (M3.5). `None` и `0` — бесплатно.
+    ///
+    /// Поле под подписью каталога: подмена цены на зеркале иначе стала бы
+    /// способом обмануть покупателя. `skip_serializing_if` обязателен — без
+    /// него у бесплатных записей появилось бы поле, и подпись уже
+    /// опубликованного каталога перестала бы сходиться.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price: Option<u64>,
 }
 
 /// Подписанный каталог.
@@ -110,6 +118,20 @@ pub fn validate_entry(e: &CatalogEntry) -> Result<(), String> {
     if let Some(d) = &e.description {
         if d.chars().count() > 200 {
             return Err("описание длиннее 200 символов".to_string());
+        }
+    }
+    // Цена: либо бесплатно, либо в разумных пределах. Тот же предел, что у
+    // манифеста, — иначе каталог мог бы обещать сумму, которую пакет не
+    // подтверждает.
+    if let Some(price) = e.price {
+        if price != 0 && price < 100 {
+            return Err(format!("цена {price} копеек: минимум 1 ₽ (100 копеек)"));
+        }
+        if price > crate::vault::applet_receipts::MAX_RECEIPT_PRICE_KOPECKS {
+            return Err(format!(
+                "цена {price} копеек больше предела {} — проверьте единицы",
+                crate::vault::applet_receipts::MAX_RECEIPT_PRICE_KOPECKS
+            ));
         }
     }
     Ok(())
@@ -206,7 +228,36 @@ mod tests {
             sha256: "a".repeat(64),
             size: 3184,
             description: None,
+            price: None,
         }
+    }
+
+    #[test]
+    fn price_is_validated_and_stays_under_signature() {
+        let key = SigningKey::from_bytes(&[3u8; 32]);
+        let mut e = entry("vault.polls", "1.0.0");
+        e.price = Some(19_900);
+        let catalog = sign(&[e.clone()], &key);
+        // Подпись покрывает цену: правка цены ломает проверку.
+        let mut tampered = catalog.clone();
+        tampered.entries[0].price = Some(100);
+        assert!(
+            verify_catalog_signature(&tampered).is_err(),
+            "подмена цены должна ломать подпись каталога"
+        );
+    }
+
+    #[test]
+    fn price_bounds_are_enforced_in_catalog() {
+        let mut e = entry("vault.polls", "1.0.0");
+        e.price = Some(50);
+        assert!(validate_entry(&e).is_err(), "меньше рубля — ошибка единиц");
+        e.price = Some(0);
+        assert!(validate_entry(&e).is_ok(), "ноль — бесплатно");
+        e.price = Some(1_000_001);
+        assert!(validate_entry(&e).is_err(), "свыше предела — ошибка единиц");
+        e.price = None;
+        assert!(validate_entry(&e).is_ok(), "отсутствие поля — бесплатно");
     }
 
     fn sign(entries: &[CatalogEntry], key: &SigningKey) -> Catalog {
