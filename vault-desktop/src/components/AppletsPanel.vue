@@ -86,7 +86,9 @@
         <li v-for="e in catalogEntries" :key="e.id + e.version">
           <div class="meta">
             <strong>{{ e.name }}</strong>
-            <span class="sub">{{ e.id }} · {{ e.version }} · {{ Math.round(e.size / 1024) }} КБ</span>
+            <span class="sub">
+              {{ e.id }} · {{ e.version }} · {{ Math.round(e.size / 1024) }} КБ · {{ priceLabel(e) }}
+            </span>
           </div>
           <button class="primary" @click="installFromCatalog(e)">Установить</button>
         </li>
@@ -197,6 +199,17 @@ export default {
         }
       }
       this.permStatus = next;
+    },
+    /** Цена записи каталога: каталог присылает копейки, человек читает рубли. */
+    priceLabel(entry) {
+      const kopecks = Number(entry && entry.price);
+      if (!Number.isFinite(kopecks) || kopecks <= 0) return 'бесплатно';
+      const rubles = kopecks / 100;
+      // Копейки показываем только если они есть: «199 ₽», но «199,50 ₽».
+      const text = Number.isInteger(rubles)
+        ? rubles.toLocaleString('ru-RU')
+        : rubles.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `${text} ₽`;
     },
     permissionLabel(key) {
       return permissionLabelOf(key);

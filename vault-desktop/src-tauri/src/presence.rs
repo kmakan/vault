@@ -40,7 +40,7 @@ pub type PresenceStore = HashMap<String, Vec<PresenceHeartbeat>>;
 /// Load full presence ledger.
 pub fn load_presence() -> Result<PresenceStore> {
     let path = get_path()?;
-    if !path.exists() {
+    if path.is_dir() {
         return Ok(HashMap::new());
     }
     let data = fs::read_to_string(&path).map_err(|e| anyhow!("read presence: {}", e))?;
