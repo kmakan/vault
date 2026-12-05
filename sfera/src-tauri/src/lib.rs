@@ -259,6 +259,10 @@ fn dispatch<R: tauri::Runtime>(invoke: tauri::ipc::Invoke<R>) -> bool {
     }
 }
 
+/// Точка входа приложения: на мобильных её вызывает системный рантайм через
+/// сгенерированный JNI-символ, поэтому атрибут обязан стоять именно здесь —
+/// на `run()`, а не на соседней функции.
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     register_media_scheme(tauri::Builder::default())
         .setup(|app| {

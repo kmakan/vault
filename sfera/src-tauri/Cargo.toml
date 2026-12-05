@@ -34,6 +34,9 @@ vault-client = { path = "../../vault-client" }
 tokio = { version = "1", features = ["rt", "time"] }
 lettre = { version = "0.11", features = ["tokio1", "tokio1-native-tls"] }
 native-tls = "0.2"
+# Android: openssl-sys не находит системный OpenSSL при кросс-компиляции —
+# собираем openssl из исходников (vendored) для android-таргета.
+openssl = { version = "0.10", features = ["vendored"] }
 mailparse = "0.16"
 social-delivery = { path = "../crates/social-delivery" }
 rand = "0.8"
