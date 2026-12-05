@@ -241,6 +241,13 @@ pub struct PackagePayload {
     /// Message-ID data-письма (только для DoD).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dod: Option<String>,
+    /// Подпись Ed25519 над (id, version, sha256), base64.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sig: Option<String>,
+    /// Открытый ключ подписи автора, hex. Едет вместе с подписью: без ключа
+    /// подпись проверить нечем, а «доверять на слово» — не проверка.
+    #[serde(rename = "pub", skip_serializing_if = "Option::is_none")]
+    pub pub_key: Option<String>,
 }
 
 impl PackagePayload {
@@ -262,9 +269,29 @@ pub fn build_package(
     data_b64: Option<&str>,
     dod: Option<&str>,
 ) -> Result<String, String> {
+    build_package_signed(meta, name, mime, data_b64, dod, None)
+}
+
+/// Собирает тело конверта с подписью автора.
+///
+/// Подпись и ключ принимаются готовыми: приватный ключ живёт на устройстве
+/// (`~/.vault/keys/applet_signing.json`), а ядро остаётся без секретов.
+pub fn build_package_signed(
+    meta: &MiniAppMeta,
+    name: &str,
+    mime: &str,
+    data_b64: Option<&str>,
+    dod: Option<&str>,
+    signature: Option<(&str, &str)>,
+) -> Result<String, String> {
     validate_meta(meta)?;
     if name.trim().is_empty() || name.len() > 128 {
         return Err("имя файла: пустое или длиннее 128 символов".to_string());
+    }
+    // Подпись проверяем сразу: отправитель не должен собрать конверт, который
+    // получатель обязан отклонить.
+    if let Some((pub_hex, sig_b64)) = signature {
+        verify_signature(pub_hex, sig_b64, &meta.id, &meta.version, &meta.sha256)?;
     }
     let payload = PackagePayload {
         vault_miniapp: 1,
@@ -278,6 +305,8 @@ pub fn build_package(
         size: meta.size,
         data: data_b64.map(|s| s.to_string()),
         dod: dod.map(|s| s.to_string()),
+        sig: signature.map(|(_, s)| s.to_string()),
+        pub_key: signature.map(|(p, _)| p.to_string()),
     };
     let text = serde_json::to_string(&payload).map_err(|e| format!("не собрать пакет: {e}"))?;
     if text.len() > MAX_PAYLOAD_B64 {
@@ -328,6 +357,20 @@ pub fn parse_package(text: &str) -> Result<PackagePayload, String> {
     if payload.name.trim().is_empty() || payload.name.contains('/') || payload.name.contains('\\') {
         return Err("имя файла недопустимо".to_string());
     }
+    // Подпись: либо её нет, либо она сходится. Одна половина без другой —
+    // это повреждённый или подделанный конверт, а не «почти подписано».
+    match (&payload.sig, &payload.pub_key) {
+        (Some(sig), Some(pub_hex)) => verify_signature(
+            pub_hex,
+            sig,
+            &payload.meta.id,
+            &payload.meta.version,
+            &payload.meta.sha256,
+        )?,
+        (None, None) => {}
+        (Some(_), None) => return Err("есть подпись, но нет ключа автора".to_string()),
+        (None, Some(_)) => return Err("есть ключ автора, но нет подписи".to_string()),
+    }
     match (&payload.data, &payload.dod) {
         (Some(b64), _) => {
             let bytes = base64::engine::general_purpose::STANDARD
@@ -344,6 +387,194 @@ pub fn parse_package(text: &str) -> Result<PackagePayload, String> {
         _ => return Err("пакет пуст: нет ни данных, ни ссылки на data-письмо".to_string()),
     }
     Ok(payload)
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Подпись пакета (Ed25519)
+//
+// Отпечаток внутри пакета сам себя не подтверждает: он доказывает только, что
+// архив не побился в пути. Авторство доказывает подпись. Правило простое:
+// если подпись ЕСТЬ, она обязана сойтись — «подпись не сошлась, но поверим» не
+// существует. Если подписи нет, пакет помечается как неподписанный, и это
+// видно пользователю до установки.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Домен подписи: отделяет подпись апплета от подписей каналов и сообщений.
+pub const SIG_DOMAIN: &str = "vault-applet-v1";
+
+/// Канонический вход подписи. Поля идут в фиксированном порядке через перевод
+/// строки — id/version/sha256 ограничены алфавитом без переводов строк, поэтому
+/// склейка полей неоднозначной быть не может.
+pub fn signing_input(id: &str, version: &str, sha256: &str) -> String {
+    format!("{SIG_DOMAIN}\n{id}\n{version}\n{sha256}")
+}
+
+/// Кому доверяем: своя подпись, чужая известная, чужая неизвестная или подписи нет.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AppletTrust {
+    /// Подпись сделана ключом этого устройства.
+    SelfSigned,
+    /// Подпись сделана ключом, который уже сохранён как доверенный.
+    SignedKnown,
+    /// Подпись корректна, но ключ незнаком — показываем отпечаток и предупреждаем.
+    SignedUnknown,
+    /// Подписи нет: целостность подтверждена только отпечатком внутри пакета.
+    Unsigned,
+}
+
+/// Проверяет подпись пакета. Ошибка — это отказ, а не «продолжим без проверки».
+pub fn verify_signature(
+    pub_hex: &str,
+    sig_b64: &str,
+    id: &str,
+    version: &str,
+    sha256: &str,
+) -> Result<(), String> {
+    if pub_hex.len() != 64 || !pub_hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("открытый ключ подписи: ожидаются 64 hex-символа".to_string());
+    }
+    let pub_bytes = hex::decode(pub_hex).map_err(|e| format!("ключ подписи не декодируется: {e}"))?;
+    let arr: [u8; 32] = pub_bytes
+        .as_slice()
+        .try_into()
+        .map_err(|_| "ключ подписи неверной длины".to_string())?;
+    let verifying = ed25519_dalek::VerifyingKey::from_bytes(&arr)
+        .map_err(|e| format!("ключ подписи невалиден: {e}"))?;
+
+    let sig_bytes = base64::engine::general_purpose::STANDARD
+        .decode(sig_b64.as_bytes())
+        .map_err(|e| format!("подпись не декодируется: {e}"))?;
+    let sig_arr: [u8; 64] = sig_bytes
+        .as_slice()
+        .try_into()
+        .map_err(|_| "подпись неверной длины".to_string())?;
+    let signature = ed25519_dalek::Signature::from_bytes(&sig_arr);
+
+    use ed25519_dalek::Verifier;
+    verifying
+        .verify(signing_input(id, version, sha256).as_bytes(), &signature)
+        .map_err(|_| "подпись не совпадает с содержимым пакета".to_string())
+}
+
+/// Классифицирует доверие к пакету.
+///
+/// `local_pub` — открытый ключ этого устройства (hex), `known` — ключи, которым
+/// пользователь уже доверяет. Если подписи нет — это не ошибка, но и не доверие.
+pub fn classify_trust(payload: &PackagePayload, local_pub: Option<&str>, known: &[String]) -> AppletTrust {
+    match (&payload.pub_key, &payload.sig) {
+        (Some(pub_hex), Some(_)) => {
+            if local_pub.map(|l| l.eq_ignore_ascii_case(pub_hex)).unwrap_or(false) {
+                AppletTrust::SelfSigned
+            } else if known.iter().any(|k| k.eq_ignore_ascii_case(pub_hex)) {
+                AppletTrust::SignedKnown
+            } else {
+                AppletTrust::SignedUnknown
+            }
+        }
+        _ => AppletTrust::Unsigned,
+    }
+}
+
+/// Короткий отпечаток ключа для показа человеку: первые 8 hex — как у ключей каналов.
+pub fn key_fingerprint(pub_hex: &str) -> String {
+    pub_hex.chars().take(8).collect::<String>().to_lowercase()
+}
+
+#[cfg(test)]
+mod signature_tests {
+    use super::*;
+    use ed25519_dalek::{Signer, SigningKey};
+
+    fn key(seed: u8) -> SigningKey {
+        SigningKey::from_bytes(&[seed; 32])
+    }
+
+    fn pub_hex(k: &SigningKey) -> String {
+        hex::encode(k.verifying_key().to_bytes())
+    }
+
+    fn sig_b64(k: &SigningKey, id: &str, version: &str, sha: &str) -> String {
+        let sig = k.sign(signing_input(id, version, sha).as_bytes());
+        base64::engine::general_purpose::STANDARD.encode(sig.to_bytes())
+    }
+
+    #[test]
+    fn valid_signature_passes() {
+        let k = key(7);
+        let sha = "a".repeat(64);
+        let sig = sig_b64(&k, "vault.polls", "1.0.0", &sha);
+        assert!(verify_signature(&pub_hex(&k), &sig, "vault.polls", "1.0.0", &sha).is_ok());
+    }
+
+    #[test]
+    fn signature_bound_to_version() {
+        let k = key(7);
+        let sha = "a".repeat(64);
+        let sig = sig_b64(&k, "vault.polls", "1.0.0", &sha);
+        let err = verify_signature(&pub_hex(&k), &sig, "vault.polls", "1.0.1", &sha).unwrap_err();
+        assert!(err.contains("подпись"), "получили: {err}");
+    }
+
+    #[test]
+    fn signature_bound_to_digest() {
+        let k = key(7);
+        let sig = sig_b64(&k, "vault.polls", "1.0.0", &"a".repeat(64));
+        let err = verify_signature(&pub_hex(&k), &sig, "vault.polls", "1.0.0", &"b".repeat(64))
+            .unwrap_err();
+        assert!(err.contains("подпись"), "получили: {err}");
+    }
+
+    #[test]
+    fn foreign_key_is_rejected() {
+        let signer = key(7);
+        let other = key(9);
+        let sha = "c".repeat(64);
+        let sig = sig_b64(&signer, "vault.polls", "1.0.0", &sha);
+        assert!(verify_signature(&pub_hex(&other), &sig, "vault.polls", "1.0.0", &sha).is_err());
+    }
+
+    #[test]
+    fn malformed_key_and_signature_are_rejected() {
+        let sha = "d".repeat(64);
+        assert!(verify_signature("zz", "AAAA", "vault.polls", "1.0.0", &sha).is_err());
+        assert!(verify_signature(&"a".repeat(64), "not-base64!!", "vault.polls", "1.0.0", &sha).is_err());
+        assert!(verify_signature(&"a".repeat(64), "AAAA", "vault.polls", "1.0.0", &sha).is_err());
+    }
+
+    #[test]
+    fn trust_classification() {
+        let k = key(3);
+        let pubk = pub_hex(&k);
+        let mut payload = PackagePayload {
+            vault_miniapp: 1,
+            meta: MiniAppMeta {
+                id: "vault.polls".into(),
+                name: "Голосовалка".into(),
+                version: "1.0.0".into(),
+                entry: "index.html".into(),
+                sha256: "a".repeat(64),
+                size: 10,
+            },
+            name: "polls.zip".into(),
+            mime: "application/zip".into(),
+            size: 10,
+            data: None,
+            dod: Some("<mid@x>".into()),
+            sig: Some("sig".into()),
+            pub_key: Some(pubk.clone()),
+        };
+        assert_eq!(classify_trust(&payload, Some(&pubk), &[]), AppletTrust::SelfSigned);
+        assert_eq!(classify_trust(&payload, None, &[pubk.clone()]), AppletTrust::SignedKnown);
+        assert_eq!(
+            classify_trust(&payload, None, &[]),
+            AppletTrust::SignedUnknown,
+            "незнакомый ключ — это не доверие"
+        );
+        payload.sig = None;
+        assert_eq!(classify_trust(&payload, Some(&pubk), &[]), AppletTrust::Unsigned);
+        assert_eq!(key_fingerprint(&pubk).len(), 8);
+    }
 }
 
 #[cfg(test)]
@@ -410,6 +641,35 @@ mod payload_tests {
         // Меняем данные, оставляя отпечаток прежним.
         let tampered = text.replace(&b64, &base64::engine::general_purpose::STANDARD.encode(b"other"));
         assert!(parse_package(&tampered).is_err(), "подмена данных должна ловиться");
+    }
+
+    #[test]
+    fn signed_package_roundtrip_and_rejection() {
+        use ed25519_dalek::{Signer, SigningKey};
+        let k = SigningKey::from_bytes(&[5u8; 32]);
+        let pub_hex = hex::encode(k.verifying_key().to_bytes());
+        let (meta, b64, name) = fixture();
+        let sig = base64::engine::general_purpose::STANDARD.encode(
+            k.sign(signing_input(&meta.id, &meta.version, &meta.sha256).as_bytes())
+                .to_bytes(),
+        );
+
+        // Собранный подписанный пакет разбирается и сохраняет подпись.
+        let text = build_package_signed(&meta, &name, "application/zip", Some(&b64), None, Some((&pub_hex, &sig)))
+            .expect("подписанный пакет должен собираться");
+        let back = parse_package(&text).expect("и разбираться");
+        assert_eq!(back.pub_key.as_deref(), Some(pub_hex.as_str()));
+        assert!(back.sig.is_some());
+
+        // Чужая подпись не проходит: конверт отклоняется, а не «принимается без проверки».
+        let other = SigningKey::from_bytes(&[6u8; 32]);
+        let other_pub = hex::encode(other.verifying_key().to_bytes());
+        let broken = text.replace(&pub_hex, &other_pub);
+        assert!(parse_package(&broken).is_err(), "чужая подпись должна отклоняться");
+
+        // Половина подписи — тоже отказ.
+        let no_pub = text.replace(&format!(",\"pub\":\"{pub_hex}\"") , "");
+        assert!(parse_package(&no_pub).is_err(), "подпись без ключа недопустима");
     }
 
     #[test]

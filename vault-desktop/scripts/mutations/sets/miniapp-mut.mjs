@@ -66,5 +66,20 @@ export default {
       pattern: '    await d.sendMessage(d.activeChat, wire);',
       replacement: "    await d.sendMessage('', wire);",
     },
+    {
+      name: 'пакет отправляется без подписи',
+      pattern: '    buildPackageSigned(meta, {',
+      replacement: '    buildPackage(meta, {',
+    },
+    {
+      name: 'при отказе вердикта доверия пакет считается своим (доверенным)',
+      pattern: "    trust = { trust: 'unsigned', fingerprint: '' };",
+      replacement: "    trust = { trust: 'self', fingerprint: '' };",
+    },
+    {
+      name: 'вердикт доверия не запрашивается вовсе',
+      pattern: "    trust = await invoke('vault_miniapp_trust', {",
+      replacement: "    trust = await Promise.resolve({ trust: 'self', fingerprint: '' }); void ({",
+    },
   ],
 };

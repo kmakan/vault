@@ -32,6 +32,7 @@ pub(crate) fn env_test_guard() -> std::sync::MutexGuard<'static, ()> {
     ENV_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+mod applet_signing;
 mod applets;
 mod applets_host;
 mod audio;
@@ -2728,6 +2729,9 @@ pub fn run() {
             vault_bridge::vault_miniapp_parse_meta,
             vault_bridge::vault_miniapp_build_package,
             vault_bridge::vault_miniapp_parse_package,
+            vault_bridge::vault_miniapp_build_package_signed,
+            vault_bridge::vault_miniapp_trust,
+            vault_bridge::applets_signing_fingerprint,
             vault_bridge::vault_miniapp_sha256,
             vault_bridge::vault_miniapp_build_state,
             vault_bridge::vault_miniapp_build_state_envelope,

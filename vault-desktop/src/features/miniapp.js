@@ -68,9 +68,45 @@ export async function buildPackage(meta, { name, mime, dataB64, dod } = {}) {
   });
 }
 
-/** Разбирает тело конверта `miniapp` (проверка размера и отпечатка — в ядре). */
+/**
+ * Собирает ПОДПИСАННЫЙ пакет. Подпись ставит Rust ключом этого устройства
+ * (~/.vault/keys/applet_signing.json); наружу уходят только открытый ключ и
+ * подпись. Подпись проверяется ядром ещё при сборке — конверт, который
+ * получатель обязан отклонить, просто не соберётся.
+ */
+export async function buildPackageSigned(meta, { name, mime, dataB64 } = {}) {
+  return invoke('vault_miniapp_build_package_signed', {
+    metaJson: JSON.stringify(meta),
+    name: name || `applet-${meta.id}-${meta.version}.zip`,
+    mime: mime || 'application/zip',
+    dataB64: dataB64 || null,
+  });
+}
+
+/**
+ * Разбирает тело конверта `miniapp`: размер и отпечаток сверяет ядро, подпись —
+ * тоже. Здесь же запрашиваем вердикт доверия, чтобы карточка показала человеку,
+ * проверен ли автор.
+ */
 export async function parsePackage(text) {
-  return invoke('vault_miniapp_parse_package', { text });
+  const pkg = await invoke('vault_miniapp_parse_package', { text });
+  let trust = { trust: 'unsigned', fingerprint: '' };
+  try {
+    trust = await invoke('vault_miniapp_trust', {
+      payloadJson: JSON.stringify(pkg),
+      knownKeys: [],
+    });
+  } catch (e) {
+    // Без вердикта доверия пакет не «доверенный по умолчанию»: помечаем как
+    // неподписанный, а не скрываем проблему.
+    trust = { trust: 'unsigned', fingerprint: '' };
+  }
+  return { ...pkg, trust: trust.trust, fingerprint: trust.fingerprint };
+}
+
+/** Отпечаток ключа подписи этого устройства (для настроек и карточек). */
+export async function signingFingerprint() {
+  return invoke('applets_signing_fingerprint');
 }
 
 /**
@@ -99,11 +135,10 @@ export async function exportPackageFile(id, version) {
  */
 export function packagePayloadBuilder(meta) {
   return async ({ base64 }) =>
-    buildPackage(meta, {
+    buildPackageSigned(meta, {
       name: `${meta.id}-${meta.version}.zip`,
       mime: 'application/zip',
       dataB64: base64,
-      dod: null,
     });
 }
 

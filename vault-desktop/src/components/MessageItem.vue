@@ -46,6 +46,7 @@
           <span class="miniapp-ver">v{{ msg.miniapp.meta.version }}</span>
         </div>
         <div class="miniapp-sub">{{ msg.miniapp.meta.id }} · {{ miniappSize(msg.miniapp.size) }}</div>
+        <div class="miniapp-trust" :class="'trust-' + miniappTrust(msg).kind">{{ miniappTrust(msg).text }}</div>
         <div class="miniapp-actions">
           <button v-if="msg.miniapp.data" class="miniapp-btn" @click.stop="$emit('miniapp-install', msg)">Установить</button>
           <span v-else class="miniapp-sub">данные — отдельным письмом</span>
@@ -215,6 +216,21 @@ defineProps({
   pollLeadLabel: { type: Function, required: true },
 })
 
+/**
+ * Подпись автора в человеческом виде. Правило: непроверенный автор — это не
+ * «наверное нормально», а явное предупреждение до установки.
+ */
+function miniappTrust(msg) {
+  const t = (msg && msg.miniapp && msg.miniapp.trust) || 'unsigned';
+  const fp = (msg && msg.miniapp && msg.miniapp.fingerprint) || '';
+  switch (t) {
+    case 'self': return { kind: 'ok', text: 'подписано вами' };
+    case 'known': return { kind: 'ok', text: `подписано · ${fp}` };
+    case 'unknown': return { kind: 'warn', text: `автор не проверен · ${fp}` };
+    default: return { kind: 'warn', text: 'без подписи — автор не подтверждён' };
+  }
+}
+
 /** Размер пакета для карточки: «3.1 КБ» вместо голых байт. */
 function miniappSize(bytes) {
   const n = Number(bytes) || 0;
@@ -245,6 +261,9 @@ defineEmits([
 .miniapp-name { font-weight: 600; }
 .miniapp-ver { font-size: 11px; opacity: 0.6; }
 .miniapp-sub { font-size: 11px; opacity: 0.6; margin-top: 2px; }
+.miniapp-trust { font-size: 11px; margin-top: 4px; }
+.miniapp-trust.trust-ok { color: #86c58b; }
+.miniapp-trust.trust-warn { color: #e0c26a; }
 .miniapp-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .miniapp-btn {
   border: 0; border-radius: 7px; padding: 5px 10px;

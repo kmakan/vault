@@ -15,6 +15,8 @@ mkdirSync(MOCKS, { recursive: true });
 writeFileSync(
   path.join(MOCKS, 'core-mock.mjs'),
   `export const calls = [];
+export let failTrust = false;
+export function setTrustFail(v) { failTrust = !!v; }
 export async function invoke(cmd, args) {
   calls.push({ cmd, args });
   if (cmd === 'applets_meta_of_zip') {
@@ -35,6 +37,14 @@ export async function invoke(cmd, args) {
   if (cmd === 'vault_miniapp_sha256') return 'b'.repeat(64);
   if (cmd === 'applets_export_zip') return Buffer.from([80, 75, 3, 4, 9]).toString('base64');
   if (cmd === 'vault_miniapp_build_package') return '{"vault_miniapp":1}';
+  if (cmd === 'vault_miniapp_build_package_signed') return '{"vault_miniapp":1,"sig":"S","pub":"P"}';
+  if (cmd === 'vault_miniapp_trust') {
+    if (failTrust) throw new Error('trust bridge down');
+    return { trust: 'self', fingerprint: 'abcd1234' };
+  }
+  if (cmd === 'vault_miniapp_parse_package') {
+    return { vault_miniapp: 1, meta: { id: 'vault.polls', version: '1.0.0' }, name: 'p.zip', mime: 'application/zip', size: 10, data: 'AAAA' };
+  }
   return { applet_id: 'vault.polls', rev: 2 };
 }
 `,
@@ -151,10 +161,13 @@ const builder = M.packagePayloadBuilder({ id: 'vault.polls', version: '1.0.0' })
 await builder({ base64: 'AAAA', useDod: false, dodMid: '' });
 ok(
   'payloadBuilder: данные едут в конверте',
-  core.calls[0]?.cmd === 'vault_miniapp_build_package' &&
-    core.calls[0]?.args?.dataB64 === 'AAAA' &&
-    core.calls[0]?.args?.dod === null,
+  core.calls[0]?.args?.dataB64 === 'AAAA',
   JSON.stringify(core.calls[0] || {}),
+);
+ok(
+  'payloadBuilder подписывает пакет (не просто собирает)',
+  core.calls[0]?.cmd === 'vault_miniapp_build_package_signed',
+  String(core.calls[0]?.cmd),
 );
 
 core.calls.length = 0;
@@ -162,7 +175,7 @@ const dodBuilder = M.packagePayloadBuilder({ id: 'vault.polls', version: '1.0.0'
 await dodBuilder({ base64: 'AAAA', useDod: true, dodMid: '<mid@x>' });
 ok(
   'payloadBuilder: для апплета данные едут всегда (DoD не применяется)',
-  core.calls[0]?.args?.dataB64 === 'AAAA' && core.calls[0]?.args?.dod === null,
+  core.calls[0]?.args?.dataB64 === 'AAAA' && core.calls[0]?.args?.dod === undefined,
   JSON.stringify(core.calls[0] || {}),
 );
 
@@ -256,6 +269,19 @@ M.resetAppliedRevs();
 const boom = () => { throw new Error('окно закрыто'); };
 ok('ошибка доставки не мешает применить', await M.applyIncomingState({ applet_id: 'vault.polls', rev: 1, state: {} }, boom));
 ok('состояние без applet_id игнорируется', !(await M.applyIncomingState({ rev: 1 }, null)));
+
+// ── подпись и доверие ────────────────────────────────────────────────
+core.calls.length = 0;
+const parsed = await M.parsePackage('{"vault_miniapp":1}');
+ok('parsePackage зовёт разбор в ядре', core.calls[0]?.cmd === 'vault_miniapp_parse_package');
+ok('parsePackage возвращает вердикт доверия', parsed.trust === 'self');
+ok('отпечаток автора доходит до карточки', parsed.fingerprint === 'abcd1234');
+
+// Если вердикт доверия недоступен — это НЕ «доверенный по умолчанию».
+core.setTrustFail(true);
+const parsed2 = await M.parsePackage('{"vault_miniapp":1}');
+core.setTrustFail(false);
+ok('без вердикта доверия пакет помечается как неподписанный', parsed2.trust === 'unsigned');
 
 // ── константы совпадают с ядром ───────────────────────────────────────
 ok('MINIAPP_TYPE = miniapp', M.MINIAPP_TYPE === 'miniapp');

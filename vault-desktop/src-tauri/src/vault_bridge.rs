@@ -615,6 +615,66 @@ pub fn vault_miniapp_build_package(
     )
 }
 
+/// Собирает ПОДПИСАННЫЙ пакет: подпись ставится ключом этого устройства.
+///
+/// Приватный ключ остаётся в `~/.vault/keys/applet_signing.json`; наружу уходят
+/// только открытый ключ и подпись, и они проверяются ядром при сборке.
+#[tauri::command]
+pub fn vault_miniapp_build_package_signed(
+    meta_json: String,
+    name: String,
+    mime: String,
+    data_b64: Option<String>,
+) -> Result<String, String> {
+    let meta: vault_client::vault::miniapp::MiniAppMeta = serde_json::from_str(&meta_json)
+        .map_err(|e| format!("метаданные не разбираются: {e}"))?;
+    let (pub_hex, sig) = crate::applet_signing::sign_package(&meta.id, &meta.version, &meta.sha256)
+        .map_err(|e| format!("не подписать пакет: {e}"))?;
+    vault_client::vault::miniapp::build_package_signed(
+        &meta,
+        &name,
+        &mime,
+        data_b64.as_deref(),
+        None,
+        Some((&pub_hex, &sig)),
+    )
+}
+
+/// Отпечаток ключа подписи этого устройства (hex, только открытый ключ).
+#[tauri::command]
+pub fn applets_signing_fingerprint() -> Result<String, String> {
+    let pub_hex = crate::applet_signing::public_hex().map_err(|e| e.to_string())?;
+    Ok(vault_client::vault::miniapp::key_fingerprint(&pub_hex))
+}
+
+/// Доверие к полученному пакету: self | known | unknown | unsigned.
+///
+/// Решение принимает ядро; UI только показывает его человеку. Незнакомый ключ —
+/// это не «плохо» и не «хорошо», это «автор не проверен», и так и показываем.
+#[tauri::command]
+pub fn vault_miniapp_trust(
+    payload_json: String,
+    known_keys: Vec<String>,
+) -> Result<serde_json::Value, String> {
+    use vault_client::vault::miniapp::AppletTrust;
+    let payload: vault_client::vault::miniapp::PackagePayload = serde_json::from_str(&payload_json)
+        .map_err(|e| format!("пакет не разбирается: {e}"))?;
+    let local = crate::applet_signing::public_hex().ok();
+    let trust = match vault_client::vault::miniapp::classify_trust(&payload, local.as_deref(), &known_keys) {
+        AppletTrust::SelfSigned => "self",
+        AppletTrust::SignedKnown => "known",
+        AppletTrust::SignedUnknown => "unknown",
+        AppletTrust::Unsigned => "unsigned",
+    };
+    // Отпечаток считает ядро — короткая форма того же ключа, что в подписи.
+    let fingerprint = payload
+        .pub_key
+        .as_deref()
+        .map(vault_client::vault::miniapp::key_fingerprint)
+        .unwrap_or_default();
+    Ok(serde_json::json!({ "trust": trust, "fingerprint": fingerprint }))
+}
+
 /// Разбирает тело конверта `miniapp`, проверяя размер и отпечаток.
 #[tauri::command]
 pub fn vault_miniapp_parse_package(text: String) -> Result<serde_json::Value, String> {
