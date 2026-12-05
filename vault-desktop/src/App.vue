@@ -3140,10 +3140,12 @@ export default {
   },
 
   async mounted() {
-    // Заголовок окна: применить выбор пользователя (или умолчание среды).
-    try {
-      this.windowDecorations = await SettingsUiFeature.loadWindowDecorations(this.windowDeps());
-    } catch (e) { /* окно без декораций — не повод ломать запуск */ }
+    // Заголовок окна применяем ОТДЕЛЬНО от запуска, без await.
+    //
+    // Было: await чтения kv и IPC прямо в начале mounted. На Android база и мост
+    // готовы не сразу, и запуск вставал до отрисовки — экран оставался чёрным.
+    // Настройка окна не стоит того, чтобы держать на ней весь старт приложения.
+    this.applyWindowDecorationsDetached();
     // M3.2: мост «апплет → чат». Подписка живёт всё время работы приложения,
     // даже если панель закрыта: апплет может быть открыт отдельным окном.
     this.initAppletBridge();
@@ -4164,6 +4166,14 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async mediaQuality() { return MsgStore.mediaQuality(); },
     // Центр-масштаб до maxSide по большей стороне, JPEG q. Возвращает dataURL.
     async onExperimentsCalls(on) { return SettingsUiFeature.onExperimentsCalls(this.settingsUiDeps, on); },
+    // Применение заголовка окна «в фоне»: ошибки только логируем.
+    applyWindowDecorationsDetached() {
+      setTimeout(() => {
+        SettingsUiFeature.loadWindowDecorations(this.windowDeps())
+          .then((on) => { this.windowDecorations = on; })
+          .catch(() => { /* не критично для запуска */ });
+      }, 0);
+    },
     // Заголовок окна: пользователь выбирает сам, выбор переживает перезапуск.
     async onWindowDecorations(on) {
       this.windowDecorations = await SettingsUiFeature.setWindowDecorations(this.windowDeps(), on);
