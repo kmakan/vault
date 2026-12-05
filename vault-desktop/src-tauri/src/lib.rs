@@ -46,6 +46,7 @@ mod applet_trust;
 mod applets;
 mod applets_host;
 mod applet_grants;
+mod applet_receipts_store;
 mod audio;
 mod channel_signing;
 mod channels;
@@ -2738,6 +2739,9 @@ fn applet_guarded_ipc() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
             applet_grants::applet_permissions_status,
             applet_grants::applet_permissions_grant,
             applet_grants::applet_permissions_revoke,
+            applet_receipts_store::applet_receipts_status,
+            applet_receipts_store::applet_receipts_add,
+            applet_receipts_store::applet_receipts_has,
             applets_host::applets_install,
             applets_host::applets_meta_of_zip,
             applets_host::applets_export_zip,
