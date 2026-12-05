@@ -161,8 +161,8 @@ core.calls.length = 0;
 const dodBuilder = M.packagePayloadBuilder({ id: 'vault.polls', version: '1.0.0' });
 await dodBuilder({ base64: 'AAAA', useDod: true, dodMid: '<mid@x>' });
 ok(
-  'payloadBuilder: при DoD данные не едут, едет ссылка',
-  core.calls[0]?.args?.dataB64 === null && core.calls[0]?.args?.dod === '<mid@x>',
+  'payloadBuilder: для апплета данные едут всегда (DoD не применяется)',
+  core.calls[0]?.args?.dataB64 === 'AAAA' && core.calls[0]?.args?.dod === null,
   JSON.stringify(core.calls[0] || {}),
 );
 

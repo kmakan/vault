@@ -89,16 +89,21 @@ export async function exportPackageFile(id, version) {
 
 /**
  * payloadBuilder для handleFileSelect: тело конверта `miniapp`.
- * Для крупных пакетов данные уезжают отдельным data-письмом (download-on-demand),
- * в конверте остаётся ссылка — как у обычных вложений.
+ *
+ * Данные ВСЕГДА едут в конверте, даже когда файл больше порога
+ * download-on-demand. Причина: без архива апплет не установить, а догрузка
+ * DoD-письма для апплетов не реализована — получатель видел бы карточку без
+ * кнопки. Пакет ограничен 2 МиБ (≈2.8 МиБ base64), это укладывается в лимиты
+ * вложений провайдеров. Если понадобится DoD и для апплетов, сначала нужен
+ * путь догрузки данных в карточке (задача t_ae78ac23).
  */
 export function packagePayloadBuilder(meta) {
-  return async ({ base64, useDod, dodMid }) =>
+  return async ({ base64 }) =>
     buildPackage(meta, {
       name: `${meta.id}-${meta.version}.zip`,
       mime: 'application/zip',
-      dataB64: useDod ? null : base64,
-      dod: useDod ? dodMid : null,
+      dataB64: base64,
+      dod: null,
     });
 }
 
