@@ -14,6 +14,10 @@ tauri-build = { version = "2", features = [] }
 # берём у заголовков (cc), а не описываем вручную в Rust.
 cc = "1"
 
+[dev-dependencies]
+# Тесты протокола applet:// — mock-приложение Tauri (без окна).
+tauri = { version = "2", features = ["test"] }
+
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png", "devtools"] }
 tauri-plugin-shell = "2"

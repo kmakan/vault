@@ -38,6 +38,14 @@ pub struct AppletsHostState {
 }
 
 fn root() -> Result<PathBuf, String> {
+    // Тестовый шов: тесты протокола направляют каталог во временную папку и
+    // не зависят от того, что установлено у пользователя в ~/.vault/applets.
+    if let Ok(p) = std::env::var("VAULT_APPLETS_ROOT") {
+        let dir = PathBuf::from(p);
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("не создать тестовый каталог апплетов: {e}"))?;
+        return Ok(dir);
+    }
     let home = dirs::home_dir().ok_or_else(|| "не определить домашний каталог".to_string())?;
     let dir = home.join(".vault").join("applets");
     std::fs::create_dir_all(&dir).map_err(|e| format!("не создать каталог апплетов: {e}"))?;
@@ -82,7 +90,10 @@ fn plain(status: StatusCode, body: &str) -> Response<Cow<'static, [u8]>> {
 /// Обработчик протокола `applet://`.
 ///
 /// URL: `applet://<id>/<путь>`; id — это host. Спецпуть `/__vault/send` — мост.
-pub fn handle_uri(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+pub fn handle_uri<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    request: Request<Vec<u8>>,
+) -> Response<Cow<'static, [u8]>> {
     let uri = request.uri().to_string();
     let id = request.uri().host().unwrap_or("").to_ascii_lowercase();
     if id.is_empty() || applets::validate_id(&id).is_err() {
@@ -345,6 +356,101 @@ pub fn applet_close(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
+
+    /// Собирает ZIP в памяти — тот же формат, что упаковывает scripts/pack-applet.sh.
+    fn make_zip(files: &[(&str, &str)]) -> Vec<u8> {
+        let mut buf = Vec::new();
+        {
+            let mut w = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+            let opts = zip::write::SimpleFileOptions::default();
+            for (name, body) in files {
+                w.start_file(*name, opts).unwrap();
+                w.write_all(body.as_bytes()).unwrap();
+            }
+            w.finish().unwrap();
+        }
+        buf
+    }
+
+    /// Протокол целиком, без GUI: отдача файла с CSP, отказ на обход пути,
+    /// отказ мосту без привязки к чату. Это ровно тот код, который работает
+    /// в приложении; в тесте он крутится на mock-приложении Tauri.
+    #[test]
+    fn protocol_serves_files_and_rejects_escape() {
+        use tauri::Manager;
+
+        let tmp = std::env::temp_dir().join(format!("applets-host-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        // Тестовый шов: не трогаем настоящий ~/.vault/applets.
+        std::env::set_var("VAULT_APPLETS_ROOT", &tmp);
+
+        let zip = make_zip(&[
+            (
+                "manifest.json",
+                r#"{"id":"vault.polls","name":"Голосовалка","version":"1.0.0","entry":"index.html"}"#,
+            ),
+            ("index.html", "<!doctype html><html><head><title>t</title></head><body>ok</body></html>"),
+        ]);
+        applets::install(&zip, &tmp).expect("пакет должен установиться");
+
+        let app = tauri::test::mock_app();
+        app.manage(AppletsHostState::default());
+
+        // 1. Файл отдаётся, CSP вставлена, тип правильный.
+        let req = Request::builder()
+            .uri("applet://vault.polls/index.html")
+            .body(Vec::new())
+            .unwrap();
+        let resp = handle_uri(app.handle(), req);
+        assert_eq!(resp.status(), StatusCode::OK, "файл должен отдаваться");
+        let ctype = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        assert!(ctype.starts_with("text/html"), "content-type: {ctype}");
+        let body = String::from_utf8_lossy(resp.body()).to_string();
+        assert!(
+            body.contains("Content-Security-Policy"),
+            "в HTML должна быть вставлена CSP"
+        );
+        assert!(body.contains("connect-src 'self'"), "CSP должна запирать сеть");
+
+        // 2. Обход каталога — отказ.
+        let req = Request::builder()
+            .uri("applet://vault.polls/../../../etc/passwd")
+            .body(Vec::new())
+            .unwrap();
+        let resp = handle_uri(app.handle(), req);
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND, "обход пути должен быть отклонён");
+
+        // 3. Мост без привязки к чату — отказ, а не «тихо приняли».
+        let req = Request::builder()
+            .method("POST")
+            .uri("applet://vault.polls/__vault/send")
+            .body(br#"{"type":"x"}"#.to_vec())
+            .unwrap();
+        let resp = handle_uri(app.handle(), req);
+        assert_eq!(
+            resp.status(),
+            StatusCode::CONFLICT,
+            "мост без chat_id должен отвечать 409"
+        );
+
+        // 4. Несуществующий апплет — 404.
+        let req = Request::builder()
+            .uri("applet://vault.nothere/index.html")
+            .body(Vec::new())
+            .unwrap();
+        let resp = handle_uri(app.handle(), req);
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+
+        std::env::remove_var("VAULT_APPLETS_ROOT");
+        std::fs::remove_dir_all(&tmp).ok();
+    }
 
     #[test]
     fn csp_meta_is_injected_into_head() {
