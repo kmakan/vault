@@ -97,9 +97,45 @@ pub fn known_keys() -> Vec<String> {
     keys_by_role(ROLE_AUTHOR)
 }
 
-/// Ключи издателей каталога — отдельный список, отдельное доверие.
+/// Ключи издателей каталога, добавленные человеком вручную.
 pub fn catalog_keys() -> Vec<String> {
     keys_by_role(ROLE_CATALOG)
+}
+
+/// Якоря доверия, ВШИТЫЕ в сборку: официальный каталог проекта.
+///
+/// Зачем вшивать. Обычный пользователь поставил мессенджер и хочет поставить
+/// мини-приложение — он не должен знать слов «ключ издателя». Авторы и зеркала
+/// сообщества при этом работают по варианту B: их ключ добавляется вручную и
+/// показывается отпечатком.
+///
+/// Правила:
+///  * список пуст, пока ключ издателя не сгенерирован — тогда доверия нет ни к
+///    кому, и это честно (см. `verify` ниже);
+///  * добавление ключа = изменение кода и новый релиз, то есть решение
+///    осознанное, а не подгружаемое по сети;
+///  * скомпрометированный якорь убирается релизом И попадает в
+///    `REVOKED_CATALOG_KEYS`, иначе отзыв был бы неотличим от «ещё не добавлен».
+pub const PINNED_CATALOG_KEYS: &[&str] = &[];
+
+/// Отозванные якоря: даже если ключ ещё вшит в старую сборку, доверять ему нельзя.
+pub const REVOKED_CATALOG_KEYS: &[&str] = &[];
+
+/// Все ключи каталога, которым доверяет приложение: вшитые (минус отозванные)
+/// плюс добавленные человеком.
+pub fn all_catalog_keys() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for k in PINNED_CATALOG_KEYS {
+        if !REVOKED_CATALOG_KEYS.iter().any(|r| r.eq_ignore_ascii_case(k)) {
+            out.push((*k).to_ascii_lowercase());
+        }
+    }
+    for k in catalog_keys() {
+        if !out.iter().any(|x| x.eq_ignore_ascii_case(&k)) {
+            out.push(k);
+        }
+    }
+    out
 }
 
 fn keys_by_role(role: &str) -> Vec<String> {
@@ -228,6 +264,26 @@ mod tests {
             assert!(remove(&key, ROLE_CATALOG).unwrap());
             assert!(known_keys().len() == 1, "снятие роли каталога не трогает авторскую");
             assert!(catalog_keys().is_empty());
+        });
+    }
+
+    #[test]
+    fn pinned_and_revoked_keys_are_combined_correctly() {
+        // Функция читает константы сборки; проверяем правило склейки на текущем
+        // (пустом) наборе и на пользовательских ключах — без сети и без файлов.
+        with_tmp("pinned", || {
+            let key = "e".repeat(64);
+            add(&key, "Зеркало сообщества", ROLE_CATALOG, 1).unwrap();
+            let all = all_catalog_keys();
+            assert!(all.contains(&key), "ключ, добавленный человеком, участвует");
+            assert!(
+                PINNED_CATALOG_KEYS.iter().all(|p| !REVOKED_CATALOG_KEYS.contains(p)),
+                "один и тот же ключ не может быть одновременно якорем и отозванным"
+            );
+            for k in PINNED_CATALOG_KEYS {
+                assert_eq!(k.len(), 64, "якорь должен быть полноценным ключом");
+                assert!(all.contains(&k.to_ascii_lowercase()), "якорь участвует в доверии");
+            }
         });
     }
 

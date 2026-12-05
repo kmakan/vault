@@ -674,7 +674,10 @@ pub fn applets_trust_forget(key_hex: String, role: Option<String>) -> Result<boo
 #[tauri::command]
 pub fn vault_applet_catalog_parse(text: String) -> Result<serde_json::Value, String> {
     use vault_client::vault::applet_catalog::{parse_catalog, CatalogTrust};
-    let trusted = crate::applet_trust::catalog_keys();
+    // Доверие = вшитые якоря (минус отозванные) + добавленные человеком.
+    // Вшитый якорь нужен обычному пользователю: он не должен настраивать ключи,
+    // чтобы поставить мини-приложение из официального каталога.
+    let trusted = crate::applet_trust::all_catalog_keys();
     let (catalog, trust) = parse_catalog(&text, &trusted)?;
     let trust_str = match trust {
         CatalogTrust::Trusted => "trusted",

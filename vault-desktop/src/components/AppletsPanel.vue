@@ -49,9 +49,9 @@
         <span>Каталог (необязательно)</span>
       </div>
       <p class="hint">
-        Каталог — это подписанный JSON. Доверие даёт подпись издателя, а не адрес:
-        годится любой https-зеркалo, файл из чата или с диска. Без каталога
-        апплеты ставятся из .zip и из сообщений.
+        Официальный каталог загружается сам. Доверие даёт подпись издателя, а не
+        адрес: можно указать любое https-зеркало или открыть файл каталога.
+        Без каталога апплеты ставятся из .zip и из сообщений.
       </p>
       <div class="install-row">
         <input class="catalog-url" v-model="catalogUrl" spellcheck="false" placeholder="https://зеркало/index.json" />
@@ -116,9 +116,13 @@ export default {
     return {
       applets: [],
       trusted: [],
-      // Пустой адрес по умолчанию: никакого «доверенного сервера» по умолчанию
-      // нет. Человек вставляет зеркало сам, либо грузит каталог файлом.
+      // Адрес — только подсказка, откуда взять файл. Доверие даёт подпись
+      // издателя (вшитый якорь официального каталога или ключ, добавленный
+      // человеком), а не домен: подмена зеркала ничего не даёт.
       catalogUrl: '',
+      // Зеркала официального каталога: обычный пользователь ничего не вводит,
+      // авторы и сообщества могут указать своё зеркало или файл.
+      catalogMirrors: ['https://vault-msg.ru/applets/index.json'],
       catalogEntries: [],
       catalogTrust: '',
       catalogPublisher: '',
@@ -136,6 +140,9 @@ export default {
   mounted() {
     this.refresh();
     this.loadTrusted();
+    // Обычному пользователю каталог показываем сразу. Недоступность зеркала —
+    // не ошибка продукта: установка из .zip и из сообщений работает и без него.
+    this.loadCatalog({ silent: true });
   },
   methods: {
     async refresh() {
@@ -196,11 +203,31 @@ export default {
         if (evt && evt.target) evt.target.value = '';
       }
     },
-    async loadCatalog() {
+    async loadCatalog(opts) {
+      const silent = !!(opts && opts.silent);
+      const explicit = String(this.catalogUrl || '').trim();
+      const urls = explicit ? [explicit] : this.catalogMirrors.slice();
       this.catalogBusy = true;
       this.catalogError = '';
+      let text = null;
+      let lastErr = '';
+      for (const u of urls) {
+        try {
+          text = await catalogDownload(u);
+          break;
+        } catch (e) {
+          lastErr = typeof e === 'string' ? e : (e && e.message) || 'Каталог не загружен';
+        }
+      }
+      if (!text) {
+        this.catalogEntries = [];
+        this.catalogTrust = '';
+        // Молчаливый режим: каталог необязателен, шум на старте не нужен.
+        if (!silent) this.catalogError = lastErr;
+        this.catalogBusy = false;
+        return;
+      }
       try {
-        const text = await catalogDownload(this.catalogUrl);
         const cat = await catalogParse(text);
         this.catalogEntries = cat.entries || [];
         this.catalogTrust = cat.trust || '';
