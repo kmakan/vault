@@ -3137,6 +3137,9 @@ export default {
   },
 
   async mounted() {
+    // M3.2: мост «апплет → чат». Подписка живёт всё время работы приложения,
+    // даже если панель закрыта: апплет может быть открыт отдельным окном.
+    this.initAppletBridge();
     // Duress-замок: включён ли (до авторизации)
     this.checkDuressLock();
     // Согласие на ПДн: восстановить ранее принятое решение (RuStore §5.2).
@@ -4045,6 +4048,9 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         parsePollEnvelope: (env) => this.parsePollEnvelope(env),
         // M3.2: разбор пакета апплета — в ядре (размер и отпечаток сверяются там).
         parseMiniAppPackage: (text) => MiniappFeature.parsePackage(text),
+        // M3.2: состояние апплета — разбор в ядре, применение через владельца.
+        parseMiniAppState: (text) => MiniappFeature.parseState(text),
+        onMiniAppState: (st) => { this.handleMiniAppState(st); },
         loadProfiles: () => this.loadProfiles(),
         mergeHistory: (chatKey, list) => this.mergeHistory(chatKey, list),
         mergePending: (chatKey, list) => this.mergePending(chatKey, list),
@@ -4245,6 +4251,9 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         parsePollEnvelope: (env) => this.parsePollEnvelope(env),
         // M3.2: разбор пакета апплета — в ядре (размер и отпечаток сверяются там).
         parseMiniAppPackage: (text) => MiniappFeature.parsePackage(text),
+        // M3.2: состояние апплета — разбор в ядре, применение через владельца.
+        parseMiniAppState: (text) => MiniappFeature.parseState(text),
+        onMiniAppState: (st) => { this.handleMiniAppState(st); },
         parseCallSignal: (text) => this.parseCallSignal(text),
         noteSeen: (e, ts) => this.noteSeen(e, ts),
         migratePeerGroups: (a, b) => this.migratePeerGroups(a, b),
@@ -4436,6 +4445,54 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // ── Аудио/файлы-вложения (логика в features/attachments.js) ──
     async sendAudioMessage(audioData) { return AttachmentsFeature.sendAudioMessage({ resolveChatKey: ChatFeature.resolveChatKey, notes: this.notes, chat: this.chat, groupKeys: this.groupKeys, cryptoReady: this.cryptoReady, buildEnvelope: (p) => this.buildEnvelope(p), markPending: (k, m) => this.markPending(k, m), saveCurrentHistory: (k) => this.saveCurrentHistory(k), hideAudioRecorder: () => (this.showAudioRecorder = false) }, audioData); },
     async handleFileSelect(event, options) { return AttachmentsFeature.handleFileSelect({ resolveChatKey: ChatFeature.resolveChatKey, notes: this.notes, chat: this.chat, groupKeys: this.groupKeys, cryptoReady: this.cryptoReady, buildEnvelope: (p, ttl, mt) => this.buildEnvelope(p, ttl, mt), markPending: (k, m) => this.markPending(k, m), saveCurrentHistory: (k) => this.saveCurrentHistory(k), compressImage: (d, s, q) => this.compressImage(d, s, q) }, event, options); },
+    // M3.2: подписка на сообщения из апплетов (мост __vault/send → событие).
+    initAppletBridge() {
+      if (this._appletUnsub) return;
+      AppletsFeature.onAppletMessage((m) => this.onAppletBridgeMessage(m))
+        .then((un) => { this._appletUnsub = un; })
+        .catch(() => { /* мост недоступен — апплет просто не сможет писать в чат */ });
+    },
+    // Апплет прислал состояние: отправляем его в чат конвертом miniapp_update.
+    // Ревизия — монотонная метка времени: правила «новее/старее» проверяет ядро.
+    async onAppletBridgeMessage(m) {
+      if (!m || !m.applet_id || !m.payload) return;
+      // Служебные сообщения самого моста (проба песочницы) в чат не шлём.
+      if (m.payload.type === 'probe') return;
+      try {
+        await MiniappFeature.sendAppletState(this.appletStateDeps(), {
+          appletId: m.applet_id,
+          rev: Date.now(),
+          state: m.payload,
+        });
+      } catch (e) {
+        uiStore.toast(String((e && e.message) || e || 'Не удалось отправить состояние апплета'), 5000);
+      }
+    },
+    // Зависимости отправки состояния (те же, что у обычной отправки).
+    appletStateDeps() {
+      return {
+        newMessageId: () => this.newMessageId(),
+        displayName: () => this.displayName,
+        key: () => crypto.publicKey || '',
+        activeChat: this.activeChat,
+        activeChatType: this.activeChatType,
+        currentGroup: this.currentGroup,
+        groupKeys: this.groupKeys,
+        peerKeys: this.peerKeys,
+        peerPqKeys: this.peerPqKeys,
+        cryptoReady: this.cryptoReady,
+        // Шифрование — теми же вызовами, что и в остальных путях отправки.
+        encryptWithGroupKey: (env, k) => crypto.encryptWithGroupKey(env, k),
+        encryptVault: (env) => crypto.encryptVault(env),
+        sendMessage: (chat, wire) => api.sendMessage(chat, wire),
+        sendGroupMessage: (id, wire, meta) => api.sendGroupMessage(id, wire, meta),
+      };
+    },
+    // Пришло состояние из чата: применяем, если оно новее, и отдаём в апплет.
+    async handleMiniAppState(st) {
+      return MiniappFeature.applyIncomingState(st, (payload) =>
+        AppletsFeature.deliverToApplet(st.applet_id, payload));
+    },
     // M3.2: установка апплета из сообщения. Данные пришли в конверте, установку
     // и проверки делает Rust (тот же валидатор, что для файла из панели).
     async installMiniapp(msg) {

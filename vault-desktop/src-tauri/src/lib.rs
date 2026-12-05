@@ -2730,6 +2730,7 @@ pub fn run() {
             vault_bridge::vault_miniapp_parse_package,
             vault_bridge::vault_miniapp_sha256,
             vault_bridge::vault_miniapp_build_state,
+            vault_bridge::vault_miniapp_build_state_envelope,
             vault_bridge::vault_miniapp_parse_state,
             vault_bridge::vault_miniapp_should_apply,
             vault_bridge::vault_miniapp_is_message,

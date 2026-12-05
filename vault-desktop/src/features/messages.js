@@ -353,6 +353,15 @@ export async function loadMessages(deps, email) {
                 if (env.type === 'sos') {
                   content = '🚨 SOS: ' + (env.text || '');
                 }
+                // Состояние апплета (M3.2): сообщение не показываем, но
+                // отдаём владельцу — он решит (через ядро), новее ли ревизия.
+                if (env.type === 'miniapp_update') {
+                  const st = await deps.parseMiniAppState(env.text);
+                  if (st && typeof deps.onMiniAppState === 'function') {
+                    deps.onMiniAppState(st);
+                  }
+                  return null;
+                }
                 // Мини-приложение (M3.2): пакет едет в конверте `miniapp`.
                 // Разбор — в ядре (размер и отпечаток сверяются там), поэтому
                 // битый пакет не превращается в карточку: показываем отказ.

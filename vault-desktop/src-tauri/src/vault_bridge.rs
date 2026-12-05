@@ -622,6 +622,34 @@ pub fn vault_miniapp_parse_package(text: String) -> Result<serde_json::Value, St
     serde_json::to_value(pkg).map_err(|e| e.to_string())
 }
 
+/// Собирает wire-конверт состояния апплета (`type: miniapp_update`).
+///
+/// Формат конверта — правило ядра (ADR-005 R1), поэтому JS не собирает его сам:
+/// иначе порядок полей и набор ключей разъедутся между путями отправки.
+#[tauri::command]
+pub fn vault_miniapp_build_state_envelope(
+    id: String,
+    text: String,
+    name: String,
+    key: String,
+    ts_ms: i64,
+) -> String {
+    use vault_client::vault::envelope::{build, EnvelopeInput};
+    build(&EnvelopeInput {
+        id,
+        text,
+        name,
+        avatar: String::new(),
+        gavatar: None,
+        key,
+        pq_ek: None,
+        tok: None,
+        msg_type: Some(vault_client::vault::miniapp::MINIAPP_UPDATE_TYPE.to_string()),
+        ttl_secs: 0,
+        ts_ms,
+    })
+}
+
 /// Применять ли пришедшее состояние: только если его ревизия новее.
 #[tauri::command]
 pub fn vault_miniapp_should_apply(current_rev: Option<u64>, incoming_rev: u64) -> bool {

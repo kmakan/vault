@@ -41,5 +41,30 @@ export default {
       pattern: '    installedVersion,',
       replacement: "    installedVersion: '',",
     },
+    {
+      name: 'без ключа группы состояние уходит открытым текстом',
+      pattern: "    if (!groupKey) throw new Error('нет ключа группы');",
+      replacement: '    if (false) throw new Error();',
+    },
+    {
+      name: 'время конверта не передаётся (получатель не отличит старое от нового)',
+      pattern: '    tsMs: Number(ts) || 0,',
+      replacement: '    tsMs: 0,',
+    },
+    {
+      name: 'равная и старая ревизия применяются (состояние перетирается)',
+      pattern: '  if (!apply) return false;',
+      replacement: '  if (false) return false;',
+    },
+    {
+      name: 'применённая ревизия не запоминается (одно состояние применяется дважды)',
+      pattern: '  lastAppliedRev.set(st.applet_id, Number(st.rev) || 0);',
+      replacement: '  void 0;',
+    },
+    {
+      name: 'состояние уходит не в тот чат',
+      pattern: '    await d.sendMessage(d.activeChat, wire);',
+      replacement: "    await d.sendMessage('', wire);",
+    },
   ],
 };

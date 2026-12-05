@@ -125,6 +125,85 @@ export async function isAppletMessage(msgType) {
   return invoke('vault_miniapp_is_message', { msgType: msgType || '' });
 }
 
+/**
+ * Собирает wire-конверт состояния. Формат — правило ядра (ADR-005 R1),
+ * поэтому сборка живёт в Rust, а не здесь: иначе порядок полей и набор
+ * ключей разъедутся с остальными путями отправки.
+ */
+export async function buildStateEnvelope({ id, text, name, key, ts }) {
+  return invoke('vault_miniapp_build_state_envelope', {
+    id: String(id || ''),
+    text: String(text || ''),
+    name: String(name || ''),
+    key: String(key || ''),
+    tsMs: Number(ts) || 0,
+  });
+}
+
+/**
+ * Отправляет состояние апплета в активный чат.
+ *
+ * Правила (размер, id, ревизия) проверяет ядро — здесь только шифрование и
+ * отправка через переданные зависимости, как это делает голосование.
+ */
+export async function sendAppletState(deps, { appletId, rev, state }) {
+  const d = deps || {};
+  const text = await buildState(appletId, Number(rev) || 0, state);
+  const id = typeof d.newMessageId === 'function' ? d.newMessageId() : String(Date.now());
+  const name = typeof d.displayName === 'function' ? d.displayName() || '' : '';
+  const envelope = await buildStateEnvelope({
+    id, text, name, key: (d.key && d.key()) || '', ts: Date.now(),
+  });
+
+  let wire = envelope;
+  if (d.activeChatType === 'group') {
+    const groupKey = (d.groupKeys || {})[(d.currentGroup || {}).id];
+    if (!groupKey) throw new Error('нет ключа группы');
+    wire = await d.encryptWithGroupKey(envelope, groupKey);
+  } else if (d.cryptoReady && (d.peerKeys || {})[d.activeChat]) {
+    wire = await d.encryptVault(envelope);
+  }
+
+  if (d.activeChatType === 'group') {
+    await d.sendGroupMessage((d.currentGroup || {}).id, wire, { id, text });
+  } else {
+    await d.sendMessage(d.activeChat, wire);
+  }
+  return { id, text };
+}
+
+// Последняя применённая ревизия по каждому апплету. Живёт в модуле, а не в
+// компоненте: состояние приходит и когда панель закрыта.
+const lastAppliedRev = new Map();
+
+/** Для тестов и смены аккаунта: забыть применённые ревизии. */
+export function resetAppliedRevs() {
+  lastAppliedRev.clear();
+}
+
+/**
+ * Применяет пришедшее состояние, если его ревизия новее уже применённой.
+ * Возвращает true, если состояние применено и передано в апплет.
+ *
+ * Решение «новее или нет» принимает ядро (shouldApplyState) — здесь только
+ * запоминание и вызов доставки.
+ */
+export async function applyIncomingState(st, deliver) {
+  if (!st || !st.applet_id) return false;
+  const current = lastAppliedRev.has(st.applet_id) ? lastAppliedRev.get(st.applet_id) : null;
+  const apply = await shouldApplyState(current, Number(st.rev) || 0);
+  if (!apply) return false;
+  lastAppliedRev.set(st.applet_id, Number(st.rev) || 0);
+  if (typeof deliver === 'function') {
+    try {
+      await deliver({ type: 'state', rev: st.rev, state: st.state });
+    } catch (e) {
+      // Окно апплета может быть закрыто — это не ошибка применения состояния.
+    }
+  }
+  return true;
+}
+
 /** Допустимо ли обновление: тот же апплет и не даунгрейд. */
 export async function isAcceptableUpdate(installedId, installedVersion, meta) {
   return invoke('vault_miniapp_is_acceptable_update', {

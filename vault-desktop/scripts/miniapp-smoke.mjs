@@ -21,7 +21,15 @@ export async function invoke(cmd, args) {
     return { id: 'vault.polls', name: 'Голосовалка', version: '1.0.0', entry: 'index.html', sha256: 'a'.repeat(64), size: 3184 };
   }
   if (cmd === 'vault_miniapp_build_meta') return '{"ok":true}';
-  if (cmd === 'vault_miniapp_should_apply') return true;
+  if (cmd === 'vault_miniapp_build_state_envelope') return '{"vault":1,"type":"miniapp_update"}';
+  if (cmd === 'vault_miniapp_build_state') {
+    return JSON.stringify({ applet_id: args.appletId, rev: args.rev, state: args.state });
+  }
+  // Правило ядра: применяем только строго более новую ревизию.
+  if (cmd === 'vault_miniapp_should_apply') {
+    if (args.currentRev == null) return true;
+    return Number(args.incomingRev) > Number(args.currentRev);
+  }
   if (cmd === 'vault_miniapp_is_message') return args.msgType === 'miniapp';
   if (cmd === 'vault_miniapp_is_acceptable_update') return true;
   if (cmd === 'vault_miniapp_sha256') return 'b'.repeat(64);
@@ -163,6 +171,91 @@ const exported = await M.exportPackageFile('vault.polls', '1.0.0');
 ok('exportPackageFile вернул File', exported.file instanceof File, String(exported.file));
 ok('имя файла содержит id и версию', exported.file.name === 'vault.polls-1.0.0.zip');
 ok('метаданные посчитаны из архива', exported.meta && exported.meta.id === 'vault.polls');
+
+// ── конверт состояния собирает ядро (ADR-005 R1) ──────────────────────
+core.calls.length = 0;
+const envText = await M.buildStateEnvelope({
+  id: 'm1', text: '{"applet_id":"vault.polls","rev":5,"state":{"v":1}}',
+  name: 'Maksim', key: 'pub', ts: 1700000000000,
+});
+ok('buildStateEnvelope вернул строку конверта', typeof envText === 'string' && envText.length > 0);
+ok('сборка конверта ушла в Rust', core.calls[0]?.cmd === 'vault_miniapp_build_state_envelope');
+ok(
+  'в мост уходят id/text/name/key/ts',
+  core.calls[0]?.args?.id === 'm1' &&
+    String(core.calls[0]?.args?.text).includes('vault.polls') &&
+    core.calls[0]?.args?.name === 'Maksim' &&
+    core.calls[0]?.args?.key === 'pub' &&
+    core.calls[0]?.args?.tsMs === 1700000000000,
+  JSON.stringify(core.calls[0]?.args || {}),
+);
+
+// ── отправка состояния: групповой и 1-на-1 путь ───────────────────────
+function stateDeps(over) {
+  const sent = { messages: [], groups: [] };
+  return {
+    sent,
+    newMessageId: () => 'msg-1',
+    displayName: () => 'Maksim',
+    key: () => 'pub',
+    activeChat: 'peer@example.com',
+    activeChatType: 'chat',
+    currentGroup: null,
+    groupKeys: {},
+    peerKeys: {},
+    peerPqKeys: {},
+    cryptoReady: false,
+    encryptWithGroupKey: async (e) => 'G:' + e,
+    encryptVault: async (e) => 'P:' + e,
+    sendMessage: async (chat, wire) => { sent.messages.push([chat, wire]); },
+    sendGroupMessage: async (id, wire, meta) => { sent.groups.push([id, wire, meta]); },
+    ...(over || {}),
+  };
+}
+
+core.calls.length = 0;
+const d1 = stateDeps();
+await M.sendAppletState(d1, { appletId: 'vault.polls', rev: 5, state: { v: 1 } });
+ok('состояние ушло в 1-на-1', d1.sent.messages.length === 1 && d1.sent.messages[0][0] === 'peer@example.com');
+ok(
+  'текст состояния собран ядром (build_state)',
+  core.calls[0]?.cmd === 'vault_miniapp_build_state' &&
+    core.calls[0]?.args?.appletId === 'vault.polls' &&
+    core.calls[0]?.args?.rev === 5,
+  JSON.stringify(core.calls[0] || {}),
+);
+
+const d2 = stateDeps({
+  activeChatType: 'group',
+  currentGroup: { id: 'g1' },
+  groupKeys: { g1: 'gkey' },
+});
+await M.sendAppletState(d2, { appletId: 'vault.polls', rev: 6, state: { v: 2 } });
+ok('состояние ушло в группу', d2.sent.groups.length === 1 && d2.sent.groups[0][0] === 'g1');
+ok('в группе конверт зашифрован групповым ключом', String(d2.sent.groups[0][1]).startsWith('G:'));
+
+// без ключа группы отправка обязана упасть, а не уйти открытым текстом
+const d3 = stateDeps({ activeChatType: 'group', currentGroup: { id: 'g2' }, groupKeys: {} });
+let groupErr = '';
+try { await M.sendAppletState(d3, { appletId: 'vault.polls', rev: 1, state: {} }); }
+catch (e) { groupErr = String(e.message || e); }
+ok('без ключа группы — ошибка, а не открытый текст', groupErr.includes('ключ') && d3.sent.groups.length === 0);
+
+// ── применение состояния: строго новее ────────────────────────────────
+M.resetAppliedRevs();
+core.calls.length = 0;
+const delivered = [];
+ok('первое состояние применяется', await M.applyIncomingState({ applet_id: 'vault.polls', rev: 10, state: { a: 1 } }, (p) => delivered.push(p)));
+ok('равная ревизия игнорируется', !(await M.applyIncomingState({ applet_id: 'vault.polls', rev: 10, state: { a: 2 } }, (p) => delivered.push(p))));
+ok('старая ревизия игнорируется', !(await M.applyIncomingState({ applet_id: 'vault.polls', rev: 9, state: { a: 3 } }, (p) => delivered.push(p))));
+ok('новая ревизия применяется', await M.applyIncomingState({ applet_id: 'vault.polls', rev: 11, state: { a: 4 } }, (p) => delivered.push(p)));
+ok('в апплет ушли только применённые', delivered.length === 2 && delivered[1].state.a === 4);
+
+// доставка в закрытое окно не должна ронять применение
+M.resetAppliedRevs();
+const boom = () => { throw new Error('окно закрыто'); };
+ok('ошибка доставки не мешает применить', await M.applyIncomingState({ applet_id: 'vault.polls', rev: 1, state: {} }, boom));
+ok('состояние без applet_id игнорируется', !(await M.applyIncomingState({ rev: 1 }, null)));
 
 // ── константы совпадают с ядром ───────────────────────────────────────
 ok('MINIAPP_TYPE = miniapp', M.MINIAPP_TYPE === 'miniapp');
