@@ -115,6 +115,56 @@ export async function catalogParse(text) {
   return invoke('vault_applet_catalog_parse', { text });
 }
 
+// HTTP-плагин Tauri грузится ЛЕНИВО и один раз: top-level await — это ES2022,
+// а WebView на Android 7–9 такой файл не разберёт (es-target-gate).
+let httpPromise = null;
+function loadHttp() {
+  if (!httpPromise) {
+    httpPromise = import('@tauri-apps/plugin-http')
+      .then((m) => m.fetch)
+      .catch(() => null);
+  }
+  return httpPromise;
+}
+
+async function rfetch(url, opts) {
+  const http = await loadHttp();
+  if (http) return http(url, opts);
+  return fetch(url, opts);
+}
+
+/** Каталог и архивы — только https: ссылку на каталог нельзя понижать до http. */
+function assertHttps(url) {
+  if (!/^https:\/\//i.test(String(url || ''))) {
+    throw new Error('разрешены только https-ссылки');
+  }
+}
+
+/**
+ * Загружает файл каталога (JSON) по https. Лимит — как в ядре (256 КБ).
+ * Ядро всё равно проверит размер, здесь — ранний отказ, чтобы не тянуть мусор.
+ */
+export async function catalogDownload(url) {
+  assertHttps(url);
+  const res = await rfetch(url, { method: 'GET' });
+  if (!res || !res.ok) throw new Error(`каталог недоступен: HTTP ${res && res.status}`);
+  const text = await res.text();
+  if (text.length > 256 * 1024) throw new Error('файл каталога больше 256 КБ');
+  return text;
+}
+
+/** Скачивает архив апплета по ссылке из каталога (лимит 2 МиБ после распаковки base64). */
+export async function packageDownload(url) {
+  assertHttps(url);
+  const res = await rfetch(url, { method: 'GET' });
+  if (!res || !res.ok) throw new Error(`пакет недоступен: HTTP ${res && res.status}`);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.length > MAX_PACKAGE_BYTES) {
+    throw new Error(`пакет больше 2 МиБ (${Math.round(buf.length / 1024)} КиБ)`);
+  }
+  return bytesToBase64(buf);
+}
+
 /** Ключи издателей каталога и известные авторы (для настроек доверия). */
 export async function catalogKeys() {
   return invoke('applets_catalog_keys');

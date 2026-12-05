@@ -57,16 +57,32 @@ export async function invoke(cmd, args) {
 `,
 );
 
+// HTTP-мок: ленивый import('@tauri-apps/plugin-http') внутри фичи.
+writeFileSync(
+  path.join(MOCKS, 'http-mock.mjs'),
+  `export const state = { lastUrl: '', text: '{}', bytes: [1, 2, 3], ok: true, status: 200 };
+export async function fetch(url) {
+  state.lastUrl = url;
+  return {
+    ok: state.ok,
+    status: state.status,
+    text: async () => state.text,
+    arrayBuffer: async () => new Uint8Array(state.bytes).buffer,
+  };
+}
+`,
+);
+
 writeFileSync(
   path.join(MOCKS, 'miniapp.mjs'),
-  readFileSync(path.join(ROOT, 'src', 'features', 'miniapp.js'), 'utf8').replaceAll(
-    "from '@tauri-apps/api/core'",
-    "from './core-mock.mjs'",
-  ),
+  readFileSync(path.join(ROOT, 'src', 'features', 'miniapp.js'), 'utf8')
+    .replaceAll("from '@tauri-apps/api/core'", "from './core-mock.mjs'")
+    .replaceAll("'@tauri-apps/plugin-http'", "'./http-mock.mjs'"),
 );
 
 const M = await import(path.join(MOCKS, 'miniapp.mjs'));
 const core = await import(path.join(MOCKS, 'core-mock.mjs'));
+const http = await import(path.join(MOCKS, 'http-mock.mjs'));
 
 let pass = 0;
 let fail = 0;
@@ -342,6 +358,38 @@ ok('trustForget передаёт роль', core.calls[0]?.args?.role === 'catal
 core.calls.length = 0;
 await M.trustAdd('a'.repeat(64), 'Анна');
 ok('по умолчанию роль — автор', core.calls[0]?.args?.role === 'author');
+
+// ── загрузка каталога и пакета по https ──────────────────────────────
+http.state.text = '{"version":1,"entries":[]}';
+const catText = await M.catalogDownload('https://vault-msg.ru/applets/index.json');
+ok('catalogDownload вернул текст каталога', catText.includes('"version":1'));
+ok('каталог качается по переданному адресу', http.state.lastUrl === 'https://vault-msg.ru/applets/index.json');
+
+let httpErr = '';
+try { await M.catalogDownload('http://insecure.example/index.json'); } catch (e) { httpErr = String(e.message || e); }
+ok('http-ссылка каталога отклоняется', httpErr.includes('https'), `получили: ${httpErr}`);
+
+http.state.ok = false; http.state.status = 404;
+let netErr = '';
+try { await M.catalogDownload('https://vault-msg.ru/applets/index.json'); } catch (e) { netErr = String(e.message || e); }
+ok('недоступный каталог — понятная ошибка', netErr.includes('404'), `получили: ${netErr}`);
+http.state.ok = true; http.state.status = 200;
+
+http.state.bytes = [80, 75, 3, 4];
+const pkgB64 = await M.packageDownload('https://vault-msg.ru/applets/polls.zip');
+ok('packageDownload отдаёт base64 архива', Buffer.from(pkgB64, 'base64').length === 4);
+
+http.state.bytes = new Array(M.MAX_PACKAGE_BYTES + 1).fill(7);
+let bigErr = '';
+try { await M.packageDownload('https://vault-msg.ru/applets/big.zip'); } catch (e) { bigErr = String(e.message || e); }
+ok('пакет больше 2 МиБ отклоняется до установки', bigErr.includes('2 МиБ'), `получили: ${bigErr}`);
+http.state.bytes = [1, 2, 3];
+
+http.state.text = 'x'.repeat(300 * 1024);
+let catBigErr = '';
+try { await M.catalogDownload('https://vault-msg.ru/applets/index.json'); } catch (e) { catBigErr = String(e.message || e); }
+ok('каталог больше 256 КБ отклоняется', catBigErr.includes('256'), `получили: ${catBigErr}`);
+http.state.text = '{}';
 
 // ── константы совпадают с ядром ───────────────────────────────────────
 ok('MINIAPP_TYPE = miniapp', M.MINIAPP_TYPE === 'miniapp');

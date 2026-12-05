@@ -46,6 +46,39 @@
       </ul>
 
       <div class="list-head">
+        <span>Каталог (необязательно)</span>
+      </div>
+      <p class="hint">
+        Каталог — это подписанный JSON. Доверие даёт подпись издателя, а не адрес:
+        годится любой https-зеркалo, файл из чата или с диска. Без каталога
+        апплеты ставятся из .zip и из сообщений.
+      </p>
+      <div class="install-row">
+        <input class="catalog-url" v-model="catalogUrl" spellcheck="false" placeholder="https://зеркало/index.json" />
+        <button class="primary" :disabled="catalogBusy" @click="loadCatalog">
+          {{ catalogBusy ? 'Загружаю…' : 'Загрузить' }}
+        </button>
+        <label class="file-label">
+          <input type="file" accept=".json,application/json" @change="loadCatalogFile" />
+          <span>Из файла</span>
+        </label>
+      </div>
+      <p v-if="catalogError" class="msg error">{{ catalogError }}</p>
+      <p v-if="catalogTrust === 'unknown_publisher'" class="msg warn">
+        Издатель каталога не проверен · {{ catalogFingerprint }}
+        <button class="ghost-btn" @click="trustCatalogPublisher">Доверять издателю</button>
+      </p>
+      <ul v-if="catalogEntries.length" class="applet-list">
+        <li v-for="e in catalogEntries" :key="e.id + e.version">
+          <div class="meta">
+            <strong>{{ e.name }}</strong>
+            <span class="sub">{{ e.id }} · {{ e.version }} · {{ Math.round(e.size / 1024) }} КБ</span>
+          </div>
+          <button class="primary" @click="installFromCatalog(e)">Установить</button>
+        </li>
+      </ul>
+
+      <div class="list-head">
         <span>Доверенные авторы</span>
       </div>
       <p v-if="!trusted.length" class="hint">
@@ -66,7 +99,11 @@
 
 <script>
 import { listApplets, installAppletFromFile, openApplet } from '../features/applets.js';
-import { trustList, trustForget } from '../features/miniapp.js';
+import {
+  trustList, trustForget, trustAdd,
+  catalogDownload, catalogParse, packageDownload,
+} from '../features/miniapp.js';
+import { installAppletFromBase64 } from '../features/applets.js';
 
 export default {
   name: 'AppletsPanel',
@@ -79,6 +116,15 @@ export default {
     return {
       applets: [],
       trusted: [],
+      // Пустой адрес по умолчанию: никакого «доверенного сервера» по умолчанию
+      // нет. Человек вставляет зеркало сам, либо грузит каталог файлом.
+      catalogUrl: '',
+      catalogEntries: [],
+      catalogTrust: '',
+      catalogPublisher: '',
+      catalogFingerprint: '',
+      catalogBusy: false,
+      catalogError: '',
       loading: false,
       busy: false,
       pickedFile: null,
@@ -127,6 +173,71 @@ export default {
         this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось установить');
       } finally {
         this.busy = false;
+      }
+    },
+    async loadCatalogFile(evt) {
+      const f = evt && evt.target && evt.target.files && evt.target.files[0];
+      if (!f) return;
+      this.catalogBusy = true;
+      this.catalogError = '';
+      try {
+        const text = await f.text();
+        const cat = await catalogParse(text);
+        this.catalogEntries = cat.entries || [];
+        this.catalogTrust = cat.trust || '';
+        this.catalogPublisher = cat.publisher || '';
+        this.catalogFingerprint = cat.publisher_fingerprint || '';
+      } catch (e) {
+        this.catalogEntries = [];
+        this.catalogTrust = '';
+        this.catalogError = typeof e === 'string' ? e : (e && e.message) || 'Каталог не разобран';
+      } finally {
+        this.catalogBusy = false;
+        if (evt && evt.target) evt.target.value = '';
+      }
+    },
+    async loadCatalog() {
+      this.catalogBusy = true;
+      this.catalogError = '';
+      try {
+        const text = await catalogDownload(this.catalogUrl);
+        const cat = await catalogParse(text);
+        this.catalogEntries = cat.entries || [];
+        this.catalogTrust = cat.trust || '';
+        this.catalogPublisher = cat.publisher || '';
+        this.catalogFingerprint = cat.publisher_fingerprint || '';
+      } catch (e) {
+        this.catalogEntries = [];
+        this.catalogTrust = '';
+        this.catalogError = typeof e === 'string' ? e : (e && e.message) || 'Каталог не загружен';
+      } finally {
+        this.catalogBusy = false;
+      }
+    },
+    async trustCatalogPublisher() {
+      try {
+        await trustAdd(this.catalogPublisher, 'Издатель каталога апплетов', 'catalog');
+        await this.loadCatalog();
+        this.ok = 'Издатель каталога добавлен в доверенные';
+      } catch (e) {
+        this.catalogError = typeof e === 'string' ? e : (e && e.message) || 'Не удалось добавить доверие';
+      }
+    },
+    async installFromCatalog(entry) {
+      this.catalogError = '';
+      try {
+        // Каталог от неизвестного издателя не устанавливает ничего: сначала
+        // человек должен явно доверить ключ издателя.
+        if (this.catalogTrust === 'unknown_publisher') {
+          this.catalogError = 'Издатель каталога не проверен — сначала доверьте его ключ';
+          return;
+        }
+        const b64 = await packageDownload(entry.url);
+        await installAppletFromBase64(b64, { sha256: entry.sha256, size: entry.size });
+        this.ok = `Установлено из каталога: ${entry.name} ${entry.version}`;
+        await this.refresh();
+      } catch (e) {
+        this.catalogError = typeof e === 'string' ? e : (e && e.message) || 'Не удалось установить';
       }
     },
     async loadTrusted() {
@@ -199,6 +310,11 @@ button.ghost { background: none; border: 0; color: #7f8ba3; font-size: 12px; cur
   padding: 10px 0; border-top: 1px solid var(--border-color, #2b303a);
 }
 .applet-list .meta { display: flex; flex-direction: column; }
+.catalog-url {
+  flex: 1 1 220px; min-width: 180px; padding: 7px 9px; border-radius: 8px;
+  border: 1px solid var(--border-color, #2b303a); background: #1b1f26; color: inherit; font-size: 12px;
+}
+.msg.warn { color: #e0c26a; }
 .applet-list .actions { display: flex; align-items: center; gap: 6px; }
 button.ghost-btn {
   padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-color, #2b303a);

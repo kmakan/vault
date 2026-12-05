@@ -82,6 +82,21 @@ export default {
       replacement: "  return invoke('applets_trust_add', { keyHex, label: label || '' });",
     },
     {
+      name: 'https-проверка ссылки отключена (каталог по http)',
+      pattern: "  if (!/^https:\\/\\//i.test(String(url || ''))) {",
+      replacement: '  if (false) {',
+    },
+    {
+      name: 'размер скачанного пакета не проверяется',
+      pattern: '  if (buf.length > MAX_PACKAGE_BYTES) {',
+      replacement: '  if (false) {',
+    },
+    {
+      name: 'размер файла каталога не проверяется',
+      pattern: "  if (text.length > 256 * 1024) throw new Error('файл каталога больше 256 КБ');",
+      replacement: '  void 0;',
+    },
+    {
       name: 'текст каталога не передаётся на разбор',
       pattern: "  return invoke('vault_applet_catalog_parse', { text });",
       replacement: "  return invoke('vault_applet_catalog_parse', { text: '' });",
