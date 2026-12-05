@@ -43,7 +43,8 @@ writeFileSync(
   path.join(MOCKS, 'applets.mjs'),
   readFileSync(path.join(ROOT, 'src', 'features', 'applets.js'), 'utf8')
     .replaceAll("from '@tauri-apps/api/core'", "from './core-mock.mjs'")
-    .replaceAll("from '@tauri-apps/api/event'", "from './event-mock.mjs'"),
+    // event-модуль теперь импортируется лениво: подменяем оба вида импорта.
+    .replaceAll("'@tauri-apps/api/event'", "'./event-mock.mjs'"),
 );
 
 const A = await import(path.join(MOCKS, 'applets.mjs'));

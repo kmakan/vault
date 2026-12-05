@@ -3,7 +3,6 @@
 // Всё, что связано с безопасностью, живёт в Rust: валидация ZIP, распаковка,
 // протокол applet://, права окна. Здесь только вызовы и подготовка данных.
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 
 /** Лимит совпадает с applets::MAX_ZIP_BYTES в Rust. */
 export const MAX_APPLET_ZIP = 2 * 1024 * 1024;
@@ -66,6 +65,9 @@ export async function closeApplet(id) {
  * Возвращает функцию отписки — вызывающий должен её сохранить и вызвать при размонтировании.
  */
 export async function onAppletMessage(handler) {
+  // Импорт события — ленивый: панель и карточки не тянут event-модуль на
+  // старте (vite предупреждал о INEFFECTIVE_DYNAMIC_IMPORT у duress.js).
+  const { listen } = await import('@tauri-apps/api/event');
   const un = await listen('applet-message', (evt) => handler(evt.payload));
   return un;
 }
