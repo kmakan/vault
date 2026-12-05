@@ -325,7 +325,11 @@ export default {
           return;
         }
         const b64 = await packageDownload(entry.url);
-        await installAppletFromBase64(b64, { sha256: entry.sha256, size: entry.size });
+        await installAppletFromBase64(b64, {
+          sha256: entry.sha256,
+          size: entry.size,
+          price: entry.price,
+        });
         this.ok = `Установлено из каталога: ${entry.name} ${entry.version}`;
         await this.refresh();
       } catch (e) {

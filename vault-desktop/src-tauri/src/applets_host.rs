@@ -257,7 +257,11 @@ pub fn applets_install(
     data_b64: String,
     expected_sha256: Option<String>,
     expected_size: Option<u64>,
+    expected_price: Option<u64>,
 ) -> Result<serde_json::Value, String> {
+    // `expected_price` — цена, которую обещал каталог (M3.5). Сверяется с
+    // манифестом ДО распаковки: каталог и пакет должны говорить одно и то же,
+    // иначе человек увидит одну цену, а заплатит другую.
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data_b64.as_bytes())
@@ -279,6 +283,18 @@ pub fn applets_install(
             return Err(format!(
                 "размер архива не совпадает с каталогом: ожидался {expected}, получен {}",
                 bytes.len()
+            ));
+        }
+    }
+
+    // Цену сверяем до распаковки: пакет, расходящийся с каталогом в цене,
+    // не должен осесть на диске.
+    if let Some(expected) = expected_price {
+        let pkg = applets::read_package(&bytes)?;
+        if pkg.manifest.price != expected {
+            return Err(format!(
+                "цена в пакете ({}) не совпадает с каталогом ({expected})",
+                pkg.manifest.price
             ));
         }
     }
@@ -642,6 +658,43 @@ mod tests {
         )
         .unwrap();
         assert_eq!(post().status(), StatusCode::NO_CONTENT, "с выданным правом мост работает");
+
+        crate::clear_env_safe("VAULT_APPLETS_ROOT");
+        drop(_env);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// Цена в каталоге и в пакете должна совпадать: иначе человек видит одну
+    /// цену, а платит другую. Сверка идёт ДО установки — расходящийся пакет не
+    /// должен осесть на диске.
+    #[test]
+    fn install_rejects_price_mismatch() {
+        use base64::Engine as _;
+
+        let tmp = std::env::temp_dir().join(format!("applets-price-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let _env = crate::env_test_guard();
+        crate::set_env_safe("VAULT_APPLETS_ROOT", &tmp);
+
+        let zip = make_zip(&[
+            (
+                "manifest.json",
+                r#"{"id":"vault.paid","name":"Платный","version":"1.0.0","entry":"index.html","price":19900}"#,
+            ),
+            ("index.html", "<!doctype html><html><body>ok</body></html>"),
+        ]);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&zip);
+
+        let err = applets_install(b64.clone(), None, None, Some(0)).unwrap_err();
+        assert!(err.contains("не совпадает с каталогом"), "{err}");
+        assert!(
+            !tmp.join("vault.paid").exists(),
+            "пакет с расходящейся ценой не должен установиться"
+        );
+
+        // Совпадающая цена — установка проходит.
+        applets_install(b64, None, None, Some(19900)).expect("совпадающая цена должна приниматься");
 
         crate::clear_env_safe("VAULT_APPLETS_ROOT");
         drop(_env);

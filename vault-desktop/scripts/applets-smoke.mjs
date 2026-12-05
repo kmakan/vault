@@ -125,8 +125,20 @@ core.calls.length = 0;
 await A.installAppletFromBase64('AAAA');
 ok(
   'без ожиданий поля остаются null (не подставляем «любой»)',
-  core.calls[0]?.args?.expectedSha256 === null && core.calls[0]?.args?.expectedSize === null,
+  core.calls[0]?.args?.expectedSha256 === null &&
+    core.calls[0]?.args?.expectedSize === null &&
+    core.calls[0]?.args?.expectedPrice === null,
   JSON.stringify(core.calls[0] || {}),
+);
+
+// Цена из каталога тоже должна доезжать до Rust: иначе сверка «каталог ↔
+// манифест» в Rust не сработает и человек увидит одну цену, а заплатит другую.
+core.calls.length = 0;
+await A.installAppletFromBase64('AAAA', { sha256: 'b'.repeat(64), size: 2048, price: 19900 });
+ok(
+  'цена каталога передаётся в Rust числом',
+  core.calls[0]?.args?.expectedPrice === 19900,
+  JSON.stringify(core.calls[0]?.args || {}),
 );
 
 // ── chatId по умолчанию ───────────────────────────────────────────────

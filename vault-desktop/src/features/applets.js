@@ -53,6 +53,10 @@ export async function installAppletFromBase64(dataB64, expected = {}) {
     dataB64,
     expectedSha256: expected.sha256 || null,
     expectedSize: expected.size ? Number(expected.size) : null,
+    // Цена из каталога сверяется в Rust с манифестом: обещать одну цену и
+    // брать другую нельзя. `undefined` не отправляем — иначе на старых
+    // вызовах в Rust пришло бы «нет значения» вместо «не проверять».
+    expectedPrice: typeof expected.price === 'number' ? Number(expected.price) : null,
   });
 }
 
