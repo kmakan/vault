@@ -104,6 +104,22 @@ export async function parsePackage(text) {
   return { ...pkg, trust: trust.trust, fingerprint: trust.fingerprint };
 }
 
+/**
+ * Разбирает и проверяет каталог апплетов.
+ *
+ * Каталог без валидной подписи отклоняется ядром. Доверие издателю — отдельное
+ * от доверия авторам пакетов: `unknown_publisher` означает «не устанавливать
+ * без согласия человека», а не «наверное нормально».
+ */
+export async function catalogParse(text) {
+  return invoke('vault_applet_catalog_parse', { text });
+}
+
+/** Ключи издателей каталога и известные авторы (для настроек доверия). */
+export async function catalogKeys() {
+  return invoke('applets_catalog_keys');
+}
+
 /** Список доверенных авторов апплетов (ключ, метка, когда добавлен). */
 export async function trustList() {
   return invoke('applets_trust_list');
@@ -114,15 +130,15 @@ export async function trustList() {
  * Автоматически доверять «раз пакет пришёл в чате» нельзя: отправитель письма
  * и автор подписи — разные сущности.
  */
-export async function trustAdd(keyHex, label) {
+export async function trustAdd(keyHex, label, role = 'author') {
   if (!keyHex) throw new Error('нет ключа автора');
-  return invoke('applets_trust_add', { keyHex, label: label || '' });
+  return invoke('applets_trust_add', { keyHex, label: label || '', role });
 }
 
 /** Снять доверие. Возвращает true, если запись была. */
-export async function trustForget(keyHex) {
+export async function trustForget(keyHex, role = 'author') {
   if (!keyHex) throw new Error('нет ключа автора');
-  return invoke('applets_trust_forget', { keyHex });
+  return invoke('applets_trust_forget', { keyHex, role });
 }
 
 /** Отпечаток ключа подписи этого устройства (для настроек и карточек). */

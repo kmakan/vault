@@ -241,11 +241,36 @@ pub fn applets_list() -> Result<Vec<InstalledApplet>, String> {
 
 /// Устанавливает апплет из ZIP, переданного как base64 (файл приходит вложением чата).
 #[tauri::command]
-pub fn applets_install(data_b64: String) -> Result<serde_json::Value, String> {
+pub fn applets_install(
+    data_b64: String,
+    expected_sha256: Option<String>,
+    expected_size: Option<u64>,
+) -> Result<serde_json::Value, String> {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data_b64.as_bytes())
         .map_err(|e| format!("не декодируется base64: {e}"))?;
+
+    // Сверка с ожидаемым отпечатком: при установке из каталога доверять
+    // «внутренней согласованности» пакета нельзя — подменить нужно ровно тот
+    // архив, который каталог обещал.
+    if let Some(expected) = expected_sha256.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let actual = applets::sha256_hex(&bytes);
+        if !actual.eq_ignore_ascii_case(expected) {
+            return Err(format!(
+                "отпечаток архива не совпадает с каталогом: ожидался {expected}, получен {actual}"
+            ));
+        }
+    }
+    if let Some(expected) = expected_size.filter(|s| *s > 0) {
+        if bytes.len() as u64 != expected {
+            return Err(format!(
+                "размер архива не совпадает с каталогом: ожидался {expected}, получен {}",
+                bytes.len()
+            ));
+        }
+    }
+
     let base = root()?;
     let manifest = applets::install(&bytes, &base)?;
     serde_json::to_value(manifest).map_err(|e| e.to_string())

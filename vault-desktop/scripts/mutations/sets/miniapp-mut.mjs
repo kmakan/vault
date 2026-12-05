@@ -77,9 +77,14 @@ export default {
       replacement: "    trust = { trust: 'self', fingerprint: '' };",
     },
     {
-      name: 'ключ автора не передаётся при добавлении доверия',
-      pattern: '  return invoke(\'applets_trust_add\', { keyHex, label: label || \'\' });',
-      replacement: "  return invoke('applets_trust_add', { label: label || '' });",
+      name: 'роль ключа не передаётся при добавлении доверия',
+      pattern: "  return invoke('applets_trust_add', { keyHex, label: label || '', role });",
+      replacement: "  return invoke('applets_trust_add', { keyHex, label: label || '' });",
+    },
+    {
+      name: 'текст каталога не передаётся на разбор',
+      pattern: "  return invoke('vault_applet_catalog_parse', { text });",
+      replacement: "  return invoke('vault_applet_catalog_parse', { text: '' });",
     },
     {
       name: 'вердикт доверия не запрашивается вовсе',

@@ -34,6 +34,16 @@ export default {
       replacement: "  return invoke('applet_open', { id, chatId });",
     },
     {
+      name: 'ожидаемый отпечаток каталога не передаётся при установке',
+      pattern: '    expectedSha256: expected.sha256 || null,',
+      replacement: '    expectedSha256: null,',
+    },
+    {
+      name: 'ожидаемый размер не передаётся при установке',
+      pattern: '    expectedSize: expected.size ? Number(expected.size) : null,',
+      replacement: '    expectedSize: null,',
+    },
+    {
       name: 'отписка от моста ничего не делает (обработчик живёт вечно)',
       pattern: "  const un = await listen('applet-message', (evt) => handler(evt.payload));\n  return un;",
       replacement:

@@ -38,6 +38,10 @@ export async function invoke(cmd, args) {
   if (cmd === 'applets_export_zip') return Buffer.from([80, 75, 3, 4, 9]).toString('base64');
   if (cmd === 'vault_miniapp_build_package') return '{"vault_miniapp":1}';
   if (cmd === 'vault_miniapp_build_package_signed') return '{"vault_miniapp":1,"sig":"S","pub":"P"}';
+  if (cmd === 'vault_applet_catalog_parse') {
+    return { entries: [], publisher: 'p'.repeat(64), publisher_fingerprint: 'pppppppp', trust: 'trusted', updated_ms: 1 };
+  }
+  if (cmd === 'applets_catalog_keys') return { keys: [], known_authors: [] };
   if (cmd === 'applets_trust_list') return [{ key_hex: 'a'.repeat(64), label: 'Анна', added_ms: 1000 }];
   if (cmd === 'applets_trust_add') return { key_hex: args.keyHex, label: args.label, added_ms: 2000 };
   if (cmd === 'applets_trust_forget') return true;
@@ -308,6 +312,36 @@ ok('trustAdd без ключа не ходит в мост', noKeyErr.includes('
 core.calls.length = 0;
 await M.trustForget('b'.repeat(64));
 ok('trustForget передаёт ключ', core.calls[0]?.args?.keyHex === 'b'.repeat(64));
+
+// ── каталог апплетов ─────────────────────────────────────────────────
+core.calls.length = 0;
+const cat = await M.catalogParse('{"version":1,"entries":[],"sig":"s","pub":"p"}');
+ok(
+  'catalogParse передаёт текст каталога в ядро',
+  core.calls[0]?.cmd === 'vault_applet_catalog_parse' &&
+    String(core.calls[0]?.args?.text).includes('"version":1'),
+  JSON.stringify(core.calls[0] || {}),
+);
+ok('каталог возвращает записи и вердикт', Array.isArray(cat.entries) && typeof cat.trust === 'string');
+
+core.calls.length = 0;
+await M.catalogKeys();
+ok('catalogKeys читает ключи каталога', core.calls[0]?.cmd === 'applets_catalog_keys');
+
+// ── роль ключа при доверии ───────────────────────────────────────────
+core.calls.length = 0;
+await M.trustAdd('a'.repeat(64), 'Издатель', 'catalog');
+ok(
+  'trustAdd передаёт роль каталога',
+  core.calls[0]?.args?.role === 'catalog',
+  JSON.stringify(core.calls[0]?.args || {}),
+);
+core.calls.length = 0;
+await M.trustForget('a'.repeat(64), 'catalog');
+ok('trustForget передаёт роль', core.calls[0]?.args?.role === 'catalog');
+core.calls.length = 0;
+await M.trustAdd('a'.repeat(64), 'Анна');
+ok('по умолчанию роль — автор', core.calls[0]?.args?.role === 'author');
 
 // ── константы совпадают с ядром ───────────────────────────────────────
 ok('MINIAPP_TYPE = miniapp', M.MINIAPP_TYPE === 'miniapp');

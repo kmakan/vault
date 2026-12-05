@@ -30,7 +30,21 @@ pub struct TrustEntry {
     /// Когда доверие поставлено, мс Unix.
     #[serde(default)]
     pub added_ms: i64,
+    /// Роль ключа: `author` (подпись пакета) или `catalog` (подпись каталога).
+    /// Роли не смешиваются: доверие автору апплета не даёт права раздавать
+    /// каталог, и наоборот. Записи без роли (старые файлы) — авторские.
+    #[serde(default = "default_role")]
+    pub role: String,
 }
+
+fn default_role() -> String {
+    "author".to_string()
+}
+
+/// Роль ключа подписи пакета.
+pub const ROLE_AUTHOR: &str = "author";
+/// Роль ключа подписи каталога.
+pub const ROLE_CATALOG: &str = "catalog";
 
 fn trust_path() -> Result<PathBuf> {
     // Тестовый шов: тесты направляют файл во временный каталог.
@@ -78,14 +92,32 @@ pub fn list() -> Result<Vec<TrustEntry>> {
     load_raw()
 }
 
-/// Только ключи — то, что нужно проверке доверия.
+/// Ключи авторов пакетов — то, что нужно проверке доверия к пакету.
 pub fn known_keys() -> Vec<String> {
-    load_raw().unwrap_or_default().into_iter().map(|e| e.key_hex).collect()
+    keys_by_role(ROLE_AUTHOR)
+}
+
+/// Ключи издателей каталога — отдельный список, отдельное доверие.
+pub fn catalog_keys() -> Vec<String> {
+    keys_by_role(ROLE_CATALOG)
+}
+
+fn keys_by_role(role: &str) -> Vec<String> {
+    load_raw()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|e| e.role == role)
+        .map(|e| e.key_hex)
+        .collect()
 }
 
 /// Добавляет доверие. Повторное добавление того же ключа обновляет метку,
 /// а не плодит дубли: два разных ярлыка на один ключ — это путаница, а не история.
-pub fn add(key_hex: &str, label: &str, now_ms: i64) -> Result<TrustEntry> {
+pub fn add(key_hex: &str, label: &str, role: &str, now_ms: i64) -> Result<TrustEntry> {
+    let role = if role.is_empty() { ROLE_AUTHOR } else { role };
+    if role != ROLE_AUTHOR && role != ROLE_CATALOG {
+        anyhow::bail!("неизвестная роль ключа: {role}");
+    }
     let key_hex = key_hex.trim().to_ascii_lowercase();
     if !is_valid_key(&key_hex) {
         anyhow::bail!("ключ автора: ожидаются 64 hex-символа");
@@ -99,8 +131,9 @@ pub fn add(key_hex: &str, label: &str, now_ms: i64) -> Result<TrustEntry> {
         key_hex: key_hex.clone(),
         label: label.to_string(),
         added_ms: now_ms,
+        role: role.to_string(),
     };
-    if let Some(pos) = list.iter().position(|e| e.key_hex == key_hex) {
+    if let Some(pos) = list.iter().position(|e| e.key_hex == key_hex && e.role == role) {
         // Метка обновляется, время первого доверия сохраняется.
         list[pos].label = entry.label.clone();
     } else {
@@ -112,11 +145,12 @@ pub fn add(key_hex: &str, label: &str, now_ms: i64) -> Result<TrustEntry> {
 }
 
 /// Снимает доверие. Возвращает true, если запись действительно была.
-pub fn remove(key_hex: &str) -> Result<bool> {
+pub fn remove(key_hex: &str, role: &str) -> Result<bool> {
     let key_hex = key_hex.trim().to_ascii_lowercase();
+    let role = if role.is_empty() { ROLE_AUTHOR } else { role };
     let mut list = load_raw()?;
     let before = list.len();
-    list.retain(|e| e.key_hex != key_hex);
+    list.retain(|e| !(e.key_hex == key_hex && e.role == role));
     if list.len() == before {
         return Ok(false);
     }
@@ -154,16 +188,16 @@ mod tests {
     fn add_list_remove_roundtrip() {
         with_tmp("roundtrip", || {
             let key = "a".repeat(64);
-            add(&key, "Анна", 1000).unwrap();
+            add(&key, "Анна", ROLE_AUTHOR, 1000).unwrap();
             let items = list().unwrap();
             assert_eq!(items.len(), 1);
             assert_eq!(items[0].label, "Анна");
             assert!(known_keys().contains(&key));
 
-            assert!(remove(&key).unwrap());
+            assert!(remove(&key, ROLE_AUTHOR).unwrap());
             assert!(list().unwrap().is_empty());
             // Повторное снятие — не ошибка, но и не «сняли несуществующее».
-            assert!(!remove(&key).unwrap());
+            assert!(!remove(&key, ROLE_AUTHOR).unwrap());
         });
     }
 
@@ -171,8 +205,8 @@ mod tests {
     fn duplicate_key_updates_label_without_duplicating() {
         with_tmp("dedupe", || {
             let key = "b".repeat(64);
-            add(&key, "Анна", 1000).unwrap();
-            add(&key, "Анна (проект)", 2000).unwrap();
+            add(&key, "Анна", ROLE_AUTHOR, 1000).unwrap();
+            add(&key, "Анна (проект)", ROLE_AUTHOR, 2000).unwrap();
             let items = list().unwrap();
             assert_eq!(items.len(), 1, "дубли не появляются");
             assert_eq!(items[0].label, "Анна (проект)");
@@ -180,11 +214,30 @@ mod tests {
     }
 
     #[test]
+    fn roles_do_not_leak_into_each_other() {
+        with_tmp("roles", || {
+            let key = "d".repeat(64);
+            add(&key, "Издатель каталога", ROLE_CATALOG, 1).unwrap();
+            assert!(known_keys().is_empty(), "ключ каталога не делает автора доверенным");
+            assert_eq!(catalog_keys(), vec![key.clone()]);
+
+            add(&key, "Анна", ROLE_AUTHOR, 2).unwrap();
+            assert_eq!(known_keys(), vec![key.clone()], "теперь это и автор тоже");
+            assert_eq!(catalog_keys(), vec![key.clone()]);
+
+            assert!(remove(&key, ROLE_CATALOG).unwrap());
+            assert!(known_keys().len() == 1, "снятие роли каталога не трогает авторскую");
+            assert!(catalog_keys().is_empty());
+        });
+    }
+
+    #[test]
     fn invalid_key_is_rejected() {
         with_tmp("invalid", || {
-            assert!(add("zz", "x", 1).is_err());
-            assert!(add(&"a".repeat(63), "x", 1).is_err());
-            assert!(add(&format!("{}g", "a".repeat(63)), "x", 1).is_err());
+            assert!(add("zz", "x", ROLE_AUTHOR, 1).is_err());
+            assert!(add(&"a".repeat(63), "x", ROLE_AUTHOR, 1).is_err());
+            assert!(add(&format!("{}g", "a".repeat(63)), "x", ROLE_AUTHOR, 1).is_err());
+            assert!(add(&"a".repeat(64), "x", "bogus", 1).is_err(), "неизвестная роль отклоняется");
         });
     }
 
@@ -192,9 +245,9 @@ mod tests {
     fn key_is_normalized_to_lowercase() {
         with_tmp("case", || {
             let key = "ABCDEF".to_string() + &"0".repeat(58);
-            add(&key, "X", 1).unwrap();
+            add(&key, "X", ROLE_AUTHOR, 1).unwrap();
             assert!(known_keys().iter().all(|k| k == &k.to_ascii_lowercase()));
-            assert!(remove(&key.to_ascii_lowercase()).unwrap());
+            assert!(remove(&key.to_ascii_lowercase(), ROLE_AUTHOR).unwrap());
         });
     }
 
@@ -207,7 +260,7 @@ mod tests {
             // known_keys не паникует: в худшем случае — пустой список.
             assert!(known_keys().is_empty());
             // add при повреждённом файле не должен молча перезаписать доверие.
-            assert!(add(&"c".repeat(64), "x", 1).is_err());
+            assert!(add(&"c".repeat(64), "x", ROLE_AUTHOR, 1).is_err());
         });
     }
 }

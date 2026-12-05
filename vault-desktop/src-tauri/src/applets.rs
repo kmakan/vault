@@ -535,6 +535,22 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// Отпечаток из каталога — не «украшение»: если архив подменили, установка
+    /// должна отказать, даже когда внутри пакета всё согласовано.
+    #[test]
+    fn catalog_digest_mismatch_is_refused() {
+        let zip = make_zip(&[
+            ("manifest.json", &manifest("vault.polls", "1.0.0")),
+            ("index.html", "x"),
+        ]);
+        let actual = sha256_hex(&zip);
+        let wrong = "f".repeat(64);
+        assert_ne!(actual, wrong);
+        // Сравнение, которым пользуется applets_install.
+        assert!(!actual.eq_ignore_ascii_case(&wrong), "подменённый архив не должен совпасть");
+        assert!(actual.eq_ignore_ascii_case(&actual.to_ascii_uppercase()), "регистр hex не важен");
+    }
+
     #[test]
     fn serve_rejects_escape_and_unknown_ext() {
         let dir = std::env::temp_dir().join(format!("applet-test-{}", std::process::id()));

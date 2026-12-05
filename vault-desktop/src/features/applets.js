@@ -40,10 +40,20 @@ export async function installAppletFromFile(file) {
   return manifest;
 }
 
-/** Устанавливает апплет из base64 (когда пакет пришёл сообщением в чат). */
-export async function installAppletFromBase64(dataB64) {
+/**
+ * Устанавливает апплет из base64 (пакет пришёл сообщением или скачан из каталога).
+ *
+ * `expected` — что обещал источник (`{sha256, size}`). Если он задан, Rust
+ * сверит отпечаток и размер до распаковки: подмена архива не должна проходить
+ * только потому, что внутри пакета всё согласовано само с собой.
+ */
+export async function installAppletFromBase64(dataB64, expected = {}) {
   if (!dataB64) throw new Error('нет данных пакета');
-  return invoke('applets_install', { dataB64 });
+  return invoke('applets_install', {
+    dataB64,
+    expectedSha256: expected.sha256 || null,
+    expectedSize: expected.size ? Number(expected.size) : null,
+  });
 }
 
 /** Открывает апплет в отдельном окне без прав Tauri. */

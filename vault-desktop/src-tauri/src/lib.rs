@@ -2736,6 +2736,8 @@ pub fn run() {
             vault_bridge::applets_trust_list,
             vault_bridge::applets_trust_add,
             vault_bridge::applets_trust_forget,
+            vault_bridge::vault_applet_catalog_parse,
+            vault_bridge::applets_catalog_keys,
             vault_bridge::vault_miniapp_sha256,
             vault_bridge::vault_miniapp_build_state,
             vault_bridge::vault_miniapp_build_state_envelope,

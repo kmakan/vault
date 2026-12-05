@@ -110,6 +110,25 @@ ok(
   `получили ${decoded.length} байт`,
 );
 
+// ── установка из каталога: ожидаемые отпечаток и размер ───────────────
+core.calls.length = 0;
+await A.installAppletFromBase64('AAAA', { sha256: 'a'.repeat(64), size: 3184 });
+ok(
+  'ожидаемый отпечаток передаётся в Rust',
+  core.calls[0]?.cmd === 'applets_install' &&
+    core.calls[0]?.args?.expectedSha256 === 'a'.repeat(64) &&
+    core.calls[0]?.args?.expectedSize === 3184,
+  JSON.stringify(core.calls[0] || {}),
+);
+
+core.calls.length = 0;
+await A.installAppletFromBase64('AAAA');
+ok(
+  'без ожиданий поля остаются null (не подставляем «любой»)',
+  core.calls[0]?.args?.expectedSha256 === null && core.calls[0]?.args?.expectedSize === null,
+  JSON.stringify(core.calls[0] || {}),
+);
+
 // ── chatId по умолчанию ───────────────────────────────────────────────
 core.calls.length = 0;
 await A.openApplet('vault.polls');

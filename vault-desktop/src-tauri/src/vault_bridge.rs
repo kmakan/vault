@@ -649,16 +649,53 @@ pub fn applets_trust_list() -> Result<serde_json::Value, String> {
 
 /// Поставить доверие автору по открытому ключу подписи (только по действию человека).
 #[tauri::command]
-pub fn applets_trust_add(key_hex: String, label: String) -> Result<serde_json::Value, String> {
+pub fn applets_trust_add(
+    key_hex: String,
+    label: String,
+    role: Option<String>,
+) -> Result<serde_json::Value, String> {
     let now = chrono::Utc::now().timestamp_millis();
-    let entry = crate::applet_trust::add(&key_hex, &label, now).map_err(|e| e.to_string())?;
+    let role = role.unwrap_or_else(|| crate::applet_trust::ROLE_AUTHOR.to_string());
+    let entry = crate::applet_trust::add(&key_hex, &label, &role, now).map_err(|e| e.to_string())?;
     serde_json::to_value(entry).map_err(|e| e.to_string())
 }
 
-/// Снять доверие. Возвращает true, если запись была и удалена.
+/// Снять доверие (по умолчанию — авторское). Возвращает true, если запись была.
 #[tauri::command]
-pub fn applets_trust_forget(key_hex: String) -> Result<bool, String> {
-    crate::applet_trust::remove(&key_hex).map_err(|e| e.to_string())
+pub fn applets_trust_forget(key_hex: String, role: Option<String>) -> Result<bool, String> {
+    let role = role.unwrap_or_else(|| crate::applet_trust::ROLE_AUTHOR.to_string());
+    crate::applet_trust::remove(&key_hex, &role).map_err(|e| e.to_string())
+}
+
+/// Разбирает и проверяет каталог апплетов.
+///
+/// Каталог принимается только с валидной подписью; доверие — только ключам
+/// издателей каталога (роль `catalog`), отдельно от доверия авторам пакетов.
+#[tauri::command]
+pub fn vault_applet_catalog_parse(text: String) -> Result<serde_json::Value, String> {
+    use vault_client::vault::applet_catalog::{parse_catalog, CatalogTrust};
+    let trusted = crate::applet_trust::catalog_keys();
+    let (catalog, trust) = parse_catalog(&text, &trusted)?;
+    let trust_str = match trust {
+        CatalogTrust::Trusted => "trusted",
+        CatalogTrust::UnknownPublisher => "unknown_publisher",
+    };
+    Ok(serde_json::json!({
+        "entries": catalog.entries,
+        "publisher": catalog.pub_key,
+        "publisher_fingerprint": vault_client::vault::miniapp::key_fingerprint(&catalog.pub_key),
+        "trust": trust_str,
+        "updated_ms": catalog.updated_ms,
+    }))
+}
+
+/// Ключи издателей каталога, которым доверяет человек.
+#[tauri::command]
+pub fn applets_catalog_keys() -> serde_json::Value {
+    serde_json::json!({
+        "keys": crate::applet_trust::catalog_keys(),
+        "known_authors": crate::applet_trust::known_keys(),
+    })
 }
 
 /// Отпечаток ключа подписи этого устройства (hex, только открытый ключ).
