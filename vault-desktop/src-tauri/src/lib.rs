@@ -2777,6 +2777,22 @@ pub fn run() {
         .manage(vault_bridge::VaultBridgeState::default())
         .invoke_handler(applet_guarded_ipc())
         .setup(|app| {
+            // Декорации окна — по среде, а не «одно на всех».
+            //
+            // Hyprland — тайловый композитор: он не рисует заголовок и кнопки,
+            // а GTK добавляет свой CSD-заголовок, который в тайлинге только
+            // мешает. Там декорации выключаем. В KDE, GNOME, XFCE и на Windows
+            // кнопки предусмотрены средой — их оставляем, иначе окно нельзя
+            // ни свернуть, ни закрыть мышью.
+            #[cfg(desktop)]
+            {
+                let on_hyprland = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some();
+                if on_hyprland {
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.set_decorations(false);
+                    }
+                }
+            }
             // Отладочный смоук мини-приложений: в DEBUG-сборке при
             // VAULT_APPLETS_SMOKE=<id> окно апплета открывается само. Нужен,
             // чтобы проверить applet:// и CSP в настоящем webview без кликов
