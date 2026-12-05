@@ -1,0 +1,7 @@
+{
+  "id": "vault.probe",
+  "name": "Проверка песочницы",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "permissions": []
+}

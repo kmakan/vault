@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Проверка песочницы</title>
+  <style>
+    body { margin: 0; padding: 16px; font: 14px/1.5 system-ui, sans-serif;
+           background: #14161a; color: #e7e9ee; }
+    h1 { font-size: 17px; margin: 0 0 4px; }
+    p.hint { color: #8b93a1; font-size: 12px; margin: 0 0 14px; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { padding: 9px 0; border-top: 1px solid #2b303a; }
+    .row { display: flex; gap: 8px; align-items: baseline; }
+    .mark { font-weight: 700; }
+    .ok .mark { color: #86c58b; }
+    .bad .mark { color: #f2777a; }
+    .wait .mark { color: #e0c26a; }
+    .detail { color: #8b93a1; font-size: 12px; margin-top: 2px; word-break: break-word; }
+    button { margin-top: 14px; padding: 8px 12px; border: 0; border-radius: 8px;
+             background: #3d6cf0; color: #fff; font: inherit; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Проверка песочницы</h1>
+  <p class="hint">Этот апплет сам проверяет, что песочница Vault держит: нет сети, нет команд приложения, мост работает.</p>
+  <ul id="checks"></ul>
+  <button id="run">Прогнать заново</button>
+  <ul id="ctx" style="margin-top:14px"></ul>
+
+  <script>
+  (function () {
+    'use strict';
+    const list = document.getElementById('checks');
+    const ctxList = document.getElementById('ctx');
+
+    function item(name) {
+      const li = document.createElement('li');
+      li.className = 'wait';
+      li.innerHTML = '<div class="row"><span class="mark">…</span><span class="name"></span></div><div class="detail"></div>';
+      li.querySelector('.name').textContent = name;
+      list.appendChild(li);
+      return {
+        ok(text) { li.className = 'ok'; li.querySelector('.mark').textContent = '✓'; li.querySelector('.detail').textContent = text || ''; },
+        bad(text) { li.className = 'bad'; li.querySelector('.mark').textContent = '✗'; li.querySelector('.detail').textContent = text || ''; },
+      };
+    }
+
+    // 1. Сети нет: внешний fetch обязан быть заблокирован CSP.
+    async function checkNetwork() {
+      const it = item('Внешняя сеть заблокирована');
+      try {
+        await fetch('https://example.com/', { mode: 'no-cors' });
+        it.bad('запрос прошёл — CSP не применилась!');
+      } catch (e) {
+        it.ok('запрос отклонён: ' + (e && e.message ? e.message : 'ошибка'));
+      }
+    }
+
+    // 2. Команд приложения нет: у апплета не должно быть моста Tauri.
+    async function checkNoTauri() {
+      const it = item('Команды Vault недоступны');
+      const internals = window.__TAURI_INTERNALS__ || window.__TAURI__ || null;
+      if (!internals) {
+        it.ok('window.__TAURI__ отсутствует');
+        return;
+      }
+      try {
+        await internals.invoke('applets_list');
+        it.bad('invoke сработал — песочница пробита!');
+      } catch (e) {
+        it.ok('мост есть, но invoke отклонён: ' + (e && e.message ? e.message : 'ошибка'));
+      }
+    }
+
+    // 3. Мост в чат работает.
+    async function checkBridge() {
+      const it = item('Мост в чат работает');
+      if (typeof window.vaultSend !== 'function') {
+        it.bad('window.vaultSend не определён');
+        return;
+      }
+      try {
+        const r = await window.vaultSend({ type: 'probe', at: Date.now() });
+        if (r && (r.status === 204 || r.ok)) it.ok('сообщение принято (HTTP ' + r.status + ')');
+        else it.bad('ответ неожиданный: HTTP ' + (r && r.status));
+      } catch (e) {
+        it.bad('мост недоступен: ' + (e && e.message ? e.message : 'ошибка'));
+      }
+    }
+
+    // 4. Состояние своего origin доступно (localStorage изолирован по origin).
+    function checkStorage() {
+      const it = item('Своё хранилище доступно');
+      try {
+        localStorage.setItem('probe', '1');
+        const v = localStorage.getItem('probe');
+        localStorage.removeItem('probe');
+        if (v === '1') it.ok('localStorage работает в origin ' + location.origin);
+        else it.bad('значение не сохранилось');
+      } catch (e) {
+        it.bad('localStorage недоступен: ' + (e && e.message ? e.message : 'ошибка'));
+      }
+    }
+
+    function showCtx() {
+      ctxList.textContent = '';
+      const c = window.vaultContext || {};
+      Object.keys(c).forEach((k) => {
+        const li = document.createElement('li');
+        li.innerHTML = '<span class="detail"></span>';
+        li.querySelector('.detail').textContent = k + ': ' + JSON.stringify(c[k]);
+        ctxList.appendChild(li);
+      });
+    }
+
+    async function runAll() {
+      list.textContent = '';
+      await Promise.all([checkNetwork(), checkNoTauri(), checkBridge()]);
+      checkStorage();
+      showCtx();
+    }
+
+    document.getElementById('run').onclick = runAll;
+    runAll();
+  })();
+  </script>
+</body>
+</html>

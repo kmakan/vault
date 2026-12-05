@@ -400,21 +400,40 @@ mod tests {
         assert!(read_package(&zip2).is_err());
     }
 
-    /// Эталонный апплет из репозитория должен собираться и устанавливаться
-    /// без правок: это защита от расхождения спеки и примера.
+    /// Апплеты из репозитория должны собираться и устанавливаться без правок:
+    /// это защита от расхождения спеки и примеров.
     #[test]
-    fn demo_applet_from_repo_is_valid() {
-        let files = [
-            ("manifest.json", include_str!("../../../applets/polls/manifest.json")),
-            ("index.html", include_str!("../../../applets/polls/index.html")),
-            ("app.js", include_str!("../../../applets/polls/app.js")),
-            ("style.css", include_str!("../../../applets/polls/style.css")),
+    fn repo_applets_are_valid() {
+        // (id, файлы пакета)
+        let cases: Vec<(&str, Vec<(&str, &str)>)> = vec![
+            (
+                "vault.polls",
+                vec![
+                    ("manifest.json", include_str!("../../../applets/polls/manifest.json")),
+                    ("index.html", include_str!("../../../applets/polls/index.html")),
+                    ("app.js", include_str!("../../../applets/polls/app.js")),
+                    ("style.css", include_str!("../../../applets/polls/style.css")),
+                ],
+            ),
+            (
+                "vault.probe",
+                vec![
+                    ("manifest.json", include_str!("../../../applets/probe/manifest.json")),
+                    ("index.html", include_str!("../../../applets/probe/index.html")),
+                ],
+            ),
         ];
-        let zip = make_zip(&files);
-        let pkg = read_package(&zip).expect("эталонный апплет должен проходить валидацию");
-        assert_eq!(pkg.manifest.id, "vault.polls");
-        assert_eq!(pkg.manifest.entry, "index.html");
-        assert!(pkg.manifest.permissions.is_empty(), "у апплета не должно быть прав");
+        for (expected_id, files) in cases {
+            let zip = make_zip(&files);
+            let pkg = read_package(&zip)
+                .unwrap_or_else(|e| panic!("апплет {expected_id} не прошёл валидацию: {e}"));
+            assert_eq!(pkg.manifest.id, expected_id);
+            assert_eq!(pkg.manifest.entry, "index.html");
+            assert!(
+                pkg.manifest.permissions.is_empty(),
+                "у апплета {expected_id} не должно быть прав"
+            );
+        }
     }
 
     #[test]
