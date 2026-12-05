@@ -4518,6 +4518,24 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
       try {
         const data = msg && msg.miniapp && msg.miniapp.data;
         if (!data) throw new Error('в сообщении нет данных пакета');
+        // Политика установки: пакет от непроверенного автора ставится только
+        // после явного подтверждения с отпечатком. Подпись без доверия —
+        // это не «наверное нормально», а «автор не подтверждён».
+        const trust = (msg.miniapp && msg.miniapp.trust) || 'unsigned';
+        const fp = (msg.miniapp && msg.miniapp.fingerprint) || '';
+        if (trust === 'unknown') {
+          const ok = window.confirm(
+            `Автор пакета не проверен (ключ ${fp}).\n\n` +
+            'Устанавливайте, только если знаете, от кого он. Продолжить?'
+          );
+          if (!ok) return null;
+        } else if (trust === 'unsigned') {
+          const ok = window.confirm(
+            'У пакета нет подписи: автор не подтверждён, целостность проверена только по отпечатку внутри пакета.\n\n' +
+            'Продолжить установку?'
+          );
+          if (!ok) return null;
+        }
         const manifest = await AppletsFeature.installAppletFromBase64(data);
         uiStore.toast(`Установлено: ${manifest.name} ${manifest.version}`, 4000);
         return manifest;
