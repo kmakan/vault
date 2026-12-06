@@ -6,8 +6,62 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
+
+  // Язык приходит из контекста Vault (`vaultContext.locale`), а не из
+  // navigator: интерфейс приложения и апплет должны говорить на одном языке.
+  const TEXT = {
+    ru: {
+      title: 'Голосовалка',
+      appletLine: 'приложение {id} · чат {chat}',
+      question: 'Вопрос',
+      questionPh: 'Например: где обедаем?',
+      options: 'Варианты (по одному в строке)',
+      optionsPh: 'Пицца\nСуши\nШаурма',
+      start: 'Начать опрос',
+      again: 'Новый опрос',
+      needBoth: 'Нужен вопрос и хотя бы два варианта',
+      progress: 'вариантов: {n} · голосов: {v}',
+    },
+    en: {
+      title: 'Poll',
+      appletLine: 'applet {id} · chat {chat}',
+      question: 'Question',
+      questionPh: 'For example: where do we have lunch?',
+      options: 'Options (one per line)',
+      optionsPh: 'Pizza\nSushi\nShawarma',
+      start: 'Start poll',
+      again: 'New poll',
+      needBoth: 'A question and at least two options are required',
+      progress: 'options: {n} · votes: {v}',
+    },
+    zh: {
+      title: '投票',
+      appletLine: '小程序 {id} · 聊天 {chat}',
+      question: '问题',
+      questionPh: '例如：去哪里吃午饭？',
+      options: '选项（每行一个）',
+      optionsPh: '披萨\n寿司\n烤肉卷',
+      start: '开始投票',
+      again: '新的投票',
+      needBoth: '需要问题以及至少两个选项',
+      progress: '选项：{n} · 票数：{v}',
+    },
+  };
+
   const ctx = window.vaultContext || {};
-  $('ctx').textContent = 'приложение ' + (ctx.appletId || '?') + ' · чат ' + (ctx.chatId || '?');
+  const locale = TEXT[ctx.locale] ? ctx.locale : (TEXT[(navigator.language || '').slice(0, 2)] ? (navigator.language || '').slice(0, 2) : 'en');
+  const S = TEXT[locale];
+  const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (_, k) => (p && k in p ? String(p[k]) : ''));
+  document.documentElement.lang = locale;
+  document.title = S.title;
+  $('title').textContent = S.title;
+  $('q-label').textContent = S.question;
+  $('q').placeholder = S.questionPh;
+  $('opts-label').textContent = S.options;
+  $('opts').placeholder = S.optionsPh;
+  $('start').textContent = S.start;
+  $('again').textContent = S.again;
+  $('ctx').textContent = fill(S.appletLine, { id: ctx.appletId || '?', chat: ctx.chatId || '?' });
 
   // Состояние опроса. Живёт в localStorage своего origin — другие апплеты его не видят.
   let state = load() || null;
@@ -45,7 +99,7 @@
         li.appendChild(b);
         ul.appendChild(li);
       });
-      $('progress').textContent = 'вариантов: ' + state.options.length + ' · голосов: ' + countVotes();
+      $('progress').textContent = fill(S.progress, { n: state.options.length, v: countVotes() });
     } else {
       $('res-q').textContent = state.question;
       const ul = $('results');
@@ -71,7 +125,7 @@
     const q = $('q').value.trim();
     const opts = $('opts').value.split('\n').map(s => s.trim()).filter(Boolean);
     if (!q || opts.length < 2) {
-      alert('Нужен вопрос и хотя бы два варианта');
+      alert(S.needBoth);
       return;
     }
     state = { question: q, options: opts.map(t => ({ text: t, votes: 0 })), closed: false, myVote: null };

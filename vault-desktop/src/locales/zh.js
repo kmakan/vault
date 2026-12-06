@@ -764,4 +764,17 @@ export default {
   perm_chat_send: '向聊天发送消息',
   applets_demo_badge: '演示',
   applets_demo_title: '未付款的小程序',
+
+  // Applet catalog and trust
+  applets_catalog_hint: '官方目录会自动加载。信任来自发布者签名，而不是地址：可以使用任意 https 镜像或打开目录文件。没有目录时，小程序可从 .zip 和消息中安装。',
+  applets_mirror_placeholder: 'https://镜像/index.json',
+  applets_publisher_unverified: '目录发布者未验证',
+  applets_trust_publisher: '信任发布者',
+  applets_kb: 'KB',
+  applets_free: '免费',
+  applets_trusted_empty: '暂无内容。信任在聊天中的包卡片上授予——点击“信任此作者”。',
+  applets_trust_no_label: '无标签',
+  applets_catalog_unparsed: '无法解析目录',
+  applets_catalog_not_loaded: '目录未加载',
+  applets_price_rub: '{rub} ₽',
 }

@@ -26,6 +26,14 @@ export function useI18n() {
     if (locales[locale]) {
       state.locale = locale
       localStorage.setItem('vault-locale', locale)
+      // Смена языка должна дотянуться до всего, что живёт вне фронтенда:
+      // имена апплетов приходят из Rust, и без сигнала они остались бы на
+      // прежнем языке, пока приложение не перезапустят.
+      try {
+        window.dispatchEvent(new CustomEvent('vault:locale-changed', { detail: { locale } }))
+      } catch (e) {
+        /* не в браузерном окружении (смоуки) — сигнал не нужен */
+      }
     }
   }
 

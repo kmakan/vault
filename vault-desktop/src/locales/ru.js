@@ -772,4 +772,17 @@ export default {
   perm_chat_send: 'отправка сообщений в чат',
   applets_demo_badge: 'демо',
   applets_demo_title: 'Платный апплет без квитанции',
+
+  // Applet catalog and trust
+  applets_catalog_hint: 'Официальный каталог загружается сам. Доверие даёт подпись издателя, а не адрес: можно указать любое https-зеркало или открыть файл каталога. Без каталога апплеты ставятся из .zip и из сообщений.',
+  applets_mirror_placeholder: 'https://зеркало/index.json',
+  applets_publisher_unverified: 'Издатель каталога не проверен',
+  applets_trust_publisher: 'Доверять издателю',
+  applets_kb: 'КБ',
+  applets_free: 'бесплатно',
+  applets_trusted_empty: 'Пока пусто. Доверие ставится на карточке пакета в чате — кнопкой «Доверять этому автору».',
+  applets_trust_no_label: 'без метки',
+  applets_catalog_unparsed: 'Каталог не разобран',
+  applets_catalog_not_loaded: 'Каталог не загружен',
+  applets_price_rub: '{rub} ₽',
 }

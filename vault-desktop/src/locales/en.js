@@ -770,4 +770,17 @@ export default {
   perm_chat_send: 'send messages to chat',
   applets_demo_badge: 'demo',
   applets_demo_title: 'Paid applet without a receipt',
+
+  // Applet catalog and trust
+  applets_catalog_hint: "The official catalog loads by itself. Trust comes from the publisher's signature, not the address: you can use any https mirror or open a catalog file. Without a catalog, applets install from .zip and from messages.",
+  applets_mirror_placeholder: 'https://mirror/index.json',
+  applets_publisher_unverified: 'Catalog publisher is not verified',
+  applets_trust_publisher: 'Trust the publisher',
+  applets_kb: 'KB',
+  applets_free: 'free',
+  applets_trusted_empty: 'Nothing here yet. Trust is granted on the package card in a chat — with the “Trust this author” button.',
+  applets_trust_no_label: 'no label',
+  applets_catalog_unparsed: 'Catalog could not be parsed',
+  applets_catalog_not_loaded: 'Catalog was not loaded',
+  applets_price_rub: '{rub} ₽',
 }

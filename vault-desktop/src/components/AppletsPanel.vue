@@ -71,12 +71,10 @@
         <span>{{ t('applets_catalog') }}</span>
       </div>
       <p class="hint">
-        Официальный каталог загружается сам. Доверие даёт подпись издателя, а не
-        адрес: можно указать любое https-зеркало или открыть файл каталога.
-        Без каталога апплеты ставятся из .zip и из сообщений.
+        {{ t('applets_catalog_hint') }}
       </p>
       <div class="install-row">
-        <input class="catalog-url" v-model="catalogUrl" spellcheck="false" placeholder="https://зеркало/index.json" />
+        <input class="catalog-url" v-model="catalogUrl" spellcheck="false" :placeholder="t('applets_mirror_placeholder')" />
         <button class="primary" :disabled="catalogBusy" @click="loadCatalog">
           {{ catalogBusy ? t('applets_installing') : t('applets_load') }}
         </button>
@@ -87,18 +85,18 @@
       </div>
       <p v-if="catalogError" class="msg error">{{ catalogError }}</p>
       <p v-if="catalogTrust === 'unknown_publisher'" class="msg warn">
-        Издатель каталога не проверен · {{ catalogFingerprint }}
-        <button class="ghost-btn" @click="trustCatalogPublisher">Доверять издателю</button>
+        {{ t('applets_publisher_unverified') }} · {{ catalogFingerprint }}
+        <button class="ghost-btn" @click="trustCatalogPublisher">{{ t('applets_trust_publisher') }}</button>
       </p>
       <ul v-if="catalogEntries.length" class="applet-list">
         <li v-for="e in catalogEntries" :key="e.id + e.version">
           <div class="meta">
             <strong>{{ e.name }}</strong>
             <span class="sub">
-              {{ e.id }} · {{ e.version }} · {{ Math.round(e.size / 1024) }} КБ · {{ priceLabel(e) }}
+              {{ e.id }} · {{ e.version }} · {{ Math.round(e.size / 1024) }} {{ t('applets_kb') }} · {{ priceLabel(e) }}
             </span>
           </div>
-          <button class="primary" @click="installFromCatalog(e)">Установить</button>
+          <button class="primary" @click="installFromCatalog(e)">{{ t('applets_install') }}</button>
         </li>
       </ul>
 
@@ -106,15 +104,15 @@
         <span>{{ t('applets_trusted') }}</span>
       </div>
       <p v-if="!trusted.length" class="hint">
-        Пока пусто. Доверие ставится на карточке пакета в чате — кнопкой «Доверять этому автору».
+        {{ t('applets_trusted_empty') }}
       </p>
       <ul v-else class="applet-list">
         <li v-for="t in trusted" :key="t.key_hex">
           <div class="meta">
-            <strong>{{ t.label || 'без метки' }}</strong>
+            <strong>{{ t.label || t('applets_trust_no_label') }}</strong>
             <span class="sub">{{ String(t.key_hex).slice(0, 8) }} · {{ t.added_ms ? new Date(t.added_ms).toLocaleDateString() : '' }}</span>
           </div>
-          <button class="ghost-btn" @click="forget(t.key_hex)">Снять</button>
+          <button class="ghost-btn" @click="forget(t.key_hex)">{{ t('applets_revoke') }}</button>
         </li>
       </ul>
     </div>
@@ -180,6 +178,10 @@ export default {
     // Обычному пользователю каталог показываем сразу. Недоступность зеркала —
     // не ошибка продукта: установка из .zip и из сообщений работает и без него.
     this.loadCatalog({ silent: true });
+    window.addEventListener('vault:locale-changed', this.onLocaleChanged);
+  },
+  beforeUnmount() {
+    window.removeEventListener('vault:locale-changed', this.onLocaleChanged);
   },
   computed: {
     // Строки панели берутся из локалей: интерфейс приложения переводится, и
@@ -189,6 +191,15 @@ export default {
     },
   },
   methods: {
+    // Язык сменили — имена апплетов приходят из Rust, поэтому перечитываем.
+    async onLocaleChanged() {
+      try {
+        await this.refresh();
+        await this.loadPermissions();
+      } catch (e) {
+        /* панель могла быть закрыта */
+      }
+    },
     async refresh() {
       this.loading = true;
       this.error = '';
@@ -222,7 +233,7 @@ export default {
     /** Цена записи каталога: каталог присылает копейки, человек читает рубли. */
     priceLabel(entry) {
       const kopecks = Number(entry && entry.price);
-      if (!Number.isFinite(kopecks) || kopecks <= 0) return 'бесплатно';
+      if (!Number.isFinite(kopecks) || kopecks <= 0) return this.t('applets_free');
       const rubles = kopecks / 100;
       // Копейки показываем только если они есть: «199 ₽», но «199,50 ₽».
       const text = Number.isInteger(rubles)
@@ -306,7 +317,7 @@ export default {
       } catch (e) {
         this.catalogEntries = [];
         this.catalogTrust = '';
-        this.catalogError = typeof e === 'string' ? e : (e && e.message) || 'Каталог не разобран';
+        this.catalogError = typeof e === 'string' ? e : (e && e.message) || this.t('applets_catalog_unparsed');
       } finally {
         this.catalogBusy = false;
         if (evt && evt.target) evt.target.value = '';
@@ -325,7 +336,7 @@ export default {
           text = await catalogDownload(u);
           break;
         } catch (e) {
-          lastErr = typeof e === 'string' ? e : (e && e.message) || 'Каталог не загружен';
+          lastErr = typeof e === 'string' ? e : (e && e.message) || this.t('applets_catalog_not_loaded');
         }
       }
       if (!text) {

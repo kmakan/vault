@@ -3160,6 +3160,7 @@ export default {
     // апплетов и язык, который получает сам апплет. Без этого карточка могла
     // быть английской, а имя апплета — на языке пакета.
     this.syncUiLocale();
+    window.addEventListener('vault:locale-changed', this.onLocaleChanged);
     // Duress-замок: включён ли (до авторизации)
     this.checkDuressLock();
     // Согласие на ПДн: восстановить ранее принятое решение (RuStore §5.2).
@@ -4491,6 +4492,12 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
       AppletsFeature.onAppletMessage((m) => this.onAppletBridgeMessage(m))
         .then((un) => { this._appletUnsub = un; })
         .catch(() => { /* мост недоступен — апплет просто не сможет писать в чат */ });
+    },
+    // Язык переключили в настройках: сообщаем Rust, чтобы имена апплетов и
+    // контекст апплета поехали за интерфейсом, а не остались на прежнем языке.
+    onLocaleChanged(evt) {
+      const locale = (evt && evt.detail && evt.detail.locale) || 'en';
+      AppletFrameFeature.syncUiLocale(locale);
     },
     // Передать текущий язык интерфейса в Rust (тихо: если команда недоступна,
     // апплеты просто покажут имена из пакета).
