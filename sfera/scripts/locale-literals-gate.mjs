@@ -26,6 +26,9 @@ const LIST_ONLY = process.argv.includes('--list');
 const WRITE = process.argv.includes('--write');
 
 const CYR = /[А-Яа-яЁё]/;
+// Строки логирования — не интерфейс: их читает разработчик в консоли, а не
+// человек на экране. Переводить логи бессмысленно, поэтому они вне проверки.
+const LOG_LINE = /\bconsole\.(log|warn|error|info|debug|trace)\s*\(/;
 const VISIBLE_ATTR = /\s(?:title|placeholder|aria-label|alt)="([^"]*)"/;
 // Строки, где латиница — часть разметки или кода, а не текст для человека.
 const NOT_TEXT =
@@ -35,7 +38,9 @@ function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const full = path.join(dir, name);
     if (statSync(full).isDirectory()) {
-      if (name === 'locales' || name === 'node_modules') continue;
+      // `data` — юридические реквизиты и прочие факты: это не текст
+      // интерфейса, перевод здесь сделал бы данные неточными.
+      if (name === 'locales' || name === 'data' || name === 'node_modules') continue;
       walk(full, out);
     } else if (/\.(js|vue|mjs)$/.test(name)) {
       out.push(full);
@@ -73,15 +78,53 @@ function visibleMask(text) {
   return head + masked + tail;
 }
 
+/**
+ * Вырезает вызовы console.* вместе с аргументами (включая многострочные).
+ * Логи читает разработчик в консоли, а не человек на экране: требовать их
+ * перевода — значит заставлять переводить отладку и получать ложные находки.
+ */
+function stripConsoleCalls(text) {
+  let out = '';
+  let i = 0;
+  const open = /console\.(log|warn|error|info|debug|trace)\s*\(/g;
+  let m;
+  while ((m = open.exec(text))) {
+    out += text.slice(i, m.index);
+    let depth = 1;
+    let j = m.index + m[0].length;
+    while (j < text.length && depth > 0) {
+      const ch = text[j];
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      else if (ch === '"' || ch === "'" || ch === '`') {
+        const q = ch;
+        j++;
+        while (j < text.length && text[j] !== q) {
+          if (text[j] === '\\') j++;
+          j++;
+        }
+      }
+      j++;
+    }
+    // пробелы вместо кода, переводы строк сохраняем — номера строк не сдвигаются
+    out += text.slice(m.index, j).replace(/[^\n]/g, ' ');
+    i = j;
+    open.lastIndex = j;
+  }
+  return out + text.slice(i);
+}
+
 const findings = [];
 for (const file of walk(SRC)) {
   const rel = path.relative(ROOT, file).split(path.sep).join('/');
   const isVue = file.endsWith('.vue');
-  const source = stripComments(readFileSync(file, 'utf8'));
+  const source = stripConsoleCalls(stripComments(readFileSync(file, 'utf8')));
   const lines = source.split('\n');
   const visibleLines = isVue ? visibleMask(source).split('\n') : [];
 
   lines.forEach((line, i) => {
+    if (LOG_LINE.test(line)) return;
+
     // 1. Кириллица в литерале — в любом месте файла.
     if (CYR.test(line)) {
       const literals = [...line.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((m) => m[2]);
