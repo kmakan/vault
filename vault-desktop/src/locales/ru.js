@@ -767,4 +767,7 @@ export default {
   applets_deleted: 'Удалено: {name}',
   applets_installed_from_catalog: 'Установлено из каталога: {name} {version}',
   applets_no_permission_declared: 'Апплет пытался писать в чат, но права не заявляет — нужна версия пакета с правом chat.send',
+
+  // Applet permissions
+  perm_chat_send: 'отправка сообщений в чат',
 }

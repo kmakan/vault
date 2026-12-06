@@ -43,3 +43,19 @@ export function permissionLabel(key) {
   };
   return map[key] || key;
 }
+
+/**
+ * Подпись права с переводом. `t` передаёт интерфейс: сам модуль не тянет i18n,
+ * чтобы оставаться проверяемым в смоуке без DOM и localStorage.
+ * Если перевода нет (или он вернул сам ключ), отдаём русскую подпись — она
+ * лучше, чем машинное имя `chat.send` на экране.
+ */
+export function permissionLabelWith(key, t) {
+  const ids = { 'chat.send': 'perm_chat_send' };
+  const id = ids[key];
+  if (id && typeof t === 'function') {
+    const translated = t(id);
+    if (translated && translated !== id) return translated;
+  }
+  return permissionLabel(key);
+}

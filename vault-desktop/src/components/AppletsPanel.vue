@@ -124,6 +124,7 @@
 <script>
 import { listApplets, installAppletFromFile, openApplet, uninstallApplet } from '../features/applets.js';
 import { useI18n } from '../i18n.js';
+import { permissionLabelWith } from '../features/applet-permissions.js';
 import {
   trustList, trustForget, trustAdd,
   catalogDownload, catalogParse, packageDownload,
@@ -238,11 +239,11 @@ export default {
     },
     pendingLabels(a) {
       const s = this.permStatus[a.id];
-      return s && s.missing ? s.missing.map(permissionLabelOf).join(', ') : '';
+      return s && s.missing ? s.missing.map((k) => permissionLabelWith(k, this.t)).join(', ') : '';
     },
     grantedLabels(a) {
       const s = this.permStatus[a.id];
-      return s && s.granted ? s.granted.map(permissionLabelOf).join(', ') : '';
+      return s && s.granted ? s.granted.map((k) => permissionLabelWith(k, this.t)).join(', ') : '';
     },
     async grantAll(a) {
       const s = this.permStatus[a.id];

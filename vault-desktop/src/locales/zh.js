@@ -759,4 +759,7 @@ export default {
   applets_deleted: '已删除：{name}',
   applets_installed_from_catalog: '已从目录安装：{name} {version}',
   applets_no_permission_declared: '小程序尝试写入聊天，但没有声明权限——需要带 chat.send 的包版本',
+
+  // Applet permissions
+  perm_chat_send: '向聊天发送消息',
 }

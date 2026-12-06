@@ -765,4 +765,7 @@ export default {
   applets_deleted: 'Deleted: {name}',
   applets_installed_from_catalog: 'Installed from catalog: {name} {version}',
   applets_no_permission_declared: 'The applet tried to write to chat but does not declare the right — a package version with chat.send is required',
+
+  // Applet permissions
+  perm_chat_send: 'send messages to chat',
 }
