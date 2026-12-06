@@ -122,7 +122,7 @@
             <Icon name="user-plus" :size="22" gradient cls="group-create-icon" />
           </button>
           <button :title="t('nav_channels') || 'Каналы'" @click="showChannelPanel = true"><Icon name="megaphone" :size="20" /></button>
-          <button title="Мини-приложения" @click="showAppletsPanel = true"><Icon name="square" :size="20" /></button>
+          <button :title="t('applets_title')" @click="showAppletsPanel = true"><Icon name="square" :size="20" /></button>
           <button :title="t('nav_add_contact')" @click="showQRCode = true"><Icon name="link" :size="20" /></button>
           <button :title="t('nav_keys')" @click="showKeyManager = true"><Icon name="key" :size="20" /></button>
           <button :title="t('cipher_title')" @click="showCipher = true"><Icon name="shield" :size="20" /></button>

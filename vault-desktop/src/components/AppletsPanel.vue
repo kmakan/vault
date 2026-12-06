@@ -2,23 +2,22 @@
   <div class="applets-overlay" @click.self="$emit('close')">
     <div class="applets-panel">
       <header class="applets-head">
-        <h2>Мини-приложения</h2>
-        <button class="close-x" @click="$emit('close')" title="Закрыть">✕</button>
+        <h2>{{ t('applets_title') }}</h2>
+        <button class="close-x" @click="$emit('close')" :title="t('applets_close')">✕</button>
       </header>
 
       <p class="hint">
-        Апплет открывается в отдельном окне без доступа к Vault и без интернета:
-        данные он получает только из чата. Пакет — ZIP с manifest.json, до 2 МиБ.
+        {{ t('applets_hint') }}
       </p>
 
       <div class="install-row">
         <label class="file-label">
           <input ref="fileInput" type="file" accept=".zip,application/zip" @change="onPick" />
-          <span>Выбрать .zip</span>
+          <span>{{ t('applets_pick_zip') }}</span>
         </label>
         <span v-if="pickedName" class="picked">{{ pickedName }}</span>
         <button class="primary" :disabled="!pickedFile || busy" @click="install">
-          {{ busy ? 'Устанавливаю…' : 'Установить' }}
+          {{ busy ? t('applets_installing') : t('applets_install') }}
         </button>
       </div>
 
@@ -26,46 +25,50 @@
       <p v-if="ok" class="msg ok">{{ ok }}</p>
 
       <div class="list-head">
-        <span>Установленные</span>
-        <button class="ghost" :disabled="loading" @click="refresh">Обновить</button>
+        <span>{{ t('applets_installed') }}</span>
+        <button class="ghost" :disabled="loading" @click="refresh">{{ t('applets_refresh') }}</button>
       </div>
 
-      <p v-if="loading" class="hint">Загружаю…</p>
-      <p v-else-if="!applets.length" class="hint">Пока ничего не установлено.</p>
+      <p v-if="loading" class="hint">{{ t('applets_installing') }}</p>
+      <p v-else-if="!applets.length" class="hint">{{ t('applets_empty') }}</p>
       <ul v-else class="applet-list">
         <li v-for="a in applets" :key="a.id">
           <div class="meta">
             <strong>{{ a.name }}</strong>
             <span class="sub">{{ a.id }} · {{ a.version }}</span>
             <span v-if="pendingLabels(a)" class="perm warn">
-              Нужны права: {{ pendingLabels(a) }}
+              {{ t('applets_need_perms', { list: pendingLabels(a) }) }}
             </span>
             <span v-else-if="bridgeDenied(a) && !pendingLabels(a)" class="perm warn">
-              Апплет пытался писать в чат, но права не заявляет — нужна версия пакета с правом chat.send
+              {{ t('applets_no_permission_declared') }}
             </span>
             <span v-else-if="grantedLabels(a)" class="perm">
-              Права: {{ grantedLabels(a) }}
+              {{ t('applets_granted', { list: grantedLabels(a) }) }}
             </span>
             <span v-if="paidStatus[a.id] === false" class="perm warn">
-              Демо: запись в чат закрыта до оплаты
+              {{ t('applets_demo_locked') }}
             </span>
           </div>
+          <!-- Карточка апплета — строками сверху вниз, каждая единица информации
+               и каждая кнопка на своей строке во всю ширину: название, id·версия,
+               права, затем действия в порядке «права → в чат → удалить → открыть».
+               Сетка из кнопок в ряд на узком экране уезжала за край. -->
           <div class="actions">
-            <button v-if="pendingLabels(a)" class="ghost-btn" @click="grantAll(a)" title="Выдать запрошенные права">Разрешить</button>
-            <button v-else-if="grantedLabels(a)" class="ghost-btn" @click="revokeAll(a)" title="Снять все права">Снять</button>
-            <button class="ghost-btn" :disabled="!chatId" @click="$emit('send', a)" title="Отправить в текущий чат">В чат</button>
+            <button v-if="pendingLabels(a)" class="ghost-btn" @click="grantAll(a)" :title="t('applets_allow')">{{ t('applets_allow') }}</button>
+            <button v-else-if="grantedLabels(a)" class="ghost-btn" @click="revokeAll(a)" :title="t('applets_revoke')">{{ t('applets_revoke') }}</button>
+            <button class="ghost-btn" :disabled="!chatId" @click="$emit('send', a)" :title="t('applets_to_chat')">{{ t('applets_to_chat') }}</button>
             <template v-if="pendingDelete === a.id">
-              <button class="ghost-btn danger" @click="uninstall(a)">Удалить?</button>
-              <button class="ghost-btn" @click="pendingDelete = ''">Отмена</button>
+              <button class="ghost-btn danger" @click="uninstall(a)">{{ t('applets_delete_ask') }}</button>
+              <button class="ghost-btn" @click="pendingDelete = ''">{{ t('applets_cancel') }}</button>
             </template>
-            <button v-else class="ghost-btn danger" @click="pendingDelete = a.id" title="Удалить апплет с этого устройства">Удалить</button>
-            <button class="primary" @click="open(a)">Открыть</button>
+            <button v-else class="ghost-btn danger" @click="pendingDelete = a.id" :title="t('applets_delete')">{{ t('applets_delete') }}</button>
+            <button class="primary" @click="open(a)">{{ t('applets_open') }}</button>
           </div>
         </li>
       </ul>
 
       <div class="list-head">
-        <span>Каталог (необязательно)</span>
+        <span>{{ t('applets_catalog') }}</span>
       </div>
       <p class="hint">
         Официальный каталог загружается сам. Доверие даёт подпись издателя, а не
@@ -75,11 +78,11 @@
       <div class="install-row">
         <input class="catalog-url" v-model="catalogUrl" spellcheck="false" placeholder="https://зеркало/index.json" />
         <button class="primary" :disabled="catalogBusy" @click="loadCatalog">
-          {{ catalogBusy ? 'Загружаю…' : 'Загрузить' }}
+          {{ catalogBusy ? t('applets_installing') : t('applets_load') }}
         </button>
         <label class="file-label">
           <input type="file" accept=".json,application/json" @change="loadCatalogFile" />
-          <span>Из файла</span>
+          <span>{{ t('applets_from_file') }}</span>
         </label>
       </div>
       <p v-if="catalogError" class="msg error">{{ catalogError }}</p>
@@ -100,7 +103,7 @@
       </ul>
 
       <div class="list-head">
-        <span>Доверенные авторы</span>
+        <span>{{ t('applets_trusted') }}</span>
       </div>
       <p v-if="!trusted.length" class="hint">
         Пока пусто. Доверие ставится на карточке пакета в чате — кнопкой «Доверять этому автору».
@@ -120,6 +123,7 @@
 
 <script>
 import { listApplets, installAppletFromFile, openApplet, uninstallApplet } from '../features/applets.js';
+import { useI18n } from '../i18n.js';
 import {
   trustList, trustForget, trustAdd,
   catalogDownload, catalogParse, packageDownload,
@@ -175,6 +179,13 @@ export default {
     // Обычному пользователю каталог показываем сразу. Недоступность зеркала —
     // не ошибка продукта: установка из .zip и из сообщений работает и без него.
     this.loadCatalog({ silent: true });
+  },
+  computed: {
+    // Строки панели берутся из локалей: интерфейс приложения переводится, и
+    // мини-приложения не должны оставаться единственным русским островом.
+    t() {
+      return useI18n().t;
+    },
   },
   methods: {
     async refresh() {
@@ -362,7 +373,7 @@ export default {
           size: entry.size,
           price: entry.price,
         });
-        this.ok = `Установлено из каталога: ${entry.name} ${entry.version}`;
+        this.ok = this.t('applets_installed_from_catalog', { name: entry.name, version: entry.version });
         await this.refresh();
       } catch (e) {
         this.catalogError = typeof e === 'string' ? e : (e && e.message) || 'Не удалось установить';
@@ -397,7 +408,7 @@ export default {
       this.busy = true;
       try {
         await uninstallApplet(a.id);
-        this.ok = `Удалено: ${label}`;
+        this.ok = this.t('applets_deleted', { name: label });
         await this.refresh();
         await this.loadPermissions();
       } catch (e) {
@@ -466,7 +477,13 @@ button.ghost { background: none; border: 0; color: #7f8ba3; font-size: 12px; cur
   border: 1px solid var(--border-color, #2b303a); background: #1b1f26; color: inherit; font-size: 12px;
 }
 .msg.warn { color: #f59e0b; }
-.applet-list .actions { display: flex; align-items: center; gap: 6px; }
+/* Карточка апплета — семь строк: название, id·версия, права и по кнопке на
+   строку (права → в чат → удалить → открыть). Сетка в ряд на узком экране
+   уезжала за край, и «Открыть» требовало прокрутки. */
+.applet-list li { display: flex; flex-direction: column; gap: 8px; }
+.applet-list .meta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.applet-list .actions { display: flex; flex-direction: column; gap: 6px; }
+.applet-list .actions > button { width: 100%; text-align: center; }
 button.ghost-btn {
   padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-color, #2b303a);
   background: none; color: inherit; font-size: 12px; cursor: pointer;
