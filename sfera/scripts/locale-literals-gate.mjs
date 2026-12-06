@@ -56,42 +56,34 @@ function stripComments(text) {
     .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '));
 }
 
-/**
- * Маска видимого текста шаблона: теги (в том числе многострочные) заменяются
- * пробелами, но значения видимых атрибутов остаются. Длина сохраняется, поэтому
- * номера строк не сдвигаются. Без этого многострочные теги с директивами
- * (`:aria-label="t(...)"`) выглядели как английский текст.
- */
-function visibleMask(text) {
-  const start = text.indexOf('<template');
-  if (start < 0) return text.replace(/[^\n]/g, ' ');
-  const end = text.lastIndexOf('</template>');
-  const head = text.slice(0, start).replace(/[^\n]/g, ' ');
-  const body = text.slice(start, end < 0 ? text.length : end);
-  const tail = text.slice(end < 0 ? text.length : end).replace(/[^\n]/g, ' ');
-  const masked = body.replace(/<[^>]*>/g, (tag) => {
-    const m = tag.match(VISIBLE_ATTR);
-    const inner = m ? ` ${m[1]} ` : ' ';
-    const pad = Math.max(0, tag.length - inner.length);
-    return inner + ' '.repeat(pad).replace(/./g, (c) => (c === '\n' ? '\n' : ' '));
-  });
-  return head + masked + tail;
+// Проза на латинице: два и более слова подряд, без признаков данных.
+// Адреса, идентификаторы и «ключ: значение» прозой не считаются — иначе гейт
+// ловил бы примеры вроде `https://relay.example.org` и его отключили бы.
+function isProseLatin(text) {
+  if (/[:=\/@{}<>]/.test(text)) return false;
+  return /[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(text);
 }
 
 /**
- * Вырезает вызовы console.* вместе с аргументами (включая многострочные).
- * Логи читает разработчик в консоли, а не человек на экране: требовать их
- * перевода — значит заставлять переводить отладку и получать ложные находки.
+ * Вырезает вызовы console.* вместе с аргументами, СОХРАНЯЯ длину текста и все
+ * переводы строк. Логи читает разработчик, а не человек на экране: требовать их
+ * перевода бессмысленно.
+ *
+ * Инвариант длины принципиален: по этому тексту строится маска видимого текста,
+ * и если вырезание сдвинет строки, гейт начнёт смотреть не на те линии и молча
+ * пропустит непереведённые подписи (проверено: съезд на 0 строк дал «чистый»
+ * результат при живой английской подписи на экране).
  */
 function stripConsoleCalls(text) {
+  const open = /console\.(?:log|warn|error|info|debug|trace)\s*\(/g;
   let out = '';
   let i = 0;
-  const open = /console\.(log|warn|error|info|debug|trace)\s*\(/g;
   let m;
   while ((m = open.exec(text))) {
     out += text.slice(i, m.index);
     let depth = 1;
     let j = m.index + m[0].length;
+    let failed = false;
     while (j < text.length && depth > 0) {
       const ch = text[j];
       if (ch === '(') depth++;
@@ -103,15 +95,51 @@ function stripConsoleCalls(text) {
           if (text[j] === '\\') j++;
           j++;
         }
+        // Незакрытая кавычка (например, апостроф в тексте) — не доверяем разбору
+        // и вырезаем только до конца строки, чтобы не «съесть» полфайла.
+        if (j >= text.length && depth > 0) failed = true;
+        if (failed) break;
       }
       j++;
     }
-    // пробелы вместо кода, переводы строк сохраняем — номера строк не сдвигаются
+    if (failed || depth > 0) {
+      const eol = text.indexOf('\n', m.index);
+      j = eol === -1 ? text.length : eol;
+    }
     out += text.slice(m.index, j).replace(/[^\n]/g, ' ');
     i = j;
     open.lastIndex = j;
   }
-  return out + text.slice(i);
+  out += text.slice(i);
+  if (out.length !== text.length) {
+    throw new Error('stripConsoleCalls изменил длину текста — маска строк съедет');
+  }
+  return out;
+}
+
+/**
+ * Маска видимого текста шаблона. Символы внутри тегов заменяются пробелами,
+ * НО значения видимых атрибутов (title / placeholder / aria-label / alt)
+ * остаются, а переводы строк сохраняются посимвольно — иначе номера строк
+ * съезжают и проверка смотрит не туда (проверено: маска «схлопывала» 7453
+ * строки в 7157 и теряла английские подписи кнопок).
+ */
+
+function visibleMask(text) {
+  const start = text.indexOf('<template');
+  if (start < 0) return text.replace(/[^\n]/g, ' ');
+  const end = text.lastIndexOf('</template>');
+  const head = text.slice(0, start).replace(/[^\n]/g, ' ');
+  const body = text.slice(start, end < 0 ? text.length : end);
+  const tail = text.slice(end < 0 ? text.length : end).replace(/[^\n]/g, ' ');
+  const masked = body.replace(/<[^>]*>/g, (tag) => {
+    const m = tag.match(VISIBLE_ATTR);
+    if (!m) return tag.replace(/[^\n]/g, ' ');
+    const from = m.index + m[0].indexOf(m[1]);
+    const to = from + m[1].length;
+    return tag.replace(/[^\n]/g, (ch, offset) => (offset >= from && offset < to ? ch : ' '));
+  });
+  return head + masked + tail;
 }
 
 const findings = [];
@@ -140,7 +168,9 @@ for (const file of walk(SRC)) {
       if (visible && !NOT_TEXT.test(visible)) {
         if (CYR.test(visible)) {
           findings.push({ file: rel, line: i + 1, kind: 'template', sample: visible.slice(0, 70) });
-        } else if (/[A-Za-z]{3,}[^A-Za-z]+[A-Za-z]{3,}/.test(visible)) {
+        } else if (isProseLatin(visible)) {
+          // Английская проза в разметке — такая же непереведённая строка, как
+          // кириллица: на китайском экране она оставалась английской.
           findings.push({ file: rel, line: i + 1, kind: 'latin', sample: visible.slice(0, 70) });
         }
       }

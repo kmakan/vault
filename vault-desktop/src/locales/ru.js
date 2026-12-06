@@ -910,4 +910,13 @@ export default {
   err_contacts_drop_own_bad_shape: 'Список контактов пришёл в неожиданном виде',
 
   report_type_spam_default: 'спам',
+
+  chat_cancel_reply: 'Отменить ответ',
+  chat_cancel_edit: 'Отменить правку',
+  cipher_decrypted_text: 'Расшифрованный текст',
+  compose_alpha_only: 'Только буквы',
+  compose_columnar_only: 'Только таблица',
+  keys_peer_keys: 'Ключи собеседников ({n})',
+  keys_no_peer_keys: 'Ключи собеседников пока не сохранены.',
+  keys_copy_key: 'Скопировать ключ',
 }

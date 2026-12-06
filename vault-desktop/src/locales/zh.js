@@ -902,4 +902,13 @@ export default {
   err_contacts_drop_own_bad_shape: '联系人列表返回的格式异常',
 
   report_type_spam_default: '垃圾信息',
+
+  chat_cancel_reply: '取消回复',
+  chat_cancel_edit: '取消编辑',
+  cipher_decrypted_text: '解密后的文本',
+  compose_alpha_only: '仅字母',
+  compose_columnar_only: '仅列置换',
+  keys_peer_keys: '联系人密钥（{n}）',
+  keys_no_peer_keys: '尚未保存联系人密钥。',
+  keys_copy_key: '复制密钥',
 }

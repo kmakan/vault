@@ -18,7 +18,7 @@
     <div v-else-if="!isLoggedIn" class="login-screen">
       <div class="login-box">
         <h1><Icon name="lock" :size="26" gradient /> Vault</h1>
-        <p>E2E Encrypted Messenger</p>
+        <p>{{ t('app_tagline') }}</p>
         <form @submit.prevent="login">
           <input v-model="email" type="email" placeholder="Email" required />
           <input v-model="password" type="password" placeholder="Password" required />
@@ -369,14 +369,14 @@
           <Icon name="reply" :size="14" cls="reply-bar-ic" />
           <span class="reply-bar-label">{{ t('chat_reply_to') }}</span>
           <span class="reply-bar-text">{{ replyPreview(replyTo) }}</span>
-          <button class="reply-bar-close" @click="cancelReply" title="Cancel reply"><Icon name="x" :size="13" /></button>
+          <button class="reply-bar-close" @click="cancelReply" :title="t('chat_cancel_reply')"><Icon name="x" :size="13" /></button>
         </div>
 
         <!-- Edit bar (shown while editing own message) -->
         <div v-if="editingMessage" class="reply-bar edit-bar">
           <span class="reply-bar-label">{{ t('editing_message') }}</span>
           <span class="reply-bar-text">{{ replyPreview(editingMessage) }}</span>
-          <button class="reply-bar-close" @click="cancelEdit" title="Cancel edit"><Icon name="x" :size="13" /></button>
+          <button class="reply-bar-close" @click="cancelEdit" :title="t('chat_cancel_edit')"><Icon name="x" :size="13" /></button>
         </div>
 
         <div class="message-input" v-if="activeChat && (activeChatType !== 'channel' || (currentChannel && currentChannel.is_owner))">

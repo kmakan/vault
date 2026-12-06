@@ -23,8 +23,8 @@
         </label>
         <select v-if="form.encrypt" v-model="form.keyType" class="key-select">
           <option value="combined">Combined (Alpha + Columnar)</option>
-          <option value="alpha">Alpha only</option>
-          <option value="columnar">Columnar only</option>
+          <option value="alpha">{{ t('compose_alpha_only') }}</option>
+          <option value="columnar">{{ t('compose_columnar_only') }}</option>
         </select>
       </div>
 

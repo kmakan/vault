@@ -91,9 +91,9 @@
         </div>
 
         <div class="section">
-          <h4>Peer Keys ({{ peerKeys.length }})</h4>
+          <h4>{{ t('keys_peer_keys', { n: peerKeys.length }) }}</h4>
           <div v-if="peerKeys.length === 0" class="empty-state">
-            No peer keys stored yet.
+            {{ t('keys_no_peer_keys') }}
           </div>
           <TransitionGroup v-else name="peer-key" tag="div" class="peer-keys-list">
             <div v-for="pk in peerKeys" :key="pk.email" class="peer-key-item" :class="{ 'peer-key-removing': removingEmail === pk.email }">
@@ -103,7 +103,7 @@
                 <div class="peer-meta" v-if="pk.label">Label: {{ pk.label }}</div>
               </div>
               <div class="peer-key-actions">
-                <button @click="copyToClipboard(pk.public_key, pk.email)" class="icon-btn" title="Copy key">
+                <button @click="copyToClipboard(pk.public_key, pk.email)" class="icon-btn" :title="t('keys_copy_key')">
                   <Icon name="copy" :size="15" /> {{ copiedField === pk.email ? '✓' : '' }}
                 </button>
                 <button @click="removePeerKey(pk.email)" class="icon-btn danger" title="Remove">

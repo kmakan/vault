@@ -908,4 +908,13 @@ export default {
   err_contacts_drop_own_bad_shape: 'Contact list came back in an unexpected form',
 
   report_type_spam_default: 'spam',
+
+  chat_cancel_reply: 'Cancel reply',
+  chat_cancel_edit: 'Cancel edit',
+  cipher_decrypted_text: 'Decrypted text',
+  compose_alpha_only: 'Letters only',
+  compose_columnar_only: 'Columnar only',
+  keys_peer_keys: 'Peer keys ({n})',
+  keys_no_peer_keys: 'No peer keys stored yet.',
+  keys_copy_key: 'Copy key',
 }

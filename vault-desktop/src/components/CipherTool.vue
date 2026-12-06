@@ -11,7 +11,7 @@
           <div class="empty-icon"><Icon name="shield" :size="28" /></div>
           <h4>{{ t('cipher_no_contacts_title') }}</h4>
           <p>{{ t('cipher_no_contacts_hint') }}</p>
-          <button class="btn-primary" @click="openKeysManager" title="Open Keys">
+          <button class="btn-primary" @click="openKeysManager" :title="t('cipher_open_keys')">
             {{ t('cipher_open_keys') }}
           </button>
         </div>
@@ -127,7 +127,7 @@
             </button>
 
             <div v-if="decryptedText" class="output-group">
-              <label>Decrypted Text</label>
+              <label>{{ t('cipher_decrypted_text') }}</label>
               <textarea 
                 v-model="decryptedText" 
                 :placeholder="t('cipher_result_placeholder')" 
