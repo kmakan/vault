@@ -93,12 +93,45 @@ fn plain(status: StatusCode, body: &str) -> Response<Cow<'static, [u8]>> {
 /// Обработчик протокола `applet://`.
 ///
 /// URL: `applet://<id>/<путь>`; id — это host. Спецпуть `/__vault/send` — мост.
+/// Идентификатор апплета из хоста запроса.
+///
+/// На десктопе кастомный протокол приходит как `applet://<id>/...`, и id — это
+/// хост целиком. На Android Tauri отдаёт тот же протокол как
+/// `http://applet.<id>/...`, поэтому там хост несёт служебный префикс
+/// «applet.», который надо снять — иначе апплет не найдётся.
+///
+/// Снимаем префикс ТОЛЬКО на mobile: на десктопе id и сам может начинаться с
+/// «applet.» (`applet.polls` — законный обратный домен), и безусловная
+/// обрезка склеила бы два разных апплета в один.
+pub fn applet_id_from_host(host: &str, mobile: bool) -> String {
+    match (mobile, host.strip_prefix("applet.")) {
+        (true, Some(rest)) if !rest.is_empty() => rest.to_string(),
+        _ => host.to_string(),
+    }
+}
+
+/// Полезная нагрузка моста из query-параметра `p` (base64url без padding).
+///
+/// `None` — параметра нет или он битый; тогда вызывающий берёт тело запроса.
+fn query_payload(uri: &str) -> Option<Vec<u8>> {
+    use base64::Engine as _;
+    let query = uri.split_once('?')?.1;
+    let value = query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("p="))?;
+    let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(value)
+        .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(value))
+        .ok()?;
+    Some(decoded)
+}
+
 pub fn handle_uri<R: tauri::Runtime>(
     app: &AppHandle<R>,
     request: Request<Vec<u8>>,
 ) -> Response<Cow<'static, [u8]>> {
     let uri = request.uri().to_string();
-    let id = request.uri().host().unwrap_or("").to_ascii_lowercase();
+    let id = applet_id_from_host(&request.uri().host().unwrap_or("").to_ascii_lowercase(), cfg!(mobile));
     if id.is_empty() || applets::validate_id(&id).is_err() {
         return plain(StatusCode::BAD_REQUEST, "некорректный id апплета");
     }
@@ -109,11 +142,20 @@ pub fn handle_uri<R: tauri::Runtime>(
         if request.method() != "POST" {
             return plain(StatusCode::METHOD_NOT_ALLOWED, "только POST");
         }
-        let body = request.body();
-        if body.len() > MAX_MESSAGE_BYTES {
+        // Полезная нагрузка берётся из query (`?p=<base64url>`), а тело
+        // принимается только как запасной путь для десктопа. Причина: на
+        // Android кастомный протокол обслуживается через shouldInterceptRequest,
+        // который НЕ отдаёт тело POST — запрос приходит с пустым body, и мост
+        // отвечал «тело должно быть JSON» (найдено на эмуляторе). Query есть на
+        // обеих платформах.
+        let raw: Vec<u8> = match query_payload(&uri) {
+            Some(bytes) => bytes,
+            None => request.body().clone(),
+        };
+        if raw.len() > MAX_MESSAGE_BYTES {
             return plain(StatusCode::PAYLOAD_TOO_LARGE, "сообщение больше 64 КиБ");
         }
-        let payload: serde_json::Value = match serde_json::from_slice(body) {
+        let payload: serde_json::Value = match serde_json::from_slice(&raw) {
             Ok(v) => v,
             Err(_) => return plain(StatusCode::BAD_REQUEST, "тело должно быть JSON"),
         };
@@ -507,12 +549,19 @@ window.__vaultDeliver = function (m) {{
     try {{ window.onVaultMessage(m); }} catch (e) {{}}
   }}
 }};
+// Адрес моста строится ОТ ТЕКУЩЕГО origin, а не из жёсткой схемы: на десктопе
+// origin апплета — applet://<id>, на Android Tauri отдаёт кастомные протоколы
+// как http://applet.<id>. Жёсткий 'applet://' + location.host на Android даёт
+// неизвестную схему, fetch падает («Failed to fetch») и мост мёртв.
 window.vaultSend = function (payload) {{
-  return fetch('applet://' + location.host + '/__vault/send', {{
-    method: 'POST',
-    headers: {{ 'content-type': 'application/json' }},
-    body: JSON.stringify(payload)
-  }});
+  // Полезная нагрузка идёт в query (base64url от UTF-8 JSON), а не в теле:
+  // на Android кастомный протокол не доносит тело POST. Тело оставлено как
+  // запасной путь для старых сборок хоста.
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return fetch(new URL('/__vault/send?p=' + b64, location.origin).href, {{ method: 'POST' }});
 }};
 "#,
         ctx = ctx
@@ -736,6 +785,62 @@ mod tests {
         )
         .unwrap();
         assert_eq!(post().status(), StatusCode::NO_CONTENT, "с выданным правом мост работает");
+
+        // Мобильный транспорт: полезная нагрузка в query, тело пустое — именно
+        // так приходит запрос на Android (тело POST не доносится).
+        {
+            use base64::Engine as _;
+            let p = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .encode(br#"{"type":"x"}"#);
+            let req = Request::builder()
+                .method("POST")
+                .uri(format!("applet://vault.probe/__vault/send?p={p}"))
+                .body(Vec::new())
+                .unwrap();
+            assert_eq!(
+                handle_uri(app.handle(), req).status(),
+                StatusCode::NO_CONTENT,
+                "нагрузка из query должна приниматься при пустом теле"
+            );
+        }
+
+        // Ни query, ни тела — по-прежнему отказ, а не «пустое сообщение в чат».
+        let empty = Request::builder()
+            .method("POST")
+            .uri("applet://vault.probe/__vault/send")
+            .body(Vec::new())
+            .unwrap();
+        assert_eq!(
+            handle_uri(app.handle(), empty).status(),
+            StatusCode::BAD_REQUEST,
+            "без нагрузки мост не должен ничего отправлять"
+        );
+
+        // Android-форма адреса разбирается отдельной функцией: на десктопе
+        // cfg!(mobile) == false, поэтому проверяем оба режима явно, а не через
+        // handle_uri (иначе тест доказывал бы не то, что работает на телефоне).
+        assert_eq!(applet_id_from_host("applet.vault.probe", true), "vault.probe");
+        assert_eq!(applet_id_from_host("vault.probe", true), "vault.probe");
+        assert_eq!(applet_id_from_host("applet.", true), "applet.");
+        assert_eq!(
+            applet_id_from_host("applet.vault.probe", false),
+            "applet.vault.probe",
+            "на десктопе префикс не снимается: applet.polls — законный id"
+        );
+
+        // Хост, которого нет среди привязанных апплетов, не получает доступа:
+        // формат id у «evil.example» законный (обратный домен), но привязки к
+        // чату нет — 409, а не запись в чат.
+        let alien = Request::builder()
+            .method("POST")
+            .uri("http://applet.evil.example/__vault/send")
+            .body(br#"{"type":"x"}"#.to_vec())
+            .unwrap();
+        assert_eq!(
+            handle_uri(app.handle(), alien).status(),
+            StatusCode::CONFLICT,
+            "неизвестный апплет не должен писать в чат"
+        );
 
         crate::clear_env_safe("VAULT_APPLETS_ROOT");
         drop(_env);
