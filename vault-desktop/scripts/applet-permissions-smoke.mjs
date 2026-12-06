@@ -37,10 +37,11 @@ export async function invoke(cmd, args) {
 // Копия модуля с подменённым импортом Tauri: иначе invoke уйдёт в реальный IPC.
 writeFileSync(
   path.join(MOCKS, 'applet-permissions.mjs'),
-  readFileSync(path.join(ROOT, 'src', 'features', 'applet-permissions.js'), 'utf8').replaceAll(
-    "from '@tauri-apps/api/core'",
-    "from './core-mock.mjs'",
-  ),
+  readFileSync(path.join(ROOT, 'src', 'features', 'applet-permissions.js'), 'utf8')
+    .replaceAll("from '@tauri-apps/api/core'", "from './core-mock.mjs'")
+    // Модуль кодов ошибок берём настоящий: он без зависимостей, и проверять надо
+    // именно его, а не копию (копия из /tmp не нашла бы ../lib/errors.js).
+    .replaceAll("from '../lib/errors.js'", `from "${ROOT}/src/lib/errors.js"`),
 );
 
 const P = await import(path.join(MOCKS, 'applet-permissions.mjs'));
@@ -128,7 +129,11 @@ try {
 ok('оплата без id не дёргает Rust', paidNoId === 1 && core.calls.length === 0);
 
 // ── подписи прав: известные переведены, неизвестное не теряется ────────
-ok('известное право получает человеческую подпись', P.permissionLabel('chat.send') !== 'chat.send');
+// Подпись приходит из локалей: логика отдаёт машинное имя, интерфейс переводит.
+// Проверяем оба шага — иначе русский текст вернётся в логику незаметно.
+const tStub = (key) => (key === 'perm_chat_send' ? 'отправка сообщений в чат' : key);
+ok('право переводится через локаль', P.permissionLabelWith('chat.send', tStub) === 'отправка сообщений в чат');
+ok('без перевода машинное имя не теряется', P.permissionLabel('chat.send') === 'chat.send');
 ok('неизвестное право показывается как есть', P.permissionLabel('custom.x') === 'custom.x');
 
 console.log(`\n=== ИТОГ: ${pass} pass, ${fail} fail ===`);

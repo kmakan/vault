@@ -44,7 +44,10 @@ writeFileSync(
   readFileSync(path.join(ROOT, 'src', 'features', 'applets.js'), 'utf8')
     .replaceAll("from '@tauri-apps/api/core'", "from './core-mock.mjs'")
     // event-модуль теперь импортируется лениво: подменяем оба вида импорта.
-    .replaceAll("'@tauri-apps/api/event'", "'./event-mock.mjs'"),
+    .replaceAll("'@tauri-apps/api/event'", "'./event-mock.mjs'")
+    // Модуль кодов ошибок — настоящий, без зависимостей: копия из /tmp не нашла
+    // бы ../lib/errors.js и смоук падал бы на импорте, а не на логике.
+    .replaceAll("from '../lib/errors.js'", 'from "' + ROOT + '/src/lib/errors.js"'),
 );
 
 const A = await import(path.join(MOCKS, 'applets.mjs'));
@@ -84,7 +87,8 @@ try {
 } catch (e) {
   err = String(e.message || e);
 }
-ok('пакет больше 2 МиБ отклонён', err.includes('2 МиБ'), `получили: ${err}`);
+// Логика отдаёт КОД ошибки, текст подставляет интерфейс (см. src/lib/errors.js).
+ok('пакет больше 2 МиБ отклонён', err === 'applet.too_big', `получили: ${err}`);
 ok('при отказе по размеру invoke не вызывался', core.calls.length === 0);
 
 // ── не ZIP не пускаем ─────────────────────────────────────────────────
@@ -94,7 +98,7 @@ try {
 } catch (e) {
   err = String(e.message || e);
 }
-ok('не .zip отклонён', err.includes('.zip'), `получили: ${err}`);
+ok('не .zip отклонён', err === 'applet.no_zip', `получили: ${err}`);
 
 // ── бинарные байты переживают base64 без искажений ────────────────────
 const payload = new Uint8Array([0, 1, 2, 127, 128, 200, 255, 65, 66, 67]);

@@ -4,29 +4,30 @@
 // и хранит приложение в permissions.json. Здесь — только вызовы: ни списков
 // прав, ни проверок в JS, иначе появятся две правды и одна из них устареет.
 import { invoke } from '@tauri-apps/api/core';
+import { fail } from '../lib/errors.js';
 
 /** Что апплет просит, что выдано и чего не хватает. */
 export async function permissionStatus(id) {
-  if (!id) throw new Error('не указан апплет');
+  if (!id) throw fail('applet.no_id');
   return invoke('applet_permissions_status', { id });
 }
 
 /** Выдать права. Rust откажет, если пакет их не заявлял. */
 export async function grantPermissions(id, perms) {
-  if (!id) throw new Error('не указан апплет');
-  if (!Array.isArray(perms) || !perms.length) throw new Error('нет прав для выдачи');
+  if (!id) throw fail('applet.no_id');
+  if (!Array.isArray(perms) || !perms.length) throw fail('applet.no_perms');
   return invoke('applet_permissions_grant', { id, perms });
 }
 
 /** Оплачен ли запуск апплета (M3.5). Нужно панели, чтобы показать демо заранее. */
 export async function isAppletPaid(id) {
-  if (!id) throw new Error('не указан апплет');
+  if (!id) throw fail('applet.no_id');
   return invoke('applet_is_paid', { id });
 }
 
 /** Снять все права апплета. */
 export async function revokePermissions(id) {
-  if (!id) throw new Error('не указан апплет');
+  if (!id) throw fail('applet.no_id');
   return invoke('applet_permissions_revoke', { id });
 }
 
@@ -38,10 +39,9 @@ export function permissionLabel(key) {
   // Подписи только для тех прав, которые платформа реально принуждает.
   // Выдумывать подписи для несуществующих прав — значит обещать пользователю
   // ограничение, которого нет.
-  const map = {
-    'chat.send': 'отправка сообщений в чат',
-  };
-  return map[key] || key;
+  // Текста здесь нет: подпись приходит из локалей (см. permissionLabelWith).
+  // Модуль логики не должен знать язык интерфейса.
+  return key;
 }
 
 /**

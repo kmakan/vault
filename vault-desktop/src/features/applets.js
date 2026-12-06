@@ -3,6 +3,7 @@
 // Всё, что связано с безопасностью, живёт в Rust: валидация ZIP, распаковка,
 // протокол applet://, права окна. Здесь только вызовы и подготовка данных.
 import { invoke } from '@tauri-apps/api/core';
+import { fail } from '../lib/errors.js';
 
 /** Лимит совпадает с applets::MAX_ZIP_BYTES в Rust. */
 export const MAX_APPLET_ZIP = 2 * 1024 * 1024;
@@ -18,7 +19,7 @@ export async function listApplets() {
  */
 export async function uninstallApplet(id) {
   const value = String(id || '').trim();
-  if (!value) throw new Error('не указан апплет для удаления');
+  if (!value) throw fail('applet.no_id_uninstall');
   return invoke('applets_uninstall', { id: value });
 }
 
@@ -38,12 +39,12 @@ function bytesToBase64(bytes) {
  * чтобы не гонять лишние мегабайты через IPC.
  */
 export async function installAppletFromFile(file) {
-  if (!file) throw new Error('файл не выбран');
+  if (!file) throw fail('applet.no_file');
   if (!/\.zip$/i.test(file.name || '')) {
-    throw new Error('нужен файл .zip с manifest.json внутри');
+    throw fail('applet.no_zip');
   }
   if (file.size > MAX_APPLET_ZIP) {
-    throw new Error(`пакет больше 2 МиБ (${Math.round(file.size / 1024)} КиБ)`);
+    throw fail(`applet.too_big`);
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   const manifest = await invoke('applets_install', { dataB64: bytesToBase64(bytes) });
@@ -58,7 +59,7 @@ export async function installAppletFromFile(file) {
  * только потому, что внутри пакета всё согласовано само с собой.
  */
 export async function installAppletFromBase64(dataB64, expected = {}) {
-  if (!dataB64) throw new Error('нет данных пакета');
+  if (!dataB64) throw fail('applet.no_package_data');
   return invoke('applets_install', {
     dataB64,
     expectedSha256: expected.sha256 || null,

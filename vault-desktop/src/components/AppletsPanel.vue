@@ -123,6 +123,7 @@
 import { listApplets, installAppletFromFile, openApplet, uninstallApplet } from '../features/applets.js';
 import { useI18n } from '../i18n.js';
 import { permissionLabelWith } from '../features/applet-permissions.js';
+import { errorText } from '../lib/errors.js';
 import {
   trustList, trustForget, trustAdd,
   catalogDownload, catalogParse, packageDownload,
@@ -207,7 +208,7 @@ export default {
         this.applets = await listApplets();
         await this.loadPermissions();
       } catch (e) {
-        this.error = 'Не удалось получить список: ' + (e?.message || e);
+        this.error = this.t('applet_err_list_prefix') + errorText(e, this.t);
       } finally {
         this.loading = false;
       }
@@ -264,7 +265,7 @@ export default {
         await grantPermissions(a.id, s.missing);
         await this.loadPermissions();
       } catch (e) {
-        this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось выдать права');
+        this.error = typeof e === 'string' ? e : (e?.message || this.t('applet_err_grant'));
       }
     },
     async revokeAll(a) {
@@ -273,7 +274,7 @@ export default {
         await revokePermissions(a.id);
         await this.loadPermissions();
       } catch (e) {
-        this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось снять права');
+        this.error = typeof e === 'string' ? e : (e?.message || this.t('applet_err_revoke'));
       }
     },
     onPick(evt) {
@@ -290,14 +291,14 @@ export default {
       this.ok = '';
       try {
         const m = await installAppletFromFile(this.pickedFile);
-        this.ok = `Установлено: ${m.name} ${m.version}`;
+        this.ok = this.t('applet_installed_toast', { name: m.name, version: m.version });
         this.pickedFile = null;
         this.pickedName = '';
         if (this.$refs.fileInput) this.$refs.fileInput.value = '';
         await this.refresh();
       } catch (e) {
         // Rust отдаёт текст отказа как строку — показываем его как есть.
-        this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось установить');
+        this.error = errorText(e, this.t);
       } finally {
         this.busy = false;
       }
@@ -356,18 +357,18 @@ export default {
       } catch (e) {
         this.catalogEntries = [];
         this.catalogTrust = '';
-        this.catalogError = typeof e === 'string' ? e : (e && e.message) || 'Каталог не загружен';
+        this.catalogError = errorText(e, this.t) || this.t('applet_catalog_not_loaded');
       } finally {
         this.catalogBusy = false;
       }
     },
     async trustCatalogPublisher() {
       try {
-        await trustAdd(this.catalogPublisher, 'Издатель каталога апплетов', 'catalog');
+        await trustAdd(this.catalogPublisher, this.t('applet_catalog_publisher_label'), 'catalog');
         await this.loadCatalog();
-        this.ok = 'Издатель каталога добавлен в доверенные';
+        this.ok = this.t('applet_catalog_publisher_trusted');
       } catch (e) {
-        this.catalogError = typeof e === 'string' ? e : (e && e.message) || 'Не удалось добавить доверие';
+        this.catalogError = errorText(e, this.t) || this.t('applet_err_trust_failed');
       }
     },
     async installFromCatalog(entry) {
@@ -376,7 +377,7 @@ export default {
         // Каталог от неизвестного издателя не устанавливает ничего: сначала
         // человек должен явно доверить ключ издателя.
         if (this.catalogTrust === 'unknown_publisher') {
-          this.catalogError = 'Издатель каталога не проверен — сначала доверьте его ключ';
+          this.catalogError = this.t('applet_catalog_publisher_unverified');
           return;
         }
         const b64 = await packageDownload(entry.url);
@@ -388,7 +389,7 @@ export default {
         this.ok = this.t('applets_installed_from_catalog', { name: entry.name, version: entry.version });
         await this.refresh();
       } catch (e) {
-        this.catalogError = typeof e === 'string' ? e : (e && e.message) || 'Не удалось установить';
+        this.catalogError = errorText(e, this.t);
       }
     },
     async loadTrusted() {
@@ -404,7 +405,7 @@ export default {
         await trustForget(keyHex);
         await this.loadTrusted();
       } catch (e) {
-        this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось снять доверие');
+        this.error = errorText(e, this.t);
       }
     },
     // Удаление необратимо: правки апплета и выданные права пропадут, вернуть их
@@ -415,7 +416,7 @@ export default {
     async uninstall(a) {
       this.error = '';
       this.ok = '';
-      const label = (a && (a.name || a.id)) || 'апплет';
+      const label = (a && (a.name || a.id)) || this.t('applet_word');
       this.pendingDelete = '';
       this.busy = true;
       try {
@@ -424,7 +425,7 @@ export default {
         await this.refresh();
         await this.loadPermissions();
       } catch (e) {
-        this.error = String((e && e.message) || e);
+        this.error = errorText(e, this.t);
       } finally {
         this.busy = false;
       }
@@ -434,7 +435,7 @@ export default {
       try {
         await openApplet(a.id, this.chatId);
       } catch (e) {
-        this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось открыть');
+        this.error = errorText(e, this.t);
       }
     },
   },

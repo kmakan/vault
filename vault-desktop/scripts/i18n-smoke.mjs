@@ -35,11 +35,24 @@ mkdirSync(MOCKS, { recursive: true });
 writeFileSync(enCopy, readFileSync(path.join(ROOT, 'src', 'locales', 'en.js'), 'utf8')
   .replace('export default {', "export default {\n  __test_only_en__: 'English only',\n  __test_two_params__: 'Hello {name}, you have {count} new',"));
 
+// Реестр языков собирается сборщиком (`import.meta.glob`), которого в Node нет.
+// Подставляем такой же по форме модуль: те же три словаря, но собранные явно —
+// проверяется логика i18n, а не сборщик.
+writeFileSync(MOCKS + '/locales-index.js', `
+import en from "${MOCKS}/locales-en.js";
+import ru from "${ROOT}/src/locales/ru.js";
+import zh from "${ROOT}/src/locales/zh.js";
+export const LOCALES = { en, ru, zh };
+export const LOCALE_META = Object.entries(LOCALES).map(([code, d], i) => ({
+  code, name: d.language_self || code, dir: 'ltr', order: i,
+}));
+export const DEFAULT_LOCALE = 'en';
+export function normalizeLocale(code) { return LOCALES[code] ? code : DEFAULT_LOCALE; }
+`, 'utf8');
+
 let src = readFileSync(path.join(ROOT, 'src', 'i18n.js'), 'utf8');
 src = src.replace("from 'vue'", `from "${MOCKS}/vue.js"`)
-         .replace("from './locales/en.js'", `from "${MOCKS}/locales-en.js"`)
-         .replace("from './locales/ru.js'", `from "${ROOT}/src/locales/ru.js"`)
-         .replace("from './locales/zh.js'", `from "${ROOT}/src/locales/zh.js"`);
+         .replace("from './locales/index.js'", `from "${MOCKS}/locales-index.js"`);
 writeFileSync(MOCKS + '/i18n.mjs', src, 'utf8');
 
 const I = await import(MOCKS + '/i18n.mjs');

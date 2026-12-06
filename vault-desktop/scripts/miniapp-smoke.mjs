@@ -77,7 +77,8 @@ writeFileSync(
   path.join(MOCKS, 'miniapp.mjs'),
   readFileSync(path.join(ROOT, 'src', 'features', 'miniapp.js'), 'utf8')
     .replaceAll("from '@tauri-apps/api/core'", "from './core-mock.mjs'")
-    .replaceAll("'@tauri-apps/plugin-http'", "'./http-mock.mjs'"),
+    .replaceAll("'@tauri-apps/plugin-http'", "'./http-mock.mjs'")
+    .replaceAll("from '../lib/errors.js'", 'from "' + ROOT + '/src/lib/errors.js"'),
 );
 
 const M = await import(path.join(MOCKS, 'miniapp.mjs'));
@@ -116,7 +117,7 @@ try {
 } catch (e) {
   err = String(e.message || e);
 }
-ok('пакет больше 2 МиБ отклонён', err.includes('2 МиБ'), `получили: ${err}`);
+ok('пакет больше 2 МиБ отклонён', err === 'applet.too_big', `получили: ${err}`);
 ok('при отказе по размеру мост не звали', core.calls.length === 0);
 
 // ── метаданные берутся из Rust ────────────────────────────────────────
@@ -275,7 +276,7 @@ const d3 = stateDeps({ activeChatType: 'group', currentGroup: { id: 'g2' }, grou
 let groupErr = '';
 try { await M.sendAppletState(d3, { appletId: 'vault.polls', rev: 1, state: {} }); }
 catch (e) { groupErr = String(e.message || e); }
-ok('без ключа группы — ошибка, а не открытый текст', groupErr.includes('ключ') && d3.sent.groups.length === 0);
+ok('без ключа группы — ошибка, а не открытый текст', groupErr === 'applet.no_group_key' && d3.sent.groups.length === 0);
 
 // ── применение состояния: строго новее ────────────────────────────────
 M.resetAppliedRevs();
@@ -323,7 +324,7 @@ ok(
 core.calls.length = 0;
 let noKeyErr = '';
 try { await M.trustAdd('', 'x'); } catch (e) { noKeyErr = String(e.message || e); }
-ok('trustAdd без ключа не ходит в мост', noKeyErr.includes('ключ') && core.calls.length === 0);
+ok('trustAdd без ключа не ходит в мост', noKeyErr === 'applet.no_author_key' && core.calls.length === 0);
 
 core.calls.length = 0;
 await M.trustForget('b'.repeat(64));
@@ -372,7 +373,8 @@ ok('http-ссылка каталога отклоняется', httpErr.includes
 http.state.ok = false; http.state.status = 404;
 let netErr = '';
 try { await M.catalogDownload('https://vault-msg.ru/applets/index.json'); } catch (e) { netErr = String(e.message || e); }
-ok('недоступный каталог — понятная ошибка', netErr.includes('404'), `получили: ${netErr}`);
+// Код + данные: интерфейс покажет «Каталог недоступен: HTTP 404».
+ok('недоступный каталог — понятная ошибка', netErr === 'applet.catalog_unavailable', `получили: ${netErr}`);
 http.state.ok = true; http.state.status = 200;
 
 http.state.bytes = [80, 75, 3, 4];
@@ -382,13 +384,13 @@ ok('packageDownload отдаёт base64 архива', Buffer.from(pkgB64, 'base
 http.state.bytes = new Array(M.MAX_PACKAGE_BYTES + 1).fill(7);
 let bigErr = '';
 try { await M.packageDownload('https://vault-msg.ru/applets/big.zip'); } catch (e) { bigErr = String(e.message || e); }
-ok('пакет больше 2 МиБ отклоняется до установки', bigErr.includes('2 МиБ'), `получили: ${bigErr}`);
+ok('пакет больше 2 МиБ отклоняется до установки', bigErr === 'applet.too_big', `получили: ${bigErr}`);
 http.state.bytes = [1, 2, 3];
 
 http.state.text = 'x'.repeat(300 * 1024);
 let catBigErr = '';
 try { await M.catalogDownload('https://vault-msg.ru/applets/index.json'); } catch (e) { catBigErr = String(e.message || e); }
-ok('каталог больше 256 КБ отклоняется', catBigErr.includes('256'), `получили: ${catBigErr}`);
+ok('каталог больше 256 КБ отклоняется', catBigErr === 'applet.catalog_too_big', `получили: ${catBigErr}`);
 http.state.text = '{}';
 
 // ── константы совпадают с ядром ───────────────────────────────────────

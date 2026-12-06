@@ -5,6 +5,7 @@
 // вызовы моста и подготовка данных. Ни одно правило не дублируется в JS —
 // иначе фронт и ядро разойдутся в трактовке, и «принято» станет делом вкуса.
 import { invoke } from '@tauri-apps/api/core';
+import { fail } from '../lib/errors.js';
 
 /** Тип конверта с пакетом апплета. */
 export const MINIAPP_TYPE = 'miniapp';
@@ -30,9 +31,9 @@ function bytesToBase64(bytes) {
  * а положить в архив другое.
  */
 export async function metaFromZip(file) {
-  if (!file) throw new Error('файл не выбран');
+  if (!file) throw fail('applet.no_file');
   if (file.size > MAX_PACKAGE_BYTES) {
-    throw new Error(`пакет больше 2 МиБ (${Math.round(file.size / 1024)} КиБ)`);
+    throw fail('applet.too_big', { kb: Math.round(file.size / 1024) });
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   return invoke('applets_meta_of_zip', { dataB64: bytesToBase64(bytes) });
@@ -136,7 +137,7 @@ async function rfetch(url, opts) {
 /** Каталог и архивы — только https: ссылку на каталог нельзя понижать до http. */
 function assertHttps(url) {
   if (!/^https:\/\//i.test(String(url || ''))) {
-    throw new Error('разрешены только https-ссылки');
+    throw fail('applet.https_only');
   }
 }
 
@@ -147,9 +148,9 @@ function assertHttps(url) {
 export async function catalogDownload(url) {
   assertHttps(url);
   const res = await rfetch(url, { method: 'GET' });
-  if (!res || !res.ok) throw new Error(`каталог недоступен: HTTP ${res && res.status}`);
+  if (!res || !res.ok) throw fail('applet.catalog_unavailable', { status: res && res.status });
   const text = await res.text();
-  if (text.length > 256 * 1024) throw new Error('файл каталога больше 256 КБ');
+  if (text.length > 256 * 1024) throw fail('applet.catalog_too_big');
   return text;
 }
 
@@ -157,10 +158,10 @@ export async function catalogDownload(url) {
 export async function packageDownload(url) {
   assertHttps(url);
   const res = await rfetch(url, { method: 'GET' });
-  if (!res || !res.ok) throw new Error(`пакет недоступен: HTTP ${res && res.status}`);
+  if (!res || !res.ok) throw fail('applet.package_unavailable', { status: res && res.status });
   const buf = new Uint8Array(await res.arrayBuffer());
   if (buf.length > MAX_PACKAGE_BYTES) {
-    throw new Error(`пакет больше 2 МиБ (${Math.round(buf.length / 1024)} КиБ)`);
+    throw fail('applet.too_big', { kb: Math.round(buf.length / 1024) });
   }
   return bytesToBase64(buf);
 }
@@ -181,13 +182,13 @@ export async function trustList() {
  * и автор подписи — разные сущности.
  */
 export async function trustAdd(keyHex, label, role = 'author') {
-  if (!keyHex) throw new Error('нет ключа автора');
+  if (!keyHex) throw fail('applet.no_author_key');
   return invoke('applets_trust_add', { keyHex, label: label || '', role });
 }
 
 /** Снять доверие. Возвращает true, если запись была. */
 export async function trustForget(keyHex, role = 'author') {
-  if (!keyHex) throw new Error('нет ключа автора');
+  if (!keyHex) throw fail('applet.no_author_key');
   return invoke('applets_trust_forget', { keyHex, role });
 }
 
@@ -285,7 +286,7 @@ export async function sendAppletState(deps, { appletId, rev, state }) {
   let wire = envelope;
   if (d.activeChatType === 'group') {
     const groupKey = (d.groupKeys || {})[(d.currentGroup || {}).id];
-    if (!groupKey) throw new Error('нет ключа группы');
+    if (!groupKey) throw fail('applet.no_group_key');
     wire = await d.encryptWithGroupKey(envelope, groupKey);
   } else if (d.cryptoReady && (d.peerKeys || {})[d.activeChat]) {
     wire = await d.encryptVault(envelope);
