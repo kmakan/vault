@@ -3156,6 +3156,10 @@ export default {
     // Мобильный апплет: Rust поднимает локальный сервер (свой origin), окно
     // показывает его iframe'ом. На десктопе событие не приходит — там окно.
     this.initAppletFrame();
+    // Язык интерфейса сообщаем Rust: по нему выбираются локализованные имена
+    // апплетов и язык, который получает сам апплет. Без этого карточка могла
+    // быть английской, а имя апплета — на языке пакета.
+    this.syncUiLocale();
     // Duress-замок: включён ли (до авторизации)
     this.checkDuressLock();
     // Согласие на ПДн: восстановить ранее принятое решение (RuStore §5.2).
@@ -4487,6 +4491,16 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
       AppletsFeature.onAppletMessage((m) => this.onAppletBridgeMessage(m))
         .then((un) => { this._appletUnsub = un; })
         .catch(() => { /* мост недоступен — апплет просто не сможет писать в чат */ });
+    },
+    // Передать текущий язык интерфейса в Rust (тихо: если команда недоступна,
+    // апплеты просто покажут имена из пакета).
+    syncUiLocale() {
+      try {
+        const locale = (typeof localStorage !== 'undefined' && localStorage.getItem('vault-locale')) || 'en';
+        AppletFrameFeature.syncUiLocale(locale);
+      } catch (e) {
+        /* язык интерфейса не критичен для работы приложения */
+      }
     },
     // Мобильный путь: подписка на «открыть апплет» и «доставить внутрь».
     initAppletFrame() {

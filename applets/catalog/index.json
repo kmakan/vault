@@ -13,13 +13,13 @@
     {
       "id": "vault.probe",
       "name": "Проверка песочницы",
-      "version": "1.1.0",
-      "url": "https://vault-msg.ru/applets/releases/vault.probe-1.1.0.zip",
-      "sha256": "7d4c1300a00a6ff468af95bafa2bbc13ad733eea03a2cd46d876fda97da0d86d",
-      "size": 2769,
-      "description": "Самопроверка песочницы (с правом chat.send)"
+      "version": "1.2.0",
+      "url": "https://vault-msg.ru/applets/releases/vault.probe-1.2.0.zip",
+      "sha256": "a895c7281aabd9dc9206dedc949c20d5aa1ba37b0b2c1948379a4c08fd50a381",
+      "size": 3942,
+      "description": "Самопроверка песочницы (ru/en/zh)"
     }
   ],
-  "sig": "wt2q8hVVP8sVmgA/PcJqJGEegprrmeKrdGabHK5MJwnjkUj4dn2IFyaNXyjxgSTHzAIg+CQ6+aFFkLpmdev+Bg==",
+  "sig": "swJVKdwmXoDtltSAMc3MVmasYgPnlsU/2t3v/MpSkiUCy60QGXKQOgBUVV/tos0af1FG3ZJkJ348rE2RL37XBQ==",
   "pub": "8977429f7915873db1c1ec3bbc2d8b8dbbb73784aa0bb8e148680e416b6d1593"
 }

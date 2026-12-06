@@ -45,6 +45,15 @@ pub struct Manifest {
     /// Права, которые апплет заявляет (M3.3). Выдаёт их человек, не автор.
     #[serde(default)]
     pub permissions: Vec<String>,
+    /// Локализованные имена: `{"ru": "Голосовалка", "en": "Polls", "zh": "投票"}`.
+    ///
+    /// Зачем отдельным полем, а не `name`: имя в `name` обязательно и работает
+    /// как запасное. Приложение показывает имя на языке интерфейса, а если
+    /// перевода нет — `name`. Ключи ограничены известными локалями, значения —
+    /// длиной: манифест приходит из чужого пакета, и раскладывать произвольные
+    /// ключи по интерфейсу нельзя.
+    #[serde(default)]
+    pub names: std::collections::BTreeMap<String, String>,
     /// Цена в копейках (M3.5). `0` — бесплатно.
     ///
     /// Пока только разбирается и проверяется: продажи включатся после того,
@@ -82,6 +91,14 @@ fn default_entry() -> String {
 }
 
 /// Проверка идентификатора: обратный домен, только строчные буквы/цифры/точки/дефис.
+/// Локали, которые приложение действительно показывает. Список закрытый: он же
+/// используется при выборе имени и при передаче языка в апплет.
+pub const KNOWN_LOCALES: [&str; 3] = ["ru", "en", "zh"];
+
+pub fn is_known_locale(lang: &str) -> bool {
+    KNOWN_LOCALES.contains(&lang)
+}
+
 pub fn validate_id(id: &str) -> Result<(), String> {
     if id.len() < 3 || id.len() > 64 {
         return Err(format!("id «{id}»: длина должна быть 3–64 символа"));
@@ -246,6 +263,20 @@ pub fn read_package(zip_bytes: &[u8]) -> Result<Package, String> {
     validate_price(manifest.price).map_err(|e| format!("manifest.json: {e}"))?;
     if manifest.name.trim().is_empty() || manifest.name.len() > 64 {
         return Err("manifest.name: пустое или длиннее 64 символов".to_string());
+    }
+    // Локализованные имена: только известные локали и разумная длина. Ключ
+    // попадает в интерфейс, поэтому «ru-RU» или «../../x» здесь не пройдут, а
+    // лишнее просто не примем — имя в `name` остаётся запасным.
+    for (lang, value) in &manifest.names {
+        if !is_known_locale(lang) {
+            return Err(format!(
+                "manifest.names: неизвестная локаль «{lang}» (допустимы ru, en, zh)"
+            ));
+        }
+        let trimmed = value.trim();
+        if trimmed.is_empty() || value.len() > 64 {
+            return Err(format!("manifest.names.{lang}: пустое или длиннее 64 символов"));
+        }
     }
     let entry = safe_rel_path(&manifest.entry)?;
     if !files.iter().any(|(n, _)| n == &entry) {
@@ -438,6 +469,27 @@ mod tests {
         let pkg = read_package(&zip).expect("пакет должен пройти");
         assert_eq!(pkg.manifest.id, "vault.polls");
         assert_eq!(pkg.files.len(), 3);
+    }
+
+    #[test]
+    fn package_rejects_unknown_locale_in_names() {
+        // Ключ локали попадает в интерфейс: неизвестный ключ — повод отказать
+        // пакету, а не тихо проигнорировать (иначе автор думает, что перевод
+        // подхватится).
+        let bad = r#"{"id":"vault.probe","name":"Проба","version":"1.0.0","entry":"index.html","names":{"klingon":"x"}}"#;
+        let zip = make_zip(&[("manifest.json", bad), ("index.html", "x")]);
+        let err = read_package(&zip).expect_err("пакет с неизвестной локалью должен быть отвергнут");
+        assert!(err.contains("локаль"), "неожиданная ошибка: {err}");
+
+        // Пустой перевод — тоже отказ: иначе на языке интерфейса будет пустая строка.
+        let empty = r#"{"id":"vault.probe","name":"Проба","version":"1.0.0","entry":"index.html","names":{"en":"   "}}"#;
+        let zip2 = make_zip(&[("manifest.json", empty), ("index.html", "x")]);
+        assert!(read_package(&zip2).is_err(), "пустое имя не должно приниматься");
+
+        // Нормальный перевод — принимается.
+        let good = r#"{"id":"vault.probe","name":"Проба","version":"1.0.0","entry":"index.html","names":{"en":"Probe"}}"#;
+        let zip3 = make_zip(&[("manifest.json", good), ("index.html", "x")]);
+        assert!(read_package(&zip3).is_ok());
     }
 
     #[test]

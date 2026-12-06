@@ -5,7 +5,7 @@
   <div v-if="frame.open" class="applet-frame">
     <header class="applet-frame__bar">
       <span class="applet-frame__title">{{ frame.id }}<template v-if="frame.version"> · {{ frame.version }}</template></span>
-      <span v-if="!frame.paid" class="applet-frame__demo" title="Платный апплет без квитанции">демо</span>
+      <span v-if="!frame.paid" class="applet-frame__demo">{{ demoLabel }}</span>
       <button class="applet-frame__close" type="button" title="Закрыть" @click="close">✕</button>
     </header>
     <iframe
@@ -20,6 +20,7 @@
 
 <script>
 import { appletFrame, closeAppletFrame, setFrameElement } from '../features/applet-frame.js';
+import { useI18n } from '../i18n.js';
 
 export default {
   name: 'AppletFrame',
@@ -30,6 +31,11 @@ export default {
     'frame.open'(open) {
       if (open) this.$nextTick(() => setFrameElement(this.$refs.el || null));
       else setFrameElement(null);
+    },
+  },
+  computed: {
+    demoLabel() {
+      return useI18n().t('applets_demo_badge');
     },
   },
   methods: {

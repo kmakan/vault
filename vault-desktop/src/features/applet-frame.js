@@ -36,6 +36,16 @@ function forwardToApplet(entry) {
   win.postMessage({ source: 'vault', payload: entry && entry.payload }, '*');
 }
 
+/** Сообщает Rust язык интерфейса: по нему выбираются имена апплетов и ctx.locale. */
+export async function syncUiLocale(locale) {
+  const value = String(locale || 'en').trim().toLowerCase();
+  try {
+    await invoke('set_ui_locale', { locale: value });
+  } catch (e) {
+    console.warn('set_ui_locale:', e);
+  }
+}
+
 /** Подписка на открытие апплета и доставку данных внутрь него. */
 export async function startAppletFrame() {
   if (unlistenOpen || unlistenDeliver) return;

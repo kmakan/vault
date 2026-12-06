@@ -1,7 +1,12 @@
 {
   "id": "vault.probe",
   "name": "Проверка песочницы",
-  "version": "1.1.0",
+  "names": {
+    "ru": "Проверка песочницы",
+    "en": "Sandbox check",
+    "zh": "沙盒自检"
+  },
+  "version": "1.2.0",
   "entry": "index.html",
   "permissions": ["chat.send"]
 }

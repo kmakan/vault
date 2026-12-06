@@ -768,4 +768,6 @@ export default {
 
   // Applet permissions
   perm_chat_send: 'send messages to chat',
+  applets_demo_badge: 'demo',
+  applets_demo_title: 'Paid applet without a receipt',
 }

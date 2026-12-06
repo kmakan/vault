@@ -109,6 +109,9 @@ pub struct AppletsHostState {
     /// Апплеты, открытые в демо-режиме (платные без квитанции). Мост им закрыт:
     /// демо показывает интерфейс, но не пишет в чат от имени человека.
     pub demo: Mutex<std::collections::HashSet<String>>,
+    /// Язык интерфейса приложения (`ru`/`en`/`zh`). Ставит фронтенд; отсюда его
+    /// берут локализованные имена апплетов и контекст `window.vaultContext`.
+    pub ui_locale: Mutex<String>,
     /// Локальные серверы открытых апплетов (мобильный путь: отдельный origin).
     /// Держим здесь, чтобы порт жил ровно столько, сколько открыт апплет.
     pub servers: Mutex<HashMap<String, crate::applet_server::AppletServer>>,
@@ -350,6 +353,9 @@ pub fn handle_uri<R: tauri::Runtime>(
                     "paid": paid,
                     "base": base,
                     "hostOrigin": host_origin,
+                    // Язык интерфейса приложения: по нему апплет выбирает свою
+                    // локализацию сам. Платформа текст апплета не переводит.
+                    "locale": ui_locale_of(app),
                 });
                 data = inject_head(&data, &ctx);
             }
@@ -401,7 +407,8 @@ pub struct InstalledApplet {
 
 /// Список установленных апплетов (последняя версия каждого).
 #[tauri::command]
-pub fn applets_list() -> Result<Vec<InstalledApplet>, String> {
+pub fn applets_list(app: AppHandle) -> Result<Vec<InstalledApplet>, String> {
+    let locale = ui_locale_of(&app);
     let base = root()?;
     let mut out = Vec::new();
     let Ok(entries) = std::fs::read_dir(&base) else {
@@ -427,7 +434,7 @@ pub fn applets_list() -> Result<Vec<InstalledApplet>, String> {
         };
         out.push(InstalledApplet {
             id,
-            name: m.name,
+            name: localized_name(&m, &locale),
             version,
             entry: m.entry,
         });
@@ -816,6 +823,37 @@ pub fn applet_deliver(
     }
     #[allow(unreachable_code)]
     Ok(())
+}
+
+/// Язык интерфейса приложения. Закрытый список: значение подставляется в HTML
+/// контекста апплета и в выбор имени, произвольную строку туда пускать нельзя.
+#[tauri::command]
+pub fn set_ui_locale(locale: String, state: tauri::State<'_, AppletsHostState>) -> Result<(), String> {
+    let lang = locale.trim().to_ascii_lowercase();
+    if !applets::is_known_locale(&lang) {
+        return Err(format!("неизвестная локаль «{locale}»"));
+    }
+    if let Ok(mut current) = state.ui_locale.lock() {
+        *current = lang;
+    }
+    Ok(())
+}
+
+/// Язык интерфейса из состояния (по умолчанию `en` — как и в приложении).
+fn ui_locale_of<R: tauri::Runtime>(app: &AppHandle<R>) -> String {
+    app.try_state::<AppletsHostState>()
+        .and_then(|s| s.ui_locale.lock().ok().map(|l| l.clone()))
+        .filter(|l| applets::is_known_locale(l))
+        .unwrap_or_else(|| "en".to_string())
+}
+
+/// Имя апплета на языке интерфейса; `name` — запасной вариант.
+fn localized_name(m: &applets::Manifest, locale: &str) -> String {
+    m.names
+        .get(locale)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| m.name.clone())
 }
 
 /// Удаляет установленный апплет: все его версии, выдачи прав и подсказку моста.
@@ -1356,6 +1394,33 @@ mod tests {
         // Разные id не должны давать одинаковый label.
         assert_ne!(window_label("vault.polls"), window_label("vault-polls"));
         assert_ne!(window_label("vault.polls"), window_label("vault.polls.dev"));
+    }
+
+    #[test]
+    fn name_follows_ui_locale_with_fallback() {
+        let manifest_json = r#"{"id":"vault.probe","name":"Проба","version":"1.0.0","entry":"index.html","names":{"en":"Probe","zh":"探针"}}"#;
+        let mut m: applets::Manifest = serde_json::from_slice(manifest_json.as_bytes()).unwrap();
+        assert_eq!(localized_name(&m, "en"), "Probe");
+        assert_eq!(localized_name(&m, "zh"), "探针");
+        // Перевода нет — показываем имя из пакета, а не пустоту.
+        assert_eq!(localized_name(&m, "ru"), "Проба");
+        // Пустой перевод не должен «съедать» имя.
+        m.names.insert("ru".into(), "   ".into());
+        assert_eq!(localized_name(&m, "ru"), "Проба");
+    }
+
+    #[test]
+    fn ui_locale_rejects_unknown_language() {
+        let app = tauri::test::mock_app();
+        app.manage(AppletsHostState::default());
+        let state = app.state::<AppletsHostState>();
+        assert!(set_ui_locale("ru".into(), state).is_ok());
+        assert!(set_ui_locale("ZH".into(), app.state::<AppletsHostState>()).is_ok(), "регистр не важен");
+        assert!(set_ui_locale("klingon".into(), app.state::<AppletsHostState>()).is_err());
+        assert!(
+            set_ui_locale("ru&#34; onload=&#34;x".into(), app.state::<AppletsHostState>()).is_err(),
+            "в контекст апплета нельзя пропихнуть разметку"
+        );
     }
 
     #[test]

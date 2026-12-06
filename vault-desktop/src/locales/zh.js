@@ -762,4 +762,6 @@ export default {
 
   // Applet permissions
   perm_chat_send: '向聊天发送消息',
+  applets_demo_badge: '演示',
+  applets_demo_title: '未付款的小程序',
 }

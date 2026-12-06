@@ -770,4 +770,6 @@ export default {
 
   // Applet permissions
   perm_chat_send: 'отправка сообщений в чат',
+  applets_demo_badge: 'демо',
+  applets_demo_title: 'Платный апплет без квитанции',
 }
