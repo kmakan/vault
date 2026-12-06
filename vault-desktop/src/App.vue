@@ -488,7 +488,7 @@
 
       <!-- SETTINGS MODAL -->
       <div v-if="showSettings" class="modal-overlay" @click.self="showSettings = false">
-        <div class="modal-settings">
+        <div class="modal-settings settings-modal">
           <button class="modal-close-x" @click="showSettings = false"><Icon name="x" :size="20" /></button>
           <SettingsPage :email="email" :userAvatarUrl="userAvatarUrl" :displayName="displayName" :bio="myBio" @avatar-update="onAvatarUpdate" @icon-changed="onAppIconChanged" @logout="handleLogout" @name-update="onNameUpdate" @change-email="openChangeEmail" @bio-save="onBioSave" @profile-save="onProfileSave" :windowDecorations="windowDecorations" @window-decorations="onWindowDecorations" @experiments-calls="onExperimentsCalls" @experiments-video="onExperimentsVideo" @autoclean-change="runAutoclean" @eco-mode="onEcoMode" @relay-enabled="onRelayEnabled" @presence-enabled="onPresenceEnabled" @pro-state="onProState" />
         </div>
@@ -7263,6 +7263,65 @@ body {
   .modal-settings {
     box-sizing: border-box;
     padding-top: calc(16px + var(--safe-top, 0px));
+  }
+
+  /* Окно настроек на телефоне.
+     Что было не так (видно на устройстве, а не в тестах):
+       · окно начиналось от top:0 и закрывало статус-бар — «залезает на шторку»;
+       · крестик лежал в прокручиваемом слое и уезжал вверх вместе с контентом —
+         закрыть окно можно было только прокрутив до самого верха;
+       · список разделов (sidebar) не имел прокрутки: длинный список обрезался,
+         и «прокрутка не работает».
+     Теперь окно целиком внутри safe-area, крестик вынесен из потока контента,
+     а прокручиваются оба столбца по отдельности. */
+  .settings-modal {
+    padding-top: 0;
+    margin-top: var(--safe-top, 0px);
+    height: calc(100% - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+    max-height: calc(100% - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+    overflow: hidden;             /* скроллят внутренние области, не окно */
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Крестик «липкий»: пока контент прокручивается, он остаётся на месте.
+     Правило общее для ВСЕХ полноэкранных окон (настройки, ключи, шифратор, QR,
+     инвайты) — раньше он уезжал вместе с содержимым, и окно нельзя было закрыть
+     иначе как прокрутив до самого верха. */
+  .modal-settings > .modal-close-x {
+    position: sticky;
+    /* Окно может начинаться от top:0 и уходить под статус-бар — крестик должен
+       прилипать НИЖЕ него, иначе он снова окажется недоступен для пальца. */
+    top: calc(var(--safe-top, 0px) + 4px);
+    margin-left: auto;
+    margin-right: 4px;
+    z-index: 20;
+    /* Фон обязателен: без него крестик «исчезал» над светлым контентом темы. */
+    background: var(--bg-secondary, #12122a);
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Место под крестик: контент не заезжает под него. */
+  .settings-modal .settings-page {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;            /* иначе 100% + padding-top вылезает за окно */
+    padding-top: 52px;
+  }
+
+  .settings-modal > .modal-close-x {
+    top: 4px;
+  }
+
+  .settings-modal .settings-sidebar {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .settings-modal .settings-content {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 }
 

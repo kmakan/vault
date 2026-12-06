@@ -1,6 +1,6 @@
 [package]
 name = "vault-desktop"
-version = "0.1.309"
+version = "0.1.311"
 edition = "2021"
 
 [lib]
