@@ -312,8 +312,11 @@ console.log('5c. sendDuressSos: один получатель без ключа,
   await sendDuressSos(makeDeps());
   check('доставка состоялась только туда, где был ключ',
     apiMock.sends.length === 1 && apiMock.sends[0].payload.to === 'other@x.ru', apiMock.sends);
+  // Текст причины приходит из локали (язык интерфейса), поэтому проверяем
+  // структуру записи и адрес, а не конкретную формулировку: иначе смоук
+  // сломается при любой правке перевода.
   check('частичная записана как частичная, а не как полный успех',
-    duressLogged(/^warn: \[duress\] SOS ушёл 1 из 2, не ушёл: peer@x\.ru/), logs.slice(-3));
+    duressLogged(/^warn: \[duress\] SOS ушёл 1 из 2, не ушёл: .*(peer@x\.ru|duress_no_key_for)/), logs.slice(-3));
 }
 
 // ── 5d. Текст SOS: правило в ядре, фронт — только данные (ADR-005 5k) ───

@@ -1,3 +1,4 @@
+import { fail } from './lib/errors.js';
 import { invoke } from '@tauri-apps/api/core';
 import cryptoClient from './crypto.js';
 import { accountNamespace, ensureAccountNamespace, resetAccountNamespaceCache,
@@ -1716,7 +1717,7 @@ async mediaSoundStop() {
   }
   // Требует зашифрованный group key (см. inviteGroupMember).
   async addGroupMember(groupId, email) {
-    throw new Error('addGroupMember: приглашение требует зашифрованный ключ группы — используйте inviteGroupMember через UI');
+    throw fail('api.invite_needs_group_key');
   }
   async acceptGroupInvite(groupId, invitePayload) {
     // Копия: резолвим адреса по alias (смена почты собеседника), исходный

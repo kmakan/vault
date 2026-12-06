@@ -8,6 +8,7 @@
 // panic-PIN — Rust уже стёр данные, локальный выход на логин.
 // Android-ветка: нативный LockActivity, JS-замок не показывается.
 
+import { fail } from '../lib/errors.js';
 import { uiStore, sessionStore } from "./session-store.js";
 import * as EnvelopeRule from '../envelope-rule.js';
 import { invoke } from '@tauri-apps/api/core';
@@ -136,7 +137,7 @@ export async function onLockPanic(deps) {
   } catch (e) { /* ignore */ }
   deps.logout();
   sessionStore.setCurrentEmail(null);
-  uiStore.toast(uiStore.tr('panic_done') || 'Данные стёрты', 4000);
+  uiStore.toast(uiStore.tr('panic_done'), 4000);
 }
 
 // SOS: скрытое письмо выбранным контактам. НЕ сохраняется в чат получателя:
@@ -226,7 +227,7 @@ export async function sendDuressSos(deps) {
         const pk = identityStore.state.peerKeys && identityStore.state.peerKeys[rcpt];
         if (!pk) {
           console.warn('[duress] SOS: no peer key for', rcpt, '— skip');
-          failed.push(`${rcpt}: нет ключа получателя`);
+          failed.push(uiStore.tr('duress_no_key_for', { rcpt }));
           continue;
         }
         crypto.setPeerPublicKey(pk, identityStore.state.peerPqKeys && identityStore.state.peerPqKeys[rcpt]);
@@ -240,7 +241,7 @@ export async function sendDuressSos(deps) {
           msgType: 'sos',
           tsMs: Date.now(),
         });
-        if (!envelope) throw new Error('sos: Rust-сборка конверта недоступна');
+        if (!envelope) throw fail('duress.envelope_build_failed');
         const content = await crypto.encryptVault(envelope);
         await api.sendEmail('local', { to: rcpt, subject: '', body: content });
         sent += 1;

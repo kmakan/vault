@@ -28,6 +28,7 @@
 //     (recoveryWordsInput/recoveryFileJson/imap*/smtp*/rememberMe);
 //   · `publicKey`/`userId` — состояние компонента (deps);
 //   · остальное (initCrypto/load*/startPolling/idleLoop/…) — эффекты.
+import { fail } from '../lib/errors.js';
 import { uiStore, sessionStore } from './session-store.js';
 import * as RecoverySession from './recovery-session.js';
 
@@ -48,7 +49,7 @@ function recoveryBackupPublicKey(jsonData) {
 export async function recoverFromEscrow(email, mnemonic, { api, crypto, invoke }) {
   console.log('[recovery] step 1: validate mnemonic');
   if (!(await crypto.recoveryValidateMnemonic(mnemonic))) {
-    throw new Error('Неверный формат ключа (нужно 12 слов)');
+    throw fail('recovery.bad_format');
   }
   console.log('[recovery] step 2: fetch emails');
   const msgs = await api.fetchEmails(email);

@@ -1,6 +1,6 @@
 <template>
   <div class="icon-picker">
-    <label class="icon-label">{{ t('app_icon') || 'App Icon' }}</label>
+    <label class="icon-label">{{ t('app_icon') }}</label>
     <div class="icon-grid">
       <button
         v-for="icon in icons"

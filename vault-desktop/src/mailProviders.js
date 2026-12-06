@@ -20,7 +20,7 @@ export const MAIL_PROVIDERS = [
     smtp_server: 'smtp.gmail.com',
     smtp_port: 587,
     max_attachment_mb: 25,
-    hint: 'Нужен «Пароль приложения» (Google Аккаунт → Безопасность → 2FA → Пароли приложений).',
+    hint_key: 'provider_gmail_hint',
   },
   {
     id: 'zoho',
@@ -31,18 +31,19 @@ export const MAIL_PROVIDERS = [
     smtp_server: 'smtp.zoho.com',
     smtp_port: 587,
     max_attachment_mb: 25,
-    hint: 'Для EU/IN-аккаунтов замените домен: imap.zoho.eu, smtp.zoho.eu (или .in).',
+    hint_key: 'provider_zoho_hint',
   },
   {
     id: 'yandex',
-    label: 'Яндекс Почта',
+    label: 'Yandex Mail',
+    label_key: 'provider_yandex_label',
     domains: ['yandex.ru', 'yandex.com', 'ya.ru', 'yandex.by', 'yandex.kz'],
     imap_server: 'imap.yandex.com',
     imap_port: 993,
     smtp_server: 'smtp.yandex.com',
     smtp_port: 465,
     max_attachment_mb: 30,
-    hint: 'Включите «Пароли приложений» в настройках Яндекс ID и используйте его вместо пароля.',
+    hint_key: 'provider_yandex_hint',
   },
   {
     id: 'mailru',
@@ -53,7 +54,7 @@ export const MAIL_PROVIDERS = [
     smtp_server: 'smtp.mail.ru',
     smtp_port: 465,
     max_attachment_mb: 30,
-    hint: 'Нужен «Пароль для внешних приложений» (Mail.ru → Безопасность → Пароли для внешних приложений).',
+    hint_key: 'provider_mailru_hint',
   },
   {
     id: 'outlook',
@@ -64,7 +65,7 @@ export const MAIL_PROVIDERS = [
     smtp_server: 'smtp.office365.com',
     smtp_port: 587,
     max_attachment_mb: 20,
-    hint: 'При включённой 2FA нужен пароль приложения (account.microsoft.com → Security). Обычный пароль — только без 2FA.',
+    hint_key: 'provider_outlook_hint',
   },
   {
     id: 'icloud',
@@ -75,7 +76,7 @@ export const MAIL_PROVIDERS = [
     smtp_server: 'smtp.mail.me.com',
     smtp_port: 587,
     max_attachment_mb: 20,
-    hint: 'Нужен пароль приложения (appleid.apple.com → Безопасность).',
+    hint_key: 'provider_icloud_hint',
   },
   {
     id: 'gmx',
@@ -108,7 +109,7 @@ export const MAIL_PROVIDERS = [
     smtp_server: 'smtp.fastmail.com',
     smtp_port: 587,
     max_attachment_mb: 70,
-    hint: 'Используйте App Password (Settings → Privacy & Security).',
+    hint_key: 'provider_fastmail_hint',
   },
   {
     id: 'rambler',

@@ -1,7 +1,7 @@
 <template>
   <div class="chat-header" v-if="chat">
     <div class="chat-header-info">
-      <button v-if="isMobile" class="chat-back-btn" @click="$emit('back')" :title="t('back') || 'Назад'">
+      <button v-if="isMobile" class="chat-back-btn" @click="$emit('back')" :title="t('back')">
         <Icon name="chevron-left" :size="22" />
       </button>
       <!-- На узких экранах она ПЕРЕВОРАЧИВАЕТСЯ вертикально (media <768)
@@ -44,12 +44,12 @@
             <span class="members-count channel-sub-count">
               <Icon name="megaphone" :size="15" gradient cls="members-count-icon" />
               {{ channel && channel.is_owner
-                ? (t('channel_owner_tag') || 'автор') + (channel.known_subscribers && channel.known_subscribers.length ? ' · ' + channel.known_subscribers.length : '')
-                : (t('channel_sub_tag') || 'подписка') }}
+                ? (t('channel_owner_tag')) + (channel.known_subscribers && channel.known_subscribers.length ? ' · ' + channel.known_subscribers.length : '')
+                : (t('channel_sub_tag')) }}
             </span>
           </template>
           <template v-else-if="chat === '__notes__'">
-            <span>{{ t('notes_self_status') || 'Локально · только на этом устройстве' }}</span>
+            <span>{{ t('notes_self_status') }}</span>
           </template>
           <template v-else>
             <Icon v-if="hasPeerKey" name="lock" :size="11" /><Icon v-else name="alert" :size="11" /><span class="chat-enc-text">{{ hasPeerKey ? ' Encrypted' : ' No key' }}</span>
@@ -66,17 +66,17 @@
     </div>
     <div class="chat-actions">
       <template v-if="type === 'group'">
-        <button v-if="isAdmin" class="chat-action-btn" @click="$emit('add-member')" :title="t('add_member') || 'Добавить участника'"><Icon name="user-plus" :size="17" /><span class="chat-action-label">{{ t('add_member') || 'Добавить участника' }}</span></button>
-        <button class="chat-action-btn" :title="t('group_refresh') || 'Перечитать группу (полный скан)'" @click="$emit('refresh-group')"><Icon name="refresh" :size="17" /></button>
-        <button class="chat-action-btn" @click="$emit('group-settings')" :title="t('group_settings') || 'Настройки группы'"><Icon name="settings" :size="17" /><span class="chat-action-label">{{ t('group_settings') || 'Настройки' }}</span></button>
+        <button v-if="isAdmin" class="chat-action-btn" @click="$emit('add-member')" :title="t('add_member')"><Icon name="user-plus" :size="17" /><span class="chat-action-label">{{ t('add_member') }}</span></button>
+        <button class="chat-action-btn" :title="t('group_refresh')" @click="$emit('refresh-group')"><Icon name="refresh" :size="17" /></button>
+        <button class="chat-action-btn" @click="$emit('group-settings')" :title="t('group_settings')"><Icon name="settings" :size="17" /><span class="chat-action-label">{{ t('group_settings') }}</span></button>
       </template>
       <template v-else-if="type === 'channel'">
-        <button v-if="channel && channel.is_owner" class="chat-action-btn" @click="$emit('channel-link')" :title="t('channel_copy_link') || 'Ссылка для подписки'"><Icon name="link" :size="17" /><span class="chat-action-label">{{ t('channel_share') || 'Поделиться' }}</span></button>
+        <button v-if="channel && channel.is_owner" class="chat-action-btn" @click="$emit('channel-link')" :title="t('channel_copy_link')"><Icon name="link" :size="17" /><span class="chat-action-label">{{ t('channel_share') }}</span></button>
       </template>
       <template v-else-if="chat && chat !== '__notes__'">
         <!-- Замок-индикатор был убран по просьбе пользователя. -->
-        <button v-if="expCalls && hasPeerKey" class="chat-action-btn" @click="$emit('call')" :title="t('call_start') || 'Позвонить'"><Icon name="phone" :size="17" /></button>
-        <button class="chat-action-btn" @click="$emit('edit-contact', chat)" :title="t('contact_edit') || 'Локальные имя и аватар контакта'"><Icon name="pencil" :size="17" /></button>
+        <button v-if="expCalls && hasPeerKey" class="chat-action-btn" @click="$emit('call')" :title="t('call_start')"><Icon name="phone" :size="17" /></button>
+        <button class="chat-action-btn" @click="$emit('edit-contact', chat)" :title="t('contact_edit')"><Icon name="pencil" :size="17" /></button>
       </template>
       <!-- Исчезающие сообщения: таймер для этого чата.
            Единый стиль с chat-action-btn; состояние — цвет иконки
@@ -100,13 +100,13 @@
            Активный режим — янтарная звезда (стиль исчезающих сообщений).
            -->
       <button v-if="chat && chat !== '__notes__'" class="chat-action-btn" :class="{ 'starred-on': starredOnly }"
-        :title="(t('chat_starred') || 'Избранное') + (starredOnly ? ' — показать все сообщения' : '')"
+        :title="(t('chat_starred')) + (starredOnly ? ' — ' + t('chat_show_all') : '')"
         @click="$emit('toggle-starred')">
         <Icon name="star" :size="17" :color="starredOnly ? '#f59e0b' : '#8b949e'" />
       </button>
-      <button @click="$emit('toggle-search')" :title="t('nav_search') || 'Search'"><Icon name="search" :size="17" /></button>
+      <button @click="$emit('toggle-search')" :title="t('nav_search')"><Icon name="search" :size="17" /></button>
       <div class="export-dropdown" v-if="chat">
-        <button class="export-btn" @click="$emit('export-menu')" :title="t('chat_export') || 'Export'">
+        <button class="export-btn" @click="$emit('export-menu')" :title="t('chat_export')">
           <Icon name="download" :size="17" cls="export-icon" />
         </button>
         <div v-if="exportMenuOpen" class="export-menu">

@@ -40,7 +40,7 @@ export async function startCallVideo(deps) {
     const ok = await Video.startRemoteVideo(cid, canvasEl);
     if (!ok) {
       callSession.state.callVideoOn = false;
-      uiStore.toast(uiStore.tr('video_unavailable') || 'Видео недоступно в этом WebView', 3000);
+      uiStore.toast(uiStore.tr('video_unavailable'), 3000);
       return;
     }
     await api.mediaVideoStart(cid);
@@ -48,7 +48,7 @@ export async function startCallVideo(deps) {
     console.error('[video] remote start failed:', e);
     callSession.state.callVideoOn = false;
     Video.stopRemoteVideo();
-    uiStore.toast(uiStore.tr('video_start_failed') || 'Не удалось включить видео', 3000);
+    uiStore.toast(uiStore.tr('video_start_failed'), 3000);
     return;
   }
   // Локальная камера: кадры → Rust → собеседник (превью нет — air).
@@ -58,7 +58,7 @@ export async function startCallVideo(deps) {
     // Камера недоступна/отказала — remote-видео собеседника всё равно
     // работает; переключатель остается «вкл», звонок не роняем.
     console.warn('[video] camera unavailable, remote-only:', e && e.message || e);
-    uiStore.toast(uiStore.tr('video_camera_off') || 'Камера недоступна — видно только собеседника', 3000);
+    uiStore.toast(uiStore.tr('video_camera_off'), 3000);
   }
 }
 

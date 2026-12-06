@@ -139,7 +139,7 @@ export async function addPeerKey(deps, payload) {
     // (вставка hex) спрашиваем email: peerKeys индексируется по email.
     let email = knownEmail;
     if (!email || !email.includes('@')) {
-      email = await deps.prompt('Email контакта?');
+      email = await deps.prompt(uiStore.tr('keys_contact_email_prompt'));
     }
     if (!email || !email.includes('@')) {
       deps.alert(uiStore.tr('err_enter_email'));

@@ -37,7 +37,7 @@ export async function login(deps) {
   try {
     if (deps.isRecoveryPending()) {
       deps.setShowRecovery(true);
-      deps.setLoginError(deps.tr('recovery_interrupted') || 'recovery_interrupted');
+      deps.setLoginError(deps.tr('recovery_interrupted'));
       return;
     }
     // Пользовательские настройки серверов (если заполнены) — иначе
@@ -59,7 +59,7 @@ export async function login(deps) {
     const cryptoReady = await deps.initCrypto({ allowCreate: true });
     if (!cryptoReady) {
       deps.setIsLoggedIn(false);
-      deps.setLoginError(deps.tr('recovery_missing_keys') || 'recovery_missing_keys');
+      deps.setLoginError(deps.tr('recovery_missing_keys'));
       return;
     }
     deps.setIsLoggedIn(true);

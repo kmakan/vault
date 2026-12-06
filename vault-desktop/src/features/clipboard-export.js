@@ -17,10 +17,10 @@
 // Скопировать текст в буфер обмена. Возвращает true, если скопировано.
 export async function copyText(deps, text) {
   if (await deps.copyTextToClipboard(text)) {
-    deps.alert(deps.tr('copied') || 'Скопировано');
+    deps.alert(deps.tr('copied'));
     return true;
   }
-  deps.alert(deps.tr('copy_failed') || 'Не удалось скопировать');
+  deps.alert(deps.tr('copy_failed'));
   return false;
 }
 

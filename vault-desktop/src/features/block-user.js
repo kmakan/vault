@@ -26,7 +26,7 @@ export async function toggleIgnoreContact(deps) {
   const wasIgnored = deps.isIgnored(email);
   if (wasIgnored) {
     await deps.unignoreUser(email);
-    deps.toast(deps.tr('ignore_off_toast') || 'Разблокирован');
+    deps.toast(deps.tr('ignore_off_toast'));
   } else {
     await deps.ignoreUser(email);
     // Открытый чат с ним: чистим экран от НОВЫХ (старые остаются),
@@ -34,7 +34,7 @@ export async function toggleIgnoreContact(deps) {
     if (deps.activeChatType() === 'chat' && deps.activeChat() === email) {
       await deps.loadMessages(deps.activeChat());
     }
-    deps.toast(deps.tr('ignore_on_toast') || 'Заблокирован');
+    deps.toast(deps.tr('ignore_on_toast'));
   }
   deps.closeChatMenu();
 }
@@ -43,7 +43,7 @@ export async function toggleIgnoreContact(deps) {
 export async function unblockActiveChat(deps) {
   if (deps.activeChatType() !== 'chat' || !deps.activeChat()) return;
   await deps.unignoreUser(deps.activeChat());
-  deps.toast(deps.tr('ignore_off_toast') || 'Разблокирован');
+  deps.toast(deps.tr('ignore_off_toast'));
   // Подтягиваем письма, пришедшие за время блока? НЕТ — их не было в
   // истории (фильтр до расшифровки), возвращать их нечем. Просто
   // перерисовываем: баннер уходит, новые сообщения начинают приходить.
@@ -59,14 +59,14 @@ export async function blockSenderOfMessage(deps, msg) {
   if (!sender) return;
   if (deps.isIgnored(sender)) {
     await deps.unignoreUser(sender);
-    deps.toast(deps.tr('ignore_off_toast') || 'Разблокирован');
+    deps.toast(deps.tr('ignore_off_toast'));
   } else {
     await deps.ignoreUser(sender);
     // Перестраиваем чат, если открыт с ним (1:1) — новые уже скрыты.
     if (deps.activeChatType() === 'chat' && deps.activeChat() === sender) {
       await deps.loadMessages(deps.activeChat());
     }
-    deps.toast(deps.tr('ignore_on_toast') || 'Заблокирован');
+    deps.toast(deps.tr('ignore_on_toast'));
   }
 }
 
@@ -74,12 +74,12 @@ export async function blockSenderOfMessage(deps, msg) {
 export async function blockUser(deps, email) {
   if (!deps.currentGroup() || !email) return;
   await deps.ignoreUser(email);
-  deps.toast(deps.tr('ignore_on_toast') || 'Заблокирован: новые сообщения и звонки скрыты');
+  deps.toast(deps.tr('ignore_on_toast'));
 }
 
 // Снятие блокировки участника группы.
 export async function unblockUser(deps, email) {
   if (!email) return;
   await deps.unignoreUser(email);
-  deps.toast(deps.tr('ignore_off_toast') || 'Разблокирован');
+  deps.toast(deps.tr('ignore_off_toast'));
 }

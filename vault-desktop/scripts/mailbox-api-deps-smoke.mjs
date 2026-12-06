@@ -23,7 +23,8 @@ const app = fs.readFileSync('/home/maksim/whisper/vault-desktop/src/App.vue','ut
   const api = mod.mailboxApi;
   let threw = false;
   try { await api.processIncoming({a:1}, {notify:true}); }
-  catch (e) { threw = /владелец не зарегистрирован/.test(String(e && e.message)); }
+  // Ошибка теперь — код (`mailbox.owner_missing`), текст подставляет интерфейс.
+  catch (e) { threw = e && e.message === 'mailbox.owner_missing'; }
   check('без владельца: processIncoming бросает громко', threw);
 }
 

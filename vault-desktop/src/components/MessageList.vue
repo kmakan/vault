@@ -2,17 +2,17 @@
   <div class="messages" ref="container" @scroll="$emit('scroll', $event)">
     <div v-if="chat && starredOnly && list.length === 0" class="messages-empty">
       <div class="empty-icon"><Icon name="star" :size="28" gradient /></div>
-      <div class="empty-text">{{ t('starred_empty') || 'Нет избранных сообщений' }}</div>
+      <div class="empty-text">{{ t('starred_empty') }}</div>
     </div>
     <div v-else-if="chat && list.length === 0" class="messages-empty">
       <div class="empty-icon"><Icon name="lock" :size="28" gradient /></div>
-      <div class="empty-text">{{ t('chat_empty') || 'Нет сообщений — отправьте первое' }}</div>
+      <div class="empty-text">{{ t('chat_empty') }}</div>
     </div>
     <!-- Закреплённое сообщение группы (баннер; открепить может админ) -->
     <div v-if="type === 'group' && pinnedId" class="pinned-banner" @click="$emit('scroll-pinned')">
       <Icon name="pin" :size="14" cls="pinned-banner-icon" />
-      <span class="pinned-banner-text">{{ pinnedPreview || t('pinned_message') || 'Закреплённое сообщение' }}</span>
-      <button v-if="isAdmin" class="pinned-banner-unpin" :title="t('unpin_message') || 'Открепить'" @click.stop="$emit('unpin')"><Icon name="x" :size="13" /></button>
+      <span class="pinned-banner-text">{{ pinnedPreview || t('pinned_message') }}</span>
+      <button v-if="isAdmin" class="pinned-banner-unpin" :title="t('unpin_message')" @click.stop="$emit('unpin')"><Icon name="x" :size="13" /></button>
     </div>
     <slot></slot>
   </div>

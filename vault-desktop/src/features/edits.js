@@ -223,13 +223,13 @@ export async function deleteMessage(deps, msg) {
   // Заметки для себя: удаляем заметку ПОЛНОСТЬЮ (никаких писем по почте
   // и «воскрешения» поллингом — заметки не читаются из IMAP).
   if (deps.activeChat() === '__notes__') {
-    const ok = await deps.confirm(uiStore.tr('delete_message_confirm') || 'Удалить заметку?');
+    const ok = await deps.confirm(uiStore.tr('delete_message_confirm'));
     if (!ok) return;
     deps.notes.removeById(email, msg.id);
     deps.chat.set(deps.notes.load(email));
     return;
   }
-  const ok = await deps.confirm(uiStore.tr('delete_message_confirm') || 'Удалить сообщение у всех?');
+  const ok = await deps.confirm(uiStore.tr('delete_message_confirm'));
   if (!ok) return;
   // Оптимистично помечаем удалённым локально + tombstone (поллинг
   // не «воскресит» сообщение: письмо-оригинал и история фильтруются).

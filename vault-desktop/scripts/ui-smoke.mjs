@@ -76,11 +76,29 @@ globalThis.clearTimeout = (id) => realClearTimeout(id);
 const win = { navigator: { userAgent: 'node' } };
 globalThis.window = win;
 
-const src = readFileSync(path.join(ROOT, 'src', 'ui.js'), 'utf8');
+// ui.js импортирует локали: в смоуке модульной системы нет, поэтому импорты
+// вырезаются, а зависимости передаются аргументами (t, isErrorCode, errorText).
+// Проверяем ту же логику диалогов/тостов, но без сборщика и без DOM.
+const src = readFileSync(path.join(ROOT, 'src', 'ui.js'), 'utf8')
+  .replace(/^import .*$/gm, '')
+  // Строка `const { t } = useI18n()` ссылается на вырезанный импорт; переводчик
+  // приходит аргументом, поэтому объявление убираем и вводим своё.
+  .replace(/const \{ t \} = useI18n\(\);/, '');
+const DICT = { ok: 'OK', cancel: 'Cancel', confirm_title: 'Confirmation', err_applet_no_file: 'No file' };
+const tMock = (key, params) => {
+  const s = DICT[key] || key;
+  return params ? s.replace(/\{(\w+)\}/g, (w, n) => (n in params ? String(params[n]) : w)) : s;
+};
+const isErrorCode = (v) => typeof v === 'string' && /^[a-z][a-z0-9]*(\.[a-z0-9_]+)+$/i.test(v);
+const errorText = (e, t) => {
+  const raw = typeof e === 'string' ? e : (e && e.message) || '';
+  return raw;
+};
 const mod = new Function('window', 'document', 'requestAnimationFrame', 'setTimeout', 'clearTimeout',
-  src + '\nreturn { ensureRoot };');
+  '__t', 'isErrorCode', 'errorText',
+  'const t = __t;\n' + src + '\nreturn { ensureRoot };');
 const { ensureRoot } = mod(win, globalThis.document, globalThis.requestAnimationFrame,
-  globalThis.setTimeout, globalThis.clearTimeout);
+  globalThis.setTimeout, globalThis.clearTimeout, tMock, isErrorCode, errorText);
 
 let pass = 0, fail = 0;
 function ok(name, cond, extra) {

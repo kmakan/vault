@@ -7,6 +7,22 @@
 // - window.prompt  -> модалка с полем ввода (Promise<string|null>)
 //
 // Импортируется первым в main.js (до монтирования Vue).
+//
+// Тексты берутся из локалей: логика (фичи) отдаёт КОД ошибки или события
+// (`channel.created`), а здесь он превращается в текст на языке пользователя.
+// Иначе тосты и диалоги оставались бы на языке автора кода — именно из этого
+// получалась смесь языков на экране.
+import { useI18n } from './i18n.js';
+import { isErrorCode, errorText } from './lib/errors.js';
+
+const { t } = useI18n();
+
+/** Код → текст. Обычный текст проходит без изменений. */
+function humanize(msg) {
+  const raw = String(msg == null ? '' : msg);
+  if (isErrorCode(raw)) return errorText(raw, t);
+  return raw;
+}
 
 function ensureRoot() {
   let root = document.getElementById('vault-ui-root');
@@ -22,7 +38,7 @@ function toast(msg) {
   const root = ensureRoot();
   const el = document.createElement('div');
   el.className = 'vault-toast';
-  el.textContent = String(msg);
+  el.textContent = humanize(msg);
   root.appendChild(el);
   // Разрешить reflow, чтобы сработал transition появления
   requestAnimationFrame(() => el.classList.add('vault-toast-show'));
@@ -70,7 +86,7 @@ function dialog(opts) {
 
     const cancelBtn = document.createElement('button');
     cancelBtn.className = 'vault-dialog-cancel';
-    cancelBtn.textContent = opts.cancelText || 'Отмена';
+    cancelBtn.textContent = opts.cancelText || t('cancel');
     // «Отмена» ведёт себя как Escape: у confirm это false (Web-API),
     // у prompt — null. Раньше здесь было всегда null — подмена переставала
     // быть drop-in для confirm (код вида `confirm(...) === false` сломался бы).
@@ -78,7 +94,7 @@ function dialog(opts) {
 
     const okBtn = document.createElement('button');
     okBtn.className = 'vault-dialog-ok';
-    okBtn.textContent = opts.okText || 'ОК';
+    okBtn.textContent = opts.okText || t('ok');
     okBtn.addEventListener('click', () => finish(inputEl ? inputEl.value : true));
 
     buttons.appendChild(cancelBtn);
@@ -117,13 +133,13 @@ function dialog(opts) {
 
 // --- Глобальные замены ---
 window.alert = function (msg) {
-  toast(String(msg));
+  toast(msg);
 };
 
 window.confirm = function (msg) {
-  return dialog({ title: 'Подтверждение', message: msg, okText: 'ОК', cancelText: 'Отмена' });
+  return dialog({ title: t('confirm_title'), message: humanize(msg), okText: t('ok'), cancelText: t('cancel') });
 };
 
 window.prompt = function (msg, def) {
-  return dialog({ title: '', message: msg, input: true, inputValue: def, okText: 'ОК', cancelText: 'Отмена' });
+  return dialog({ title: '', message: humanize(msg), input: true, inputValue: def, okText: t('ok'), cancelText: t('cancel') });
 };

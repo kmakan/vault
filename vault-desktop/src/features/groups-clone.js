@@ -67,7 +67,8 @@ export async function cloneGroupFlow(deps, { src }) {
   } = deps;
   const access = src ? await refreshGroupAccess() : null;
   if (!src || !access || !access.is_creator) return null;
-  const base = (src.name || 'Группа').trim();
+  // Имя группы всегда приходит из ядра; пустое — не повод показывать чужой язык.
+  const base = (src.name || '').trim() || '2';
   const name = promptName(base + ' 2');
   if (!name || !name.trim()) return null;
   closeSettings();

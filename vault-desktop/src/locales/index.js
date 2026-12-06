@@ -10,7 +10,16 @@
 // Почему автоподхват, а не список: список в двух местах (файлы + массив) — это
 // гарантированная рассинхронизация: файл есть, язык не появился в настройках,
 // или наоборот. Здесь источник один — каталог `src/locales`.
-const modules = import.meta.glob('./*.js', { eager: true });
+// `import.meta.glob` есть только у сборщика: тесты и гейты работают в Node.
+// Без запасного списка `LOCALES` там пустой и приложение стартовало бы с
+// английского при русском интерфейсе (так и случилось в Sfera).
+import ruStatic from './ru.js';
+import enStatic from './en.js';
+import zhStatic from './zh.js';
+
+const STATIC_FALLBACK = { ru: ruStatic, en: enStatic, zh: zhStatic };
+const modules =
+  typeof import.meta.glob === 'function' ? import.meta.glob('./*.js', { eager: true }) : {};
 
 /** Код локали → сообщения. */
 export const LOCALES = {};
@@ -29,6 +38,13 @@ for (const [file, mod] of Object.entries(modules)) {
     name: messages.language_self || code.toUpperCase(),
     dir: messages.language_dir === 'rtl' ? 'rtl' : 'ltr',
   });
+}
+
+if (!LOCALE_META.length) {
+  for (const [code, messages] of Object.entries(STATIC_FALLBACK)) {
+    LOCALES[code] = messages;
+    LOCALE_META.push({ code, name: messages.language_self || code.toUpperCase(), dir: 'ltr' });
+  }
 }
 
 LOCALE_META.sort((a, b) => a.code.localeCompare(b.code));

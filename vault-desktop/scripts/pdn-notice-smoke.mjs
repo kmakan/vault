@@ -12,7 +12,13 @@ import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MOCKS = '/tmp/pdn-notice-smoke-mocks';
 mkdirSync(MOCKS, { recursive: true });
-writeFileSync(MOCKS + '/pdn.mjs', readFileSync(path.join(ROOT, 'src', 'features', 'pdn-notice.js'), 'utf8'));
+writeFileSync(
+  MOCKS + '/pdn.mjs',
+  // Реквизиты оператора — отдельный слой данных; из /tmp их не найти, поэтому
+  // подставляем абсолютный путь к настоящему файлу.
+  readFileSync(path.join(ROOT, 'src', 'features', 'pdn-notice.js'), 'utf8')
+    .replaceAll("'../data/", `'${ROOT}/src/data/`),
+);
 const P = await import(MOCKS + '/pdn.mjs');
 
 let pass = 0, fail = 0;

@@ -2,7 +2,7 @@
   <div class="audio-recorder" v-if="show">
     <div class="audio-recorder__card">
       <div class="audio-recorder__header">
-        <span class="recorder-title"><Icon name="mic" :size="15" /> {{ t('audio_record') || 'Voice Message' }}</span>
+        <span class="recorder-title"><Icon name="mic" :size="15" /> {{ t('audio_record') }}</span>
         <button class="recorder-close" @click="cancel">✕</button>
       </div>
 
@@ -10,7 +10,7 @@
       <div v-if="state === 'idle'" class="audio-recorder__body">
         <button class="record-btn" @click="startRecording">
           <span class="record-icon">●</span>
-          <span>{{ t('audio_start') || 'Start Recording' }}</span>
+          <span>{{ t('audio_start') }}</span>
         </button>
       </div>
 
@@ -25,10 +25,10 @@
         </div>
         <div class="recording-actions">
           <button class="btn-discard" @click="cancel">
-            <Icon name="trash" :size="14" /> {{ t('audio_discard') || 'Discard' }}
+            <Icon name="trash" :size="14" /> {{ t('audio_discard') }}
           </button>
           <button class="btn-stop" @click="stopRecording">
-            <span><Icon name="square" :size="14" /></span> {{ t('audio_stop') || 'Stop' }}
+            <span><Icon name="square" :size="14" /></span> {{ t('audio_stop') }}
           </button>
         </div>
       </div>
@@ -41,10 +41,10 @@
         </div>
         <div class="preview-actions">
           <button class="btn-discard" @click="cancel">
-            <Icon name="trash" :size="14" /> {{ t('audio_discard') || 'Discard' }}
+            <Icon name="trash" :size="14" /> {{ t('audio_discard') }}
           </button>
           <button class="btn-send" @click="send">
-            <span><Icon name="send" :size="14" /></span> {{ t('audio_send') || 'Send Voice' }}
+            <span><Icon name="send" :size="14" /></span> {{ t('audio_send') }}
           </button>
         </div>
       </div>

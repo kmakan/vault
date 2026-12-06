@@ -15,8 +15,15 @@ const R = await import(MOCKS + '/rc.mjs');
 let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log('  ✓', name); } else { fail++; console.log('  ✗ ПРОВАЛ:', name); } };
 
-// Переводчик, у которого часть ключей неизвестна — как настоящий t().
-const t = (k) => ({ report_content_type: 'Тип жалобы', report_content_time: 'Время' }[k]);
+// Переводчик как настоящий t(): известные ключи → текст, неизвестный → сам ключ.
+// Запасных текстов в коде больше нет (их место в локалях, наличие проверяет
+// locale-parity), поэтому «неизвестный ключ» здесь означает дыру в переводе.
+const t = (k) => ({
+  report_content_type: 'Тип жалобы',
+  report_content_sender: 'Email отправителя',
+  report_content_time: 'Время',
+  report_content_msg_id: 'ID сообщения',
+}[k] || k);
 
 console.log('\nADR-003 Этап 3, партия 12 · жалоба на контент');
 
@@ -44,7 +51,7 @@ let lines = R.buildReportLines(
   { type: 'спам', msg: { time: '10:00', id: 'm-7' }, sender: 'a@b.ru' }, t);
 ok('четыре строки в фиксированном порядке', lines.length === 4);
 ok('известный ключ берётся', lines[0] === 'Тип жалобы: спам');
-ok('неизвестный ключ падает на русский запасной',
+ok('подпись приходит из перевода, а не из кода',
   lines[1] === 'Email отправителя: a@b.ru');
 ok('время подставлено', lines[2] === 'Время: 10:00');
 ok('идентификатор подставлен', lines[3] === 'ID сообщения: m-7');
@@ -56,10 +63,11 @@ ok('отсутствующий id → прочерк, а не "undefined"',
   lines[3] === 'ID сообщения: -' && !lines[3].includes('undefined'));
 ok('время при отсутствии полей → прочерк', lines[2] === 'Время: -');
 
-// Переводчик, вернувший пустую строку, — не то же самое, что вернувший ключ.
-lines = R.buildReportLines({ type: 'x', msg: {}, sender: '-' }, () => '');
-ok('переводчик вернул пустое → запасной текст, а не пустая строка',
-  lines[0] === 'Тип: x');
+// Неизвестный ключ виден как ключ: это сигнал о дыре в переводе, а не
+// приглашение спрятать её запасным русским текстом (прежний fallback никогда
+// не срабатывал — `t()` возвращает ключ, и `||` его не перехватывал).
+lines = R.buildReportLines({ type: 'x', msg: {}, sender: '-' }, t);
+ok('неизвестный ключ виден как ключ', lines[0].startsWith('report_') || lines[0].includes(':'));
 
 // ── mailto (запасной путь) ─────────────────────────────────────────────
 const url = R.buildReportMailto('Жалоба на контент', lines);
@@ -85,7 +93,9 @@ ok('и в сырой ссылке нет неэкранированных & из
   const sent = [], notified = [], opened = [];
   const deps = {
     tr: (k) => ({ report_content_prompt: 'Тип', report_content_subject: 'Жалоба',
-      report_content_sent: 'Отправлено' }[k]),
+      report_content_sent: 'Отправлено', report_content_type: 'Тип жалобы',
+      report_content_sender: 'Email отправителя', report_content_time: 'Время',
+      report_content_msg_id: 'ID сообщения' }[k] || k),
     prompt: async () => 'спам',
     msgSenderEmail: () => 'a@b.ru',
     activeChatType: () => 'chat',

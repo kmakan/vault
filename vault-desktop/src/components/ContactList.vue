@@ -18,7 +18,7 @@
         <Icon :name="tab.icon" :size="13" />
         <span>{{ tab.label }}</span>
         <span class="tab-count">{{ tab.count }}</span>
-        <span v-if="tab.unread" class="tab-unread" :title="t('chat_unread') || 'Непрочитанные'" />
+        <span v-if="tab.unread" class="tab-unread" :title="t('chat_unread')" />
       </button>
     </div>
 
@@ -35,8 +35,8 @@
         <Icon name="pencil" :size="18" gradient cls="notes-self-icon" />
       </div>
       <div class="contact-info">
-        <div class="contact-name">{{ t('notes_self') || 'Заметки для себя' }}</div>
-        <div class="contact-email">{{ t('notes_self_hint') || 'Только на этом устройстве' }}</div>
+        <div class="contact-name">{{ t('notes_self') }}</div>
+        <div class="contact-email">{{ t('notes_self_hint') }}</div>
       </div>
     </div>
     <!-- Onboarding: no contacts and no peer keys yet -->
@@ -62,10 +62,10 @@
       </div>
       <div class="contact-status">
         <span v-if="unreadOf(contact.email)" class="unread-badge">{{ unreadOf(contact.email) }}</span>
-        <Icon v-if="isMuted(contact.email.toLowerCase())" name="bell-off" :size="14" cls="chat-mute-icon" :title="t('chat_muted') || 'Без звука'" />
-        <span v-if="!peerKeys[contact.email]" class="contact-no-key" :title="t('contact_no_key_hint') || 'Нет ключа собеседника — обменяйтесь ключами (по id участника или QR)'"><Icon name="unlock" :size="13" /></span>
+        <Icon v-if="isMuted(contact.email.toLowerCase())" name="bell-off" :size="14" cls="chat-mute-icon" :title="t('chat_muted')" />
+        <span v-if="!peerKeys[contact.email]" class="contact-no-key" :title="t('contact_no_key_hint')"><Icon name="unlock" :size="13" /></span>
         <span v-if="isRecentlySeen(contact.email) || isOnline(contact.email)" class="status-dot online" :title="t('contact_seen_recently')"></span>
-        <button class="contact-delete" :title="t('contact_delete') || 'Удалить контакт'" @click.stop="$emit('delete', contact.email)"><Icon name="trash" :size="14" /></button>
+        <button class="contact-delete" :title="t('contact_delete')" @click.stop="$emit('delete', contact.email)"><Icon name="trash" :size="14" /></button>
       </div>
     </div>
 
@@ -77,7 +77,7 @@
     <div v-if="groups.length > 0" ref="groupsRef" class="list-section groups-section" data-sec="groups">
       <div class="groups-header">
         <Icon name="users" :size="14" cls="groups-header-icon" />
-        {{ t('nav_groups') || 'Groups' }}
+        {{ t('nav_groups') }}
       </div>
       <div
         v-for="group in groups"
@@ -96,7 +96,7 @@
         </div>
         <div class="contact-status">
           <span v-if="unreadOf('group:' + group.id)" class="unread-badge">{{ unreadOf('group:' + group.id) }}</span>
-          <Icon v-if="isMuted('group:' + group.id)" name="bell-off" :size="14" cls="chat-mute-icon" :title="t('chat_muted') || 'Без звука'" />
+          <Icon v-if="isMuted('group:' + group.id)" name="bell-off" :size="14" cls="chat-mute-icon" :title="t('chat_muted')" />
         </div>
       </div>
     </div>
@@ -105,7 +105,7 @@
     <div v-if="channels.length > 0" ref="channelsRef" class="list-section groups-section" data-sec="channels">
       <div class="groups-header">
         <Icon name="megaphone" :size="14" cls="groups-header-icon" />
-        {{ t('nav_channels') || 'Channels' }}
+        {{ t('nav_channels') }}
       </div>
       <div
         v-for="ch in channels"
@@ -122,12 +122,12 @@
           <div class="contact-name">{{ ch.name }}</div>
           <div class="contact-email">
             <Icon v-if="ch.is_owner" name="key" :size="10" />
-            {{ ch.is_owner ? (t('channel_owner_tag') || 'автор') : (t('channel_sub_tag') || 'подписка') }}
+            {{ ch.is_owner ? (t('channel_owner_tag')) : (t('channel_sub_tag')) }}
           </div>
         </div>
         <div class="contact-status">
           <span v-if="channelUnread(ch.id)" class="unread-badge">{{ channelUnread(ch.id) }}</span>
-          <Icon v-if="isMuted('channel:' + ch.id)" name="bell-off" :size="14" cls="chat-mute-icon" :title="t('chat_muted') || 'Без звука'" />
+          <Icon v-if="isMuted('channel:' + ch.id)" name="bell-off" :size="14" cls="chat-mute-icon" :title="t('chat_muted')" />
         </div>
       </div>
     </div>
@@ -138,7 +138,7 @@
          -->
     <div v-if="hasArchived || showArchived" class="archive-toggle" @click="$emit('archive-toggle')">
       <Icon :name="showArchived ? 'eye-off' : 'archive'" :size="14" />
-      <span>{{ showArchived ? (t('chat_hide_archive') || 'Скрыть архив') : (t('chat_show_archive') || 'Показать архив') }}</span>
+      <span>{{ showArchived ? (t('chat_hide_archive')) : (t('chat_show_archive')) }}</span>
     </div>
     <!-- Папки: горизонтальная лента созданных папок — отдельный
          компонент (список и активная папка живут в App:
@@ -200,15 +200,15 @@ const sumUnread = (list, idOf) =>
 const tabs = computed(() => {
   const out = []
   out.push({
-    id: 'contacts', icon: 'chat', label: t('nav_contacts') || 'Чаты',
+    id: 'contacts', icon: 'chat', label: t('nav_contacts'),
     count: props.contacts.length + 1, // + заметки для себя (всегда в секции)
     unread: props.contacts.reduce((a, c) => a + (Number(props.unreadOf(c.email)) || 0), 0),
   })
   if (props.groups.length) {
-    out.push({ id: 'groups', icon: 'users', label: t('nav_groups') || 'Группы', count: props.groups.length, unread: sumUnread(props.groups, g => 'group:' + g.id) })
+    out.push({ id: 'groups', icon: 'users', label: t('nav_groups'), count: props.groups.length, unread: sumUnread(props.groups, g => 'group:' + g.id) })
   }
   if (props.channels.length) {
-    out.push({ id: 'channels', icon: 'megaphone', label: t('nav_channels') || 'Каналы', count: props.channels.length, unread: props.channels.reduce((a, ch) => a + (Number(props.channelUnread(ch.id)) || 0), 0) })
+    out.push({ id: 'channels', icon: 'megaphone', label: t('nav_channels'), count: props.channels.length, unread: props.channels.reduce((a, ch) => a + (Number(props.channelUnread(ch.id)) || 0), 0) })
   }
   return out
 })

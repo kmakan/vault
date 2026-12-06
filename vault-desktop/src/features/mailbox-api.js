@@ -11,13 +11,16 @@
 // Если владелец не зарегистрирован — бросаем громко, а не деградируем
 // молча (ADR-004 §5 «без ctx → явная ошибка»).
 
+import { fail } from '../lib/errors.js';
+
 let owner = null;
 
 export function setOwner(o) { owner = o; }
 
 function need() {
   if (!owner) {
-    throw new Error('[mailbox-api] владелец не зарегистрирован: App.vue должен вызвать mailboxApi.setOwner(...) в created()');
+    // Внутренняя инварианта: код вместо текста, перевод — в интерфейсе.
+    throw fail('mailbox.owner_missing');
   }
   return owner;
 }

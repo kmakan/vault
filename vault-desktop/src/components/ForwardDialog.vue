@@ -1,14 +1,14 @@
 <template>
   <div v-if="show" class="poll-dialog">
     <div class="poll-dialog-box">
-      <div class="poll-dialog-title">{{ t('forward_to') || 'Переслать в чат' }}</div>
+      <div class="poll-dialog-title">{{ t('forward_to') }}</div>
       <div class="forward-list">
         <button v-for="c in targets" :key="c.key" class="poll-option" @click="$emit('select', c.key)">
           <span class="poll-option-label">{{ c.label }}</span>
         </button>
       </div>
       <div class="poll-dialog-row">
-        <button class="btn-primary" @click="$emit('close')">{{ t('cancel') || 'Отмена' }}</button>
+        <button class="btn-primary" @click="$emit('close')">{{ t('cancel') }}</button>
       </div>
     </div>
   </div>

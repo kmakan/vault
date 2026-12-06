@@ -125,7 +125,7 @@ export async function acceptContactInvite(c, deps) {
     }
     if (exists) {
       await markAcceptedContact(key);
-      showToast((t('already_in_contacts') || 'Kontakt uzhe v spiske') + ': ' + c.sender, 3000);
+      showToast((t('already_in_contacts')) + ': ' + c.sender, 3000);
       showNextContact();
       return;
     }
@@ -188,14 +188,14 @@ export async function inviteContactById(email, deps) {
     } catch (e) { /* disk nedostupen — schitaem novym */ }
   }
   if (exists) {
-    showToast((t('already_in_contacts') || 'Kontakt uzhe v spiske') + ': ' + id, 3000);
+    showToast((t('already_in_contacts')) + ': ' + id, 3000);
     return;
   }
   try {
     await sendContactInvite(id, publicKey());
-    showToast((t('invite_sent') || 'Priglashenie otpravleno') + ': ' + id, 3000);
+    showToast((t('invite_sent')) + ': ' + id, 3000);
   } catch (e) {
     const emsg = (e && e.message) ? e.message : String(e);
-    showToast((t('invite_send_failed') || 'Ne udalos otpravit priglashenie: ') + emsg, 5000);
+    showToast((t('invite_send_failed')) + emsg, 5000);
   }
 }

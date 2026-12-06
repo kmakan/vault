@@ -28,7 +28,7 @@ export async function selectChat(deps, email) {
   if (!peer.key) {
     // Не молчим: объясняем, что нужно обменяться ключами, и сразу открываем
     // панель 🔗 (QRCodePanel) — ввод id участника или сканирование QR.
-    deps.alert(deps.tr('chat_no_key') || 'Нет ключа собеседника — обменяйтесь ключами: нажмите кнопку «Добавить контакт» (кнопка со значком ссылки вверху) и введите id участника или отсканируйте QR-код.');
+    deps.alert(deps.tr('chat_no_key'));
     deps.setShowQRCode(true);
     return;
   }

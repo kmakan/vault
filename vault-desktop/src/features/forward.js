@@ -43,7 +43,7 @@ export async function doForward({
   const fromName = msg.from === 'me'
     ? (displayName || email)
     : (nameOf ? nameOf(activeChat) : null) || activeChat;
-  const fwdText = (t ? (t('forwarded_from') || 'Переслано от') : 'Переслано от') + ' ' + fromName + '\n' + (msg.content || '');
+  const fwdText = (t ? t('forwarded_from') : '') + ' ' + fromName + '\n' + (msg.content || '');
   try {
     if (typeof setSending === 'function') setSending(true);
     const ttl = await ephemeralTtlOf(key);
@@ -75,10 +75,10 @@ export async function doForward({
       pendingMsg.status = 'sent';
       if (typeof markPending === 'function') markPending(key, pendingMsg);
     }
-    if (typeof showToast === 'function') showToast(t ? (t('forward_done') || 'Переслано') : 'Переслано', 2500);
+    if (typeof showToast === 'function') showToast(t ? t('forward_done') : '', 2500);
   } catch (e) {
     console.error('[forward] failed:', e);
-    if (t) alert(t('forward_err') || 'Forward failed');
+    if (t) alert(t('forward_err'));
   } finally {
     if (typeof setSending === 'function') setSending(false);
   }

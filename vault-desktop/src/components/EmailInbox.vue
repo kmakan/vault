@@ -1,18 +1,18 @@
 <template>
   <div class="email-inbox">
     <div class="inbox-header">
-      <h3>{{ t('nav_mail') || 'Почта' }}</h3>
+      <h3>{{ t('nav_mail') }}</h3>
       <div class="inbox-filters">
         <button
           class="inbox-filter-btn"
           :class="{ active: filter === 'all' }"
           @click="filter = 'all'"
-        >{{ t('mail_all') || 'Все' }}</button>
+        >{{ t('mail_all') }}</button>
         <button
           class="inbox-filter-btn"
           :class="{ active: filter === 'vault' }"
           @click="filter = 'vault'"
-        >{{ t('app_name') || 'Vault' }}</button>
+        >{{ t('app_name') }}</button>
       </div>
     </div>
 

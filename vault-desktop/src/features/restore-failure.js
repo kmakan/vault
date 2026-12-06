@@ -42,36 +42,22 @@
 
 import { detectProviderByServer } from '../mailProviders.js';
 
-// Причина отказа → { ключ локали, запасной текст }. Ключ и текст неразлучны.
+// Причина отказа → ключ локали. Текстов здесь нет: их место в src/locales,
+// иначе при смене языка сообщение об ошибке оставалось русским (так и было).
 export const RESTORE_ERRORS = {
-  auth: {
-    key: 'restore_failed_auth',
-    fallback: 'Пара email/пароль не сработала: пароль был изменён или отозван. Введите пароль заново.',
-  },
-  network: {
-    key: 'restore_failed_network',
-    fallback: 'Не удалось подключиться к почте: сервер недоступен или настройки IMAP/SMTP изменились. Проверьте интернет или откройте «Настройки сервера».',
-  },
+  auth: { key: 'restore_failed_auth' },
+  network: { key: 'restore_failed_network' },
   // Два вердикта «не приговор паролю»: сервер не пустил по IMAP либо попросил
   // подождать. Главное для человека — сохранённый пароль НЕ удалён, то есть
   // вход вернётся сам, когда доступ включат или попытки улягутся.
-  disabled: {
-    key: 'restore_failed_imap_disabled',
-    fallback: 'Почтовый сервер не пускает по IMAP: у провайдера мог быть выключен доступ «Почтовых программ». Сохранённый пароль мы не удаляли — включите доступ и попробуйте войти позже.',
-  },
-  throttled: {
-    key: 'restore_failed_throttled',
-    fallback: 'Слишком много попыток входа подряд — сервер просит подождать. Сохранённый пароль не удалён: подождите несколько минут и войдите снова.',
-  },
-  generic: {
-    key: 'restore_failed_generic',
-    fallback: 'Автоматический вход не удался. Войдите заново.',
-  },
+  disabled: { key: 'restore_failed_imap_disabled' },
+  throttled: { key: 'restore_failed_throttled' },
+  generic: { key: 'restore_failed_generic' },
 };
 
 export function restoreErrorMessage(reason, t) {
   const e = RESTORE_ERRORS[reason] || RESTORE_ERRORS.generic;
-  return t(e.key) || e.fallback;
+  return t(e.key);
 }
 
 // Порт → строка. 0 и отсутствие дают пустую строку.

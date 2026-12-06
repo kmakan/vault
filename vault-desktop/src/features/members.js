@@ -37,8 +37,8 @@ export async function inviteSelectedMembers(deps) {
           const already = (group.members || []).find(m => m.email === email);
           if (already) {
             skipped.push(email + ' — ' + (already.invited && !already.key_shared
-              ? (uiStore.tr('invite_await_key') || 'ждём публичный ключ, приглашение уйдёт автоматически')
-              : (uiStore.tr('already_in_group') || 'уже в группе')));
+              ? (uiStore.tr('invite_await_key'))
+              : (uiStore.tr('already_in_group'))));
             continue;
           }
           // Участник ПОД ДРУГИМ адресом с тем же fingerprint (смена почты):
@@ -91,9 +91,9 @@ export async function inviteSelectedMembers(deps) {
       try { await deps.loadGroups();
           try { await deps.loadChannels(); } catch (e) { /* не критично */ } } catch (e) { /* не критично */ }
       const parts = [];
-      if (sent.length) parts.push((uiStore.tr('invite_sent') || 'Приглашение отправлено') + ': ' + sent.join(', '));
-      if (skipped.length) parts.push((uiStore.tr('invite_skipped') || 'Пропущены') + ':\n' + skipped.join('\n'));
-      if (pending.length) parts.push((uiStore.tr('invite_queued') || 'Ждём публичный ключ — запрос контакта отправлен, приглашение в группу уйдёт автоматически') + ':\n' + pending.join('\n'));
-      if (failed.length) parts.push((uiStore.tr('add_member_failed') || 'Не удалось отправить') + ':\n' + failed.join('\n'));
-      alert(parts.join('\n\n') || (uiStore.tr('add_member_nothing') || 'Приглашения не отправлены'));
+      if (sent.length) parts.push((uiStore.tr('invite_sent')) + ': ' + sent.join(', '));
+      if (skipped.length) parts.push((uiStore.tr('invite_skipped')) + ':\n' + skipped.join('\n'));
+      if (pending.length) parts.push((uiStore.tr('invite_queued')) + ':\n' + pending.join('\n'));
+      if (failed.length) parts.push((uiStore.tr('add_member_failed')) + ':\n' + failed.join('\n'));
+      alert(parts.join('\n\n') || (uiStore.tr('add_member_nothing')));
 }

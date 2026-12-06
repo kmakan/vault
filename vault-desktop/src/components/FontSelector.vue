@@ -1,6 +1,6 @@
 <template>
   <div class="font-selector">
-    <label class="font-label">{{ t('font') || 'Font' }}</label>
+    <label class="font-label">{{ t('font') }}</label>
     <div class="font-grid">
       <button
         v-for="(font, id) in fonts"

@@ -18,6 +18,7 @@
 // уходил в catch (ошибка + откат инвайта). Теперь это `deps.setGroupAvatar` —
 // запись в владельца groups-store.
 
+import { fail } from '../lib/errors.js';
 import api from '../api.js';
 import { uiStore, chatStore } from './session-store.js';
 
@@ -138,16 +139,16 @@ export async function acceptInvite(inv, deps) {
   setShowInvitePopup(false);
   try {
     if (groups().some(g => g.id === inv.group_id)) {
-      showToast((t('already_in_groups') || 'Вы уже состоите в этой группе') + ': ' + (inv.group_name || inv.group_id), 3000);
+      showToast((t('already_in_groups')) + ': ' + (inv.group_name || inv.group_id), 3000);
       showNextInvite();
       return;
     }
     let groupKey = inv.group_key || null;
     if (!groupKey && inv.group_key_enc && inv.sender_public_key && isCryptoReady()) {
       groupKey = await decryptGroupKey(inv.group_key_enc, inv.sender_public_key);
-      if (!groupKey) throw new Error('Не удалось расшифровать ключ группы');
+      if (!groupKey) throw fail('invite.group_key_failed');
     }
-    if (!groupKey) throw new Error('В приглашении нет ключа группы');
+    if (!groupKey) throw fail('invite.no_group_key');
     await api.acceptGroupInvite(inv.group_id, { ...inv, group_key: groupKey });
     if (inv.group_avatar) {
       await kvSet('anon', 'group-avatar:' + inv.group_id, inv.group_avatar);

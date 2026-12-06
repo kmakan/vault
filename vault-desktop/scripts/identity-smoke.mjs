@@ -62,7 +62,10 @@ export default {
 
 let src = readFileSync(path.join(ROOT, 'src', 'identity.js'), 'utf8');
 src = src.replace("from '@tauri-apps/api/core'", `from "${MOCKS}/core.js"`)
-         .replace("from './crypto.js'", `from "${MOCKS}/crypto.js"`);
+         .replace("from './crypto.js'", `from "${MOCKS}/crypto.js"`)
+         // Прочие относительные импорты (например './lib/errors.js') должны
+         // указывать на настоящие файлы: из /tmp их не найти.
+         .replace("'./lib/errors.js'", `"${ROOT}/src/lib/errors.js"`);
 writeFileSync(MOCKS + '/identity.mjs', src, 'utf8');
 
 globalThis.__invoke = async (cmd, args) => {

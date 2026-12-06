@@ -1,6 +1,6 @@
 <template>
   <div class="theme-selector">
-    <label class="theme-label">{{ t('theme') || 'Theme' }}</label>
+    <label class="theme-label">{{ t('theme') }}</label>
     <div class="theme-grid">
       <button
         v-for="(theme, id) in themes"

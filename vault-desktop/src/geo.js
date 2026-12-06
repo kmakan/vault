@@ -89,9 +89,9 @@ export function resolveCurrentCoords({
 export async function sendGeoMessage(deps) {
   const coords = await resolveCurrentCoords(deps.geoDeps());
   if (!coords) {
-    deps.toast(deps.tr('geo_err') || 'Геолокация недоступна', 3000);
+    deps.toast(deps.tr('geo_err'), 3000);
     return;
   }
-  deps.setNewMessage(buildGeoMessage(deps.tr('geo_im_here') || 'Я здесь:', coords));
+  deps.setNewMessage(buildGeoMessage(deps.tr('geo_im_here'), coords));
   deps.focusMessageInput();
 }

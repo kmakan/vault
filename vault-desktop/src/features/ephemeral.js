@@ -35,8 +35,8 @@ export async function applyEphemeral(deps, seconds) {
   deps.setCurrentEphemeralTtl(Number(seconds) || 0);
   uiStore.toast(
     seconds > 0
-      ? 'Исчезающие сообщения: ' + ephemeralLabel(deps, seconds) + ' (новые сообщения в этом чате)'
-      : 'Исчезающие сообщения выключены',
+      ? uiStore.tr('ephemeral_on_value', { ttl: ephemeralLabel(deps, seconds) }) + ' ' + uiStore.tr('ephemeral_new_suffix')
+      : uiStore.tr('ephemeral_off'),
   );
 }
 

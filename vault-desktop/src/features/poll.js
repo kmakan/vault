@@ -151,7 +151,7 @@ export async function sendPoll({
     if (typeof saveCurrentHistory === 'function') saveCurrentHistory(chatKey);
   } catch (e) {
     console.error('[poll] send failed:', e);
-    if (t) alert(t('poll_err') || 'Poll failed');
+    if (t) alert(t('poll_err'));
   } finally {
     if (typeof setSending === 'function') setSending(false);
   }

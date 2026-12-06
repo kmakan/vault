@@ -1,11 +1,11 @@
 <template>
   <div class="app-behavior">
-    <label class="behavior-label">{{ t('app_behavior') || 'App Behavior' }}</label>
+    <label class="behavior-label">{{ t('app_behavior') }}</label>
     
     <div class="behavior-option">
       <div class="behavior-info">
-        <div class="behavior-title">{{ t('close_to_tray') || 'Close to Tray' }}</div>
-        <div class="behavior-desc">{{ t('close_to_tray_desc') || 'Keep app running in system tray when closing the window' }}</div>
+        <div class="behavior-title">{{ t('close_to_tray') }}</div>
+        <div class="behavior-desc">{{ t('close_to_tray_desc') }}</div>
       </div>
       <label class="toggle">
         <input type="checkbox" v-model="closeToTray" @change="saveSetting" />

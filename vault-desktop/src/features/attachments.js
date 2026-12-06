@@ -23,6 +23,7 @@
 // Инвариант: контент шифруется как обычное сообщение (AAD="VAULT") —
 // БЕЗ шифрования получатель не расшифрует и письмо молча отбросится.
 
+import { fail } from '../lib/errors.js';
 import { noteId } from '../note-id.js';
 import { uiStore } from "./session-store.js";
 import { invoke } from '@tauri-apps/api/core';
@@ -72,8 +73,7 @@ export async function downloadAttachmentFile(attachment) {
       uiStore.toast(
         // Ключ с плейсхолдером: tr теперь прокидывает params в t().
         // Фолбэк — на случай, если гейт locale-keys пропустит ключ в новой локали.
-        uiStore.tr('download_complete', { name: attachment.name }) ||
-        `Сохранено: ${attachment.name}`,
+        uiStore.tr('download_complete', { name: attachment.name }),
         2000
       );
     }
@@ -113,7 +113,7 @@ export async function toggleVoiceNote({ isAndroidClient, voicePlayingId, showToa
     return String(msg.id);
   } catch (e) {
     console.warn('[voicenote] play failed:', e);
-    showToast(t('voice_play_failed') || 'Не удалось воспроизвести', 3000);
+    showToast(t('voice_play_failed'), 3000);
     return voicePlayingId;
   }
 }
@@ -171,7 +171,7 @@ export async function fetchDodAttachment(deps, msg, attachment) {
       return;
     }
     const target = findDodLetter(mailboxState.state.emails, attachment.dod);
-    if (!target) throw new Error(uiStore.tr('dod_letter_not_found') || 'data-письмо не найдено (оно могло не дойти или быть удалено)');
+    if (!target) throw new Error(uiStore.tr('dod_letter_not_found'));
     const body = await invoke('email_fetch_body', { uid: String(target.uid || target.id), folder: target.folder || 'INBOX' });
     if (!body) throw new Error('empty body');
     // Имя `sender` — не косметика: локальная `const senderEmail` затеняла бы
@@ -199,11 +199,11 @@ export async function fetchDodAttachment(deps, msg, attachment) {
     attachment.isImage = !!(attachment.type && attachment.type.startsWith('image/'));
     attachment.isAudio = !!(attachment.type && attachment.type.startsWith('audio/'));
     attachment.isText = false;
-    uiStore.toast((uiStore.tr('dod_ready') || 'Файл загружен:') + ' ' + attachment.name, 4000);
+    uiStore.toast((uiStore.tr('dod_ready')) + ' ' + attachment.name, 4000);
   } catch (e) {
     console.warn('[dod] fetch failed:', e);
     attachment.dodStatus = 'error';
-    uiStore.toast((uiStore.tr('dod_error') || 'Не удалось загрузить файл:') + ' ' + (e && e.message || e), 8000);
+    uiStore.toast((uiStore.tr('dod_error')) + ' ' + (e && e.message || e), 8000);
   }
   deps.forceUpdate();
   try { deps.saveCurrentHistory(chatKey); } catch (e) { /* ignore */ }
@@ -409,7 +409,10 @@ export async function handleFileSelect(deps, event, options = {}) {
       // отправляется), но localStorage ограничен (~5МБ) — не даём выбрать
       // заведомо непомещающийся файл.
       if (chatUi.activeChat === '__notes__' && file.size > 3 * 1024 * 1024) {
-        alert(`Файл «${file.name}» — ${(file.size / 1024 / 1024).toFixed(1)} МБ. В «Заметки для себя» вложения хранятся локально (лимит ~5 МБ на весь чат), файлы больше 3 МБ не прикрепляются.`);
+        alert(uiStore.tr('attach_notes_local_warn', {
+          name: file.name,
+          size: (file.size / 1024 / 1024).toFixed(1),
+        }));
         continue;
       }
       // Лимит вложений провайдера (Gmail 25MB, Zoho 25MB, ...): письмо с
@@ -418,11 +421,13 @@ export async function handleFileSelect(deps, event, options = {}) {
       const limitMb = getAttachmentLimitMb(myEmail());
       const limitBytes = Math.floor(limitMb * 1024 * 1024 * 0.7);
       if (file.size > limitBytes) {
-        alert(
-          (uiStore.tr('file_too_large') || 'Файл не пройдёт через почту: лимит вложений вашего провайдера') +
-          ` ~${limitMb} МБ, а «${file.name}» — ${(file.size / 1024 / 1024).toFixed(1)} МБ.` +
-          (uiStore.tr('file_too_large_hint') || ' Файл не отправлен.')
-        );
+        // Одна строка локали вместо склейки трёх кусков: склейка ломалась при
+        // смене порядка слов в другом языке.
+        alert(uiStore.tr('attach_mail_limit_warn', {
+          limit: limitMb,
+          name: file.name,
+          size: (file.size / 1024 / 1024).toFixed(1),
+        }));
         continue; // пропускаем файл, остальные отправляем
       }
       const reader = new FileReader();
@@ -568,7 +573,7 @@ export async function handleFileSelect(deps, event, options = {}) {
           if (useDod) {
             // ФОРМАТ data-письма — В RUST (ADR-005 R1 / W4).
             const dataPayload = await WireSignalRule.buildDodData(dodMid, base64);
-            if (!dataPayload) throw new Error('dod: сборка data-письма недоступна');
+            if (!dataPayload) throw fail('attach.dod_build_failed');
             try {
               if (chatUi.activeChatType === 'group' && chatUi.currentGroup) {
                 const groupKey = deps.groupKeys[chatUi.currentGroup.id];
@@ -583,7 +588,7 @@ export async function handleFileSelect(deps, event, options = {}) {
                 }
                 if (failedData.length) {
                   console.warn('DoD data partial fail:', failedData);
-                  uiStore.toast((uiStore.tr('dod_partial_fail') || 'Данные файла не ушли:') + ' ' + failedData.join(', '), 8000);
+                  uiStore.toast((uiStore.tr('dod_partial_fail')) + ' ' + failedData.join(', '), 8000);
                 }
               } else if (deps.cryptoReady && identityStore.state.peerKeys[chatUi.activeChat]) {
                 crypto.setPeerPublicKey(identityStore.state.peerKeys[chatUi.activeChat], identityStore.state.peerPqKeys && identityStore.state.peerPqKeys[chatUi.activeChat]);

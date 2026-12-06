@@ -1,6 +1,6 @@
 <template>
   <div class="avatar-upload">
-    <h4 class="avatar-upload__title">{{ t('avatar_title') || 'Profile Photo' }}</h4>
+    <h4 class="avatar-upload__title">{{ t('avatar_title') }}</h4>
     <div class="avatar-upload__preview" @click="triggerUpload">
       <UserAvatar v-if="avatarUrl" :email="email" :avatarUrl="avatarUrl" :size="96" />
       <UserAvatar v-else :email="email" :size="96" :showPattern="true" />
@@ -21,10 +21,10 @@
         class="avatar-upload__btn avatar-upload__btn--remove"
         @click="removeAvatar"
       >
-        {{ t('avatar_remove') || 'Remove' }}
+        {{ t('avatar_remove') }}
       </button>
-      <span v-if="uploading" class="avatar-upload__status">{{ t('general_loading') || 'Loading...' }}</span>
-      <span v-else-if="uploaded" class="avatar-upload__status avatar-upload__status--ok">✓ {{ t('general_success') || 'Saved' }}</span>
+      <span v-if="uploading" class="avatar-upload__status">{{ t('general_loading') }}</span>
+      <span v-else-if="uploaded" class="avatar-upload__status avatar-upload__status--ok">✓ {{ t('general_success') }}</span>
     </div>
   </div>
 </template>
@@ -60,7 +60,7 @@ async function onFileSelected(e) {
 
   // Предел 500КБ — тот же, что у аватара группы (ADR-003 партия 12).
   if (AvatarImage.avatarTooBig(file.size)) {
-    alert(t('avatar_too_large') || 'Image must be under 500KB')
+    alert(t('avatar_too_large'))
     return
   }
 
@@ -91,7 +91,7 @@ async function onFileSelected(e) {
     // а обработчика отказа не было — колёсико «загрузка» крутилось бы вечно и
     // никто об этом не узнал бы.
     console.warn('Avatar image failed:', err && err.message || err)
-    alert(t('err_image_decode') || 'Could not read the image')
+    alert(t('err_image_decode'))
   } finally {
     uploading.value = false
   }

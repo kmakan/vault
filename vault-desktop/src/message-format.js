@@ -73,14 +73,14 @@ export function replyPreview(content, maxLen = 60) {
 // Status tooltip (outgoing message status circle). Чистая, tr — адаптер.
 export function statusTitle(msg, tr) {
   const st = (msg && msg.status) || 'sent';
-  if (st === 'read') return tr('status_read') || 'Read';
-  if (st === 'delivered') return tr('status_delivered') || 'Delivered';
-  if (st === 'sending') return tr('status_sending') || 'Sending';
+  if (st === 'read') return tr('status_read');
+  if (st === 'delivered') return tr('status_delivered');
+  if (st === 'sending') return tr('status_sending');
   if (st === 'failed') {
     const who = msg.failedTo && msg.failedTo.length ? ': ' + msg.failedTo.join(', ') : '';
     return 'Not delivered' + who;
   }
-  return tr('status_sent') || 'Sent';
+  return tr('status_sent');
 }
 
 // parseEnvelopeSafe(str): JSON.parse конверта с catch→null (не падает на муссе).

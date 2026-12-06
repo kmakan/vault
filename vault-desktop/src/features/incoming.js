@@ -612,7 +612,7 @@ async function countAndNotify(deps, m, cls, { notify }) {
     console.log('[notify] FIRE mid=' + (m.message_id || '?').slice(0, 20) + ' chat=' + chatKey);
     notifyNewMessage({
       title,
-      body: uiStore.tr('notif_new_message') || 'New message',
+      body: uiStore.tr('notif_new_message'),
       chatKey,
       // Дедуп уведомления — по ГЛОБАЛЬНОМУ Message-ID (dk), а не
       // uid|folder: копия в INBOX и [Gmail]/All Mail не дадут два

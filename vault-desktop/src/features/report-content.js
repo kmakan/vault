@@ -33,12 +33,14 @@ export function messageTimeOf(msg) {
 // поведение оригинала, и молчаливая подмена на пустую строку сделала бы письмо
 // бессмысленным.
 export function buildReportLines({ type, msg, sender }, t) {
-  const tr = (key, fallback) => (t(key) || fallback);
+  // Запасные тексты убраны: `t()` возвращает сам ключ, и `|| fallback` никогда
+  // не срабатывал — в письме оказывался ключ вместо подписи. Полноту ключей
+  // теперь гарантирует гейт locale-parity, а не подстраховка в коде.
   return [
-    tr('report_content_type', 'Тип') + ': ' + (String(type).trim() || '-'),
-    tr('report_content_sender', 'Email отправителя') + ': ' + sender,
-    tr('report_content_time', 'Время') + ': ' + messageTimeOf(msg),
-    tr('report_content_msg_id', 'ID сообщения') + ': ' + (msg.id || '-'),
+    t('report_content_type') + ': ' + (String(type).trim() || '-'),
+    t('report_content_sender') + ': ' + sender,
+    t('report_content_time') + ': ' + messageTimeOf(msg),
+    t('report_content_msg_id') + ': ' + (msg.id || '-'),
   ];
 }
 
@@ -65,17 +67,17 @@ export function buildReportMailto(subject, lines) {
 // жалобу. Отмена пользователя (null из prompt) — не ошибка.
 export async function reportMessageContent(deps, msg) {
   const type = await deps.prompt(
-    deps.tr('report_content_prompt') || 'Тип жалобы (спам / оскорбления / другое):',
-    'спам');
+    deps.tr('report_content_prompt'),
+    deps.tr('report_type_spam_default'));
   if (type === null) return; // отмена
   const sender = deps.msgSenderEmail(msg)
     || (deps.activeChatType() === 'chat' ? deps.activeChat() : '')
     || '-';
   const lines = buildReportLines({ type, msg, sender }, deps.tr);
-  const subject = deps.tr('report_content_subject') || 'Жалоба на контент — Vault';
+  const subject = deps.tr('report_content_subject');
   try {
     await deps.sendReport(subject, lines.join('\n'));
-    if (deps.notify) deps.notify(deps.tr('report_content_sent') || 'Жалоба отправлена');
+    if (deps.notify) deps.notify(deps.tr('report_content_sent'));
     return;
   } catch (e) {
     console.warn('[report] in-app send failed, falling back to mailto:', e);

@@ -2,8 +2,8 @@
   <div class="lock-screen">
     <div class="lock-card">
       <div class="lock-icon"><Icon name="lock" :size="34" gradient /></div>
-      <h2 class="lock-title">{{ t('lock_title') || 'Vault заблокирован' }}</h2>
-      <p class="lock-sub">{{ t('lock_sub') || 'Введите код доступа' }}</p>
+      <h2 class="lock-title">{{ t('lock_title') }}</h2>
+      <p class="lock-sub">{{ t('lock_sub') }}</p>
       <input
         ref="pinInput"
         v-model="secret"
@@ -11,16 +11,16 @@
         inputmode="numeric"
         autocomplete="off"
         class="lock-input"
-        :placeholder="t('lock_placeholder') || 'PIN или пароль'"
+        :placeholder="t('lock_placeholder')"
         @keyup.enter="submit"
       />
       <p v-if="error" class="lock-error">{{ error }}</p>
       <button class="lock-btn" :disabled="busy" @click="submit">
-        {{ busy ? (t('lock_checking') || 'Проверка…') : (t('lock_unlock') || 'Разблокировать') }}
+        {{ busy ? (t('lock_checking')) : (t('lock_unlock')) }}
       </button>
       <!-- Биометрия (Android): кнопка появляется, если включена и доступна -->
       <button v-if="bioAvailable" class="lock-bio" @click="bioLogin">
-        <Icon name="shield" :size="16" /> {{ t('lock_bio') || 'Войти по отпечатку' }}
+        <Icon name="shield" :size="16" /> {{ t('lock_bio') }}
       </button>
     </div>
   </div>
@@ -74,7 +74,7 @@ async function submit() {
       return;
     }
     console.log('[duress] verify FAILED (wrong code)');
-    error.value = t('lock_wrong') || 'Неверный код';
+    error.value = t('lock_wrong');
     secret.value = '';
   } catch (e) {
     error.value = String(e && e.message || e);

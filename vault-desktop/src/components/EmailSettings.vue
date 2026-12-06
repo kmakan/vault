@@ -28,7 +28,7 @@
 
     <!-- ADD/EDIT FORM -->
     <div v-if="showForm" class="edit-form">
-      <h3>{{ editingAccount ? 'Изменить аккаунт' : t('settings_add_account') }}</h3>
+      <h3>{{ editingAccount ? t('email_change_account') : t('settings_add_account') }}</h3>
       <form @submit.prevent="saveAccount">
         <div class="form-group">
           <label>{{ t('settings_email_provider') }}</label>
@@ -88,7 +88,7 @@
         <div class="form-actions">
           <button type="button" @click="cancelForm" class="btn btn-ghost">{{ t('settings_cancel') }}</button>
           <button type="submit" :disabled="submitting" class="btn btn-primary">
-            {{ submitting ? t('general_loading') : (editingAccount ? 'Сохранить' : t('settings_add_account')) }}
+            {{ submitting ? t('general_loading') : (editingAccount ? t('save') : t('settings_add_account')) }}
           </button>
         </div>
       </form>

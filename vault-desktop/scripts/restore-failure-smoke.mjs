@@ -19,16 +19,24 @@ const R = await import(MOCKS + '/rf.mjs');
 
 let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log('  ✓', name); } else { fail++; console.log('  ✗ ПРОВАЛ:', name); } };
-const t = (k) => ({ restore_failed_auth: 'AUTH', restore_failed_network: 'NET' }[k]);
+// Переводчик как настоящий t(): известный ключ → текст, неизвестный → сам ключ.
+// Запасных текстов в коде больше нет — их место в локалях, наличие проверяет
+// гейт locale-parity (пустые значения он запрещает).
+const t = (k) => ({
+  restore_failed_auth: 'AUTH',
+  restore_failed_network: 'NET',
+  restore_failed_imap_disabled: 'IMAP OFF',
+  restore_failed_throttled: 'THROTTLE',
+  restore_failed_generic: 'GENERIC',
+}[k] || k);
 
 console.log('\nADR-003 Этап 3, партия 16 · восстановление сессии');
 
 // ── Причина → сообщение ────────────────────────────────────────────────
 ok('auth → ключ auth', R.restoreErrorMessage('auth', t) === 'AUTH');
-ok('ключ локали и запасной текст лежат в одной записи — развести их нельзя',
+ok('в записи только ключ локали — текста в коде нет',
   R.RESTORE_ERRORS.auth.key === 'restore_failed_auth'
-  && typeof R.RESTORE_ERRORS.auth.fallback === 'string'
-  && R.RESTORE_ERRORS.auth.fallback !== R.RESTORE_ERRORS.generic.fallback);
+  && Object.keys(R.RESTORE_ERRORS.auth).join(',') === 'key');
 ok('network → ключ network', R.restoreErrorMessage('network', t) === 'NET');
 
 // Два новых вердикта ядра (#75): «IMAP выключен» и «много попыток». Смысл в
@@ -38,8 +46,7 @@ ok('network → ключ network', R.restoreErrorMessage('network', t) === 'NET'
 for (const reason of ['disabled', 'throttled']) {
   ok(reason + ' → собственный ключ, не generic',
     R.RESTORE_ERRORS[reason]
-    && R.RESTORE_ERRORS[reason].key !== R.RESTORE_ERRORS.generic.key
-    && R.RESTORE_ERRORS[reason].fallback !== R.RESTORE_ERRORS.generic.fallback);
+    && R.RESTORE_ERRORS[reason].key !== R.RESTORE_ERRORS.generic.key);
   ok(reason + ' → объяснение из своего ключа, не пустота',
     R.restoreErrorMessage(reason, (k) => R.RESTORE_ERRORS[reason].key === k ? 'OK-' + reason : undefined)
       === 'OK-' + reason);
@@ -67,16 +74,14 @@ for (const reason of [undefined, null, '', 'unknown-reason', 0, 'AUTH']) {
   ok('причина ' + JSON.stringify(reason) + ' → непустое объяснение',
     typeof m === 'string' && m.length > 0);
 }
-ok('неизвестная причина даёт ИМЕННО общий текст, а не auth',
-  R.restoreErrorMessage('что-то ещё', t) === R.RESTORE_ERRORS.generic.fallback);
+ok('неизвестная причина даёт ИМЕННО общий ключ, а не auth',
+  R.restoreErrorMessage('что-то ещё', t) === 'GENERIC');
 
-// Переводчик, у которого часть ключей неизвестна, — как настоящий t().
-ok('неизвестный ключ → запасной русский текст',
-  R.restoreErrorMessage('auth', () => undefined) === R.RESTORE_ERRORS.auth.fallback);
-ok('переводчик вернул пустое → тоже запасной, а не пустая ошибка',
-  R.restoreErrorMessage('auth', () => '') === R.RESTORE_ERRORS.auth.fallback);
-ok('запасные тексты непустые — иначе поле ошибки окажется пустым',
-  Object.values(R.RESTORE_ERRORS).map((e) => e.fallback).every((x) => typeof x === 'string' && x.length > 20));
+// Пустой перевод — дыра в локалях, а не повод подставить русский текст:
+// такой случай отсекает гейт locale-parity (пустые значения запрещены), а код
+// показывает то, что дал переводчик, — честно и заметно на приёмке.
+ok('пустой перевод не превращается в чужой язык',
+  R.restoreErrorMessage('auth', () => '') === '');
 
 // ── Конфигурация → поля формы ───────────────────────────────────────────
 let f = R.restoreConfigFields({ imap_server: 'imap.gmail.com', imap_port: 993, smtp_server: 'smtp.gmail.com', smtp_port: 465 });

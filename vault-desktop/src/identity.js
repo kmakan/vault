@@ -18,6 +18,7 @@
 // · резолвер fail-open: если команда недоступна (нет команды, нет БД), берём
 //   емейл и НЕ блокируем вход. Понятый как «пространство имён» — тоже
 //   fail-open: ошибка не должна стоить пользователю входа.
+import { fail } from './lib/errors.js';
 import { invoke } from '@tauri-apps/api/core';
 import cryptoClient from './crypto.js';
 
@@ -115,7 +116,7 @@ export async function dropOwnEntries(entries, email) {
       aliases,
       contacts: list.map(e => [e.email || '', e.public_key || '']),
     });
-    if (!Array.isArray(kept)) throw new Error('contacts_drop_own: не список');
+    if (!Array.isArray(kept)) throw fail('contacts.drop_own_bad_shape');
     const keep = new Set(kept.map(([e]) => String(e).toLowerCase()));
     return list.filter(e => keep.has(String(e.email || '').toLowerCase()));
   } catch (e) {

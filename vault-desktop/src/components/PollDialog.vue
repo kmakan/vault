@@ -1,13 +1,13 @@
 <template>
   <div v-if="show" class="poll-dialog">
     <div class="poll-dialog-box">
-      <div class="poll-dialog-title">{{ t('poll_create') || 'Создать голосование' }}</div>
-      <input v-model="question" class="duress-input" :placeholder="t('poll_question_ph') || 'Вопрос'" />
+      <div class="poll-dialog-title">{{ t('poll_create') }}</div>
+      <input v-model="question" class="duress-input" :placeholder="t('poll_question_ph')" />
       <input v-for="(o, i) in options" :key="i" v-model="options[i]" class="duress-input" :placeholder="t('poll_option_ph') + ' ' + (i + 1)" />
       <div class="poll-dialog-row">
-        <button v-if="options.length < 10" class="btn-primary" @click="options.push('')">{{ t('poll_add_option') || '+ вариант' }}</button>
-        <button class="btn-primary" :disabled="!question.trim() || options.filter(o => o.trim()).length < 2" @click="confirm">{{ t('poll_send') || 'Отправить' }}</button>
-        <button class="btn-primary" @click="cancel">{{ t('cancel') || 'Отмена' }}</button>
+        <button v-if="options.length < 10" class="btn-primary" @click="options.push('')">{{ t('poll_add_option') }}</button>
+        <button class="btn-primary" :disabled="!question.trim() || options.filter(o => o.trim()).length < 2" @click="confirm">{{ t('poll_send') }}</button>
+        <button class="btn-primary" @click="cancel">{{ t('cancel') }}</button>
       </div>
     </div>
   </div>

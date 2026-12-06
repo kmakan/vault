@@ -154,10 +154,10 @@ export async function onBioSave({ email, showToast, t }, text) {
 export async function onProfileSave({ showToast, t, broadcastProfile: doBroadcast }) {
   try {
     await doBroadcast();
-    showToast(t('settings_profile_saved') || 'Профиль сохранён — контакты обновят его');
+    showToast(t('settings_profile_saved'));
   } catch (e) {
     console.error('[profile] broadcast on save failed:', e);
-    showToast(t('settings_profile_saved') || 'Профиль сохранён');
+    showToast(t('settings_profile_saved'));
   }
 }
 

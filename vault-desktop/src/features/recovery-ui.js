@@ -51,6 +51,6 @@ export async function onRecoveryCreated(deps, { mnemonic }) {
     deps.locateEscrow(r.wrappedJson);
   } catch (e) {
     console.error('escrow send failed:', e);
-    deps.toast((deps.tr('recovery_escrow_failed') || 'Не удалось отправить эскроу-письмо: ') + (e.message || e));
+    deps.toast((deps.tr('recovery_escrow_failed')) + (e.message || e));
   }
 }

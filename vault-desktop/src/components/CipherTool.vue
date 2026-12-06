@@ -37,7 +37,7 @@
               :class="{ active: activeTab === 'file' }"
               @click="activeTab = 'file'"
             >
-              <Icon name="file" :size="14" /> {{ t('cipher_file_tab') || 'Файл' }}
+              <Icon name="file" :size="14" /> {{ t('cipher_file_tab') }}
             </button>
           </div>
 
@@ -320,13 +320,13 @@ export default {
       this.fileCiphertext = '';
       this.fileEncryptName = '';
       if (!this.selectedContact || !this.cryptoReady) {
-        this.fileError = this.t('cipher_file_no_contact') || 'Сначала выберите контакт';
+        this.fileError = this.t('cipher_file_no_contact');
         return;
       }
       // Ограничение ~20MB: шифротекст в base64-файле, чтобы .vault можно
       // было передать даже почтой (лимит вложений 25MB у Gmail).
       if (file.size > 20 * 1024 * 1024) {
-        this.fileError = this.t('cipher_file_too_large') || 'Файл слишком большой (макс 20MB)';
+        this.fileError = this.t('cipher_file_too_large');
         return;
       }
       this.fileEncrypting = true;
@@ -344,7 +344,7 @@ export default {
         this.fileEncryptName = file.name;
         this.fileEncryptSize = file.size;
       } catch (err) {
-        this.fileError = this.t('cipher_file_encrypt_error') || 'Не удалось зашифровать файл';
+        this.fileError = this.t('cipher_file_encrypt_error');
         console.error('File encrypt failed:', err);
       } finally {
         this.fileEncrypting = false;
@@ -364,7 +364,7 @@ export default {
       this.fileError = '';
       this.fileDecryptResult = '';
       if (!this.selectedContact || !this.cryptoReady) {
-        this.fileError = this.t('cipher_file_no_contact') || 'Сначала выберите контакт';
+        this.fileError = this.t('cipher_file_no_contact');
         return;
       }
       this.fileDecrypting = true;
@@ -375,12 +375,12 @@ export default {
         let obj = null;
         try { obj = JSON.parse(plaintext); } catch { /* не JSON */ }
         if (!obj || obj.vault_file !== 1 || !obj.data) {
-          this.fileError = this.t('cipher_file_not_vault') || 'Это не зашифрованный файл Vault';
+          this.fileError = this.t('cipher_file_not_vault');
           return;
         }
         downloadBase64(obj.data, obj.name || 'decrypted.bin', obj.type || 'application/octet-stream');
         this.fileDecryptResult =
-          (this.t('cipher_file_recovered') || 'Файл расшифрован и скачан') +
+          (this.t('cipher_file_recovered')) +
           `: ${obj.name} (${this.formatBytes(obj.size || 0)})`;
       } catch (err) {
         this.fileError = this.t('cipher_error');

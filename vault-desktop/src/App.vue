@@ -11,7 +11,7 @@
     <div v-if="!isLoggedIn && restoringSession" class="login-screen">
       <div class="login-box">
         <h1><Icon name="lock" :size="26" gradient /> Vault</h1>
-        <p class="login-hint">{{ t('restoring_session') || 'Подключение к почте…' }}</p>
+        <p class="login-hint">{{ t('restoring_session') }}</p>
       </div>
     </div>
     <!-- LOGIN SCREEN -->
@@ -24,20 +24,20 @@
           <input v-model="password" type="password" placeholder="Password" required />
           <label class="remember-label">
             <input type="checkbox" v-model="rememberMe" />
-            <span>{{ t('login_remember') || 'Запомнить на этом устройстве' }}</span>
+            <span>{{ t('login_remember') }}</span>
           </label>
           <!-- Настройки серверов почты: провайдер может сменить IMAP/SMTP,
                пользователь должен мочь исправить их вручную. -->
           <button type="button" class="server-toggle" @click="showServerSettings = !showServerSettings">
-            <Icon name="settings" :size="14" /> {{ t('server_settings') || 'Настройки сервера' }}
+            <Icon name="settings" :size="14" /> {{ t('server_settings') }}
             <span class="server-toggle-arrow">{{ showServerSettings ? '▾' : '▸' }}</span>
           </button>
           <div v-if="showServerSettings" class="server-settings">
             <div class="server-row">
-              <label>{{ t('provider') || 'Провайдер' }}</label>
+              <label>{{ t('provider') }}</label>
               <select v-model="mailProvider" class="server-provider" @change="onMailProviderChange">
-                <option v-for="p in mailProviders" :key="p.id" :value="p.id">{{ p.label }}</option>
-                <option :value="customProviderId">{{ t('provider_custom') || 'Другой (вручную)' }}</option>
+                <option v-for="p in mailProviders" :key="p.id" :value="p.id">{{ p.label_key ? t(p.label_key) : p.label }}</option>
+                <option :value="customProviderId">{{ t('provider_custom') }}</option>
               </select>
             </div>
             <div class="server-row">
@@ -51,7 +51,7 @@
               <input v-model="smtpPort" type="text" placeholder="587" class="server-port" />
             </div>
             <p v-if="mailProviderHint" class="server-hint">{{ mailProviderHint }}</p>
-            <p class="server-hint">{{ t('server_hint') || 'Оставьте пустыми для значений по умолчанию (Gmail).' }}</p>
+            <p class="server-hint">{{ t('server_hint') }}</p>
           </div>
 
           <!-- RuStore §5.2: согласие на обработку ПДн спрашивается ОДИН раз,
@@ -74,7 +74,7 @@
           </div>
 
           <button type="submit" :disabled="loginLoading || !pdnConsent">
-            {{ loginLoading ? '...' : t('login') || 'Login' }}
+            {{ loginLoading ? '...' : t('login') }}
           </button>
 
           <!-- Восстановление аккаунта: для тех, кто уже
@@ -108,25 +108,25 @@
 
           <p v-if="loginError" class="login-error">{{ loginError }}</p>
         </form>
-        <p class="login-hint">{{ t('login_hint') || 'Регистрация не нужна: у Vault нет сервера — приложение работает поверх вашей почты. Войдите под своим email, ключи создадутся автоматически. Добавляйте собеседников по id участника или QR-коду.' }}</p>
+        <p class="login-hint">{{ t('login_hint') }}</p>
       </div>
     </div>
     <!-- MAIN APP -->
     <div v-else class="sidebar" :class="{ 'mobile-hidden': isMobile && mobileChatOpen }">
       <div class="sidebar-header">
-        <div class="app-logo" :title="t('app_name') || 'Vault'" @click="openAppSite">
+        <div class="app-logo" :title="t('app_name')" @click="openAppSite">
           <img :src="appIconUrl" alt="Vault" class="app-logo-img" />
         </div>
         <div class="header-actions">
-          <button class="group-create-btn" :title="t('group_create') || 'New Group'" @click="showCreateGroup = true">
+          <button class="group-create-btn" :title="t('group_create')" @click="showCreateGroup = true">
             <Icon name="user-plus" :size="22" gradient cls="group-create-icon" />
           </button>
-          <button :title="t('nav_channels') || 'Каналы'" @click="showChannelPanel = true"><Icon name="megaphone" :size="20" /></button>
+          <button :title="t('nav_channels')" @click="showChannelPanel = true"><Icon name="megaphone" :size="20" /></button>
           <button :title="t('applets_title')" @click="showAppletsPanel = true"><Icon name="square" :size="20" /></button>
           <button :title="t('nav_add_contact')" @click="showQRCode = true"><Icon name="link" :size="20" /></button>
           <button :title="t('nav_keys')" @click="showKeyManager = true"><Icon name="key" :size="20" /></button>
           <button :title="t('cipher_title')" @click="showCipher = true"><Icon name="shield" :size="20" /></button>
-          <button @click="showSettings = true" :title="t('nav_settings') || 'Settings'"><Icon name="settings" :size="20" /></button>
+          <button @click="showSettings = true" :title="t('nav_settings')"><Icon name="settings" :size="20" /></button>
         </div>
       </div>
       
@@ -220,7 +220,7 @@
         <div v-if="showChatSearch" class="chat-search-bar">
           <input
             v-model="chatSearchQuery"
-            :placeholder="(t('general_search') || 'Search') + '...'"
+            :placeholder="(t('general_search')) + '...'"
             class="chat-search-input"
             ref="chatSearchInput"
           />
@@ -235,8 +235,8 @@
              Разблок — здесь же или из контекстного меню чата в списке. -->
         <div v-if="activeChatIgnored" class="ignore-banner">
           <Icon name="ban" :size="14" />
-          <span>{{ t('ignore_banner') || 'Заблокирован — новые сообщения скрыты' }}</span>
-          <button class="ignore-banner-unblock" @click="unblockActiveChat()">{{ t('chat_unblock') || 'Разблокировать' }}</button>
+          <span>{{ t('ignore_banner') }}</span>
+          <button class="ignore-banner-unblock" @click="unblockActiveChat()">{{ t('chat_unblock') }}</button>
         </div>
 
         <!-- Список сообщений: контейнер/пустые состояния/баннер закрепа —
@@ -313,53 +313,53 @@
 
         <!-- Стрелка «вниз к последним сообщениям» (длинные чаты) — поверх чата,
              вне scroll-контейнера, чтобы не уезжала вместе с контентом -->
-        <button v-if="showJumpToBottom" class="jump-to-bottom" :title="t('jump_to_bottom') || 'К последним сообщениям'" @click="jumpToBottom"><Icon name="arrow-down" :size="18" /></button>
+        <button v-if="showJumpToBottom" class="jump-to-bottom" :title="t('jump_to_bottom')" @click="jumpToBottom"><Icon name="arrow-down" :size="18" /></button>
 
         <!-- Контекстное меню сообщения (правый клик / долгое нажатие):
            reply/copy/pin/edit/delete. На touch hover-кнопки скрыты
            (см. media (hover: none)), всё доступно отсюда. -->
         <div v-if="messageMenu" class="message-menu-overlay" @click="messageMenu = null" @contextmenu.prevent="messageMenu = null">
           <div class="message-menu" :style="{ left: messageMenu.x + 'px', top: messageMenu.y + 'px' }" @click.stop>
-            <button v-if="!messageMenu.msg.callEvent" @click="toggleReactionPicker(messageMenu.msg.id); messageMenu = null"><Icon name="smile" :size="14" /> {{ t('add_reaction') || 'Реакция' }}</button>
-            <button v-if="!messageMenu.msg.callEvent" @click="setReply(messageMenu.msg); messageMenu = null"><Icon name="reply" :size="14" /> {{ t('chat_reply_to') || 'Ответить' }}</button>
-            <button v-if="!messageMenu.msg.callEvent" @click="copyMessageText(messageMenu.msg); messageMenu = null"><Icon name="copy" :size="14" /> {{ t('copy_text') || 'Копировать текст' }}</button>
-            <button v-if="!messageMenu.msg.callEvent" @click="copyMessageAll(messageMenu.msg); messageMenu = null"><Icon name="copy" :size="14" /> {{ t('copy_all') || 'Копировать всё' }}</button>
+            <button v-if="!messageMenu.msg.callEvent" @click="toggleReactionPicker(messageMenu.msg.id); messageMenu = null"><Icon name="smile" :size="14" /> {{ t('add_reaction') }}</button>
+            <button v-if="!messageMenu.msg.callEvent" @click="setReply(messageMenu.msg); messageMenu = null"><Icon name="reply" :size="14" /> {{ t('chat_reply_to') }}</button>
+            <button v-if="!messageMenu.msg.callEvent" @click="copyMessageText(messageMenu.msg); messageMenu = null"><Icon name="copy" :size="14" /> {{ t('copy_text') }}</button>
+            <button v-if="!messageMenu.msg.callEvent" @click="copyMessageAll(messageMenu.msg); messageMenu = null"><Icon name="copy" :size="14" /> {{ t('copy_all') }}</button>
             <!-- Избранное: пометить/снять у любого
                  сообщения (своего, чужого), кроме пилюль звонков.
                  -->
-            <button v-if="!messageMenu.msg.callEvent" @click="toggleStar(messageMenu.msg); messageMenu = null"><Icon name="star" :size="14" /> {{ isStarred(messageMenu.msg) ? (t('unstar_message') || 'Убрать из избранного') : (t('star_message') || 'В избранное') }}</button>
-            <button v-if="!messageMenu.msg.callEvent && activeChatType === 'group' && isGroupAdmin" @click="pinGroupMessage(messageMenu.msg); messageMenu = null"><Icon name="pin" :size="14" /> {{ t('pin_message') || 'Закрепить' }}</button>
-            <button v-if="messageMenu.msg.from === 'me' && !messageMenu.msg.deleted" @click="startEditMessage(messageMenu.msg); messageMenu = null"><Icon name="pencil" :size="14" /> {{ t('edit_message') || 'Редактировать' }}</button>
-            <button v-if="!messageMenu.msg.callEvent && !messageMenu.msg.deleted && !messageMenu.msg.poll" @click="startForward(messageMenu.msg); messageMenu = null"><Icon name="forward" :size="14" /> {{ t('forward_to') || 'Переслать' }}</button>
-            <button v-if="messageMenu.msg.from === 'me' && !messageMenu.msg.deleted" @click="deleteMessage(messageMenu.msg); messageMenu = null"><Icon name="trash" :size="14" /> {{ t('delete_message') || 'Удалить' }}</button>
+            <button v-if="!messageMenu.msg.callEvent" @click="toggleStar(messageMenu.msg); messageMenu = null"><Icon name="star" :size="14" /> {{ isStarred(messageMenu.msg) ? (t('unstar_message')) : (t('star_message')) }}</button>
+            <button v-if="!messageMenu.msg.callEvent && activeChatType === 'group' && isGroupAdmin" @click="pinGroupMessage(messageMenu.msg); messageMenu = null"><Icon name="pin" :size="14" /> {{ t('pin_message') }}</button>
+            <button v-if="messageMenu.msg.from === 'me' && !messageMenu.msg.deleted" @click="startEditMessage(messageMenu.msg); messageMenu = null"><Icon name="pencil" :size="14" /> {{ t('edit_message') }}</button>
+            <button v-if="!messageMenu.msg.callEvent && !messageMenu.msg.deleted && !messageMenu.msg.poll" @click="startForward(messageMenu.msg); messageMenu = null"><Icon name="forward" :size="14" /> {{ t('forward_to') }}</button>
+            <button v-if="messageMenu.msg.from === 'me' && !messageMenu.msg.deleted" @click="deleteMessage(messageMenu.msg); messageMenu = null"><Icon name="trash" :size="14" /> {{ t('delete_message') }}</button>
             <!-- «Удалить у меня»: любые сообщения (свои, чужие) и пилюли звонков
                  только своё устройство, у собеседника остаётся.
                  -->
-            <button @click="deleteMessageForMe(messageMenu.msg); messageMenu = null"><Icon name="trash" :size="14" /> {{ t('delete_for_me') || 'Удалить у меня' }}</button>
+            <button @click="deleteMessageForMe(messageMenu.msg); messageMenu = null"><Icon name="trash" :size="14" /> {{ t('delete_for_me') }}</button>
             <!-- Ignore-лист: блок отправителя чужого сообщения (1:1 — адрес
                  чата, группа — сам участник). E2E: скрывает новые сообщения
                  этого человека у получателя; контент серверу не виден. -->
             <button v-if="!messageMenu.msg.callEvent && messageMenu.msg.from !== 'me'" @click="blockSenderOfMessage(messageMenu.msg); messageMenu = null">
               <Icon name="ban" :size="14" />
-              {{ isIgnored(msgSenderEmail(messageMenu.msg) || (activeChatType === 'chat' ? activeChat : '')) ? (t('chat_unblock') || 'Разблокировать') : (t('chat_block') || 'Заблокировать') }}
+              {{ isIgnored(msgSenderEmail(messageMenu.msg) || (activeChatType === 'chat' ? activeChat : '')) ? (t('chat_unblock')) : (t('chat_block')) }}
             </button>
             <!-- §8.3 UGC (модерация RuStore): жалоба на контент уходит письмом
                  из приложения на ящик оператора (SMTP моста); почтовый клиент
                  устройства нужен только как запасной путь. -->
             <button v-if="!messageMenu.msg.callEvent && messageMenu.msg.from !== 'me' && !messageMenu.msg.deleted" @click="reportMessageContent(messageMenu.msg); messageMenu = null">
-              <Icon name="alert" :size="14" /> {{ t('settings_report_content') || 'Пожаловаться' }}
+              <Icon name="alert" :size="14" /> {{ t('settings_report_content') }}
             </button>
             <!-- Телефоны/ссылки из текста: копирование явными пунктами;
                  ссылка ещё и открывается (на телефоне в чате клик по ссылке
                  уже открывает, в меню просит именно копировать). -->
             <template v-if="messageMenu.phones && messageMenu.phones.length">
               <div class="message-menu-sep"></div>
-              <button v-for="(p, pi) in messageMenu.phones" :key="'ph' + pi" @click="copyText(p); messageMenu = null"><Icon name="phone" :size="14" /> {{ t('copy_phone') || 'Скопировать номер телефона' }}{{ messageMenu.phones.length > 1 ? ': ' + p : '' }}</button>
+              <button v-for="(p, pi) in messageMenu.phones" :key="'ph' + pi" @click="copyText(p); messageMenu = null"><Icon name="phone" :size="14" /> {{ t('copy_phone') }}{{ messageMenu.phones.length > 1 ? ': ' + p : '' }}</button>
             </template>
             <template v-if="messageMenu.urls && messageMenu.urls.length">
               <div class="message-menu-sep"></div>
-              <button v-for="(u, ui) in messageMenu.urls" :key="'cp' + ui" @click="copyText(u); messageMenu = null"><Icon name="copy" :size="14" /> {{ t('copy_link') || 'Скопировать ссылку' }}{{ messageMenu.urls.length > 1 ? ': ' + (u.length > 32 ? u.slice(0, 32) + '…' : u) : '' }}</button>
-              <button v-for="(u, ui) in messageMenu.urls" :key="'ur' + ui" @click="openUrl(u); messageMenu = null"><Icon name="link" :size="14" /> {{ t('open_link') || 'Открыть ссылку' }}{{ messageMenu.urls.length > 1 ? ': ' + (u.length > 32 ? u.slice(0, 32) + '…' : u) : '' }}</button>
+              <button v-for="(u, ui) in messageMenu.urls" :key="'cp' + ui" @click="copyText(u); messageMenu = null"><Icon name="copy" :size="14" /> {{ t('copy_link') }}{{ messageMenu.urls.length > 1 ? ': ' + (u.length > 32 ? u.slice(0, 32) + '…' : u) : '' }}</button>
+              <button v-for="(u, ui) in messageMenu.urls" :key="'ur' + ui" @click="openUrl(u); messageMenu = null"><Icon name="link" :size="14" /> {{ t('open_link') }}{{ messageMenu.urls.length > 1 ? ': ' + (u.length > 32 ? u.slice(0, 32) + '…' : u) : '' }}</button>
             </template>
           </div>
         </div>
@@ -367,14 +367,14 @@
         <!-- Reply quote bar (shown while replying to a message) -->
         <div v-if="replyTo" class="reply-bar">
           <Icon name="reply" :size="14" cls="reply-bar-ic" />
-          <span class="reply-bar-label">{{ t('chat_reply_to') || 'Ответ на' }}</span>
+          <span class="reply-bar-label">{{ t('chat_reply_to') }}</span>
           <span class="reply-bar-text">{{ replyPreview(replyTo) }}</span>
           <button class="reply-bar-close" @click="cancelReply" title="Cancel reply"><Icon name="x" :size="13" /></button>
         </div>
 
         <!-- Edit bar (shown while editing own message) -->
         <div v-if="editingMessage" class="reply-bar edit-bar">
-          <span class="reply-bar-label">{{ t('editing_message') || 'Редактирование' }}</span>
+          <span class="reply-bar-label">{{ t('editing_message') }}</span>
           <span class="reply-bar-text">{{ replyPreview(editingMessage) }}</span>
           <button class="reply-bar-close" @click="cancelEdit" title="Cancel edit"><Icon name="x" :size="13" /></button>
         </div>
@@ -390,26 +390,26 @@
             ref="messageInput"
             v-model="newMessage"
             @keyup.enter="sendMessage"
-            :placeholder="(t('message_placeholder') || 'Type a message') + '...'"
+            :placeholder="(t('message_placeholder')) + '...'"
             class="message-field"
           />
           <button class="emoji-btn" @click="showEmojiPicker = !showEmojiPicker" :title="t('emoji_picker')"><Icon name="smile" :size="19" /></button>
         </div>
         <!-- Отправка: ВСЕГДА видна в первом ряду -->
-        <button class="send-btn-round" @click="sendMessage" :disabled="sending || !newMessage.trim()" :title="t('send') || 'Отправить'"><Icon name="send" :size="17" /></button>
+        <button class="send-btn-round" @click="sendMessage" :disabled="sending || !newMessage.trim()" :title="t('send')"><Icon name="send" :size="17" /></button>
         <input ref="fileInput" type="file" multiple style="display:none" @change="handleFileSelect" accept="image/*,.pdf,.doc,.docx,.txt,.zip" />
         <!-- Второй ряд: кнопки фич (файл, гео, голосование, голос) — с подписями -->
                 <div class="feature-row">
-          <button class="feature-btn" :title="t('attach_file') || 'Файл'" @click="$refs.fileInput && $refs.fileInput.click()">
+          <button class="feature-btn" :title="t('attach_file')" @click="$refs.fileInput && $refs.fileInput.click()">
             <Icon name="paperclip" :size="18" />
           </button>
-          <button v-if="isAndroid" class="feature-btn" :title="t('geo_send') || 'Гео'" @click="sendGeoMessage">
+          <button v-if="isAndroid" class="feature-btn" :title="t('geo_send')" @click="sendGeoMessage">
             <Icon name="map-pin" :size="18" />
           </button>
-          <button v-if="activeChatType === 'group'" class="feature-btn" :title="t('poll_create') || 'Опрос'" @click="pollDialog = !pollDialog">
+          <button v-if="activeChatType === 'group'" class="feature-btn" :title="t('poll_create')" @click="pollDialog = !pollDialog">
             <Icon name="bar-chart" :size="18" />
           </button>
-          <button class="feature-btn" :title="t('voice_message') || 'Голосовое'" @click="showAudioRecorder = !showAudioRecorder">
+          <button class="feature-btn" :title="t('voice_message')" @click="showAudioRecorder = !showAudioRecorder">
             <Icon name="mic" :size="18" />
           </button>
           <!-- Чип транспорта: кликом переключается «авто → релей → почта».
@@ -502,13 +502,13 @@
       <div v-if="showChangeEmail" class="modal-overlay" @click.self="showChangeEmail = false">
         <div class="modal-settings change-email-panel">
           <button class="modal-close-x" @click="showChangeEmail = false"><Icon name="x" :size="20" /></button>
-          <h3 class="invite-popup-title"><Icon name="mail" :size="18" /> {{ t('settings_change_email') || 'Сменить почту' }}</h3>
+          <h3 class="invite-popup-title"><Icon name="mail" :size="18" /> {{ t('settings_change_email') }}</h3>
           <p class="change-email-hint">{{ t('change_email_hint') }}</p>
           <form @submit.prevent="changeEmail">
             <input v-model="newEmail" type="email" :placeholder="t('change_email_new_ph')" required class="change-email-input" />
             <input v-model="newPassword" type="password" :placeholder="t('change_email_pass_ph')" required class="change-email-input" />
             <div class="change-email-row">
-              <button type="button" class="server-toggle" @click="showChangeEmailServers = !showChangeEmailServers"><Icon name="settings" :size="14" /> {{ t('server_settings') || 'Настройки сервера' }}</button>
+              <button type="button" class="server-toggle" @click="showChangeEmailServers = !showChangeEmailServers"><Icon name="settings" :size="14" /> {{ t('server_settings') }}</button>
             </div>
             <div v-if="showChangeEmailServers" class="server-settings">
               <div class="server-row">
@@ -524,7 +524,7 @@
             </div>
             <div v-if="changeEmailError" class="login-error">{{ changeEmailError }}</div>
             <div class="change-email-actions">
-              <button type="button" @click="showChangeEmail = false" class="btn btn-ghost">{{ t('general_cancel') || 'Отмена' }}</button>
+              <button type="button" @click="showChangeEmail = false" class="btn btn-ghost">{{ t('general_cancel') }}</button>
               <button type="submit" :disabled="changeEmailLoading" class="btn btn-primary">{{ changeEmailLoading ? t('change_email_connecting') : t('change_email_btn') }}</button>
             </div>
           </form>
@@ -536,7 +536,7 @@
         <div class="modal-settings invite-popup-panel">
           <button class="modal-close-x" @click="showInvitePopup = false"><Icon name="x" :size="20" /></button>
           <template v-if="pendingInvites[invitePopupIndex]">
-            <h3 class="invite-popup-title">{{ t('invite_title') || 'Приглашение в группу' }}</h3>
+            <h3 class="invite-popup-title">{{ t('invite_title') }}</h3>
             <p class="invite-popup-text">{{ t('invite_text') }}</p>
             <p class="invite-popup-name">{{ pendingInvites[invitePopupIndex].group_name }}</p>
             <div class="invite-popup-sender">
@@ -551,10 +551,10 @@
             </div>
             <div class="invite-popup-actions">
               <button class="btn btn-primary" @click="acceptInvite(pendingInvites[invitePopupIndex])">
-                {{ t('invite_accept') || 'Принять' }}
+                {{ t('invite_accept') }}
               </button>
               <button class="btn btn-secondary" @click="declineInvite(pendingInvites[invitePopupIndex])">
-                {{ t('invite_decline') || 'Отклонить' }}
+                {{ t('invite_decline') }}
               </button>
             </div>
           </template>
@@ -566,8 +566,8 @@
         <div class="modal-settings invite-popup-panel">
           <button class="modal-close-x" @click="showContactPopup = false"><Icon name="x" :size="20" /></button>
           <template v-if="pendingContacts[contactPopupIndex]">
-            <h3 class="invite-popup-title">{{ t('contact_request_title') || 'Запрос контакта' }}</h3>
-            <p class="invite-popup-text">{{ t('contact_request_text') || 'Примите запрос — и собеседник появится в ваших контактах.' }}</p>
+            <h3 class="invite-popup-title">{{ t('contact_request_title') }}</h3>
+            <p class="invite-popup-text">{{ t('contact_request_text') }}</p>
             <div class="invite-popup-sender">
               <UserAvatar
                 :email="pendingContacts[contactPopupIndex].sender"
@@ -580,10 +580,10 @@
             </div>
             <div class="invite-popup-actions">
               <button class="btn btn-primary" @click="acceptContactInvite(pendingContacts[contactPopupIndex])">
-                {{ t('invite_accept') || 'Принять' }}
+                {{ t('invite_accept') }}
               </button>
               <button class="btn btn-secondary" @click="declineContactInvite(pendingContacts[contactPopupIndex])">
-                {{ t('invite_decline') || 'Отклонить' }}
+                {{ t('invite_decline') }}
               </button>
             </div>
           </template>
@@ -594,11 +594,11 @@
       <div v-if="showAddMemberPopup" class="modal-overlay" @click.self="showAddMemberPopup = false">
         <div class="modal-settings invite-popup-panel">
           <button class="modal-close-x" @click="showAddMemberPopup = false"><Icon name="x" :size="20" /></button>
-          <h3 class="add-member-popup-title">{{ t('add_member_from_contacts') || 'Добавить участника из контактов' }}</h3>
+          <h3 class="add-member-popup-title">{{ t('add_member_from_contacts') }}</h3>
           <input
             v-model="addMemberQuery"
             type="text"
-            :placeholder="t('search_contacts') || 'Поиск контактов…'"
+            :placeholder="t('search_contacts')"
             class="add-member-search"
             @keyup.enter="addManualEmail"
           />
@@ -616,10 +616,10 @@
               <span class="add-member-contact-email">{{ c.email }}</span>
             </div>
             <div v-if="filteredAddContacts.length === 0" class="add-member-none">
-              {{ t('no_contacts') || 'Контакты не найдены' }}
+              {{ t('no_contacts') }}
             </div>
             <div v-if="addMemberQuery.includes('@')" class="add-member-manual" @click="addManualEmail">
-              <Icon name="pencil" :size="14" /> {{ t('enter_email_manual') || 'Ввести email вручную' }}
+              <Icon name="pencil" :size="14" /> {{ t('enter_email_manual') }}
               <span class="add-member-manual-email">— {{ addMemberQuery }}</span>
             </div>
           </div>
@@ -628,7 +628,7 @@
               v-for="em in addMemberSelected"
               :key="em"
               class="add-member-chip"
-              :title="t('general_cancel') || 'Cancel'"
+              :title="t('general_cancel')"
               @click="toggleAddMember(em)"
             >{{ em }} ✕</span>
           </div>
@@ -637,7 +637,7 @@
             :disabled="addMemberSelected.length === 0"
             @click="inviteSelectedMembers"
           >
-            {{ t('add_member_invite_btn') || 'Пригласить' }}<template v-if="addMemberSelected.length"> ({{ addMemberSelected.length }})</template>
+            {{ t('add_member_invite_btn') }}<template v-if="addMemberSelected.length"> ({{ addMemberSelected.length }})</template>
           </button>
         </div>
       </div>
@@ -684,9 +684,9 @@
       </div>
       <div v-if="showContactEdit && editingContact" class="modal-overlay" @click.self="showContactEdit = false">
         <div class="modal-content contact-edit-panel">
-          <h3>{{ t('contact_edit_title') || 'Имя и аватар контакта' }}</h3>
+          <h3>{{ t('contact_edit_title') }}</h3>
           <p class="contact-edit-email">{{ editingContact }}</p>
-          <p class="avatar-hint">{{ t('contact_edit_hint') || 'Видно только вам — реальные имя и аватар собеседника не меняются.' }}</p>
+          <p class="avatar-hint">{{ t('contact_edit_hint') }}</p>
           <div class="avatar-preview-circle">
             <img v-if="editContactAvatar" :src="editContactAvatar" class="avatar-preview-img" />
             <span v-else class="avatar-initials avatar-preview-initials">{{ (nameOf(editingContact) || '?').charAt(0).toUpperCase() }}</span>
@@ -694,21 +694,21 @@
           <input
             v-model="editContactName"
             class="contact-edit-name-input"
-            :placeholder="t('contact_edit_name_placeholder') || 'Локальное имя (например: Мама, Босс)'"
+            :placeholder="t('contact_edit_name_placeholder')"
             maxlength="64"
           />
           <div class="contact-edit-actions">
             <label class="avatar-upload-btn">
-              <Icon name="camera" :size="14" /> {{ t('contact_edit_avatar') || 'Аватар' }}
+              <Icon name="camera" :size="14" /> {{ t('contact_edit_avatar') }}
               <input type="file" accept="image/png,image/jpeg,image/svg+xml" @change="handleContactAvatarSelect" hidden />
             </label>
-            <button v-if="editContactAvatar" class="contact-edit-btn contact-edit-btn--ghost" @click="editContactAvatar = ''">✕ {{ t('contact_edit_remove_avatar') || 'Убрать аватар' }}</button>
+            <button v-if="editContactAvatar" class="contact-edit-btn contact-edit-btn--ghost" @click="editContactAvatar = ''">✕ {{ t('contact_edit_remove_avatar') }}</button>
           </div>
           <div class="contact-edit-footer">
-            <button class="contact-edit-btn contact-edit-btn--ghost" @click="resetContactEdit">{{ t('contact_edit_reset') || 'Сбросить' }}</button>
+            <button class="contact-edit-btn contact-edit-btn--ghost" @click="resetContactEdit">{{ t('contact_edit_reset') }}</button>
             <div class="contact-edit-footer-right">
-              <button class="contact-edit-btn contact-edit-btn--ghost" @click="showContactEdit = false">{{ t('general_cancel') || 'Отмена' }}</button>
-              <button class="contact-edit-btn contact-edit-btn--primary" @click="saveContactEdit">{{ t('general_save') || 'Сохранить' }}</button>
+              <button class="contact-edit-btn contact-edit-btn--ghost" @click="showContactEdit = false">{{ t('general_cancel') }}</button>
+              <button class="contact-edit-btn contact-edit-btn--primary" @click="saveContactEdit">{{ t('general_save') }}</button>
             </div>
           </div>
         </div>
@@ -748,7 +748,7 @@
              :alt="viewingImage.name" class="image-viewer-img" />
         <div class="image-viewer-actions">
           <span class="image-viewer-name">{{ viewingImage.name }}</span>
-          <button class="btn btn-primary" @click="downloadAttachmentFile(viewingImage)"><Icon name="download" :size="14" /> {{ t('download') || 'Скачать' }}</button>
+          <button class="btn btn-primary" @click="downloadAttachmentFile(viewingImage)"><Icon name="download" :size="14" /> {{ t('download') }}</button>
         </div>
       </div>
     </div>
@@ -765,7 +765,7 @@
               <span class="member-item__email">{{ nameOf(member.email) }}</span>
               <span class="member-item__role" :class="'role--' + (member.role || 'Member').toLowerCase()">{{ member.role || 'Member' }}</span>
             </div>
-            <span v-if="member.invited" class="member-invited-badge">{{ t('invite_pending') || 'приглашён' }}</span>
+            <span v-if="member.invited" class="member-invited-badge">{{ t('invite_pending') }}</span>
           </div>
         </div>
       </div>
@@ -775,14 +775,14 @@
     <div v-if="showCreateGroup" class="modal-overlay" @click.self="showCreateGroup = false">
       <div class="modal-card">
         <div class="modal-header">
-          <h3>{{ t('group_create_title') || 'New Group' }}</h3>
+          <h3>{{ t('group_create_title') }}</h3>
           <button class="modal-close-x" @click="showCreateGroup = false"><Icon name="x" :size="20" /></button>
         </div>
         <div class="modal-body">
-          <label>{{ t('group_name') || 'Group Name' }}</label>
+          <label>{{ t('group_name') }}</label>
           <input
             v-model="newGroupName"
-            :placeholder="(t('group_name') || 'Group Name') + '...'"
+            :placeholder="(t('group_name')) + '...'"
             class="modal-input"
             @keyup.enter="createGroupAndClose"
           />
@@ -797,9 +797,9 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-cancel" @click="showCreateGroup = false">{{ t('general_cancel') || 'Cancel' }}</button>
+          <button class="btn-cancel" @click="showCreateGroup = false">{{ t('general_cancel') }}</button>
           <button class="btn-primary" @click="createGroupAndClose" :disabled="!newGroupName.trim()">
-            {{ t('group_create') || 'Create' }}
+            {{ t('group_create') }}
           </button>
         </div>
       </div>
@@ -808,20 +808,20 @@
     <div v-if="showCreateChannel" class="modal-overlay" @click.self="showCreateChannel = false">
       <div class="modal-card">
         <div class="modal-header">
-          <h3>{{ t('channel_create_title') || 'Новый канал' }}</h3>
+          <h3>{{ t('channel_create_title') }}</h3>
           <button class="modal-close-x" @click="showCreateChannel = false"><Icon name="x" :size="20" /></button>
         </div>
         <div class="modal-body">
-          <label>{{ t('channel_name') || 'Название канала' }}</label>
-          <input v-model="newChannelName" :placeholder="(t('channel_name') || 'Название') + '...'" class="modal-input" @keyup.enter="createChannelAndClose" />
-          <label>{{ t('channel_about') || 'Описание' }}</label>
-          <input v-model="newChannelAbout" :placeholder="(t('channel_about') || 'Описание') + '...'" class="modal-input" />
-          <p class="channel-modal-hint">{{ t('channel_create_hint') || 'Канал — широковещательный чат: вы публикуете посты, подписчики только читают и не видят друг друга.' }}</p>
+          <label>{{ t('channel_name') }}</label>
+          <input v-model="newChannelName" :placeholder="(t('channel_name')) + '...'" class="modal-input" @keyup.enter="createChannelAndClose" />
+          <label>{{ t('channel_about') }}</label>
+          <input v-model="newChannelAbout" :placeholder="(t('channel_about')) + '...'" class="modal-input" />
+          <p class="channel-modal-hint">{{ t('channel_create_hint') }}</p>
         </div>
         <div class="modal-footer">
-          <button class="btn-cancel" @click="showCreateChannel = false">{{ t('general_cancel') || 'Cancel' }}</button>
+          <button class="btn-cancel" @click="showCreateChannel = false">{{ t('general_cancel') }}</button>
           <button class="btn-primary" @click="createChannelAndClose" :disabled="!newChannelName.trim() || postingChannel">
-            {{ t('channel_create') || 'Создать канал' }}
+            {{ t('channel_create') }}
           </button>
         </div>
       </div>
@@ -839,21 +839,21 @@
     <div v-if="showChannelPanel" class="modal-overlay" @click.self="showChannelPanel = false">
       <div class="modal-card">
         <div class="modal-header">
-          <h3>{{ t('nav_channels') || 'Каналы' }}</h3>
+          <h3>{{ t('nav_channels') }}</h3>
           <button class="modal-close-x" @click="showChannelPanel = false"><Icon name="x" :size="20" /></button>
         </div>
         <div class="modal-body">
-          <div v-if="!channels.length" class="channels-panel-empty">{{ t('channel_panel_empty') || 'Пока нет каналов — создайте свой или подпишитесь по ссылке.' }}</div>
+          <div v-if="!channels.length" class="channels-panel-empty">{{ t('channel_panel_empty') }}</div>
           <div v-for="ch in channels" :key="ch.id" class="channels-panel-row"
                @click="selectChannel(ch); showChannelPanel = false">
             <Icon name="megaphone" :size="16" />
             <span class="channels-panel-name">{{ ch.name }}</span>
-            <span class="channels-panel-tag">{{ ch.is_owner ? (t('channel_owner_tag') || 'автор') : (t('channel_sub_tag') || 'подписка') }}</span>
+            <span class="channels-panel-tag">{{ ch.is_owner ? (t('channel_owner_tag')) : (t('channel_sub_tag')) }}</span>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-cancel" @click="showJoinChannel = true; showChannelPanel = false">{{ t('channel_join') || 'Присоединиться к каналу' }}</button>
-          <button class="btn-primary" @click="showCreateChannel = true; showChannelPanel = false">{{ t('channel_create') || 'Создать канал' }}</button>
+          <button class="btn-cancel" @click="showJoinChannel = true; showChannelPanel = false">{{ t('channel_join') }}</button>
+          <button class="btn-primary" @click="showCreateChannel = true; showChannelPanel = false">{{ t('channel_create') }}</button>
         </div>
       </div>
     </div>
@@ -861,17 +861,17 @@
     <div v-if="showJoinChannel" class="modal-overlay" @click.self="showJoinChannel = false">
       <div class="modal-card">
         <div class="modal-header">
-          <h3>{{ t('channel_join') || 'Присоединиться к каналу' }}</h3>
+          <h3>{{ t('channel_join') }}</h3>
           <button class="modal-close-x" @click="showJoinChannel = false"><Icon name="x" :size="20" /></button>
         </div>
         <div class="modal-body">
-          <label>{{ t('channel_link_label') || 'Ссылка канала (vault://join-channel…)' }}</label>
+          <label>{{ t('channel_link_label') }}</label>
           <textarea v-model="joinChannelLink" rows="3" class="modal-input" placeholder="vault://join-channel?c=chn_…"></textarea>
         </div>
         <div class="modal-footer">
-          <button class="btn-cancel" @click="showJoinChannel = false">{{ t('general_cancel') || 'Cancel' }}</button>
+          <button class="btn-cancel" @click="showJoinChannel = false">{{ t('general_cancel') }}</button>
           <button class="btn-primary" @click="joinChannelAndClose" :disabled="!joinChannelLink.trim()">
-            {{ t('channel_subscribe') || 'Подписаться' }}
+            {{ t('channel_subscribe') }}
           </button>
         </div>
       </div>
@@ -883,45 +883,45 @@
       <div class="message-menu chat-menu" :style="{ left: chatMenu.x + 'px', top: chatMenu.y + 'px' }" @click.stop>
         <button @click="toggleArchive()">
           <Icon name="archive" :size="14" />
-          {{ chatFlagOf(flagKey(chatMenu.target)).archived ? (t('chat_unarchive') || 'Из архива') : (t('chat_archive') || 'В архив') }}
+          {{ chatFlagOf(flagKey(chatMenu.target)).archived ? (t('chat_unarchive')) : (t('chat_archive')) }}
         </button>
         <button @click="toggleMute()">
           <Icon :name="isMuted(flagKey(chatMenu.target)) ? 'bell' : 'bell-off'" :size="14" />
-          {{ isMuted(flagKey(chatMenu.target)) ? (t('chat_unmute') || 'Со звуком') : (t('chat_mute') || 'Без звука') }}
+          {{ isMuted(flagKey(chatMenu.target)) ? (t('chat_unmute')) : (t('chat_mute')) }}
         </button>
         <!-- Ignore-лист (E2E-блокировка): только для 1:1-чатов. Группа —
              общий контент, блокировать там отдельного участника можно из
              меню его сообщения. -->
         <button v-if="chatMenu.target.type === 'contact'" @click="toggleIgnoreContact()">
           <Icon name="ban" :size="14" />
-          {{ isIgnored(chatMenu.target.email) ? (t('chat_unblock') || 'Разблокировать') : (t('chat_block') || 'Заблокировать') }}
+          {{ isIgnored(chatMenu.target.email) ? (t('chat_unblock')) : (t('chat_block')) }}
         </button>
         <!-- Канал (M2): ссылка подписки (владелец) + удаление подписки -->
         <button v-if="chatMenu.target.type === 'channel' && channelById(chatMenu.target.id)?.is_owner" @click="renameChannel(chatMenu.target.id)">
-          <Icon name="pencil" :size="14" /> {{ t('group_rename') || 'Переименовать' }}
+          <Icon name="pencil" :size="14" /> {{ t('group_rename') }}
         </button>
         <button v-if="chatMenu.target.type === 'channel' && channelById(chatMenu.target.id)?.is_owner" @click="copyChannelLinkById(chatMenu.target.id)">
-          <Icon name="link" :size="14" /> {{ t('channel_copy_link') || 'Ссылка для подписки' }}
+          <Icon name="link" :size="14" /> {{ t('channel_copy_link') }}
         </button>
         <button v-if="chatMenu.target.type === 'channel'" @click="deleteChannelConfirmed()">
-          <Icon name="trash" :size="14" /> {{ t('channel_delete') || 'Удалить канал' }}
+          <Icon name="trash" :size="14" /> {{ t('channel_delete') }}
         </button>
         <div class="message-menu-sep"></div>
-        <div class="chat-menu-folder-label">{{ t('chat_folder') || 'Папка' }}</div>
+        <div class="chat-menu-folder-label">{{ t('chat_folder') }}</div>
         <button @click="setChatFolder('')">
-          <Icon name="x" :size="14" /> {{ t('chat_folder_none') || 'Без папки' }}
+          <Icon name="x" :size="14" /> {{ t('chat_folder_none') }}
         </button>
         <button v-for="f in chatFoldersList" :key="f" @click="setChatFolder(f)">
           <Icon name="folder" :size="14" /> {{ f }}
         </button>
         <button v-if="!folderDialogOpen" @click="folderDialogOpen = true; chatFolderNewName = ''">
-          <Icon name="plus" :size="14" /> {{ t('chat_folder_new') || 'Новая папка…' }}
+          <Icon name="plus" :size="14" /> {{ t('chat_folder_new') }}
         </button>
         <template v-else>
           <input v-model="chatFolderNewName" class="duress-input" style="margin:4px 6px;width:calc(100% - 12px)"
-                 :placeholder="t('chat_folder_name_ph') || 'Название'" @keyup.enter="createChatFolder()" />
+                 :placeholder="t('chat_folder_name_ph')" @keyup.enter="createChatFolder()" />
           <button @click="createChatFolder()">
-            <Icon name="check" :size="14" /> {{ t('chat_folder_add') || 'Создать' }}
+            <Icon name="check" :size="14" /> {{ t('chat_folder_add') }}
           </button>
         </template>
       </div>
@@ -1823,17 +1823,17 @@ export default {
           alert('Failed to create group: ' + error.message);
         },
         promptName: (def) => window.prompt(
-          uiStore.tr('group_clone_prompt') || 'Имя новой группы (клон)', def),
+          uiStore.tr('group_clone_prompt'), def),
         closeSettings: () => { this.showGroupSettings = false; },
         onDone: (invited, skipped) => {
-          const msg = (uiStore.tr('group_clone_done') || 'Клон создан')
+          const msg = (uiStore.tr('group_clone_done'))
             + (invited.length ? ': ' + uiStore.tr('group_clone_invited') + ' ' + invited.join(', ') : '')
-            + (skipped.length ? '\n' + (uiStore.tr('group_clone_skipped') || 'пропущены (нет ключа)') + ': ' + skipped.join(', ') : '');
+            + (skipped.length ? '\n' + (uiStore.tr('group_clone_skipped')) + ': ' + skipped.join(', ') : '');
           alert(msg);
         },
         onCloneError: (e) => {
           console.error('cloneGroup failed:', e);
-          alert((uiStore.tr('group_clone_failed') || 'Не удалось создать клон') + ': ' + e.message);
+          alert((uiStore.tr('group_clone_failed')) + ': ' + e.message);
         },
         applyLocalName: (groupId, name) => {
           const g = this.groups.find(x => x.id === groupId);
@@ -1848,8 +1848,7 @@ export default {
     // Контракт удаления контакта (ADR-005 W3, партия 11).
     contactsDeleteDeps() {
       return {
-        confirmDelete: () => confirm(uiStore.tr('contact_delete_confirm')
-          || 'Удалить контакт? Его ключ шифрования будет удалён.'),
+        confirmDelete: () => confirm(uiStore.tr('contact_delete_confirm')),
         removePeerKey: (email) => identityStore.removePeerKey(email),
         removalState: (email) => ContactsDelete.contactRemovalState(email, {
           activeChat: this.activeChat, activeChatType: this.activeChatType,
@@ -2993,21 +2992,21 @@ export default {
     // ── Звонки (M3): строки и таймер для оверлея ──
     callTexts() {
       return {
-        incoming: uiStore.tr('call_incoming') || 'Входящий звонок…',
-        outgoing: uiStore.tr('call_outgoing') || 'Вызов…',
-        accept: uiStore.tr('call_accept') || 'Принять',
-        reject: uiStore.tr('call_reject') || 'Отклонить',
-        cancel: uiStore.tr('call_cancel') || 'Отменить',
-        end: uiStore.tr('call_end') || 'Завершить',
-        accepted: uiStore.tr('call_accepted') || 'Соединено',
-        connecting: uiStore.tr('call_connecting') || 'Соединение…',
-        mute: uiStore.tr('call_mute') || 'Выключить микрофон',
-        unmute: uiStore.tr('call_unmute') || 'Включить микрофон',
-        speaker: uiStore.tr('call_speaker') || 'Динамик',
-        camera: uiStore.tr('call_camera') || 'Видео',
-        acceptHint: uiStore.tr('call_accept_hint') || '',
-        rejectHint: uiStore.tr('call_reject_hint') || '',
-        noMedia: uiStore.tr('call_no_media') || '',
+        incoming: uiStore.tr('call_incoming'),
+        outgoing: uiStore.tr('call_outgoing'),
+        accept: uiStore.tr('call_accept'),
+        reject: uiStore.tr('call_reject'),
+        cancel: uiStore.tr('call_cancel'),
+        end: uiStore.tr('call_end'),
+        accepted: uiStore.tr('call_accepted'),
+        connecting: uiStore.tr('call_connecting'),
+        mute: uiStore.tr('call_mute'),
+        unmute: uiStore.tr('call_unmute'),
+        speaker: uiStore.tr('call_speaker'),
+        camera: uiStore.tr('call_camera'),
+        acceptHint: uiStore.tr('call_accept_hint'),
+        rejectHint: uiStore.tr('call_reject_hint'),
+        noMedia: uiStore.tr('call_no_media'),
       };
     },
     callElapsedLabel() {
@@ -3064,7 +3063,7 @@ export default {
       return list;
     },
     activeChatName() {
-      if (this.activeChat === '__notes__') return uiStore.tr('notes_self') || 'Заметки для себя';
+      if (this.activeChat === '__notes__') return uiStore.tr('notes_self');
       if (this.activeChatType === 'group') return this.currentGroup?.name || this.activeChat;
       if (this.activeChatType === 'channel') return this.currentChannel?.name || this.activeChat;
       if (!this.activeChat) return '';
@@ -3106,7 +3105,9 @@ export default {
     // Подсказка выбранного провайдера (пароли приложений, региональные домены).
     mailProviderHint() {
       const p = findProvider(this.mailProvider);
-      return (p && p.hint) || '';
+      if (!p) return '';
+      // Текст подсказки живёт в локалях: провайдер отдаёт ключ, интерфейс — язык.
+      return p.hint_key ? this.t(p.hint_key) : (p.hint || '');
     },
     // Заблокирован ли открытый сейчас 1:1-чат (баннер в chat-area).
     // ВАЖНО: это computed — в methods он резолвится в шаблоне как
@@ -3360,7 +3361,7 @@ export default {
       this.restoringSession = false;
       this.isLoggedIn = false;
       this.showRecovery = true;
-      this.loginError = uiStore.tr('recovery_interrupted') || 'recovery_interrupted';
+      this.loginError = uiStore.tr('recovery_interrupted');
       return;
     }
     // Validate saved token. Условие — «есть token ИЛИ сохранённый аккаунт»:
@@ -3409,7 +3410,7 @@ export default {
           if (!keyReady) {
             this.isLoggedIn = false;
             this.showRecovery = true;
-            this.loginError = uiStore.tr('recovery_missing_keys') || 'recovery_missing_keys';
+            this.loginError = uiStore.tr('recovery_missing_keys');
             this.restoringSession = false;
             return;
           }
@@ -4627,7 +4628,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
           displayContent: () => `🧩 ${meta.name} ${meta.version}`,
         });
       } catch (e) {
-        uiStore.toast(String((e && e.message) || e || 'Не удалось отправить апплет'), 6000);
+        uiStore.toast(String((e && e.message) || e || this.t('applet_err_send')), 5000);
       }
     },
     // Мерж сохранённых реакций + реакций из писем — features/reactions.js.

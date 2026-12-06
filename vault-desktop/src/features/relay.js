@@ -207,7 +207,7 @@ export async function enterRelayOfflineRescue() {
   stopPolling();
   startPolling();
   idleLoop();
-  uiStore.toast(uiStore.tr('relay_offline_toast') || 'Релей недоступен — перешли в автономный режим (доставка по почте, без потери сообщений)', 5000);
+  uiStore.toast(uiStore.tr('relay_offline_toast'), 5000);
 }
 
 // Период страховочного быстрого фетча. Раньше условие «changed || прошло
@@ -476,7 +476,7 @@ export async function onEcoMode(on, silent = false) {
     // редкий поллинг-тик страхует (релей — основной канал)
     stopPolling();
     startPolling(60000);
-    if (!silent) uiStore.toast(uiStore.tr('eco_on_toast') || 'Экономный режим: фоновое соединение остановлено, доставка через релей');
+    if (!silent) uiStore.toast(uiStore.tr('eco_on_toast'));
   } else {
     // классика: постоянный IDLE + обычный поллинг
     try { await api.pushSet(false, '', ''); } catch (e) { /* push-mode off */ }
@@ -484,7 +484,7 @@ export async function onEcoMode(on, silent = false) {
     stopPolling();
     idleLoop();
     startPolling();
-    uiStore.toast(uiStore.tr('eco_off_toast') || 'Классический режим: постоянное соединение включено');
+    uiStore.toast(uiStore.tr('eco_off_toast'));
   }
 }
 
@@ -505,6 +505,6 @@ export function onRelayEnabled(on) {
 // остальные тосты этого модуля.
 export function relayExplainDelivery(deps) {
   if (deps.relayDeliveryMode() === 'email') {
-    uiStore.toast(uiStore.tr('relay_limit_toast') || 'Релей недоступен или лимит исчерпан — доставка идёт по почте, ничего не теряется.', 4000);
+    uiStore.toast(uiStore.tr('relay_limit_toast'), 4000);
   }
 }

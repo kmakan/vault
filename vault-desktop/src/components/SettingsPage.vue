@@ -105,7 +105,7 @@
              автоматически: broadcast-письмо несёт тот же fingerprint (ключ).
              -->
         <div class="change-email-block">
-          <button @click="$emit('change-email')" class="btn btn-secondary"><Icon name="mail" :size="14" /> {{ t('settings_change_email') || 'Сменить почту' }}</button>
+          <button @click="$emit('change-email')" class="btn btn-secondary"><Icon name="mail" :size="14" /> {{ t('settings_change_email') }}</button>
           <p class="change-email-note">{{ t('settings_change_email_note') }}</p>
         </div>
         <!-- Резервная копия: ключи + профили + пометки.
@@ -154,15 +154,14 @@
           <label class="toggle"><input type="checkbox" v-model="notifTray" /><span class="slider"></span></label>
         </div>
         <div class="setting-row">
-          <span>Заголовок окна{{ windowDecorations ? ' — показан' : ' — скрыт' }}</span>
+          <span>{{ windowDecorations ? t('settings_window_title_shown') : t('settings_window_title_hidden') }}</span>
           <label class="toggle">
             <input type="checkbox" v-model="windowDecorations" @change="$emit('window-decorations', windowDecorations)" />
             <span class="slider"></span>
           </label>
         </div>
         <p class="setting-hint">
-          Системные кнопки свернуть и закрыть. В тайловом Hyprland заголовок обычно не нужен,
-          в KDE и GNOME без него окно нельзя закрыть мышью.
+          {{ t('settings_window_decor_hint') }}
         </p>
       </div>
 
@@ -280,57 +279,57 @@
         </div>
         <div class="setting-row" style="display:block">
           <div style="display:flex;align-items:center;justify-content:space-between">
-            <span>{{ t('presence_enable') || 'Показывать, что я онлайн' }}</span>
+            <span>{{ t('presence_enable') }}</span>
             <label class="toggle"><input type="checkbox" v-model="presenceEnabled" @change="presenceSave" /><span class="slider"></span></label>
           </div>
-          <p class="setting-hint" style="margin-top:6px">{{ t('presence_hint') || 'Шифрованный сигнал каждые 5 минут контактам с ключом — у них загорается зелёная точка. Выключено — вас не видно.' }}</p>
+          <p class="setting-hint" style="margin-top:6px">{{ t('presence_hint') }}</p>
         </div>
 
         <!-- Duress-защита: замок, panic-PIN, duress-PIN -->
       <div class="setting-row" style="display:block">
         <div style="margin-bottom:14px">
           <label class="toggle"><input type="checkbox" v-model="duressEnabled" @change="duressToggleLock" /><span class="slider"></span></label>
-          <span style="margin-left:10px">{{ t('duress_lock_enable') || 'Блокировка приложения (PIN/пароль)' }}</span>
+          <span style="margin-left:10px">{{ t('duress_lock_enable') }}</span>
         </div>
         <div v-if="duressEnabled" style="display:flex;flex-direction:column;gap:12px;padding-left:2px">
           <div>
-            <div class="duress-label">{{ t('duress_lock_code') || 'Код разблокировки' }}</div>
-            <input v-model="duressLockCode" type="password" class="duress-input" :placeholder="t('duress_code_ph') || 'минимум 4 символа'" />
+            <div class="duress-label">{{ t('duress_lock_code') }}</div>
+            <input v-model="duressLockCode" type="password" class="duress-input" :placeholder="t('duress_code_ph')" />
           </div>
           <div>
-            <div class="duress-label">{{ t('duress_panic') || 'Panic-код (стирает все данные при вводе)' }}</div>
-            <input v-model="duressPanicCode" type="password" class="duress-input" :placeholder="t('duress_optional') || 'необязательно'" />
+            <div class="duress-label">{{ t('duress_panic') }}</div>
+            <input v-model="duressPanicCode" type="password" class="duress-input" :placeholder="t('duress_optional')" />
           </div>
           <div>
-            <div class="duress-label">{{ t('duress_duress') || 'Duress-код (тихо отправит SOS и откроет приложение)' }}</div>
-            <input v-model="duressDuressCode" type="password" class="duress-input" :placeholder="t('duress_optional') || 'необязательно'" />
+            <div class="duress-label">{{ t('duress_duress') }}</div>
+            <input v-model="duressDuressCode" type="password" class="duress-input" :placeholder="t('duress_optional')" />
           </div>
           <div>
-            <div class="duress-label">{{ t('duress_sos_text') || 'Текст SOS-сообщения ({coords} — подставит координаты)' }}</div>
+            <div class="duress-label">{{ t('duress_sos_text') }}</div>
             <input v-model="duressSosText" class="duress-input" :placeholder="t('sos_text_ph')" />
           </div>
           <div>
             <label class="toggle"><input type="checkbox" v-model="duressSosGeo" @change="onSosGeoChange" /><span class="slider"></span></label>
-            <span style="margin-left:10px;font-size:13.5px;color:var(--text-secondary,#8b93a7)">{{ t('duress_geo') || 'Добавлять координаты в SOS (запросит доступ к геолокации)' }}</span>
+            <span style="margin-left:10px;font-size:13.5px;color:var(--text-secondary,#8b93a7)">{{ t('duress_geo') }}</span>
           </div>
           <div v-if="isAndroid">
             <label class="toggle"><input type="checkbox" v-model="duressBio" @change="onBioChange" /><span class="slider"></span></label>
-            <span style="margin-left:10px;font-size:13.5px;color:var(--text-secondary,#8b93a7)">{{ t('duress_bio') || 'Снимать замок по отпечатку пальца' }}</span>
+            <span style="margin-left:10px;font-size:13.5px;color:var(--text-secondary,#8b93a7)">{{ t('duress_bio') }}</span>
           </div>
           <div>
-            <div class="duress-label">{{ t('duress_recipients') || 'Кому отправлять SOS' }}</div>
+            <div class="duress-label">{{ t('duress_recipients') }}</div>
             <div class="duress-contacts">
               <label v-for="c in duressContacts" :key="c" class="duress-contact">
                 <input type="checkbox" :value="c" v-model="duressRecipients" />
                 <span>{{ c }}</span>
               </label>
-              <p v-if="!duressContacts.length" class="duress-warn">{{ t('duress_no_contacts') || 'Добавьте контакты, чтобы отправлять им SOS' }}</p>
+              <p v-if="!duressContacts.length" class="duress-warn">{{ t('duress_no_contacts') }}</p>
             </div>
           </div>
           <button class="btn-primary" style="align-self:flex-start;padding:8px 16px;border-radius:8px;border:none;cursor:pointer" @click="duressSave">
-            {{ t('duress_save') || 'Сохранить аварийную защиту' }}
+            {{ t('duress_save') }}
           </button>
-          <div class="duress-warn">{{ t('duress_warn') || 'Запомните коды! Panic-код стирает ВСЕ данные безвозвратно. Duress-код выглядит как обычный вход, но тихо предупреждает выбранные контакты.' }}</div>
+          <div class="duress-warn">{{ t('duress_warn') }}</div>
         </div>
       </div>
 
@@ -387,22 +386,22 @@
            режим — быстрый (релей) или прямой (только почта), с честным
            предупреждением о скорости у обоих. -->
       <div class="setting-row">
-        <span>{{ t('relay_enable') || 'Ускоренная доставка через релей' }}</span>
+        <span>{{ t('relay_enable') }}</span>
         <label class="toggle"><input type="checkbox" v-model="relayEnabled" @change="relaySave" /><span class="slider"></span></label>
       </div>
       <!-- Что означает каждый режим — сразу под тумблером, интуитивно: -->
       <p v-if="!relayEnabled" class="setting-hint" style="margin-top:6px;color:#eab308">
-        ⚠ {{ t('relay_off_warn') || 'Без релея доставка идёт только по почте: сообщения и звонковые сигналы могут доходить до 1 минуты, уведомления при закрытом приложении не приходят. Всё работает, но медленно.' }}
+        ⚠ {{ t('relay_off_warn') }}
       </p>
       <p v-else class="setting-hint" style="margin-top:6px">
-        {{ t('relay_enable_hint') || 'Дублирует сообщения и звонки для мгновенной доставки (~1-2 сек). Почта остаётся основным каналом: при недоступности релея ничего не теряется.' }}
+        {{ t('relay_enable_hint') }}
       </p>
 
       <div v-if="relayEnabled" style="display:flex;flex-direction:column;gap:14px;margin-top:12px">
         <!-- Главное: подключение к нашему релею в один тап -->
         <div style="display:flex;flex-direction:column;gap:8px">
           <button class="btn-primary" style="padding:10px 16px;border-radius:8px;border:none;cursor:pointer;align-self:flex-start" @click="relayAutoRegister">
-            {{ relayList.some(r => r.myToken) ? (t('relay_renew') || 'Продлить/обновить токен') : (t('relay_auto') || 'Подключить наш релей') }}
+            {{ relayList.some(r => r.myToken) ? (t('relay_renew')) : (t('relay_auto')) }}
           </button>
           <!-- Промо-ключ выдаёт ТЕСТОВЫЙ токен (без суточного лимита) — это
                платная возможность мимо стора, поэтому в play-сборке поля нет.
@@ -417,50 +416,50 @@
         </div>
 
         <div v-if="relayNtfyLink" style="display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:8px;background:rgba(245,158,11,.08)">
-          <span style="font-size:12.5px">{{ t('relay_ntfy_step1') || '1. Установите ntfy-клиент:' }} <a href="https://f-droid.org/packages/io.heckel.ntfy/" style="color:#f59e0b">F-Droid</a> / <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" style="color:#f59e0b">Play</a></span>
-          <span style="font-size:12.5px">{{ t('relay_ntfy_step2') || '2. Нажмите здесь для подписки на уведомления:' }} <a :href="relayNtfyLink" style="color:#f59e0b">ntfy://…</a></span>
+          <span style="font-size:12.5px">{{ t('relay_ntfy_step1') }} <a href="https://f-droid.org/packages/io.heckel.ntfy/" style="color:#f59e0b">F-Droid</a> / <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" style="color:#f59e0b">Play</a></span>
+          <span style="font-size:12.5px">{{ t('relay_ntfy_step2') }} <a :href="relayNtfyLink" style="color:#f59e0b">ntfy://…</a></span>
         </div>
 
         <!-- Расширенные: свой релей и токены собеседников -->
         <details>
-          <summary style="cursor:pointer;font-size:13px;opacity:.75;margin-bottom:8px">{{ t('relay_advanced') || 'Расширенные настройки (свой релей, токены собеседников)' }}</summary>
+          <summary style="cursor:pointer;font-size:13px;opacity:.75;margin-bottom:8px">{{ t('relay_advanced') }}</summary>
           <div style="display:flex;flex-direction:column;gap:12px">
             <div>
-              <div class="duress-label">{{ t('relay_list') || 'Мои релеи' }}</div>
+              <div class="duress-label">{{ t('relay_list') }}</div>
               <div v-for="(r, i) in relayList" :key="r.url" class="duress-contact" style="align-items:center;gap:8px">
                 <span style="flex:1;font-size:12.5px">{{ r.label || r.url }}</span>
-                <span :style="{color: r._health === true ? '#22c55e' : r._health === false ? '#ef4444' : 'inherit', fontSize:'12px'}" :title="t('relay_check') || 'Статус соединения'">{{ r._health === true ? '●' : r._health === false ? '○' : '·' }}</span>
-                <button class="duress-remove" :title="t('relay_remove') || 'Удалить'" @click="relayRemoveRelay(i)">×</button>
+                <span :style="{color: r._health === true ? '#22c55e' : r._health === false ? '#ef4444' : 'inherit', fontSize:'12px'}" :title="t('relay_check')">{{ r._health === true ? '●' : r._health === false ? '○' : '·' }}</span>
+                <button class="duress-remove" :title="t('relay_remove')" @click="relayRemoveRelay(i)">×</button>
               </div>
               <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
-                <input v-model="relayNewUrl" class="duress-input" :placeholder="t('relay_base_url_ph') || 'Адрес своего релея: https://…/relay'" />
-                <input v-model="relayNewToken" class="duress-input" type="password" :placeholder="t('relay_token_ph') || 'Мой read-токен этого релея'" />
-                <button class="btn-primary" style="padding:8px 14px;border-radius:8px;border:none;cursor:pointer;align-self:flex-start" @click="relayAddRelay">{{ t('add') || 'Добавить' }}</button>
+                <input v-model="relayNewUrl" class="duress-input" :placeholder="t('relay_base_url_ph')" />
+                <input v-model="relayNewToken" class="duress-input" type="password" :placeholder="t('relay_token_ph')" />
+                <button class="btn-primary" style="padding:8px 14px;border-radius:8px;border:none;cursor:pointer;align-self:flex-start" @click="relayAddRelay">{{ t('add') }}</button>
               </div>
             </div>
             <div v-if="relayActiveUrl">
-              <div class="duress-label">{{ t('relay_peer_tokens') || 'Токены собеседников (для мгновенной доставки им)' }}</div>
+              <div class="duress-label">{{ t('relay_peer_tokens') }}</div>
               <div v-for="(tok, addr) in relayPeerTokens" :key="addr" class="duress-contact">
                 <span>{{ addr }}</span>
                 <button class="duress-remove" @click="relayRemovePeer(addr)">×</button>
               </div>
               <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
-                <input v-model="relayNewPeerAddr" class="duress-input" :placeholder="t('relay_peer_addr_ph') || 'Email собеседника'" />
-                <input v-model="relayNewPeerToken" class="duress-input" type="password" :placeholder="t('relay_peer_token_ph') || 'Его read-токен'" />
-                <button class="btn-primary" style="padding:8px 14px;border-radius:8px;border:none;cursor:pointer;align-self:flex-start" @click="relayAddPeer">{{ t('add') || 'Добавить' }}</button>
+                <input v-model="relayNewPeerAddr" class="duress-input" :placeholder="t('relay_peer_addr_ph')" />
+                <input v-model="relayNewPeerToken" class="duress-input" type="password" :placeholder="t('relay_peer_token_ph')" />
+                <button class="btn-primary" style="padding:8px 14px;border-radius:8px;border:none;cursor:pointer;align-self:flex-start" @click="relayAddPeer">{{ t('add') }}</button>
               </div>
             </div>
-            <p class="duress-warn">{{ t('relay_note') || 'Релеи — анонимные подписки: без email и содержимого. Почта остаётся основным каналом.' }}</p>
+            <p class="duress-warn">{{ t('relay_note') }}</p>
           </div>
         </details>
       </div>
 
       <!-- M2.3: экономный режим -->
       <div class="setting-row" style="margin-top:18px;flex-wrap:wrap;row-gap:8px">
-        <span style="flex:1;min-width:60%">{{ t('eco_mode') || 'Экономный режим' }}</span>
+        <span style="flex:1;min-width:60%">{{ t('eco_mode') }}</span>
         <label class="toggle"><input type="checkbox" v-model="ecoMode" @change="ecoSave" /><span class="slider"></span></label>
       </div>
-      <p class="setting-hint" style="margin-top:6px">{{ t('eco_mode_hint') || 'Выключает постоянное соединение и иконку в шторке. Уведомления о сообщениях приходят через ntfy. Выключить — вернуть классический режим.' }}</p>
+      <p class="setting-hint" style="margin-top:6px">{{ t('eco_mode_hint') }}</p>
       </div>
 
       <!-- ЯЗЫК -->
@@ -643,16 +642,18 @@ export default {
       hideLastSeen: false,
       presenceEnabled: false,
       categories: [
-        { id: 'profile', icon: 'user', label: 'Профиль' },
-        { id: 'appearance', icon: 'palette', label: 'Внешний вид' },
-        { id: 'chats', icon: 'chat', label: 'Чаты' },
-        { id: 'calls', icon: 'phone', label: 'Звонки' },
-        { id: 'email', icon: 'mail', label: 'Почта' },
-        { id: 'notifications', icon: 'bell', label: 'Уведомления' },
-        { id: 'privacy', icon: 'lock', label: 'Приватность' },
-        { id: 'language', icon: 'globe', label: 'Язык' },
-        { id: 'help', icon: 'help', label: 'Помощь' },
-        { id: 'clear', icon: 'trash', label: 'Очистить данные' }
+        // Подпись не храним: заголовок берётся из локали по id
+        // (`settings_<id>`), иначе при смене языка меню оставалось прежним.
+        { id: 'profile', icon: 'user' },
+        { id: 'appearance', icon: 'palette' },
+        { id: 'chats', icon: 'chat' },
+        { id: 'calls', icon: 'phone' },
+        { id: 'email', icon: 'mail' },
+        { id: 'notifications', icon: 'bell' },
+        { id: 'privacy', icon: 'lock' },
+        { id: 'language', icon: 'globe' },
+        { id: 'help', icon: 'help' },
+        { id: 'clear', icon: 'trash' }
       ],
       // Звонки: выбранные рингтоны (имена WAV без ring_/.wav).
       ringtoneIncoming: 'incoming',
@@ -928,10 +929,11 @@ export default {
         // 10 лет и имеет суточную квоту Free (не «30 дней»), тестовый/промо —
         // 10 лет без ограничения. Квоту Free не дублируем числом: её предел
         // задаётся сервером и показан на экране тарифа.
-        const ntfyHint = ' Установите ntfy-клиент и откройте ссылку ntfy://… для пушей при закрытом приложении.';
+        // ntfy-клиент нужен на Android; на десктопе та же строка лишняя — поэтому
+        // подсказка отдельным ключом, а не склейкой с основным текстом.
         alert(dataUnlimited
-          ? 'Тестовый токен получен: без суточного лимита релея (10 лет).' + ntfyHint
-          : 'Токен получен (10 лет). Лимит отправок — по тарифу, текущий расход на экране «' + this.t('relay_pro_label') + '».' + ntfyHint);
+          ? this.t('relay_token_test_ok') + ' ' + this.t('relay_ntfy_hint')
+          : this.t('relay_token_ok', { screen: this.t('relay_pro_label') }) + ' ' + this.t('relay_ntfy_hint'));
       } catch (e) { alert('register failed: ' + (e && e.message || e)); }
     },
     async relayRemoveRelay(i) {
@@ -1015,18 +1017,18 @@ export default {
         // пустому коду, сбрасывало тумблер и стирало panic/duress-коды.
         if (this.duressLockCode) {
           if (this.duressLockCode.length < 4) {
-            alert(this.t('duress_err_short') || 'Код разблокировки: минимум 4 символа');
+            alert(this.t('duress_err_short'));
             return;
           }
           cfg.lock_hash = await duressApi.hashSecret(this.duressLockCode);
         } else if (!cfg.lock_hash) {
-          alert(this.t('duress_err_short') || 'Код разблокировки: минимум 4 символа');
+          alert(this.t('duress_err_short'));
           this.duressEnabled = false; // замок реально не настроен
           return;
         }
         if (this.duressPanicCode) {
           if (this.duressPanicCode === this.duressLockCode) {
-            alert(this.t('duress_err_same') || 'Panic-код не должен совпадать с кодом разблокировки');
+            alert(this.t('duress_err_same'));
             return;
           }
           cfg.panic_hash = await duressApi.hashSecret(this.duressPanicCode);
@@ -1034,7 +1036,7 @@ export default {
         if (this.duressDuressCode) {
           if (this.duressDuressCode === this.duressLockCode ||
               this.duressDuressCode === this.duressPanicCode) {
-            alert(this.t('duress_err_same') || 'Коды не должны совпадать');
+            alert(this.t('duress_err_same'));
             return;
           }
           cfg.duress_hash = await duressApi.hashSecret(this.duressDuressCode);
@@ -1047,7 +1049,7 @@ export default {
         cfg.sos_recipients = [...this.duressRecipients];
         await duressApi.saveConfig(cfg);
         console.log('[duress] config saved, lock_enabled =', cfg.lock_enabled);
-        alert(this.t('duress_saved') || 'Аварийная защита сохранена');
+        alert(this.t('duress_saved'));
         // Очистить введённое в память
         this.duressLockCode = ''; this.duressPanicCode = ''; this.duressDuressCode = '';
       } catch (e) {

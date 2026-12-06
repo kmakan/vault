@@ -297,17 +297,17 @@ export async function createChannelAndClose(deps) {
     uiStore.setFormField('newChannelAbout', '');
     const fresh = (mailboxState.state.channels || []).find(c => c.id === ch.id) || ch;
     await selectChannel(fresh, deps);
-    uiStore.toast(uiStore.tr('channel_created') || 'Канал создан — поделитесь ссылкой', 4000);
+    uiStore.toast(uiStore.tr('channel_created'), 4000);
   } catch (e) {
     console.error('[channels] create:', e);
-    uiStore.toast(uiStore.tr('channel_create_failed') || 'Не удалось создать канал', 3000);
+    uiStore.toast(uiStore.tr('channel_create_failed'), 3000);
   } finally { uiStore.setModal('postingChannel', false); }
 }
 
 export async function joinChannelAndClose(deps) {
   const parsed = parseJoinLink(String(uiStore.getFormField('joinChannelLink') || '').trim());
   if (!parsed) {
-    uiStore.toast(uiStore.tr('channel_join_bad_link') || 'Ссылка канала не распознана', 3000);
+    uiStore.toast(uiStore.tr('channel_join_bad_link'), 3000);
     return;
   }
   try {
@@ -319,7 +319,7 @@ export async function joinChannelAndClose(deps) {
     if (ch) await selectChannel(ch, deps);
   } catch (e) {
     console.error('[channels] join:', e);
-    uiStore.toast(uiStore.tr('channel_join_failed') || 'Не удалось подписаться', 3000);
+    uiStore.toast(uiStore.tr('channel_join_failed'), 3000);
   }
 }
 
@@ -329,7 +329,7 @@ export function copyChannelLink(deps) {
   const link = buildJoinLink(ch);
   try {
     deps.writeClipboard(link);
-    uiStore.toast(uiStore.tr('channel_link_copied') || 'Ссылка на канал скопирована', 2500);
+    uiStore.toast(uiStore.tr('channel_link_copied'), 2500);
   } catch (e) { console.warn('[channels] clipboard:', e); }
 }
 
@@ -339,7 +339,7 @@ export function copyChannelLinkById(deps, id) {
   if (!ch) return;
   try {
     deps.writeClipboard(buildJoinLink(ch));
-    uiStore.toast(uiStore.tr('channel_link_copied') || 'Ссылка на канал скопирована', 2500);
+    uiStore.toast(uiStore.tr('channel_link_copied'), 2500);
   } catch (e) { console.warn('[channels] clipboard:', e); }
 }
 
@@ -363,11 +363,11 @@ export async function publishChannelPost(deps) {
     const res = await sendChannelPost(ch, content, env, sessionStore.getCurrentEmail());
     updateChannel(ch.id, { last_ts: env.ts }).catch(() => {});
     if (!res.relayOk && res.mailSent === 0 && (ch.known_subscribers || []).length) {
-      uiStore.toast(uiStore.tr('channel_post_email_only') || 'Релей недоступен — пост ушёл только известным подписчикам', 4000);
+      uiStore.toast(uiStore.tr('channel_post_email_only'), 4000);
     }
   } catch (e) {
     console.error('[channels] post:', e);
-    uiStore.toast(uiStore.tr('channel_post_failed') || 'Пост не отправлен', 3000);
+    uiStore.toast(uiStore.tr('channel_post_failed'), 3000);
   } finally { uiStore.setModal('postingChannel', false); }
 }
 
@@ -375,7 +375,7 @@ export async function deleteChannelConfirmed(deps) {
   const menu = uiStore.getFormField('chatMenu');
   const t2 = menu && menu.target;
   if (!t2 || t2.type !== 'channel') return;
-  if (!deps.confirm(uiStore.tr('channel_delete_confirm') || 'Удалить канал и всю его локальную историю?')) return;
+  if (!deps.confirm(uiStore.tr('channel_delete_confirm'))) return;
   deps.closeChatMenu();
   try {
     await deleteChannel(t2.id);
@@ -393,14 +393,14 @@ export async function renameChannel(deps, id) {
   const ch = channelById(id);
   deps.closeChatMenu();
   if (!ch || !ch.is_owner) return;
-  const name = deps.prompt(uiStore.tr('channel_rename_prompt') || 'Новое название канала', ch.name || '');
+  const name = deps.prompt(uiStore.tr('channel_rename_prompt'), ch.name || '');
   if (!name || !name.trim() || name.trim() === ch.name) return;
   ch.name = name.trim();
   try {
     await updateChannel(id, { name: ch.name });
     const res = await sendChannelMeta(ch, sessionStore.getCurrentEmail());
     if (!res.relayOk && res.mailSent === 0 && (ch.known_subscribers || []).length) {
-      uiStore.toast(uiStore.tr('channel_post_email_only') || 'Релей недоступен — пост ушёл только известным подписчикам', 4000);
+      uiStore.toast(uiStore.tr('channel_post_email_only'), 4000);
     }
   } catch (e) { console.error('[channels] rename:', e); }
 }

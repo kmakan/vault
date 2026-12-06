@@ -1,7 +1,7 @@
 <template>
   <div class="group-settings" v-if="group">
     <div class="group-settings__header">
-      <h3>{{ t('group_settings') || 'Group Settings' }}</h3>
+      <h3>{{ t('group_settings') }}</h3>
       <button class="btn-icon" @click="$emit('close')"><Icon name="x" :size="14" /></button>
     </div>
 
@@ -30,11 +30,11 @@
         <div class="group-settings__name">
           <input v-if="isAdmin && editingGroupName" v-model="groupNameInput" class="group-name-input" placeholder="{{ group.name }}" @keyup.enter="saveGroupName" />
           <span v-else class="group-name">{{ group.name }}</span>
-          <button v-if="isAdmin && !editingGroupName" class="btn-icon rename-btn" @click="startRenameGroup" title="{{ t('group_rename') || 'Rename' }}"><Icon name="pencil" :size="14" /></button>
+          <button v-if="isAdmin && !editingGroupName" class="btn-icon rename-btn" @click="startRenameGroup" title="{{ t('group_rename') }}"><Icon name="pencil" :size="14" /></button>
           <span class="group-id">ID: {{ group.id }}</span>
           <div class="group-settings__meta">
-            {{ group.members.length }} {{ t('members') || 'members' }}
-            <span v-if="group.blocked?.length"> · {{ group.blocked.length }} {{ t('blocked') || 'blocked' }}</span>
+            {{ group.members.length }} {{ t('members') }}
+            <span v-if="group.blocked?.length"> · {{ group.blocked.length }} {{ t('blocked') }}</span>
           </div>
         </div>
       </div>
@@ -52,7 +52,7 @@
 
     <!-- Members List -->
     <div class="group-settings__section">
-      <h4>{{ t('members') || 'Members' }}</h4>
+      <h4>{{ t('members') }}</h4>
       <div class="member-list">
         <div
           v-for="(member, i) in group.members"
@@ -86,12 +86,12 @@
               class="btn-sm"
               :class="isMemberIgnored(member.email) ? 'btn-success' : 'btn-danger'"
               @click="$emit(isMemberIgnored(member.email) ? 'unblock' : 'block', member.email)"
-              :title="isMemberIgnored(member.email) ? (t('chat_unblock') || 'Unblock user') : (t('chat_block') || 'Block')"
+              :title="isMemberIgnored(member.email) ? (t('chat_unblock')) : (t('chat_block'))"
             >{{ isMemberIgnored(member.email) ? '✓' : '⊘' }}</button>
             <button
               class="btn-sm btn-danger"
               @click="$emit('remove', member.email)"
-              :title="t('remove_member') || 'Remove from group'"
+              :title="t('remove_member')"
             >✕</button>
           </div>
         </div>
@@ -102,7 +102,7 @@
          пересечение с участниками этой группы. ТС 0.1.165: до этого
          group.blocked был декоративным — массив никто не читал. -->
     <div class="group-settings__section" v-if="blockedMembers.length">
-      <h4>{{ t('blocked_users') || 'Blocked Users' }}</h4>
+      <h4>{{ t('blocked_users') }}</h4>
       <div class="member-list">
         <div
           v-for="email in blockedMembers"
@@ -115,7 +115,7 @@
             <button
               class="btn-sm btn-success"
               @click="$emit('unblock', email)"
-              :title="t('chat_unblock') || 'Unblock user'"
+              :title="t('chat_unblock')"
             >✓</button>
           </div>
         </div>
@@ -129,17 +129,17 @@
         v-if="isCreator"
         class="btn btn-secondary"
         @click="$emit('clone')"
-      >{{ t('group_clone') || 'Дублировать группу' }}</button>
+      >{{ t('group_clone') }}</button>
       <button
         v-if="!isCreator"
         class="btn btn-warning"
         @click="$emit('leave')"
-      >{{ t('leave_group') || 'Leave Group' }}</button>
+      >{{ t('leave_group') }}</button>
       <button
         v-if="isCreator"
         class="btn btn-danger"
         @click="$emit('delete')"
-      >{{ t('delete_group') || 'Delete Group' }}</button>
+      >{{ t('delete_group') }}</button>
     </div>
   </div>
 </template>
@@ -238,7 +238,7 @@ async function onGroupAvatarSelected(e) {
   const file = e.target.files?.[0]
   if (!file) return
   if (AvatarImage.avatarTooBig(file.size)) {
-    alert(t('avatar_too_large') || 'Image must be under 500KB')
+    alert(t('avatar_too_large'))
     return
   }
   try {
@@ -258,7 +258,7 @@ async function onGroupAvatarSelected(e) {
     // Отказ декодирования теперь доходит сюда: раньше обработчиков не было, и
     // битый файл просто оставлял превью пустым без единого сообщения.
     console.warn('Group avatar image failed:', err && err.message || err)
-    alert(t('err_image_decode') || 'Could not read the image')
+    alert(t('err_image_decode'))
   }
 }
 </script>

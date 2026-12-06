@@ -961,8 +961,7 @@ export async function onMailBounce(deps, recipients = [], reason = '') {
   }
   console.warn('[call] bounce for', peer, '→ отменяем исходящий вызов:', reason || 'undeliverable');
   try {
-    const msg = uiStore.tr('call_undeliverable_toast', { reason: reason || peer })
-      || ('Письмо не доставлено: ' + (reason || peer));
+    const msg = uiStore.tr('call_undeliverable_toast', { reason: reason || peer });
     uiStore.toast(msg, 6000);
   } catch (e) { /* тост не критичен */ }
   // cancelCall: шлём собеседнику call_cancel (если он всё-таки получил

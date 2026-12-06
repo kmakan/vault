@@ -264,7 +264,7 @@ export default {
         this.recoveryWords = mnemonic.split(/\s+/);
         this.recoveryCreated = true;
       } catch (e) {
-        this.recoveryStatus = { ok: false, message: 'Не удалось создать ключ: ' + (e.message || e) };
+        this.recoveryStatus = { ok: false, message: this.t('key_create_failed') + ': ' + (e.message || e) };
       } finally {
         this.recoveryBusy = false;
       }
@@ -274,7 +274,7 @@ export default {
       this.$emit('recovery-created', { mnemonic });
       this.recoveryCreated = false;
       this.recoveryWords = [];
-      this.recoveryStatus = { ok: true, message: 'Ключ восстановления сохранён. Эскроу-письмо отправлено в ваш ящик.' };
+      this.recoveryStatus = { ok: true, message: this.t('key_recovery_saved') };
       setTimeout(() => { this.recoveryStatus = null; }, 6000);
     },
   },

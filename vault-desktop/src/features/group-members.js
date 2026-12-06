@@ -51,7 +51,7 @@ export async function addManualEmail(deps) {
   // не срезает обрамление и не складывает регистр кириллицы, поэтому
   // «Боб@X» и «боб@x» проходили как два разных человека.
   if (group && await deps.api.groupHasMember(group.id, email)) {
-    deps.alert(deps.tr('already_in_group') || 'Этот участник уже в группе');
+    deps.alert(deps.tr('already_in_group'));
     return false;
   }
   const selected = deps.getFormField('addMemberSelected') || [];
@@ -81,7 +81,7 @@ export async function removeMember(deps, email) {
     // этого отказа; остальные ошибки показываем как есть.
     const msg = String((e && e.message) || e);
     deps.alert(msg.includes('creator')
-      ? (deps.tr('cannot_remove_creator') || 'Создателя группы нельзя удалить')
+      ? (deps.tr('cannot_remove_creator'))
       : msg);
     return false;
   }

@@ -370,7 +370,7 @@ export async function loadMessages(deps, email) {
                   if (!pkg) {
                     return {
                       id: msgId,
-                      content: '🧩 Мини-приложение (повреждённый пакет)',
+                      content: uiStore.tr('miniapp_broken_message'),
                       attachment: null,
                       from: isOut ? 'them' : 'me',
                       time: m.date ? new Date(m.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',

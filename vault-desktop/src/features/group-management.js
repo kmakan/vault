@@ -65,7 +65,7 @@ export async function onNewGroupAvatarSelected(deps, e) {
     // Раньше обработчиков отказа не было вовсе: битый файл оставлял промес
     // навечно, и сообщения об этом не было нигде.
     console.warn('[avatar] draft image failed:', err && err.message || err);
-    deps.alert(deps.tr('err_image_decode') || 'Не удалось прочитать изображение');
+    deps.alert(deps.tr('err_image_decode'));
   }
 }
 

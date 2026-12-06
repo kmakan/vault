@@ -30,14 +30,14 @@
     </div>
     <div class="message-content">
       <template v-if="msg.deleted">
-        <Icon name="ban" :size="13" /> <span class="message-deleted">{{ t('message_deleted') || 'Сообщение удалено' }}</span>
+        <Icon name="ban" :size="13" /> <span class="message-deleted">{{ t('message_deleted') }}</span>
       </template>
       <template v-else>
       <div v-if="hasReplyQuote(msg.content)" class="reply-quote">{{ replyQuote(msg.content) }}</div>
       <!-- Мини-приложение (M3.2): карточка вместо JSON-текста конверта -->
       <div v-if="msg.miniappBroken" class="miniapp-card miniapp-broken">
-        <div class="miniapp-head"><Icon name="ban" :size="14" /> Мини-приложение</div>
-        <div class="miniapp-sub">пакет повреждён или подменён</div>
+        <div class="miniapp-head"><Icon name="ban" :size="14" /> {{ t('miniapp_card_title') }}</div>
+        <div class="miniapp-sub">{{ t('miniapp_broken_sub') }}</div>
       </div>
       <div v-else-if="msg.miniapp" class="miniapp-card">
         <div class="miniapp-head">
@@ -50,11 +50,11 @@
         <button
           v-if="msg.miniapp.trust === 'unknown' && msg.miniapp.pub"
           class="miniapp-btn ghost miniapp-trust-btn"
-          @click.stop="$emit('miniapp-trust', msg)">Доверять этому автору</button>
+          @click.stop="$emit('miniapp-trust', msg)">{{ t('miniapp_trust_author_btn') }}</button>
         <div class="miniapp-actions">
-          <button v-if="msg.miniapp.data" class="miniapp-btn" @click.stop="$emit('miniapp-install', msg)">Установить</button>
-          <span v-else class="miniapp-sub">данные — отдельным письмом</span>
-          <button class="miniapp-btn ghost" @click.stop="$emit('miniapp-open', msg)">Открыть</button>
+          <button v-if="msg.miniapp.data" class="miniapp-btn" @click.stop="$emit('miniapp-install', msg)">{{ t('miniapp_install_btn') }}</button>
+          <span v-else class="miniapp-sub">{{ t('miniapp_data_separate') }}</span>
+          <button class="miniapp-btn ghost" @click.stop="$emit('miniapp-open', msg)">{{ t('miniapp_open_btn') }}</button>
         </div>
       </div>
       <!-- Голосование: карточка вместо текста (poll-конверт) -->
@@ -74,7 +74,7 @@
         </div>
       </div>
       <span v-else-if="!msg.miniapp && !msg.miniappBroken" v-html="linkify(replyBody(msg.content))" @click="$emit('text-click')"></span>
-      <span v-if="msg.edited" class="message-edited-badge" :title="t('edited') || 'Отредактировано'">✎</span>
+      <span v-if="msg.edited" class="message-edited-badge" :title="t('edited')">✎</span>
       <!-- ADR-001 fix: DoD-карточка живёт только ПОКА данных нет.
            Раньше условие было `msg.attachment.isDod`, а fetchDodAttachment
            выставляет isImage/data/dodStatus='ready', но НЕ снимает isDod
@@ -86,9 +86,9 @@
         <div class="attachment-file" @click.stop="$emit('dod-download', msg, msg.attachment)">
           <Icon :name="msg.attachment.isImage ? 'image' : 'file'" :size="13" />
           {{ msg.attachment.name }} ({{ dodSizeLabel(msg.attachment) }})
-          <span v-if="msg.attachment.dodStatus === 'loading'" class="attachment-dl-btn"><Icon name="download" :size="13" /> {{ t('dod_loading') || 'Загрузка…' }}</span>
-          <span v-else-if="msg.attachment.dodStatus === 'error'" class="attachment-dl-btn dod-error"><Icon name="download" :size="13" /> {{ t('dod_retry') || 'Повторить' }}</span>
-          <span v-else class="attachment-dl-btn"><Icon name="download" :size="13" /> {{ t('dod_download') || 'Скачать' }}</span>
+          <span v-if="msg.attachment.dodStatus === 'loading'" class="attachment-dl-btn"><Icon name="download" :size="13" /> {{ t('dod_loading') }}</span>
+          <span v-else-if="msg.attachment.dodStatus === 'error'" class="attachment-dl-btn dod-error"><Icon name="download" :size="13" /> {{ t('dod_retry') }}</span>
+          <span v-else class="attachment-dl-btn"><Icon name="download" :size="13" /> {{ t('dod_download') }}</span>
         </div>
       </div>
       <div v-else-if="msg.attachment && msg.attachment.isImage" class="attachment-preview">
@@ -96,7 +96,7 @@
              :alt="msg.attachment.name"
              class="attachment-image"
              @click="$emit('open-image', msg.attachment)" />
-        <button class="attachment-dl-btn" @click.stop="$emit('download', msg.attachment)"><Icon name="download" :size="13" /> {{ t('download') || 'Скачать' }}</button>
+        <button class="attachment-dl-btn" @click.stop="$emit('download', msg.attachment)"><Icon name="download" :size="13" /> {{ t('download') }}</button>
       </div>
       <div v-else-if="msg.attachment && msg.attachment.isAudio" class="attachment-preview">
         <!-- Android: фоновый плеер (t_c1c44344) — <audio> в WebView глохнет
@@ -104,37 +104,37 @@
              Desktop (WebKitGTK): инлайн-плеер, свёрнутое окно не останавливает. -->
         <template v-if="isAndroidClient">
           <button class="voicenote-btn" :class="{ playing: voicePlayingId === msg.id }"
-                  :title="voicePlayingId === msg.id ? (t('voice_stop') || 'Стоп') : (t('voice_play') || 'Слушать')"
+                  :title="voicePlayingId === msg.id ? (t('voice_stop')) : (t('voice_play'))"
                   @click.stop="$emit('voice-play', msg, msg.attachment)">
             <Icon :name="voicePlayingId === msg.id ? 'square' : 'play'" :size="15" />
-            <span class="voicenote-label">{{ t('voice_message') || 'Голосовое сообщение' }}</span>
+            <span class="voicenote-label">{{ t('voice_message') }}</span>
           </button>
         </template>
         <audio v-else controls class="attachment-audio"
                :src="'data:' + msg.attachment.type + ';base64,' + msg.attachment.data"></audio>
-        <button class="attachment-dl-btn" @click.stop="$emit('download', msg.attachment)"><Icon name="download" :size="13" /> {{ t('download') || 'Скачать' }}</button>
+        <button class="attachment-dl-btn" @click.stop="$emit('download', msg.attachment)"><Icon name="download" :size="13" /> {{ t('download') }}</button>
       </div>
       <div v-else-if="msg.attachment && msg.attachment.isText" class="attachment-preview">
         <pre class="attachment-text">{{ msg.attachment.textContent }}</pre>
-        <button class="attachment-dl-btn" @click.stop="$emit('download', msg.attachment)"><Icon name="download" :size="13" /> {{ t('download') || 'Скачать' }}</button>
+        <button class="attachment-dl-btn" @click.stop="$emit('download', msg.attachment)"><Icon name="download" :size="13" /> {{ t('download') }}</button>
       </div>
       <div v-else-if="msg.attachment" class="attachment-preview">
         <div class="attachment-file" @click.stop="$emit('download', msg.attachment)">
           <Icon name="file" :size="13" /> {{ msg.attachment.name }} ({{ (msg.attachment.size / 1024).toFixed(1) }}KB)
-          <span class="attachment-dl-btn"><Icon name="download" :size="13" /> {{ t('download') || 'Скачать' }}</span>
+          <span class="attachment-dl-btn"><Icon name="download" :size="13" /> {{ t('download') }}</span>
         </div>
       </div>
       </template>
     </div>
     <!-- Reply button (visible on hover) -->
-    <button class="reply-btn" :title="t('chat_reply_to') || 'Reply'" @click.stop="$emit('reply', msg)"><Icon name="reply" :size="13" /></button>
+    <button class="reply-btn" :title="t('chat_reply_to')" @click.stop="$emit('reply', msg)"><Icon name="reply" :size="13" /></button>
     <!-- Copy button (visible on hover) -->
-    <button class="copy-btn" :title="t('copy_text') || 'Копировать текст'" @click.stop="$emit('copy-text', msg)"><Icon name="copy" :size="13" /></button>
+    <button class="copy-btn" :title="t('copy_text')" @click.stop="$emit('copy-text', msg)"><Icon name="copy" :size="13" /></button>
     <!-- Pin — только админ группы (hover) -->
-    <button v-if="isGroup && isAdmin" class="pin-btn" :title="t('pin_message') || 'Закрепить'" @click.stop="$emit('pin', msg)"><Icon name="pin" :size="13" /></button>
+    <button v-if="isGroup && isAdmin" class="pin-btn" :title="t('pin_message')" @click.stop="$emit('pin', msg)"><Icon name="pin" :size="13" /></button>
     <!-- Edit/Delete — только свои сообщения (видны на hover) -->
-    <button v-if="msg.from === 'me' && !msg.deleted" class="edit-btn" :title="t('edit_message') || 'Редактировать'" @click.stop="$emit('edit', msg)"><Icon name="pencil" :size="13" /></button>
-    <button v-if="msg.from === 'me' && !msg.deleted" class="delete-btn" :title="t('delete_message') || 'Удалить'" @click.stop="$emit('delete', msg)"><Icon name="trash" :size="13" /></button>
+    <button v-if="msg.from === 'me' && !msg.deleted" class="edit-btn" :title="t('edit_message')" @click.stop="$emit('edit', msg)"><Icon name="pencil" :size="13" /></button>
+    <button v-if="msg.from === 'me' && !msg.deleted" class="delete-btn" :title="t('delete_message')" @click.stop="$emit('delete', msg)"><Icon name="trash" :size="13" /></button>
     <!-- Reactions -->
     <div class="message-reactions" v-if="msg.reactions && msg.reactions.length">
       <span
@@ -225,22 +225,24 @@ defineProps({
  * «наверное нормально», а явное предупреждение до установки.
  */
 function miniappTrust(msg) {
+  const tr = t;
   const t = (msg && msg.miniapp && msg.miniapp.trust) || 'unsigned';
   const fp = (msg && msg.miniapp && msg.miniapp.fingerprint) || '';
   switch (t) {
-    case 'self': return { kind: 'ok', text: 'подписано вами' };
-    case 'known': return { kind: 'ok', text: `подписано · ${fp}` };
-    case 'unknown': return { kind: 'warn', text: `автор не проверен · ${fp}` };
-    default: return { kind: 'warn', text: 'без подписи — автор не подтверждён' };
+    case 'self': return { kind: 'ok', text: tr('miniapp_signed_self') };
+    case 'known': return { kind: 'ok', text: tr('miniapp_signed_by', { fp }) };
+    case 'unknown': return { kind: 'warn', text: tr('miniapp_author_unverified', { fp }) };
+    default: return { kind: 'warn', text: tr('miniapp_unsigned') };
   }
 }
 
 /** Размер пакета для карточки: «3.1 КБ» вместо голых байт. */
 function miniappSize(bytes) {
   const n = Number(bytes) || 0;
-  if (n < 1024) return `${n} Б`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} КБ`;
-  return `${(n / (1024 * 1024)).toFixed(1)} МБ`;
+  const tr = t;
+  if (n < 1024) return tr('size_b', { v: n });
+  if (n < 1024 * 1024) return tr('size_kb', { v: (n / 1024).toFixed(1) });
+  return tr('size_mb', { v: (n / (1024 * 1024)).toFixed(1) });
 }
 
 defineEmits([

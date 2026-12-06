@@ -50,7 +50,7 @@ export async function sendMessage(deps) {
       // Ignore-гвард: в чате с заблокированным писать нельзя (E2E-модель
       // блокировки получателя: мы решаем, что показывать и кому отвечать).
       if (chatUi.activeChatType === 'chat' && deps.isIgnored(chatUi.activeChat)) {
-        uiStore.toast(uiStore.tr('ignore_cannot_write') || 'Чат заблокирован — сначала разблокируйте');
+        uiStore.toast(uiStore.tr('ignore_cannot_write'));
         return;
       }
       // Анти-дубль: пока идёт отправка (SMTP медленный), повторный Enter/клик
@@ -331,7 +331,7 @@ export async function sendMessage(deps) {
                       invoke('db_kv_get', { account: myEmail(), key: 'relay-limit-banner' }).then(v => {
                         const today = String(Math.floor(Date.now() / 86400000));
                         if (v !== today) {
-                          uiStore.toast(uiStore.tr('relay_limit_banner') || 'Бесплатный лимит релея исчерпан до 00:00 UTC — доставка идёт по почте, ничего не теряется', 6000);
+                          uiStore.toast(uiStore.tr('relay_limit_banner'), 6000);
                           invoke('db_kv_set', { account: myEmail(), key: 'relay-limit-banner', value: today });
                         }
                       }).catch(() => {});
