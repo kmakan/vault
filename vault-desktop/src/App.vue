@@ -4909,14 +4909,27 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
 
 <style>
 .login-screen {
-  display: flex; align-items: center; justify-content: center;
-  width: 100vw; height: 100vh;
+  display: flex; justify-content: center;
+  align-items: flex-start;           /* прокрутка вместо обрезки */
+  box-sizing: border-box;            /* без этого padding прибавлялся к 100vh */
+  width: 100%; min-height: 100vh;
+  /* Android edge-to-edge: экран входа рисовался от края до края, и форма
+     уезжала под статус-бар и под системную навигацию (на устройстве: поле
+     email на −66, кнопка «У меня был Vault» на 882 при экране 865). Теперь
+     форма живёт целиком в безопасной зоне и прокручивается, если не влезает
+     (например, при открытой клавиатуре). */
+  padding: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
+  overflow-y: auto;
   background: var(--bg-primary, #0d1117); color: var(--text-primary, #e6edf3);
   font-family: system-ui, -apple-system, sans-serif;
 }
 .login-box {
+  /* margin:auto центрирует форму, но, в отличие от align-items:center, не
+     обрезает её сверху, когда контент выше экрана. */
+  margin: auto;
   background: var(--bg-secondary, #161b22); border: 1px solid var(--border, #30363d);
-  border-radius: 12px; padding: 40px; width: 360px; text-align: center;
+  border-radius: 12px; padding: 40px; width: 360px; max-width: calc(100vw - 32px);
+  box-sizing: border-box; text-align: center;
 }
 .login-box h1 { margin: 0 0 8px; font-size: 28px; }
 .login-box p { margin: 0 0 20px; color: var(--text-secondary, #8b949e); }
