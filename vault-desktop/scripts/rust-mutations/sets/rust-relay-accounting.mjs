@@ -67,10 +67,12 @@ export default {
       pattern: '        deduction_left = deduction_left.saturating_sub(deduction);',
       replacement: '        deduction_left = deduction_left.saturating_sub(0);' },
     { name: 'срок налога показан 9-м числом вместо 28-го',
-      pattern: '        let tax_deadline = Date { y: ny, m: nm, d: TAX_DAY };',
-      replacement: '        let tax_deadline = Date { y: ny, m: nm, d: RECEIPT_DAY };' },
+      // Срок теперь вычисляется ветвлением: первый период (окт–ноя 2026)
+      // платится до 28.12.2026, остальные — 28-го следующего месяца.
+      pattern: '            Date { y: 2026, m: 12, d: TAX_DAY }',
+      replacement: '            Date { y: 2026, m: 12, d: RECEIPT_DAY }' },
     { name: 'уплаченный налог всё равно «просрочен» (проверка игнорирует отметку)',
-      pattern: '            tax_overdue: !paid && today > tax_deadline,',
+      pattern: '            tax_overdue: due > 0 && !paid && today > tax_deadline,',
       replacement: '            tax_overdue: today > tax_deadline,' },
     { name: 'оплата без чека не попадает в месячный счётчик',
       pattern: '        if receipt_at.is_none() {\n            acc.unaccounted += 1;\n        }',
