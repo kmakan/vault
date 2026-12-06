@@ -2,6 +2,10 @@
 name = "sfera"
 version = "0.1.0"
 edition = "2021"
+# В крейте два бинарника: приложение (`src/main.rs`) и утилита
+# `src/bin/live_discussion.rs`. Без `default-run` Tauri не знает, какой из них
+# главный, и сборка падает с «failed to find main binary».
+default-run = "sfera"
 license = "Proprietary"
 publish = false
 description = "Vault Sfera — оболочка Tauri: десктоп и мобильные, логика в Rust"

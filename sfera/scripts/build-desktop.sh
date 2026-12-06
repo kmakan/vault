@@ -6,10 +6,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-npm ci --no-audit --no-fund
-npm run test:contract
-npm run build
-npm run tauri build
+# NODE_ENV из окружения ломает установку: при NODE_ENV=production `npm ci`
+# не ставит devDependencies, и `vite` (он в devDeps) исчезает — сборка падает
+# с «vite: command not found». Скрипт не должен зависеть от того, что осталось
+# в оболочке, поэтому окружение нейтрализуем явно.
+env -u NODE_ENV npm ci --no-audit --no-fund
+env -u NODE_ENV npm run test:contract
+env -u NODE_ENV npm run build
+env -u NODE_ENV npm run tauri build
 
 echo
 echo "Готово. Артефакты:"
