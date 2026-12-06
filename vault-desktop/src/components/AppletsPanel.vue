@@ -468,7 +468,10 @@ button.ghost { background: none; border: 0; color: #7f8ba3; font-size: 12px; cur
 }
 .applet-list { list-style: none; margin: 0; padding: 0; }
 .applet-list li {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  /* Карточка — колонка строк: название, id·версия, права, затем по кнопке на
+     строку. Раньше был ряд с align-items: center — кнопки сжимались до своей
+     ширины, а на узком экране вылезали за край. */
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px;
   padding: 10px 0; border-top: 1px solid var(--border-color, #2b303a);
 }
 .applet-list .meta { display: flex; flex-direction: column; }
@@ -480,7 +483,6 @@ button.ghost { background: none; border: 0; color: #7f8ba3; font-size: 12px; cur
 /* Карточка апплета — семь строк: название, id·версия, права и по кнопке на
    строку (права → в чат → удалить → открыть). Сетка в ряд на узком экране
    уезжала за край, и «Открыть» требовало прокрутки. */
-.applet-list li { display: flex; flex-direction: column; gap: 8px; }
 .applet-list .meta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .applet-list .actions { display: flex; flex-direction: column; gap: 6px; }
 .applet-list .actions > button { width: 100%; text-align: center; }
