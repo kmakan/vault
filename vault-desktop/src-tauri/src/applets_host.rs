@@ -818,6 +818,54 @@ pub fn applet_deliver(
     Ok(())
 }
 
+/// Удаляет установленный апплет: все его версии, выдачи прав и подсказку моста.
+///
+/// Квитанции НЕ удаляются: покупка принадлежит человеку, а не установленной
+/// версии — переустановка оплаченного major не должна требовать новой оплаты.
+///
+/// Почему отдельная проверка пути, если `validate_id` уже запрещает слэши: id
+/// приходит из интерфейса, и цена ошибки здесь — `remove_dir_all` по чужому
+/// каталогу. Поэтому каталог обязан существовать, лежать внутри корня апплетов
+/// и не совпадать с самим корнем.
+#[tauri::command]
+pub fn applets_uninstall(
+    id: String,
+    state: tauri::State<'_, AppletsHostState>,
+) -> Result<(), String> {
+    applets::validate_id(&id)?;
+    let base = root()?;
+    let dir = base.join(&id);
+    if !dir.is_dir() {
+        return Err(format!("апплет «{id}» не установлен"));
+    }
+    let canon_root = base
+        .canonicalize()
+        .map_err(|e| format!("не определить каталог апплетов: {e}"))?;
+    let canon = dir
+        .canonicalize()
+        .map_err(|e| format!("не определить каталог апплета «{id}»: {e}"))?;
+    if canon == canon_root || !canon.starts_with(&canon_root) {
+        return Err(format!("путь апплета «{id}» вне каталога апплетов"));
+    }
+
+    // Сначала гасим сервер и привязку (иначе удалённый апплет продолжит
+    // отвечать по живой ссылке), затем снимаем права, затем удаляем файлы.
+    #[cfg(mobile)]
+    {
+        if let Ok(mut servers) = state.servers.lock() {
+            if let Some(server) = servers.remove(&id) {
+                server.stop();
+            }
+        }
+    }
+    if let Ok(mut chat_of) = state.chat_of.lock() {
+        chat_of.remove(&id);
+    }
+    crate::applet_grants::applet_permissions_revoke(id.clone())?;
+    std::fs::remove_dir_all(&canon).map_err(|e| format!("не удалить апплет «{id}»: {e}"))?;
+    Ok(())
+}
+
 /// Закрывает окно апплета и снимает привязку к чату.
 #[tauri::command]
 pub fn applet_close(
@@ -1308,6 +1356,58 @@ mod tests {
         // Разные id не должны давать одинаковый label.
         assert_ne!(window_label("vault.polls"), window_label("vault-polls"));
         assert_ne!(window_label("vault.polls"), window_label("vault.polls.dev"));
+    }
+
+    #[test]
+    fn uninstall_removes_versions_grants_and_marker() {
+        use tauri::Manager;
+        let tmp = std::env::temp_dir().join(format!("applets-uninst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let _env = crate::env_test_guard();
+        crate::set_env_safe("VAULT_APPLETS_ROOT", &tmp);
+
+        let zip = make_zip(&[
+            (
+                "manifest.json",
+                r#"{"id":"vault.probe","name":"Проба","version":"1.0.0","entry":"index.html","permissions":["chat.send"]}"#,
+            ),
+            ("index.html", "<!doctype html><html><body>ok</body></html>"),
+        ]);
+        applets::install(&zip, &tmp).unwrap();
+        assert!(tmp.join("vault.probe").is_dir(), "апплет должен установиться");
+        std::fs::write(
+            tmp.join("permissions.json"),
+            r#"{"version":1,"applets":{"vault.probe":["chat.send"]}}"#,
+        )
+        .unwrap();
+        std::fs::write(tmp.join("vault.probe.bridge-denied"), b"").unwrap();
+
+        let app = tauri::test::mock_app();
+        app.manage(AppletsHostState::default());
+
+        applets_uninstall("vault.probe".to_string(), app.state::<AppletsHostState>())
+            .expect("удаление должно пройти");
+
+        assert!(!tmp.join("vault.probe").exists(), "каталог версий должен исчезнуть");
+        assert!(
+            !tmp.join("vault.probe.bridge-denied").exists(),
+            "подсказка моста не должна оставаться"
+        );
+        let grants = std::fs::read_to_string(tmp.join("permissions.json")).unwrap();
+        assert!(
+            !grants.contains("vault.probe"),
+            "выдачи удалённого апплета должны быть сняты: {grants}"
+        );
+
+        // Повторное удаление — понятная ошибка, а не паника и не успех.
+        assert!(applets_uninstall("vault.probe".to_string(), app.state::<AppletsHostState>()).is_err());
+        // Мусорный id отсекается до любых операций с файлами.
+        assert!(applets_uninstall("../../etc".to_string(), app.state::<AppletsHostState>()).is_err());
+
+        crate::clear_env_safe("VAULT_APPLETS_ROOT");
+        drop(_env);
+        std::fs::remove_dir_all(&tmp).ok();
     }
 
     #[test]

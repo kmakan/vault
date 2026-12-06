@@ -12,6 +12,16 @@ export async function listApplets() {
   return invoke('applets_list');
 }
 
+/**
+ * Удаляет установленный апплет: все версии, выдачи прав и подсказку моста.
+ * Квитанции остаются — покупка принадлежит человеку, а не установленной версии.
+ */
+export async function uninstallApplet(id) {
+  const value = String(id || '').trim();
+  if (!value) throw new Error('не указан апплет для удаления');
+  return invoke('applets_uninstall', { id: value });
+}
+
 function bytesToBase64(bytes) {
   // По 0x8000, чтобы не переполнить стек на больших пакетах.
   let binary = '';

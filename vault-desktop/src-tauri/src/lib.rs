@@ -2745,6 +2745,7 @@ fn applet_guarded_ipc() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
             applet_receipts_store::applet_receipts_add,
             applet_receipts_store::applet_receipts_has,
             applets_host::applets_install,
+            applets_host::applets_uninstall,
             applets_host::applets_meta_of_zip,
             applets_host::applets_export_zip,
             applets_host::applet_open,

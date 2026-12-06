@@ -54,6 +54,11 @@
             <button v-if="pendingLabels(a)" class="ghost-btn" @click="grantAll(a)" title="Выдать запрошенные права">Разрешить</button>
             <button v-else-if="grantedLabels(a)" class="ghost-btn" @click="revokeAll(a)" title="Снять все права">Снять</button>
             <button class="ghost-btn" :disabled="!chatId" @click="$emit('send', a)" title="Отправить в текущий чат">В чат</button>
+            <template v-if="pendingDelete === a.id">
+              <button class="ghost-btn danger" @click="uninstall(a)">Удалить?</button>
+              <button class="ghost-btn" @click="pendingDelete = ''">Отмена</button>
+            </template>
+            <button v-else class="ghost-btn danger" @click="pendingDelete = a.id" title="Удалить апплет с этого устройства">Удалить</button>
             <button class="primary" @click="open(a)">Открыть</button>
           </div>
         </li>
@@ -114,7 +119,7 @@
 </template>
 
 <script>
-import { listApplets, installAppletFromFile, openApplet } from '../features/applets.js';
+import { listApplets, installAppletFromFile, openApplet, uninstallApplet } from '../features/applets.js';
 import {
   trustList, trustForget, trustAdd,
   catalogDownload, catalogParse, packageDownload,
@@ -135,6 +140,8 @@ export default {
   data() {
     return {
       applets: [],
+      // id апплета, у которого удаление ждёт подтверждения («Удалить?»).
+      pendingDelete: '',
       trusted: [],
       // Адрес — только подсказка, откуда взять файл. Доверие даёт подпись
       // издателя (вшитый якорь официального каталога или ключ, добавленный
@@ -375,6 +382,28 @@ export default {
         await this.loadTrusted();
       } catch (e) {
         this.error = typeof e === 'string' ? e : (e?.message || 'Не удалось снять доверие');
+      }
+    },
+    // Удаление необратимо: правки апплета и выданные права пропадут, вернуть их
+    // можно только установкой заново (квитанции об оплате сохраняются). Поэтому
+    // подтверждение двухшаговое — кнопка «Удалить» превращается в «Удалить?».
+    // Нативный window.confirm здесь не годится: в WebView на Android диалог
+    // остаётся висеть поверх интерфейса после ответа (проверено на устройстве).
+    async uninstall(a) {
+      this.error = '';
+      this.ok = '';
+      const label = (a && (a.name || a.id)) || 'апплет';
+      this.pendingDelete = '';
+      this.busy = true;
+      try {
+        await uninstallApplet(a.id);
+        this.ok = `Удалено: ${label}`;
+        await this.refresh();
+        await this.loadPermissions();
+      } catch (e) {
+        this.error = String((e && e.message) || e);
+      } finally {
+        this.busy = false;
       }
     },
     async open(a) {
