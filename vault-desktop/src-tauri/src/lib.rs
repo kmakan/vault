@@ -2817,8 +2817,17 @@ pub fn run() {
         // M3.1: протокол applet://<id>/<файл>. Апплет живёт в своём origin и
         // получает файлы только отсюда; мост __vault/send обрабатывается здесь же,
         // в сеть запрос не уходит.
-        .register_uri_scheme_protocol("applet", |ctx, req| {
-            applets_host::handle_uri(ctx.app_handle(), req)
+        // Регистрация АСИНХРОННАЯ, и это не стилистика: синхронный обработчик
+        // Tauri исполняет в главном потоке (на Android — гарантированно), а он
+        // читает файлы апплета и ходит в состояние. Пока обработчик занят,
+        // главный поток не может обслужить IPC: при открытом окне апплета
+        // вставали ВСЕ команды (applets_list, applet_is_paid — вечное «Загружаю…»),
+        // после перезапуска приложения всё оживало. Воспроизведено на эмуляторе.
+        .register_asynchronous_uri_scheme_protocol("applet", |ctx, req, responder| {
+            let app = ctx.app_handle().clone();
+            std::thread::spawn(move || {
+                responder.respond(applets_host::handle_uri(&app, req));
+            });
         })
         .manage(CryptoState::default())
         .manage(EmailState::default())
