@@ -84,7 +84,7 @@ python3 scripts/webview-text.py 9333 --locale zh      # переключить �
 python3 scripts/webview-text.py 9333 "document.body.innerText" > zh.txt
 ```
 
-Результат прогона 06.12.2026 (APK 0.1.307, экран входа):
+Результат прогона 06.12.2026 (APK 0.1.308, экран входа):
 
 | Язык | кириллица | иероглифы | вывод |
 |---|---|---|---|
