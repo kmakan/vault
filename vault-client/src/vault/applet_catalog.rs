@@ -84,7 +84,7 @@ pub fn canonical_entries(entries: &[CatalogEntry]) -> Result<String, String> {
 pub fn catalog_signing_input(entries: &[CatalogEntry]) -> Result<String, String> {
     let canon = canonical_entries(entries)?;
     if canon.len() > MAX_CATALOG_BYTES {
-        return Err("каталог больше допустимого размера".to_string());
+        return Err("catalog.invalid|too_big".to_string());
     }
     Ok(format!("{CATALOG_SIG_DOMAIN}\n{canon}"))
 }
@@ -92,32 +92,32 @@ pub fn catalog_signing_input(entries: &[CatalogEntry]) -> Result<String, String>
 /// Проверка одной записи: без неё подпись каталога означала бы «подписан любой мусор».
 pub fn validate_entry(e: &CatalogEntry) -> Result<(), String> {
     if !is_valid_applet_id(&e.id) {
-        return Err(format!("id «{}»: нужен обратный домен строчными буквами", e.id));
+        return Err(format!("catalog.invalid|id={}", e.id));
     }
     if !is_valid_version(&e.version) {
-        return Err(format!("версия «{}»: ожидается 1.2.3", e.version));
+        return Err(format!("catalog.invalid|version={}", e.version));
     }
     if e.name.trim().is_empty() || e.name.len() > 64 {
-        return Err("название: пустое или длиннее 64 символов".to_string());
+        return Err("catalog.invalid|name".to_string());
     }
     if !e.url.starts_with("https://") {
-        return Err(format!("ссылка «{}»: разрешён только https", e.url));
+        return Err(format!("catalog.invalid|url={}", e.url));
     }
     if e.url.len() > 512 {
-        return Err("ссылка длиннее 512 символов".to_string());
+        return Err("catalog.invalid|url_too_long".to_string());
     }
     if e.sha256.len() != 64 || !e.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("sha256: ожидаются 64 hex-символа".to_string());
+        return Err("catalog.invalid|sha256".to_string());
     }
     if e.sha256 != e.sha256.to_ascii_lowercase() {
-        return Err("sha256: hex должен быть в нижнем регистре".to_string());
+        return Err("catalog.invalid|sha256_case".to_string());
     }
     if e.size == 0 || e.size > super::miniapp::MAX_PACKAGE_BYTES {
-        return Err(format!("размер {} байт вне допустимого", e.size));
+        return Err(format!("catalog.invalid|size={}", e.size));
     }
     if let Some(d) = &e.description {
         if d.chars().count() > 200 {
-            return Err("описание длиннее 200 символов".to_string());
+            return Err("catalog.invalid|description_too_long".to_string());
         }
     }
     // Цена: либо бесплатно, либо в разумных пределах. Тот же предел, что у
@@ -125,7 +125,7 @@ pub fn validate_entry(e: &CatalogEntry) -> Result<(), String> {
     // подтверждает.
     if let Some(price) = e.price {
         if price != 0 && price < 100 {
-            return Err(format!("цена {price} копеек: минимум 1 ₽ (100 копеек)"));
+            return Err(format!("catalog.invalid|price={price}"));
         }
         if price > crate::vault::applet_receipts::MAX_RECEIPT_PRICE_KOPECKS {
             return Err(format!(
@@ -140,7 +140,7 @@ pub fn validate_entry(e: &CatalogEntry) -> Result<(), String> {
 /// Проверяет подпись каталога указанным ключом.
 pub fn verify_catalog_signature(catalog: &Catalog) -> Result<(), String> {
     if catalog.pub_key.len() != 64 || !catalog.pub_key.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("ключ каталога: ожидаются 64 hex-символа".to_string());
+        return Err("catalog.invalid|key".to_string());
     }
     let pub_bytes = hex::decode(&catalog.pub_key).map_err(|e| format!("ключ каталога не декодируется: {e}"))?;
     let arr: [u8; 32] = pub_bytes
@@ -178,12 +178,12 @@ pub enum CatalogTrust {
 /// `UnknownPublisher`, и приложение обязано отказаться от установки.
 pub fn parse_catalog(text: &str, trusted_catalog_keys: &[String]) -> Result<(Catalog, CatalogTrust), String> {
     if text.len() > MAX_CATALOG_BYTES {
-        return Err("файл каталога больше допустимого размера".to_string());
+        return Err("catalog.invalid|file_too_big".to_string());
     }
     let catalog: Catalog =
         serde_json::from_str(text).map_err(|e| format!("каталог не разбирается: {e}"))?;
     if catalog.version != 1 {
-        return Err(format!("неизвестная версия каталога: {}", catalog.version));
+        return Err(format!("catalog.invalid|unknown_version={}", catalog.version));
     }
     if catalog.entries.len() > MAX_CATALOG_ENTRIES {
         return Err(format!(
@@ -197,7 +197,7 @@ pub fn parse_catalog(text: &str, trusted_catalog_keys: &[String]) -> Result<(Cat
     let mut seen = std::collections::HashSet::new();
     for e in &catalog.entries {
         if !seen.insert((e.id.clone(), e.version.clone())) {
-            return Err(format!("запись {} {} встречается дважды", e.id, e.version));
+            return Err(format!("catalog.invalid|duplicate={} {}", e.id, e.version));
         }
     }
     verify_catalog_signature(&catalog)?;

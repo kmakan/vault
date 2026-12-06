@@ -20,7 +20,9 @@ const { t } = useI18n();
 /** Код → текст. Обычный текст проходит без изменений. */
 function humanize(msg) {
   const raw = String(msg == null ? '' : msg);
-  if (isErrorCode(raw)) return errorText(raw, t);
+  // Код может прийти с деталью (`applet.invalid_package|entry=...`): переводим
+  // код, деталь уходит в консоль.
+  if (isErrorCode(raw) || isErrorCode(raw.split('|')[0])) return errorText(raw, t);
   return raw;
 }
 

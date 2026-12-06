@@ -2363,7 +2363,7 @@ fn android_media_store_save(file_name: &str, json: &str) -> Result<(), String> {
                 .l()
                 .map_err(|e| format!("insert: {e}"))?;
             if inserted.is_null() {
-                return Err("insert: пустой Uri".into());
+                return Err("file.save_failed|insert: пустой Uri".into());
             }
             let stream = env
                 .call_method(
@@ -2393,7 +2393,7 @@ fn android_media_store_save(file_name: &str, json: &str) -> Result<(), String> {
     });
     match result {
         Ok(ok) => ok,
-        Err(_) => Err("MediaStore save: паника в JNI-мосте".into()),
+        Err(_) => Err("file.save_failed|MediaStore save: паника в JNI-мосте".into()),
     }
 }
 

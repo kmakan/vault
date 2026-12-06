@@ -466,14 +466,14 @@ pub fn applets_install(
         let actual = applets::sha256_hex(&bytes);
         if !actual.eq_ignore_ascii_case(expected) {
             return Err(format!(
-                "отпечаток архива не совпадает с каталогом: ожидался {expected}, получен {actual}"
+                "applet.invalid_package|отпечаток архива не совпадает с каталогом: ожидался {expected}, получен {actual}"
             ));
         }
     }
     if let Some(expected) = expected_size.filter(|s| *s > 0) {
         if bytes.len() as u64 != expected {
             return Err(format!(
-                "размер архива не совпадает с каталогом: ожидался {expected}, получен {}",
+                "applet.invalid_package|размер архива не совпадает с каталогом: ожидался {expected}, получен {}",
                 bytes.len()
             ));
         }
@@ -485,7 +485,7 @@ pub fn applets_install(
         let pkg = applets::read_package(&bytes)?;
         if pkg.manifest.price != expected {
             return Err(format!(
-                "цена в пакете ({}) не совпадает с каталогом ({expected})",
+                "applet.invalid_package|цена в пакете ({}) не совпадает с каталогом ({expected})",
                 pkg.manifest.price
             ));
         }
@@ -512,7 +512,7 @@ pub fn applets_export_zip(id: String, version: String) -> Result<String, String>
     let base = root()?;
     let dir = applets::applet_dir(&base, &id, &version);
     if !dir.is_dir() {
-        return Err(format!("апплет {id} {version} не установлен"));
+        return Err(format!("applet.not_installed|апплет {id} {version} не установлен"));
     }
     let bytes = applets::pack_dir(&dir)?;
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
@@ -585,7 +585,7 @@ fn entry_of(base: &std::path::Path, id: &str, version: &str) -> Result<String, S
     let manifest: applets::Manifest =
         serde_json::from_slice(&raw).map_err(|e| format!("манифест «{id}» не разбирается: {e}"))?;
     if manifest.entry.trim().is_empty() {
-        return Err(format!("манифест «{id}»: пустой entry"));
+        return Err(format!("applet.invalid_package|манифест «{id}»: пустой entry"));
     }
     Ok(manifest.entry)
 }
@@ -831,7 +831,7 @@ pub fn applet_deliver(
 pub fn set_ui_locale(locale: String, state: tauri::State<'_, AppletsHostState>) -> Result<(), String> {
     let lang = locale.trim().to_ascii_lowercase();
     if !applets::is_known_locale(&lang) {
-        return Err(format!("неизвестная локаль «{locale}»"));
+        return Err(format!("applet.bad_locale|неизвестная локаль «{locale}»"));
     }
     if let Ok(mut current) = state.ui_locale.lock() {
         *current = lang;
@@ -874,7 +874,7 @@ pub fn applets_uninstall(
     let base = root()?;
     let dir = base.join(&id);
     if !dir.is_dir() {
-        return Err(format!("апплет «{id}» не установлен"));
+        return Err(format!("applet.not_installed|апплет «{id}» не установлен"));
     }
     let canon_root = base
         .canonicalize()
@@ -883,7 +883,7 @@ pub fn applets_uninstall(
         .canonicalize()
         .map_err(|e| format!("не определить каталог апплета «{id}»: {e}"))?;
     if canon == canon_root || !canon.starts_with(&canon_root) {
-        return Err(format!("путь апплета «{id}» вне каталога апплетов"));
+        return Err(format!("applet.not_installed|путь апплета «{id}» вне каталога апплетов"));
     }
 
     // Сначала гасим сервер и привязку (иначе удалённый апплет продолжит

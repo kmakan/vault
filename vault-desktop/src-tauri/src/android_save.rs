@@ -136,7 +136,7 @@ fn insert_into_mediastore(
     let sdk = sdk_int(env)?;
     if sdk < MIN_SDK_MEDIASTORE {
         return Err(format!(
-            "MediaStore.Downloads недоступен на API {sdk} (< {MIN_SDK_MEDIASTORE})"
+            "file.save_failed|MediaStore.Downloads недоступен на API {sdk} (< {MIN_SDK_MEDIASTORE})"
         ));
     }
 
@@ -193,7 +193,7 @@ fn insert_into_mediastore(
         .l()
         .map_err(|e| format!("insert result cast: {e}"))?;
     if inserted.is_null() {
-        return Err("MediaStore insert вернул null (нет доступа к Downloads)".to_string());
+        return Err("file.save_failed|MediaStore insert вернул null (нет доступа к Downloads)".to_string());
     }
 
     let stream = env
@@ -207,7 +207,7 @@ fn insert_into_mediastore(
         .l()
         .map_err(|e| format!("OutputStream cast: {e}"))?;
     if stream.is_null() {
-        return Err("openOutputStream вернул null".to_string());
+        return Err("file.save_failed|openOutputStream вернул null".to_string());
     }
 
     let jbytes = env

@@ -36,7 +36,7 @@ fn load_at(base: &Path) -> Result<Grants, String> {
             Grants::parse(&text)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Grants::default()),
-        Err(e) => Err(format!("не прочитать файл прав: {e}")),
+        Err(e) => Err(format!("applet.store_unreadable|не прочитать файл прав: {e}")),
     }
 }
 
@@ -124,7 +124,7 @@ fn grant_at(base: &Path, id: &str, perms: &[String]) -> Result<PermissionStatus,
     for perm in &wanted {
         if !requested.contains(perm) {
             return Err(format!(
-                "апплет «{id}» не заявлял право «{}» — выдать его нельзя",
+                "applet.store_unreadable|апплет «{id}» не заявлял право «{}» — выдать его нельзя",
                 perm.as_str()
             ));
         }

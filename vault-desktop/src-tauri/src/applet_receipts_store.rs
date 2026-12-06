@@ -46,7 +46,7 @@ pub fn load_at(base: &Path, applet_id: &str) -> Result<Vec<Receipt>, String> {
             Ok(parsed)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(format!("не прочитать квитанции: {e}")),
+        Err(e) => Err(format!("applet.store_unreadable|не прочитать квитанции: {e}")),
     }
 }
 
@@ -77,7 +77,7 @@ pub fn add_at(base: &Path, applet_id: &str, json: &str) -> Result<Vec<Receipt>, 
     let receipt = parse_receipt(json)?;
     if receipt.applet_id != applet_id {
         return Err(format!(
-            "квитанция выписана на «{}», а не на «{applet_id}»",
+            "applet.store_unreadable|квитанция выписана на «{}», а не на «{applet_id}»",
             receipt.applet_id
         ));
     }

@@ -917,4 +917,16 @@ export default {
   keys_peer_keys: 'Peer keys ({n})',
   keys_no_peer_keys: 'No peer keys stored yet.',
   keys_copy_key: 'Copy key',
+
+  err_escrow_word_count: 'Recovery key: 12 words are required (got {count}).',
+  err_escrow_checksum: 'The words do not match the checksum — check the order and spelling.',
+  err_applet_invalid_package: 'The mini-app package failed verification.',
+  err_receipt_invalid: 'The payment receipt is invalid.',
+  err_catalog_invalid: 'The catalog file is invalid.',
+
+  err_applet_not_installed: 'The mini-app is not installed.',
+  err_applet_bad_locale: 'Unknown interface language.',
+  err_applet_store_unreadable: 'Could not read the mini-app storage.',
+  err_file_save_failed: 'Could not save the file.',
+  err_sos_failed: 'The SOS message was not sent.',
 }

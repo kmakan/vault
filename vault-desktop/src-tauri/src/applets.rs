@@ -75,12 +75,12 @@ pub fn validate_price(price: u64) -> Result<(), String> {
     }
     if price < 100 {
         return Err(format!(
-            "цена {price} копеек: минимальная платная цена — 1 ₽ (100 копеек)"
+            "applet.invalid_package|цена {price} копеек: минимальная платная цена — 1 ₽ (100 копеек)"
         ));
     }
     if price > MAX_APPLET_PRICE_KOPECKS {
         return Err(format!(
-            "цена {price} копеек больше предела {MAX_APPLET_PRICE_KOPECKS} — проверьте единицы (ожидаются копейки)"
+            "applet.invalid_package|цена {price} копеек больше предела {MAX_APPLET_PRICE_KOPECKS} — проверьте единицы (ожидаются копейки)"
         ));
     }
     Ok(())
@@ -101,21 +101,21 @@ pub fn is_known_locale(lang: &str) -> bool {
 
 pub fn validate_id(id: &str) -> Result<(), String> {
     if id.len() < 3 || id.len() > 64 {
-        return Err(format!("id «{id}»: длина должна быть 3–64 символа"));
+        return Err(format!("applet.invalid_package|id «{id}»: длина должна быть 3–64 символа"));
     }
     if !id.contains('.') {
-        return Err(format!("id «{id}»: нужен обратный домен, например vault.polls"));
+        return Err(format!("applet.invalid_package|id «{id}»: нужен обратный домен, например vault.polls"));
     }
     if !id
         .bytes()
         .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
     {
         return Err(format!(
-            "id «{id}»: допустимы только строчные латинские буквы, цифры, точка и дефис"
+            "applet.invalid_package|id «{id}»: допустимы только строчные латинские буквы, цифры, точка и дефис"
         ));
     }
     if id.starts_with('.') || id.ends_with('.') || id.contains("..") {
-        return Err(format!("id «{id}»: точки не могут стоять в начале, конце или идти подряд"));
+        return Err(format!("applet.invalid_package|id «{id}»: точки не могут стоять в начале, конце или идти подряд"));
     }
     Ok(())
 }
@@ -124,11 +124,11 @@ pub fn validate_id(id: &str) -> Result<(), String> {
 pub fn validate_version(version: &str) -> Result<(), String> {
     let parts: Vec<&str> = version.split('.').collect();
     if parts.len() != 3 {
-        return Err(format!("version «{version}»: ожидается формат 1.2.3"));
+        return Err(format!("applet.invalid_package|version «{version}»: ожидается формат 1.2.3"));
     }
     for p in parts {
         if p.is_empty() || p.len() > 6 || !p.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(format!("version «{version}»: каждая часть должна быть числом"));
+            return Err(format!("applet.invalid_package|version «{version}»: каждая часть должна быть числом"));
         }
     }
     Ok(())
@@ -137,15 +137,15 @@ pub fn validate_version(version: &str) -> Result<(), String> {
 /// Нормализует путь внутри архива. Возвращает относительный путь либо ошибку.
 fn safe_rel_path(raw: &str) -> Result<String, String> {
     if raw.is_empty() {
-        return Err("пустой путь в архиве".to_string());
+        return Err("applet.invalid_package|пустой путь в архиве".to_string());
     }
     // Windows-разделители и NUL — сразу отказ: они ломают нормализацию.
     if raw.contains('\\') || raw.contains('\0') {
-        return Err(format!("недопустимый путь в архиве: «{raw}»"));
+        return Err(format!("applet.invalid_package|недопустимый путь в архиве: «{raw}»"));
     }
     let path = Path::new(raw);
     if path.is_absolute() {
-        return Err(format!("абсолютный путь в архиве: «{raw}»"));
+        return Err(format!("applet.invalid_package|абсолютный путь в архиве: «{raw}»"));
     }
     let mut depth = 0i32;
     for comp in path.components() {
@@ -155,16 +155,16 @@ fn safe_rel_path(raw: &str) -> Result<String, String> {
             Component::ParentDir => {
                 depth -= 1;
                 if depth < 0 {
-                    return Err(format!("выход за пределы пакета (..): «{raw}»"));
+                    return Err(format!("applet.invalid_package|выход за пределы пакета (..): «{raw}»"));
                 }
             }
             Component::RootDir | Component::Prefix(_) => {
-                return Err(format!("абсолютный путь в архиве: «{raw}»"))
+                return Err(format!("applet.invalid_package|абсолютный путь в архиве: «{raw}»"))
             }
         }
     }
     if depth == 0 && !raw.ends_with('/') {
-        return Err(format!("пустой путь после нормализации: «{raw}»"));
+        return Err(format!("applet.invalid_package|пустой путь после нормализации: «{raw}»"));
     }
     Ok(raw.trim_end_matches('/').to_string())
 }
@@ -189,7 +189,7 @@ pub struct Package {
 pub fn read_package(zip_bytes: &[u8]) -> Result<Package, String> {
     if zip_bytes.len() > MAX_ZIP_BYTES {
         return Err(format!(
-            "пакет больше {} МиБ (сейчас {} КиБ)",
+            "applet.invalid_package|пакет больше {} МиБ (сейчас {} КиБ)",
             MAX_ZIP_BYTES / (1024 * 1024),
             zip_bytes.len() / 1024
         ));
@@ -198,7 +198,7 @@ pub fn read_package(zip_bytes: &[u8]) -> Result<Package, String> {
         .map_err(|e| format!("не читается как ZIP: {e}"))?;
     if archive.len() > MAX_FILES {
         return Err(format!(
-            "слишком много файлов в пакете: {} (максимум {MAX_FILES})",
+            "applet.invalid_package|слишком много файлов в пакете: {} (максимум {MAX_FILES})",
             archive.len()
         ));
     }
@@ -221,21 +221,21 @@ pub fn read_package(zip_bytes: &[u8]) -> Result<Package, String> {
         if let Some(mode) = entry.unix_mode() {
             let kind = mode & 0o170000;
             if kind != 0 && kind != 0o100000 {
-                return Err(format!("в пакете есть не обычный файл: «{raw_name}»"));
+                return Err(format!("applet.invalid_package|в пакете есть не обычный файл: «{raw_name}»"));
             }
         }
         let name = safe_rel_path(&raw_name)?;
         if !ext_allowed(&name) {
             return Err(format!(
-                "файл «{name}»: расширение не разрешено (разрешены: {})",
+                "applet.invalid_package|файл «{name}»: расширение не разрешено (разрешены: {})",
                 ALLOWED_EXT.join(", ")
             ));
         }
         if !seen.insert(name.clone()) {
-            return Err(format!("файл «{name}» встречается в архиве дважды"));
+            return Err(format!("applet.invalid_package|файл «{name}» встречается в архиве дважды"));
         }
         if entry.size() > MAX_UNPACKED_BYTES {
-            return Err(format!("файл «{name}» больше допустимого"));
+            return Err(format!("applet.invalid_package|файл «{name}» больше допустимого"));
         }
         let mut buf = Vec::with_capacity(entry.size() as usize);
         entry
@@ -244,7 +244,7 @@ pub fn read_package(zip_bytes: &[u8]) -> Result<Package, String> {
         total_bytes += buf.len() as u64;
         if total_bytes > MAX_UNPACKED_BYTES {
             return Err(format!(
-                "распакованный пакет больше {} МиБ",
+                "applet.invalid_package|распакованный пакет больше {} МиБ",
                 MAX_UNPACKED_BYTES / (1024 * 1024)
             ));
         }
@@ -262,7 +262,7 @@ pub fn read_package(zip_bytes: &[u8]) -> Result<Package, String> {
     validate_version(&manifest.version)?;
     validate_price(manifest.price).map_err(|e| format!("manifest.json: {e}"))?;
     if manifest.name.trim().is_empty() || manifest.name.len() > 64 {
-        return Err("manifest.name: пустое или длиннее 64 символов".to_string());
+        return Err("applet.invalid_package|manifest.name: пустое или длиннее 64 символов".to_string());
     }
     // Локализованные имена: только известные локали и разумная длина. Ключ
     // попадает в интерфейс, поэтому «ru-RU» или «../../x» здесь не пройдут, а
@@ -270,17 +270,17 @@ pub fn read_package(zip_bytes: &[u8]) -> Result<Package, String> {
     for (lang, value) in &manifest.names {
         if !is_known_locale(lang) {
             return Err(format!(
-                "manifest.names: неизвестная локаль «{lang}» (допустимы ru, en, zh)"
+                "applet.invalid_package|manifest.names: неизвестная локаль «{lang}» (допустимы ru, en, zh)"
             ));
         }
         let trimmed = value.trim();
         if trimmed.is_empty() || value.len() > 64 {
-            return Err(format!("manifest.names.{lang}: пустое или длиннее 64 символов"));
+            return Err(format!("applet.invalid_package|manifest.names.{lang}: пустое или длиннее 64 символов"));
         }
     }
     let entry = safe_rel_path(&manifest.entry)?;
     if !files.iter().any(|(n, _)| n == &entry) {
-        return Err(format!("точка входа «{entry}» отсутствует в пакете"));
+        return Err(format!("applet.invalid_package|точка входа «{entry}» отсутствует в пакете"));
     }
 
     Ok(Package {
@@ -314,7 +314,7 @@ pub fn install(zip_bytes: &[u8], root: &Path) -> Result<Manifest, String> {
     let target = applet_dir(root, &pkg.manifest.id, &pkg.manifest.version);
     if target.exists() {
         return Err(format!(
-            "версия {} уже установлена",
+            "applet.invalid_package|версия {} уже установлена",
             pkg.manifest.version
         ));
     }
@@ -362,10 +362,10 @@ pub fn pack_dir(dir: &Path) -> Result<Vec<u8>, String> {
                 count += 1;
                 total += data.len() as u64;
                 if count > MAX_FILES {
-                    return Err(format!("в пакете больше {MAX_FILES} файлов"));
+                    return Err(format!("applet.invalid_package|в пакете больше {MAX_FILES} файлов"));
                 }
                 if total > MAX_UNPACKED_BYTES {
-                    return Err("распакованный пакет больше допустимого".to_string());
+                    return Err("applet.invalid_package|распакованный пакет больше допустимого".to_string());
                 }
                 w.start_file(&rel, opts)
                     .map_err(|e| format!("не собрать архив: {e}"))?;
@@ -378,7 +378,7 @@ pub fn pack_dir(dir: &Path) -> Result<Vec<u8>, String> {
     }
     if buf.len() > MAX_ZIP_BYTES {
         return Err(format!(
-            "собранный пакет больше {} МиБ",
+            "applet.invalid_package|собранный пакет больше {} МиБ",
             MAX_ZIP_BYTES / (1024 * 1024)
         ));
     }

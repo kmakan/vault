@@ -46,6 +46,8 @@ function check(name, cond, detail) {
 // Переводчик из «локали»: ключ → текст с подстановкой.
 const DICT = {
   err_applet_no_file: 'Файл не выбран',
+  err_applet_invalid_package: 'Пакет не прошёл проверку',
+  err_escrow_word_count: 'Нужно 12 слов, введено {count}',
   err_applet_too_big: 'Пакет больше {kb} КиБ',
   err_applet_catalog_unavailable: 'Каталог недоступен: HTTP {status}',
 };
@@ -74,6 +76,29 @@ check('пустое значение не превращается в мусор
 check('fail сохраняет код в message', mod.fail('applet.no_file').message === 'applet.no_file');
 check('fail сохраняет данные подстановки', mod.fail('applet.too_big', { kb: 1 }).params.kb === 1);
 check('код распознаётся как код', mod.isErrorCode('applet.no_file') && !mod.isErrorCode('Файл не выбран'));
+
+// Ядро (Rust) отдаёт `код|деталь`: переводится код, деталь уходит в консоль.
+{
+  const logged = [];
+  const origWarn = console.warn;
+  console.warn = (m) => logged.push(String(m));
+  check(
+    'код с деталью переводится по коду',
+    mod.errorText('applet.invalid_package|entry=../x.js', t) === 'Пакет не прошёл проверку',
+    mod.errorText('applet.invalid_package|entry=../x.js', t)
+  );
+  check('деталь уходит в лог, а не в интерфейс', logged.some((m) => m.includes('entry=../x.js')), logged);
+  // Деталь вида `count=7` подставляется в текст, если ключ этого ждёт.
+  check(
+    'число из детали подставляется',
+    mod.errorText('escrow.word_count|count=7', t) === 'Нужно 12 слов, введено 7',
+    mod.errorText('escrow.word_count|count=7', t)
+  );
+  // Русский текст ядра без кода в интерфейс не попадает как «перевод»:
+  // он остаётся текстом, но это уже ошибка ядра — её ловит rust-errors-gate.
+  check('обычный текст проходит как есть', mod.errorText('соединение закрыто', t) === 'соединение закрыто');
+  console.warn = origWarn;
+}
 
 console.log(`\n=== errors-smoke: ${passed} passed, ${failed} failed ===`);
 process.exit(failed ? 1 : 0);

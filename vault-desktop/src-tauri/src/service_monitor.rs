@@ -1172,18 +1172,18 @@ pub fn send_sos_mails(recipients: &[String], text: &str) -> Result<(), String> {
             Ok(Some(k)) => k.private_key,
             Ok(None) => {
                 return Err(
-                    "SOS не отправлен: нет моей пары ключей (аккаунт не восстановлен на этом устройстве)"
+                    "sos.failed|SOS не отправлен: нет моей пары ключей (аккаунт не восстановлен на этом устройстве)"
                         .into(),
                 )
             }
-            Err(e) => return Err(format!("SOS не отправлен: не удалось прочитать мою пару ключей: {e}")),
+            Err(e) => return Err(format!("sos.failed|SOS не отправлен: не удалось прочитать мою пару ключей: {e}")),
         };
         let peers = crate::key_store::load_peer_keys().unwrap_or_default();
         let Some(creds) = crate::credential_store::load_credentials().ok().flatten() else {
-            return Err("SOS не отправлен: нет сохранённых почтовых кредов".into());
+            return Err("sos.failed|SOS не отправлен: нет сохранённых почтовых кредов".into());
         };
         if recipients.is_empty() {
-            return Err("SOS не отправлен: список получателей пуст".into());
+            return Err("sos.failed|SOS не отправлен: список получателей пуст".into());
         }
         let mut client = EmailClient::new(EmailConfig {
             email: creds.email.clone(),
@@ -1223,7 +1223,7 @@ pub fn send_sos_mails(recipients: &[String], text: &str) -> Result<(), String> {
         }
         if sent == 0 {
             return Err(format!(
-                "SOS не дошёл ни до одного получателя из {} ({}): {}",
+                "sos.failed|SOS не дошёл ни до одного получателя из {} ({}): {}",
                 recipients.len(),
                 failures.len(),
                 failures.join("; ")

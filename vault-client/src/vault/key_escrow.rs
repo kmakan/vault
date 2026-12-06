@@ -98,7 +98,7 @@ pub fn validate_mnemonic(mnemonic: &str) -> Result<(), String> {
         .map(|w| w.to_lowercase())
         .collect();
     if words.len() != 12 {
-        return Err(format!("Ожидается 12 слов, введено {}", words.len()));
+        return Err(format!("escrow.word_count|count={}", words.len()));
     }
     let mut bits: Vec<bool> = Vec::with_capacity(132);
     for w in &words {
@@ -121,7 +121,7 @@ pub fn validate_mnemonic(mnemonic: &str) -> Result<(), String> {
     for (i, bit) in bits[128..].iter().enumerate() {
         let expect = (hash[i / 8] >> (7 - (i % 8))) & 1 == 1;
         if *bit != expect {
-            return Err("Контрольная сумма не совпала — проверьте слова".into());
+            return Err("escrow.checksum".into());
         }
     }
     Ok(())

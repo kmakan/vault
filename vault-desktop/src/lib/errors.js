@@ -29,9 +29,24 @@ export function isErrorCode(value) {
 export function errorText(e, t) {
   const raw = typeof e === 'string' ? e : (e && e.message) || '';
   if (!raw) return '';
-  if (isErrorCode(raw) && typeof t === 'function') {
-    const key = errorKey(raw);
-    const text = t(key, (e && e.params) || undefined);
+  // Ядро (Rust) отдаёт `код|деталь`: код переводится, деталь нужна разработчику
+  // в консоли — пользователю она ничего не объясняет и на русском выглядела бы
+  // как обрывок чужой фразы.
+  const bar = raw.indexOf('|');
+  const code = bar >= 0 ? raw.slice(0, bar) : raw;
+  if (bar >= 0) {
+    const detail = raw.slice(bar + 1);
+    if (typeof console !== 'undefined' && console.warn) console.warn(`[core] ${code}: ${detail}`);
+  }
+  if (isErrorCode(code) && typeof t === 'function') {
+    const key = errorKey(code);
+    const params = (e && e.params) || {};
+    // Деталь вида `count=7` подставляется в текст, если ключ этого ждёт.
+    for (const pair of (bar >= 0 ? raw.slice(bar + 1).split(' ') : [])) {
+      const [k, v] = pair.split('=');
+      if (k && v && !(k in params)) params[k] = v;
+    }
+    const text = t(key, params);
     if (text && text !== key) return text;
     // Перевода нет: код заметнее пустого экрана и виден на приёмке.
     return raw;

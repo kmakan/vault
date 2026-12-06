@@ -919,4 +919,16 @@ export default {
   keys_peer_keys: 'Ключи собеседников ({n})',
   keys_no_peer_keys: 'Ключи собеседников пока не сохранены.',
   keys_copy_key: 'Скопировать ключ',
+
+  err_escrow_word_count: 'Ключ восстановления: нужно 12 слов (введено {count}).',
+  err_escrow_checksum: 'Слова не совпадают по контрольной сумме — проверьте порядок и написание.',
+  err_applet_invalid_package: 'Пакет мини-приложения не прошёл проверку.',
+  err_receipt_invalid: 'Квитанция об оплате некорректна.',
+  err_catalog_invalid: 'Файл каталога некорректен.',
+
+  err_applet_not_installed: 'Мини-приложение не установлено.',
+  err_applet_bad_locale: 'Неизвестный язык интерфейса.',
+  err_applet_store_unreadable: 'Не удалось прочитать хранилище мини-приложений.',
+  err_file_save_failed: 'Не удалось сохранить файл.',
+  err_sos_failed: 'SOS-сообщение не отправлено.',
 }

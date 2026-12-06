@@ -91,19 +91,19 @@ pub fn validate_meta(meta: &MiniAppMeta) -> Result<(), String> {
         ));
     }
     if meta.name.trim().is_empty() || meta.name.len() > 64 {
-        return Err("название: пустое или длиннее 64 символов".to_string());
+        return Err("applet.invalid_package|name".to_string());
     }
     if !is_valid_version(&meta.version) {
-        return Err(format!("версия «{}»: ожидается 1.2.3", meta.version));
+        return Err(format!("applet.invalid_package|version={}", meta.version));
     }
     if meta.entry.trim().is_empty() || meta.entry.contains("..") || meta.entry.starts_with('/') {
-        return Err(format!("точка входа «{}» недопустима", meta.entry));
+        return Err(format!("applet.invalid_package|entry={}", meta.entry));
     }
     if meta.sha256.len() != 64 || !meta.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("sha256: ожидаются 64 hex-символа".to_string());
+        return Err("applet.invalid_package|sha256".to_string());
     }
     if meta.sha256 != meta.sha256.to_ascii_lowercase() {
-        return Err("sha256: hex должен быть в нижнем регистре".to_string());
+        return Err("applet.invalid_package|sha256_case".to_string());
     }
     if meta.size == 0 || meta.size > MAX_PACKAGE_BYTES {
         return Err(format!(
@@ -149,7 +149,7 @@ pub fn parse_state(text: &str) -> Result<MiniAppState, String> {
     let st: MiniAppState =
         serde_json::from_str(text).map_err(|e| format!("состояние не разбирается: {e}"))?;
     if !is_valid_applet_id(&st.applet_id) {
-        return Err(format!("состояние: id «{}» недопустим", st.applet_id));
+        return Err(format!("applet.invalid_package|state_id={}", st.applet_id));
     }
     Ok(st)
 }
@@ -157,7 +157,7 @@ pub fn parse_state(text: &str) -> Result<MiniAppState, String> {
 /// Собирает текст конверта состояния (с проверкой размера).
 pub fn build_state(st: &MiniAppState) -> Result<String, String> {
     if !is_valid_applet_id(&st.applet_id) {
-        return Err(format!("состояние: id «{}» недопустим", st.applet_id));
+        return Err(format!("applet.invalid_package|state_id={}", st.applet_id));
     }
     let text = serde_json::to_string(st).map_err(|e| format!("не собрать состояние: {e}"))?;
     if text.len() > MAX_STATE_BYTES {
@@ -286,7 +286,7 @@ pub fn build_package_signed(
 ) -> Result<String, String> {
     validate_meta(meta)?;
     if name.trim().is_empty() || name.len() > 128 {
-        return Err("имя файла: пустое или длиннее 128 символов".to_string());
+        return Err("applet.invalid_package|file_name".to_string());
     }
     // Подпись проверяем сразу: отправитель не должен собрать конверт, который
     // получатель обязан отклонить.
@@ -329,10 +329,10 @@ pub fn build_package_signed(
         }
         let actual = sha256_hex(&bytes);
         if actual != meta.sha256 {
-            return Err("отпечаток не совпадает с содержимым архива".to_string());
+            return Err("applet.invalid_package|archive_fingerprint".to_string());
         }
     } else if !payload.is_deferred() {
-        return Err("нет ни данных, ни ссылки на data-письмо".to_string());
+        return Err("applet.invalid_package|no_payload".to_string());
     }
     Ok(text)
 }
@@ -340,7 +340,7 @@ pub fn build_package_signed(
 /// Разбирает тело конверта `miniapp` и проверяет его так же строго.
 pub fn parse_package(text: &str) -> Result<PackagePayload, String> {
     if text.len() > MAX_PAYLOAD_B64 {
-        return Err("тело конверта апплета слишком большое".to_string());
+        return Err("applet.invalid_package|envelope_too_big".to_string());
     }
     let payload: PackagePayload =
         serde_json::from_str(text).map_err(|e| format!("пакет не разбирается: {e}"))?;
@@ -352,10 +352,10 @@ pub fn parse_package(text: &str) -> Result<PackagePayload, String> {
     }
     validate_meta(&payload.meta)?;
     if payload.size != payload.meta.size {
-        return Err("размер в теле не совпадает с метаданными".to_string());
+        return Err("applet.invalid_package|size_mismatch".to_string());
     }
     if payload.name.trim().is_empty() || payload.name.contains('/') || payload.name.contains('\\') {
-        return Err("имя файла недопустимо".to_string());
+        return Err("applet.invalid_package|file_name".to_string());
     }
     // Подпись: либо её нет, либо она сходится. Одна половина без другой —
     // это повреждённый или подделанный конверт, а не «почти подписано».
@@ -368,8 +368,8 @@ pub fn parse_package(text: &str) -> Result<PackagePayload, String> {
             &payload.meta.sha256,
         )?,
         (None, None) => {}
-        (Some(_), None) => return Err("есть подпись, но нет ключа автора".to_string()),
-        (None, Some(_)) => return Err("есть ключ автора, но нет подписи".to_string()),
+        (Some(_), None) => return Err("applet.invalid_package|signature_without_key".to_string()),
+        (None, Some(_)) => return Err("applet.invalid_package|key_without_signature".to_string()),
     }
     match (&payload.data, &payload.dod) {
         (Some(b64), _) => {
@@ -377,14 +377,14 @@ pub fn parse_package(text: &str) -> Result<PackagePayload, String> {
                 .decode(b64.as_bytes())
                 .map_err(|e| format!("данные пакета не декодируются: {e}"))?;
             if bytes.len() as u64 != payload.meta.size {
-                return Err("размер данных не совпадает с заявленным".to_string());
+                return Err("applet.invalid_package|size_mismatch".to_string());
             }
             if sha256_hex(&bytes) != payload.meta.sha256 {
-                return Err("отпечаток данных не совпадает с заявленным".to_string());
+                return Err("applet.invalid_package|fingerprint_mismatch".to_string());
             }
         }
         (None, Some(mid)) if !mid.is_empty() => {}
-        _ => return Err("пакет пуст: нет ни данных, ни ссылки на data-письмо".to_string()),
+        _ => return Err("applet.invalid_package|empty".to_string()),
     }
     Ok(payload)
 }
@@ -432,7 +432,7 @@ pub fn verify_signature(
     sha256: &str,
 ) -> Result<(), String> {
     if pub_hex.len() != 64 || !pub_hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("открытый ключ подписи: ожидаются 64 hex-символа".to_string());
+        return Err("applet.invalid_package|signer_key".to_string());
     }
     let pub_bytes = hex::decode(pub_hex).map_err(|e| format!("ключ подписи не декодируется: {e}"))?;
     let arr: [u8; 32] = pub_bytes

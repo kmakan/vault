@@ -68,7 +68,7 @@ fn load_raw() -> Result<Vec<TrustEntry>> {
             Ok(list)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(anyhow::anyhow!("не прочитать файл доверия: {e}")),
+        Err(e) => Err(anyhow::anyhow!("applet.store_unreadable|не прочитать файл доверия: {e}")),
     }
 }
 

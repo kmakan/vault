@@ -63,10 +63,10 @@ impl Receipt {
     /// Проверка полей без подписи: дешёвые отказы до криптографии.
     pub fn validate_fields(&self) -> Result<(), String> {
         if !is_valid_applet_id(&self.applet_id) {
-            return Err(format!("квитанция: некорректный id апплета «{}»", self.applet_id));
+            return Err(format!("receipt.invalid|applet_id={}", self.applet_id));
         }
         if self.major == 0 || self.major > 9999 {
-            return Err(format!("квитанция: неправдоподобная мажорная версия {}", self.major));
+            return Err(format!("receipt.invalid|major={}", self.major));
         }
         let pid = self.payment_id.trim();
         if pid.len() < 6 || pid.len() > MAX_PAYMENT_ID {
@@ -79,10 +79,10 @@ impl Receipt {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
         {
-            return Err("квитанция: в идентификаторе платежа недопустимые символы".to_string());
+            return Err("receipt.invalid|payment_id".to_string());
         }
         if self.buyer_pubkey.len() != 64 || !self.buyer_pubkey.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("квитанция: ключ покупателя — 64 hex-символа".to_string());
+            return Err("receipt.invalid|buyer_key".to_string());
         }
         Ok(())
     }
@@ -91,7 +91,7 @@ impl Receipt {
 /// Мажорная версия из строки `1.2.3`. Нужна, чтобы связать пакет с покупкой.
 pub fn major_of(version: &str) -> Result<u32, String> {
     if !is_valid_version(version) {
-        return Err(format!("версия «{version}» не в формате 1.2.3"));
+        return Err(format!("receipt.invalid|version={version}"));
     }
     version
         .split('.')
@@ -118,7 +118,7 @@ pub fn verify_receipt(receipt: &Receipt, publisher_pubkey_hex: &str) -> Result<(
     if publisher_pubkey_hex.len() != 64
         || !publisher_pubkey_hex.bytes().all(|b| b.is_ascii_hexdigit())
     {
-        return Err("ключ издателя: ожидаются 64 hex-символа".to_string());
+        return Err("receipt.invalid|publisher_key".to_string());
     }
     let pub_bytes =
         hex::decode(publisher_pubkey_hex).map_err(|e| format!("ключ издателя не декодируется: {e}"))?;
@@ -162,7 +162,7 @@ pub fn receipt_covers(receipt: &Receipt, applet_id: &str, version: &str, buyer_p
         ));
     }
     if !receipt.buyer_pubkey.eq_ignore_ascii_case(buyer_pubkey) {
-        return Err("квитанция выписана на другой ключ покупателя".to_string());
+        return Err("receipt.invalid|wrong_buyer".to_string());
     }
     Ok(())
 }

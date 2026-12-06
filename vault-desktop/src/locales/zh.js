@@ -911,4 +911,16 @@ export default {
   keys_peer_keys: '联系人密钥（{n}）',
   keys_no_peer_keys: '尚未保存联系人密钥。',
   keys_copy_key: '复制密钥',
+
+  err_escrow_word_count: '恢复密钥需要 12 个单词（已输入 {count} 个）。',
+  err_escrow_checksum: '单词与校验和不匹配——请检查顺序和拼写。',
+  err_applet_invalid_package: '小程序包未通过校验。',
+  err_receipt_invalid: '支付凭据无效。',
+  err_catalog_invalid: '目录文件无效。',
+
+  err_applet_not_installed: '小程序未安装。',
+  err_applet_bad_locale: '未知的界面语言。',
+  err_applet_store_unreadable: '无法读取小程序存储。',
+  err_file_save_failed: '无法保存文件。',
+  err_sos_failed: 'SOS 消息未发送。',
 }
