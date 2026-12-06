@@ -6,7 +6,7 @@
     <header class="applet-frame__bar">
       <span class="applet-frame__title">{{ frame.id }}<template v-if="frame.version"> · {{ frame.version }}</template></span>
       <span v-if="!frame.paid" class="applet-frame__demo">{{ demoLabel }}</span>
-      <button class="applet-frame__close" type="button" title="Закрыть" @click="close">✕</button>
+      <button class="applet-frame__close" type="button" :title="closeLabel" @click="close">✕</button>
     </header>
     <iframe
       ref="el"
@@ -36,6 +36,9 @@ export default {
   computed: {
     demoLabel() {
       return useI18n().t('applets_demo_badge');
+    },
+    closeLabel() {
+      return useI18n().t('applet_close_title');
     },
   },
   methods: {

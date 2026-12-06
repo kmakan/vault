@@ -4528,7 +4528,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
           state: m.payload,
         });
       } catch (e) {
-        uiStore.toast(String((e && e.message) || e || 'Не удалось отправить состояние апплета'), 5000);
+        uiStore.toast(String((e && e.message) || e || this.t('applet_err_send_state')), 5000);
       }
     },
     // Зависимости отправки состояния (те же, что у обычной отправки).
@@ -4562,16 +4562,16 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async trustMiniAppAuthor(msg) {
       try {
         const pub = msg && msg.miniapp && msg.miniapp.pub;
-        if (!pub) throw new Error('в пакете нет ключа автора');
-        const label = (msg.miniapp.meta && msg.miniapp.meta.name) || 'автор апплета';
+        if (!pub) throw new Error(this.t('applet_err_no_author_key'));
+        const label = (msg.miniapp.meta && msg.miniapp.meta.name) || this.t('applet_author_label');
         await MiniappFeature.trustAdd(pub, label);
         if (msg.miniapp) {
           msg.miniapp.trust = 'known';
           msg.miniapp.fingerprint = String(pub).slice(0, 8).toLowerCase();
         }
-        uiStore.toast('Автор добавлен в доверенные', 4000);
+        uiStore.toast(this.t('applet_author_trusted'), 4000);
       } catch (e) {
-        uiStore.toast(String((e && e.message) || e || 'Не удалось добавить доверие'), 6000);
+        uiStore.toast(String((e && e.message) || e || this.t('applet_err_trust_failed')), 6000);
       }
     },
     // M3.2: установка апплета из сообщения. Данные пришли в конверте, установку
@@ -4579,30 +4579,24 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async installMiniapp(msg) {
       try {
         const data = msg && msg.miniapp && msg.miniapp.data;
-        if (!data) throw new Error('в сообщении нет данных пакета');
+        if (!data) throw new Error(this.t('applet_err_no_package_data'));
         // Политика установки: пакет от непроверенного автора ставится только
         // после явного подтверждения с отпечатком. Подпись без доверия —
         // это не «наверное нормально», а «автор не подтверждён».
         const trust = (msg.miniapp && msg.miniapp.trust) || 'unsigned';
         const fp = (msg.miniapp && msg.miniapp.fingerprint) || '';
         if (trust === 'unknown') {
-          const ok = window.confirm(
-            `Автор пакета не проверен (ключ ${fp}).\n\n` +
-            'Устанавливайте, только если знаете, от кого он. Продолжить?'
-          );
+          const ok = window.confirm(this.t('applet_warn_unverified_author', { fp }));
           if (!ok) return null;
         } else if (trust === 'unsigned') {
-          const ok = window.confirm(
-            'У пакета нет подписи: автор не подтверждён, целостность проверена только по отпечатку внутри пакета.\n\n' +
-            'Продолжить установку?'
-          );
+          const ok = window.confirm(this.t('applet_warn_unsigned'));
           if (!ok) return null;
         }
         const manifest = await AppletsFeature.installAppletFromBase64(data);
-        uiStore.toast(`Установлено: ${manifest.name} ${manifest.version}`, 4000);
+        uiStore.toast(this.t('applet_installed_toast', { name: manifest.name, version: manifest.version }), 4000);
         return manifest;
       } catch (e) {
-        uiStore.toast(String((e && e.message) || e || 'Не удалось установить апплет'), 6000);
+        uiStore.toast(String((e && e.message) || e || this.t('applet_err_install')), 6000);
         return null;
       }
     },
@@ -4610,7 +4604,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async openMiniapp(msg) {
       try {
         let meta = msg && msg.miniapp && msg.miniapp.meta;
-        if (!meta) throw new Error('нет метаданных апплета');
+        if (!meta) throw new Error(this.t('applet_err_no_meta'));
         if (msg.miniapp.data) {
           const manifest = await this.installMiniapp(msg);
           if (!manifest) return;
@@ -4618,7 +4612,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         }
         await AppletsFeature.openApplet(meta.id, this.activeChat || 'local');
       } catch (e) {
-        uiStore.toast(String((e && e.message) || e || 'Не удалось открыть апплет'), 6000);
+        uiStore.toast(String((e && e.message) || e || this.t('applet_err_open')), 6000);
       }
     },
     // M3.2: отправка установленного апплета в текущий чат конвертом `miniapp`.
