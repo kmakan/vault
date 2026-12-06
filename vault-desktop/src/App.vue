@@ -828,6 +828,7 @@
     </div>
     <!-- CHANNELS panel (M2): единая точка входа вместо двух кнопок в шапке
          (7 кнопок не влезали в 320px сайдбар и залезали за край). -->
+    <AppletFrame />
     <AppletsPanel
       v-if="showAppletsPanel"
       :chatId="activeChat || 'local'"
@@ -960,6 +961,8 @@ import CallOverlay from './components/CallOverlay.vue';
 import EmailSettings from './components/EmailSettings.vue';
 import KeyManager from './components/KeyManager.vue';
 import AppletsPanel from './components/AppletsPanel.vue';
+import AppletFrame from './components/AppletFrame.vue';
+import * as AppletFrameFeature from './features/applet-frame.js';
 import * as MiniappFeature from './features/miniapp.js';
 import * as AppletsFeature from './features/applets.js';
 import LanguageSelector from './components/LanguageSelector.vue';
@@ -1101,6 +1104,7 @@ import * as RecoverySession from './features/recovery-session.js';
 export default {
   name: 'ChatApp',
   components: {
+    AppletFrame,
     LockScreen,
     SettingsPage,
     EmailSettings,
@@ -3149,6 +3153,9 @@ export default {
     // M3.2: мост «апплет → чат». Подписка живёт всё время работы приложения,
     // даже если панель закрыта: апплет может быть открыт отдельным окном.
     this.initAppletBridge();
+    // Мобильный апплет: Rust поднимает локальный сервер (свой origin), окно
+    // показывает его iframe'ом. На десктопе событие не приходит — там окно.
+    this.initAppletFrame();
     // Duress-замок: включён ли (до авторизации)
     this.checkDuressLock();
     // Согласие на ПДн: восстановить ранее принятое решение (RuStore §5.2).
@@ -4480,6 +4487,12 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
       AppletsFeature.onAppletMessage((m) => this.onAppletBridgeMessage(m))
         .then((un) => { this._appletUnsub = un; })
         .catch(() => { /* мост недоступен — апплет просто не сможет писать в чат */ });
+    },
+    // Мобильный путь: подписка на «открыть апплет» и «доставить внутрь».
+    initAppletFrame() {
+      if (this._appletFrameReady) return;
+      this._appletFrameReady = true;
+      AppletFrameFeature.startAppletFrame().catch(() => { /* остаётся путь окна */ });
     },
     // Апплет прислал состояние: отправляем его в чат конвертом miniapp_update.
     // Ревизия — монотонная метка времени: правила «новее/старее» проверяет ядро.

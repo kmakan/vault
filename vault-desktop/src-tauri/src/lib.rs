@@ -45,6 +45,7 @@ mod applet_signing;
 mod applet_trust;
 mod applets;
 mod applets_host;
+mod applet_server;
 mod applet_grants;
 mod applet_receipts_store;
 mod audio;

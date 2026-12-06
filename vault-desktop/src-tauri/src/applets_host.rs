@@ -21,6 +21,65 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::applets;
 
+
+/// Рантайм моста, который протокол отдаёт как `/__vault/runtime.js`.
+///
+/// Почему файлом, а не `initialization_script` окна: рантайм должен приезжать
+/// ВМЕСТЕ С ДОКУМЕНТОМ. Иначе он есть только в том WebView, который создало
+/// приложение, и пропадает, когда апплет показывают в iframe (отдельный origin
+/// на 127.0.0.1 — единственный способ изолировать апплет на Android).
+///
+/// Подключается синхронно и сразу после `<head>`: апплет проверяет мост при
+/// загрузке, и с `defer` рантайм появлялся позже его скрипта — проверка
+/// показывала «vaultSend не определён», хотя мост рабочий.
+///
+/// CSP `script-src 'self'` разрешает этот файл: он отдаётся тем же origin, что и
+/// сам апплет, а инлайновый скрипт запрещён намеренно.
+pub const APPLET_RUNTIME_JS: &str = r#"(function () {
+  'use strict';
+  var meta = document.querySelector('meta[name="vault-context"]');
+  var ctx = {};
+  try { ctx = meta && meta.content ? JSON.parse(meta.content) : {}; } catch (e) { ctx = {}; }
+  window.vaultContext = ctx;
+  window.vaultPaid = !!ctx.paid;
+  window.__vaultQueue = [];
+
+  // Мост «апплет → чат». Нагрузка идёт в query (base64url от UTF-8 JSON):
+  // тело POST на Android не доносится до обработчика протокола.
+  var base = (window.vaultContext && window.vaultContext.base) || '/';
+
+  window.vaultSend = function (payload) {
+    var bytes = new TextEncoder().encode(JSON.stringify(payload));
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    var b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return fetch(new URL(base + '__vault/send?p=' + b64, location.origin).href, { method: 'POST' });
+  };
+
+  // Доставка из Vault в апплет: очередь + колбэк.
+  window.__vaultDeliver = function (m) {
+    window.__vaultQueue.push(m);
+    if (typeof window.onVaultMessage === 'function') {
+      try { window.onVaultMessage(m); } catch (e) { }
+    }
+  };
+
+  // IPC приложения апплету не нужен: гасим канал, даже если он есть.
+  function shade(name) {
+    try {
+      Object.defineProperty(window, name, {
+        configurable: false, enumerable: false,
+        get: function () { return undefined; },
+        set: function () { }
+      });
+    } catch (e) {}
+  }
+  shade('__TAURI_INTERNALS__');
+  shade('__TAURI__');
+  shade('ipc');
+  shade('webkit');
+})();"#;
+
 /// Строгая CSP для апплетных окон: ни одного внешнего хоста.
 /// `connect-src 'self'` оставляет рабочим только `applet://` — то есть мост.
 pub const APPLET_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
@@ -38,6 +97,9 @@ pub struct AppletsHostState {
     /// Апплеты, открытые в демо-режиме (платные без квитанции). Мост им закрыт:
     /// демо показывает интерфейс, но не пишет в чат от имени человека.
     pub demo: Mutex<std::collections::HashSet<String>>,
+    /// Локальные серверы открытых апплетов (мобильный путь: отдельный origin).
+    /// Держим здесь, чтобы порт жил ровно столько, сколько открыт апплет.
+    pub servers: Mutex<HashMap<String, crate::applet_server::AppletServer>>,
 }
 
 pub(crate) fn root() -> Result<PathBuf, String> {
@@ -55,13 +117,26 @@ pub(crate) fn root() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// Вставляет `<meta http-equiv="Content-Security-Policy">` в HTML.
-/// Tauri держит CSP глобально, а апплетам нужен свой — поэтому правим документ
-/// на отдаче. Так ограничение действует, даже если глобальный CSP ослабят.
-fn inject_csp(html: &[u8]) -> Vec<u8> {
+/// Вставляет в HTML то, что документ обязан нести сам: CSP, мету контекста и
+/// подключение рантайма моста.
+///
+/// Почему правится документ, а не окно: CSP нужен свой (Tauri держит
+/// глобальный, и его могут ослабить), а рантайм обязан приезжать с документом —
+/// иначе он пропадает, когда апплет открыт в iframe чужого origin.
+fn inject_head(html: &[u8], ctx: &serde_json::Value) -> Vec<u8> {
     let text = String::from_utf8_lossy(html).to_string();
+    // База нужна, когда апплет отдаётся локальным сервером: путь там начинается
+    // с одноразового токена (`/{token}/`), и абсолютный `/__vault/...` попал бы
+    // под проверку токена и получил 403. У протокола база — корень.
+    let base = ctx.get("base").and_then(|v| v.as_str()).unwrap_or("/");
+    // JSON кладём в атрибут: кавычки внутри него экранируем в &quot;, иначе
+    // мета развалится на первом значении с кавычками.
+    let ctx_attr = ctx.to_string().replace('"', "&quot;");
     let meta = format!(
-        "<meta http-equiv=\"Content-Security-Policy\" content=\"{APPLET_CSP}\">\n<meta name=\"referrer\" content=\"no-referrer\">\n"
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"{APPLET_CSP}\">\n\
+<meta name=\"referrer\" content=\"no-referrer\">\n\
+<meta name=\"vault-context\" content=\"{ctx_attr}\">\n\
+<script src=\"{base}__vault/runtime.js\"></script>\n"
     );
     let lower = text.to_ascii_lowercase();
     if let Some(pos) = lower.find("<head") {
@@ -207,6 +282,18 @@ pub fn handle_uri<R: tauri::Runtime>(
             .unwrap_or_else(|_| Response::new(Cow::Owned(Vec::new())));
     }
 
+    // ---- рантайм моста ----
+    // Отдаётся вместе с документом, чтобы мост был и в iframe чужого origin.
+    if path == "/__vault/runtime.js" {
+        return Response::builder()
+            .status(StatusCode::OK)
+            .header("content-type", "application/javascript; charset=utf-8")
+            .header("content-security-policy", APPLET_CSP)
+            .header("x-content-type-options", "nosniff")
+            .body(Cow::Owned(APPLET_RUNTIME_JS.as_bytes().to_vec()))
+            .unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR, "не собрать ответ"));
+    }
+
     // ---- отдача файлов пакета ----
     let base = match root() {
         Ok(p) => p,
@@ -220,7 +307,31 @@ pub fn handle_uri<R: tauri::Runtime>(
     match applets::read_applet_file(&dir, &path) {
         Some((mime, mut data)) => {
             if mime.starts_with("text/html") {
-                data = inject_csp(&data);
+                let chat_id = app
+                    .try_state::<AppletsHostState>()
+                    .and_then(|s| s.chat_of.lock().ok().and_then(|m| m.get(&id).cloned()))
+                    .unwrap_or_default();
+                let buyer = crate::key_store::load_keypair()
+                    .ok()
+                    .flatten()
+                    .map(|k| k.public_key);
+                let paid = is_paid_with_buyer(&base, &id, &version, buyer.as_deref());
+                // Базу задаёт тот, кто отдал документ: сервер на петле —
+                // `/{token}/`, протокол — корень.
+                let base = request
+                    .headers()
+                    .get("x-vault-base")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("/")
+                    .to_string();
+                let ctx = serde_json::json!({
+                    "appletId": id,
+                    "version": version,
+                    "chatId": chat_id,
+                    "paid": paid,
+                    "base": base,
+                });
+                data = inject_head(&data, &ctx);
             }
             Response::builder()
                 .status(StatusCode::OK)
@@ -439,6 +550,19 @@ pub(crate) fn is_paid_with_buyer(
     crate::applet_receipts_store::has_purchase_at(base, id, version, buyer)
 }
 
+/// Файл входа апплета из манифеста установленной версии.
+fn entry_of(base: &std::path::Path, id: &str, version: &str) -> Result<String, String> {
+    let dir = applets::applet_dir(base, id, version);
+    let raw = std::fs::read(dir.join("manifest.json"))
+        .map_err(|e| format!("не прочитать манифест «{id}»: {e}"))?;
+    let manifest: applets::Manifest =
+        serde_json::from_slice(&raw).map_err(|e| format!("манифест «{id}» не разбирается: {e}"))?;
+    if manifest.entry.trim().is_empty() {
+        return Err(format!("манифест «{id}»: пустой entry"));
+    }
+    Ok(manifest.entry)
+}
+
 /// Цена из манифеста установленной версии (копейки). `0` — бесплатно.
 fn manifest_price(base: &std::path::Path, id: &str, version: &str) -> Result<u64, String> {
     let dir = applets::applet_dir(base, id, version);
@@ -465,6 +589,59 @@ pub fn open_window(app: &AppHandle, id: &str, chat_id: &str) -> Result<(), Strin
     let id = id.to_string();
     let chat_id = chat_id.to_string();
     applets::validate_id(&id)?;
+
+    // ---- мобильный путь: свой origin на петле, апплет в iframe ----
+    // Второй WebView на Android голодит IPC главного окна (t_85b4bfa2), а
+    // навигация главного WebView отдаёт апплету IPC приложения — песочница
+    // пробита. Поэтому апплет живёт на 127.0.0.1 со своим портом и токеном.
+    #[cfg(mobile)]
+    {
+        if let Some(st) = app.try_state::<AppletsHostState>() {
+            if let Ok(mut m) = st.chat_of.lock() {
+                m.insert(id.clone(), chat_id.clone());
+            }
+        }
+        let base = root()?;
+        let version =
+            latest_version(&base, &id).ok_or_else(|| format!("апплет «{id}» не установлен"))?;
+        let entry = entry_of(&base, &id, &version)?;
+        let server = crate::applet_server::start(app, &id)?;
+        let url = server.url(&entry);
+        // Старый сервер этого же апплета (повторное открытие) гасим: иначе
+        // копились бы живые порты с прежними токенами.
+        if let Some(st) = app.try_state::<AppletsHostState>() {
+            if let Ok(mut servers) = st.servers.lock() {
+                if let Some(old) = servers.insert(id.clone(), server) {
+                    old.stop();
+                }
+            }
+        }
+        let buyer = crate::key_store::load_keypair()
+            .ok()
+            .flatten()
+            .map(|k| k.public_key);
+        let paid = is_paid_with_buyer(&base, &id, &version, buyer.as_deref());
+        if let Some(st) = app.try_state::<AppletsHostState>() {
+            if let Ok(mut demo) = st.demo.lock() {
+                if paid {
+                    demo.remove(&id);
+                } else {
+                    demo.insert(id.clone());
+                }
+            }
+        }
+        let payload = serde_json::json!({
+            "id": id,
+            "url": url,
+            "version": version,
+            "paid": paid,
+            "chatId": chat_id,
+        });
+        let _ = tauri::Emitter::emit_to(app, "main", "applet-open", payload);
+        return Ok(());
+    }
+
+    #[allow(unreachable_code)]
     // Привязка к чату живёт здесь, а не в команде: иначе путь «открыть окно
     // напрямую» (смоуки, будущие сценарии) даёт мост, который отвечает 409.
     if let Some(st) = app.try_state::<AppletsHostState>() {
@@ -597,14 +774,28 @@ pub fn applet_deliver(
     payload: serde_json::Value,
 ) -> Result<(), String> {
     applets::validate_id(&id)?;
-    let label = window_label(&id);
-    let win = app
-        .get_webview_window(&label)
-        .ok_or_else(|| "окно апплета не открыто".to_string())?;
-    let json = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
-    let script = format!("window.__vaultDeliver({json});");
-    win.eval(&script)
-        .map_err(|e| format!("не доставить данные: {e}"))
+
+    // На мобильном окна нет: апплет в iframe, данные ему передаёт фронтенд.
+    #[cfg(mobile)]
+    {
+        let payload = serde_json::json!({ "id": id, "payload": payload });
+        let _ = tauri::Emitter::emit_to(&app, "main", "applet-deliver", payload);
+        return Ok(());
+    }
+
+    #[cfg(desktop)]
+    {
+        let label = window_label(&id);
+        let win = app
+            .get_webview_window(&label)
+            .ok_or_else(|| "окно апплета не открыто".to_string())?;
+        let json = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+        let script = format!("window.__vaultDeliver({json});");
+        win.eval(&script)
+            .map_err(|e| format!("не доставить данные: {e}"))?;
+    }
+    #[allow(unreachable_code)]
+    Ok(())
 }
 
 /// Закрывает окно апплета и снимает привязку к чату.
@@ -614,6 +805,18 @@ pub fn applet_close(
     id: String,
     state: tauri::State<'_, AppletsHostState>,
 ) -> Result<(), String> {
+    // Мобильный путь: сервер живёт ровно столько же, сколько апплет. Порт и
+    // токен после закрытия бесполезны — и не должны оставаться слушающими.
+    #[cfg(mobile)]
+    {
+        if let Ok(mut servers) = state.servers.lock() {
+            if let Some(server) = servers.remove(&id) {
+                server.stop();
+            }
+        }
+    }
+    #[cfg(desktop)]
+    let _ = &app;
     let label = window_label(&id);
     if let Some(win) = app.get_webview_window(&label) {
         win.close().ok();
@@ -1090,7 +1293,8 @@ mod tests {
     #[test]
     fn csp_meta_is_injected_into_head() {
         let html = b"<!doctype html><html><head><title>x</title></head><body>hi</body></html>";
-        let out = String::from_utf8(inject_csp(html)).unwrap();
+        let ctx = serde_json::json!({"appletId": "vault.probe"});
+        let out = String::from_utf8(inject_head(html, &ctx)).unwrap();
         assert!(out.contains("Content-Security-Policy"), "meta не вставлена");
         // Мета должна стоять внутри head, до </head>
         let head_end = out.find("</head>").unwrap();
@@ -1103,7 +1307,7 @@ mod tests {
 
     #[test]
     fn csp_is_prepended_when_no_head() {
-        let out = String::from_utf8(inject_csp(b"<p>hi</p>")).unwrap();
+        let out = String::from_utf8(inject_head(b"<p>hi</p>", &serde_json::json!({}))).unwrap();
         assert!(out.starts_with("<meta http-equiv=\"Content-Security-Policy\""));
     }
 }

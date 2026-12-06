@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Политика сетевой безопасности Vault.
+     По умолчанию cleartext-HTTP запрещён: любое обращение наружу обязано идти
+     по TLS. Исключение ровно одно — петля (127.0.0.1/localhost): на ней живёт
+     локальный сервер апплета, у которого свой порт и одноразовый токен.
+     Без этого исключения WebView молча не грузит апплет в iframe: ассеты
+     приложения приходят через WebViewAssetLoader (сети не касаются), а
+     127.0.0.1 — настоящий сокет, и политика его блокирует. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>
