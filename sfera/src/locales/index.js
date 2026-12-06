@@ -1,37 +1,83 @@
-// Sfera UI: реестр языков. Добавить язык = положить файл в ./ и добавить
-// одну строку в BUILTIN. Ключи проверяются тестом tests/ui/locales-themes.mjs:
-// пропущенный ключ не должен молча падать к английскому в проде.
-import ru from './ru.js';
-import en from './en.js';
-import zh from './zh.js';
+// Sfera UI: реестр языков с автоподхватом.
+//
+// Добавить язык = положить файл `./<код>.js` с `export default {…}`. Никаких
+// списков править не нужно: список языков, выбор в настройках и переключение
+// берутся отсюда. Так исключается классическая рассинхронизация «файл есть, а
+// языка в интерфейсе нет».
+//
+// Проверки полноты — в гейтах сборки:
+//   scripts/locale-parity-gate.mjs  — одинаковый набор ключей, подстановки, письменность;
+//   scripts/locale-literals-gate.mjs — в коде нет пользовательских строк вне локалей.
+import { translateIn, translatePluralIn, missingKeysIn, pluralCategory, interpolate } from './core.js';
+// Запасной статический список: `import.meta.glob` есть только у сборщика, а
+// тесты и гейты запускаются в обычном Node. Без него `hasLocale('ru')` там
+// возвращал бы false и приложение стартовало по-английски — уже было.
+import ruStatic from './ru.js';
+import enStatic from './en.js';
+import zhStatic from './zh.js';
 
-export const BUILTIN = Object.freeze({ ru, en, zh });
+const STATIC_FALLBACK = { ru: ruStatic, en: enStatic, zh: zhStatic };
+
+// Ядро (`./core.js`) не зависит от сборщика: здесь только доставка словарей.
+const modules =
+  typeof import.meta.glob === 'function' ? import.meta.glob(['./*.js', '!./core.js'], { eager: true }) : {};
+
+/** Код языка → словарь. */
+export const BUILTIN = {};
+/** Метаданные для интерфейса. */
+export const LOCALE_META = [];
+
+for (const [file, mod] of Object.entries(modules)) {
+  const code = file.replace(/^\.\//, '').replace(/\.js$/, '');
+  if (code === 'index' || code === 'core') continue;
+  const dict = mod.default || mod;
+  if (!dict || typeof dict !== 'object') continue;
+  BUILTIN[code] = dict;
+  LOCALE_META.push({
+    code,
+    // Название языка — на нём самом: так его узнаёт носитель.
+    name: dict.language_self || dict.language_name || code.toUpperCase(),
+    dir: dict.language_dir === 'rtl' ? 'rtl' : 'ltr',
+  });
+}
+
+if (!LOCALE_META.length) {
+  for (const [code, dict] of Object.entries(STATIC_FALLBACK)) {
+    BUILTIN[code] = dict;
+    LOCALE_META.push({ code, name: dict.language_self || dict.language_name || code.toUpperCase(), dir: 'ltr' });
+  }
+}
+
+LOCALE_META.sort((a, b) => a.code.localeCompare(b.code));
+
 export const FALLBACK = 'en';
+/** Язык, на котором приложение открывается без сохранённого выбора. */
+export const DEFAULT_LOCALE = 'ru';
 
 export function availableLocales() {
-  return Object.keys(BUILTIN).map((code) => ({
-    code,
-    name: BUILTIN[code].language_name,
-  }));
+  return LOCALE_META.map((m) => ({ code: m.code, name: m.name }));
 }
 
 export function hasLocale(code) {
   return Object.prototype.hasOwnProperty.call(BUILTIN, code);
 }
 
+export function normalizeLocale(code) {
+  return hasLocale(code) ? code : DEFAULT_LOCALE;
+}
+
+/** Перевод по ключу; логика в ./core.js — её проверяют тесты без сборщика. */
 export function translate(code, key, params) {
-  const dict = BUILTIN[code] || BUILTIN[FALLBACK];
-  let text = dict[key] ?? BUILTIN[FALLBACK][key] ?? key;
-  if (params) {
-    for (const [k, v] of Object.entries(params)) {
-      text = text.replaceAll(`{${k}}`, String(v));
-    }
-  }
-  return text;
+  return translateIn(BUILTIN, FALLBACK, code, key, params);
+}
+
+/** Перевод с числом: форма выбирается по правилам языка (ru — три, zh — одна). */
+export function translatePlural(code, key, n, params) {
+  return translatePluralIn(BUILTIN, FALLBACK, code, key, n, params);
 }
 
 export function missingKeys(code, reference = FALLBACK) {
-  const dict = BUILTIN[code];
-  if (!dict) return Object.keys(BUILTIN[reference]);
-  return Object.keys(BUILTIN[reference]).filter((k) => !(k in dict));
+  return missingKeysIn(BUILTIN, code, reference);
 }
+
+export { pluralCategory, interpolate };

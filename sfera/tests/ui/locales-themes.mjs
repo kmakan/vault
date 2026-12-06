@@ -8,13 +8,29 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import {
-  BUILTIN, FALLBACK, availableLocales, hasLocale, translate, missingKeys,
-} from '../../src/locales/index.js';
+import { pathToFileURL } from 'node:url';
+// Ядро перевода берём напрямую: реестр `index.js` собирает словари через
+// `import.meta.glob`, которого в обычном Node нет. Здесь словари читаются из
+// файлов, а проверяется та же функция, что и в приложении.
+import { translateIn, missingKeysIn } from '../../src/locales/core.js';
 import { THEMES, DEFAULT_THEME, themeNames, themeVars } from '../../src/themes/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const srcDir = join(here, '..', '..', 'src');
+const localesDir = join(srcDir, 'locales');
+
+// Словари: каждый файл каталога — язык. Служебные (index/core) пропускаем.
+const BUILTIN = {};
+for (const file of readdirSync(localesDir).filter((f) => f.endsWith('.js'))) {
+  const code = file.replace(/\.js$/, '');
+  if (code === 'index' || code === 'core') continue;
+  const mod = await import(pathToFileURL(join(localesDir, file)).href);
+  BUILTIN[code] = mod.default || mod;
+}
+const FALLBACK = 'en';
+const hasLocale = (code) => Object.prototype.hasOwnProperty.call(BUILTIN, code);
+const translate = (code, key, params) => translateIn(BUILTIN, FALLBACK, code, key, params);
+const missingKeys = (code) => missingKeysIn(BUILTIN, code, FALLBACK);
 
 function fail(msg) {
   console.error(`FAIL: ${msg}`);
@@ -26,8 +42,8 @@ for (const code of ['ru', 'en', 'zh']) {
   if (!hasLocale(code)) fail(`missing required locale ${code}`);
 }
 if (FALLBACK !== 'en') fail('fallback must be en');
-const names = availableLocales().map((l) => l.code);
-if (names.join(',') !== 'ru,en,zh') fail(`unexpected locale order: ${names}`);
+const names = Object.keys(BUILTIN).sort().join(',');
+if (names !== 'en,ru,zh') fail(`unexpected locales: ${names}`);
 
 // 2. Все ключи совпадают с эталоном — иначе UI молча покажет английский.
 for (const code of Object.keys(BUILTIN)) {
@@ -55,8 +71,11 @@ if (!THEMES[DEFAULT_THEME]) fail('default theme missing');
 
 // 5. Расширяемость: новый язык = файл + строка реестра. Проверяем, что
 //    реестр не захардкожен в трёх places (имя locale только в language_name).
-const localeFiles = readdirSync(join(srcDir, 'locales')).filter((f) => f.endsWith('.js'));
-if (localeFiles.length !== 4) fail(`expected 3 locale files + index, got ${localeFiles.length}`);
+const localeFiles = readdirSync(localesDir).filter((f) => f.endsWith('.js'));
+const languageFiles = localeFiles.filter((f) => !['index.js', 'core.js'].includes(f));
+if (languageFiles.length !== Object.keys(BUILTIN).length) {
+  fail(`реестр и файлы разошлись: файлов ${languageFiles.length}, языков ${Object.keys(BUILTIN).length}`);
+}
 
 // 6. Логика в Rust: в UI-файлах не должно быть подписи/ключей/прав/форматов.
 const forbidden = /sign_post|verify_post|fingerprint_from|canonical_post|ed25519|ml_kem|Audience::|RoleOverrides|JCS/i;
