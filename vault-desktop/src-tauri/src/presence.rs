@@ -38,9 +38,14 @@ pub struct PresenceHeartbeat {
 pub type PresenceStore = HashMap<String, Vec<PresenceHeartbeat>>;
 
 /// Load full presence ledger.
+///
+/// Реестр присутствия расходный: отсутствие файла — это пустой реестр, а не
+/// ошибка. Проверка именно `!path.exists()`: `is_dir()` давал здесь обратное —
+/// на свежей установке (файла нет) чтение падало, и первое же обновление
+/// присутствия не записывалось.
 pub fn load_presence() -> Result<PresenceStore> {
     let path = get_path()?;
-    if path.is_dir() {
+    if !path.exists() {
         return Ok(HashMap::new());
     }
     let data = fs::read_to_string(&path).map_err(|e| anyhow!("read presence: {}", e))?;

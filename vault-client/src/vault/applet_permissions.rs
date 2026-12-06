@@ -25,15 +25,21 @@ pub const GRANTS_VERSION: u32 = 1;
 pub const MAX_PERMISSIONS: usize = 8;
 
 /// Право: мост «апплет → чат» (`/__vault/send`).
+///
+/// ЕДИНСТВЕННОЕ право, которое платформа реально принуждает: без него мост
+/// отвечает 403. Список прав намеренно короткий.
+///
+/// Чего здесь СОЗНАТЕЛЬНО нет:
+///  * «сохранение состояния» — хранилище апплета принадлежит его собственному
+///    origin, и хост не может ни разрешить, ни запретить запись в него. Право,
+///    которое нельзя проверить, — это обещание, а не ограничение;
+///  * «открытие внешних ссылок» — выход в сеть закрыт CSP апплета, а не
+///    разрешением; если однажды появится мост для ссылок, право появится вместе
+///    с проверкой в этом же файле.
 pub const CHAT_SEND: &str = "chat.send";
-/// Право: сохранение собственного состояния апплета между запусками.
-pub const STATE_PERSIST: &str = "state.persist";
-/// Право: открывать внешние ссылки через хост, а не внутри песочницы.
-pub const LINKS_OPEN: &str = "links.open";
 
-/// Все права, которые платформа понимает. Список закрытый и упорядоченный:
-/// порядок важен для стабильного вида в интерфейсе и в подписях.
-pub const KNOWN_PERMISSIONS: &[&str] = &[CHAT_SEND, STATE_PERSIST, LINKS_OPEN];
+/// Все права, которые платформа понимает. Список закрытый и упорядоченный.
+pub const KNOWN_PERMISSIONS: &[&str] = &[CHAT_SEND];
 
 /// Разобранное право. Отдельный тип нужен, чтобы «строка из манифеста»
 /// не ходила по коду: сравнение и хранение идут по известным значениям.
@@ -42,18 +48,12 @@ pub const KNOWN_PERMISSIONS: &[&str] = &[CHAT_SEND, STATE_PERSIST, LINKS_OPEN];
 pub enum Permission {
     #[serde(rename = "chat.send")]
     ChatSend,
-    #[serde(rename = "state.persist")]
-    StatePersist,
-    #[serde(rename = "links.open")]
-    LinksOpen,
 }
 
 impl Permission {
     pub fn as_str(self) -> &'static str {
         match self {
             Permission::ChatSend => CHAT_SEND,
-            Permission::StatePersist => STATE_PERSIST,
-            Permission::LinksOpen => LINKS_OPEN,
         }
     }
 
@@ -61,8 +61,6 @@ impl Permission {
     pub fn parse(raw: &str) -> Result<Self, String> {
         match raw.trim() {
             CHAT_SEND => Ok(Permission::ChatSend),
-            STATE_PERSIST => Ok(Permission::StatePersist),
-            LINKS_OPEN => Ok(Permission::LinksOpen),
             other => Err(format!(
                 "неизвестное право «{other}»: платформа понимает {}",
                 KNOWN_PERMISSIONS.join(", ")
@@ -242,9 +240,20 @@ mod tests {
     }
 
     #[test]
-    fn normalize_collapses_duplicates_and_sorts() {
-        let out = normalize(&perms(&["links.open", "chat.send", "links.open"])).unwrap();
-        assert_eq!(out, vec![Permission::ChatSend, Permission::LinksOpen]);
+    fn normalize_collapses_duplicates() {
+        let out = normalize(&perms(&["chat.send", "chat.send", " chat.send "])).unwrap();
+        assert_eq!(out, vec![Permission::ChatSend], "три записи одного права — одно право");
+    }
+
+    /// Права, которые платформа не принуждает, не должны приниматься:
+    /// «выдали, но ничего не проверили» хуже, чем «такого права нет».
+    #[test]
+    fn unenforceable_permissions_are_rejected() {
+        for raw in ["state.persist", "links.open"] {
+            let err = normalize(&perms(&[raw])).unwrap_err();
+            assert!(err.contains(raw), "ошибка должна называть право: {err}");
+            assert!(err.contains("chat.send"), "и перечислять известные: {err}");
+        }
     }
 
     #[test]
@@ -260,12 +269,17 @@ mod tests {
 
     #[test]
     fn decide_reports_missing_and_unused() {
-        let requested = vec![Permission::ChatSend, Permission::StatePersist];
-        let granted = vec![Permission::StatePersist, Permission::LinksOpen];
-        let d = decide(&requested, &granted);
+        // Не хватает: пакет просит мост, выдачи нет.
+        let d = decide(&[Permission::ChatSend], &[]);
         assert_eq!(d.missing, vec![Permission::ChatSend]);
-        assert_eq!(d.unused, vec![Permission::LinksOpen]);
+        assert!(d.unused.is_empty());
         assert!(!d.is_satisfied());
+
+        // Лишнее: право выдано, но новая версия пакета его не просит.
+        let d = decide(&[], &[Permission::ChatSend]);
+        assert!(d.missing.is_empty());
+        assert_eq!(d.unused, vec![Permission::ChatSend]);
+        assert!(d.is_satisfied(), "заявка пуста — выдавать нечего");
     }
 
     #[test]
@@ -284,16 +298,17 @@ mod tests {
         let back = Grants::parse(&text).unwrap();
         assert_eq!(back, g);
         assert!(back.has("vault.polls", Permission::ChatSend));
-        assert!(!back.has("vault.polls", Permission::LinksOpen));
+        // Право, которого не выдавали, файл не «додумывает».
+        assert!(!back.has("vault.other", Permission::ChatSend));
     }
 
     #[test]
-    fn grant_is_idempotent_and_keeps_previous() {
+    fn grant_is_idempotent() {
         let mut g = Grants::default();
         g.grant("vault.polls", &[Permission::ChatSend]);
-        let after = g.grant("vault.polls", &[Permission::ChatSend, Permission::LinksOpen]);
-        assert_eq!(after, vec![Permission::ChatSend, Permission::LinksOpen]);
-        assert_eq!(g.granted("vault.polls").len(), 2);
+        let after = g.grant("vault.polls", &[Permission::ChatSend]);
+        assert_eq!(after, vec![Permission::ChatSend]);
+        assert_eq!(g.granted("vault.polls").len(), 1, "повторная выдача не удваивает");
     }
 
     #[test]
