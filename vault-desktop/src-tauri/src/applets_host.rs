@@ -859,6 +859,111 @@ mod tests {
         std::fs::remove_dir_all(&tmp).ok();
     }
 
+    /// Сквозная проверка платного пути без реальных денег: квитанция,
+    /// подписанная доверенным ключом издателя, снимает демо-режим и открывает
+    /// мост. Это единственное место, где сходятся четыре разные проверки:
+    /// доверие ключу, подпись квитанции, совпадение покупателя и вердикт оплаты.
+    #[test]
+    fn receipt_from_trusted_publisher_unlocks_bridge() {
+        use base64::Engine as _;
+        use ed25519_dalek::{Signer, SigningKey};
+        use tauri::Manager;
+
+        let tmp = std::env::temp_dir().join(format!("applets-paid-{}", std::process::id()));
+        let trust = tmp.join("trusted_keys.json");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let _env = crate::env_test_guard();
+        crate::set_env_safe("VAULT_APPLETS_ROOT", &tmp);
+        crate::set_env_safe("VAULT_APPLET_TRUST_FILE", &trust);
+
+        // Издатель каталога и покупатель — два разных ключа: квитанция
+        // выписана на покупателя, подписана издателем, и подменить любого нельзя.
+        let publisher = SigningKey::from_bytes(&[21u8; 32]);
+        let buyer = SigningKey::from_bytes(&[22u8; 32]);
+        let publisher_hex = hex::encode(publisher.verifying_key().to_bytes());
+        let buyer_hex = hex::encode(buyer.verifying_key().to_bytes());
+        crate::applet_trust::add(&publisher_hex, "издатель (тест)", "catalog", 1).expect("ключ издателя должен добавиться");
+
+        let zip = make_zip(&[
+            (
+                "manifest.json",
+                r#"{"id":"vault.paid","name":"Платный","version":"1.0.0","entry":"index.html","permissions":["chat.send"],"price":19900}"#,
+            ),
+            ("index.html", "<!doctype html><html><body>ok</body></html>"),
+        ]);
+        applets::install(&zip, &tmp).unwrap();
+
+        // 1. До покупки апплет в демо и мост закрыт.
+        assert!(
+            !is_paid_with_buyer(&tmp, "vault.paid", "1.0.0", Some(&buyer_hex)),
+            "без квитанции оплаты быть не может"
+        );
+
+        // 2. Квитанцию подписывает издатель — тот же, кому доверяет каталог.
+        let mut receipt = vault_client::vault::applet_receipts::Receipt {
+            applet_id: "vault.paid".into(),
+            major: 1,
+            payment_id: "pay-test-0001".into(),
+            buyer_pubkey: buyer_hex.clone(),
+            sig: String::new(),
+        };
+        let sig = publisher.sign(receipt.signing_input().as_bytes());
+        receipt.sig = base64::engine::general_purpose::STANDARD.encode(sig.to_bytes());
+        let json = serde_json::to_string(&receipt).unwrap();
+        crate::applet_receipts_store::add_at(&tmp, "vault.paid", &json)
+            .expect("квитанция доверенного издателя должна приниматься");
+
+        // 3. После покупки демо снято, и мост работает при выданном праве.
+        assert!(
+            is_paid_with_buyer(&tmp, "vault.paid", "1.0.0", Some(&buyer_hex)),
+            "оплаченный major должен открываться"
+        );
+        assert!(
+            !is_paid_with_buyer(&tmp, "vault.paid", "2.0.0", Some(&buyer_hex)),
+            "смена major — новая покупка"
+        );
+        let stranger = hex::encode(SigningKey::from_bytes(&[23u8; 32]).verifying_key().to_bytes());
+        assert!(
+            !is_paid_with_buyer(&tmp, "vault.paid", "1.0.0", Some(&stranger)),
+            "квитанция не открывает апплет постороннему"
+        );
+
+        let app = tauri::test::mock_app();
+        app.manage(AppletsHostState::default());
+        {
+            let state = app.state::<AppletsHostState>();
+            state
+                .chat_of
+                .lock()
+                .unwrap()
+                .insert("vault.paid".to_string(), "chat-1".to_string());
+        }
+        // Демо-флаг ставится при открытии окна; здесь проверяем путь «уже оплачен»:
+        // флага нет, право есть → мост принимает.
+        std::fs::write(
+            tmp.join("permissions.json"),
+            r#"{"version":1,"applets":{"vault.paid":["chat.send"]}}"#,
+        )
+        .unwrap();
+        let req = Request::builder()
+            .method("POST")
+            .uri("applet://vault.paid/__vault/send")
+            .body(br#"{"type":"x"}"#.to_vec())
+            .unwrap();
+        assert_eq!(
+            handle_uri(app.handle(), req).status(),
+            StatusCode::NO_CONTENT,
+            "оплаченный апплет с выданным правом должен писать в чат"
+        );
+
+        crate::clear_env_safe("VAULT_APPLET_TRUST_FILE");
+        crate::clear_env_safe("VAULT_APPLETS_ROOT");
+        drop(_env);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
     /// Регрессия живой приёмки 05.12: окно апплета не открывалось, потому что
     /// Tauri запрещает точки в label, а id апплета — всегда домен с точкой.
     /// Тест держит инвариант: label состоит только из разрешённых символов и
