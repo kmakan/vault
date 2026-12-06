@@ -71,7 +71,7 @@ impl Receipt {
         let pid = self.payment_id.trim();
         if pid.len() < 6 || pid.len() > MAX_PAYMENT_ID {
             return Err(format!(
-                "квитанция: идентификатор платежа длиной {} (нужно 6–{MAX_PAYMENT_ID})",
+                "receipt.invalid|квитанция: идентификатор платежа длиной {} (нужно 6–{MAX_PAYMENT_ID})",
                 pid.len()
             ));
         }
@@ -150,14 +150,14 @@ pub fn verify_receipt(receipt: &Receipt, publisher_pubkey_hex: &str) -> Result<(
 pub fn receipt_covers(receipt: &Receipt, applet_id: &str, version: &str, buyer_pubkey: &str) -> Result<(), String> {
     if receipt.applet_id != applet_id {
         return Err(format!(
-            "квитанция выписана на «{}», а не на «{applet_id}»",
+            "receipt.invalid|квитанция выписана на «{}», а не на «{applet_id}»",
             receipt.applet_id
         ));
     }
     let major = major_of(version)?;
     if receipt.major != major {
         return Err(format!(
-            "квитанция на мажорную версию {}, а пакет — {major} (смена major — новая покупка)",
+            "receipt.invalid|квитанция на мажорную версию {}, а пакет — {major} (смена major — новая покупка)",
             receipt.major
         ));
     }

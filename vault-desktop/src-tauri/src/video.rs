@@ -357,7 +357,7 @@ mod capture {
             .map_err(|e| format!("camera set_format: {e}"))?;
         if &fmt.fourcc.repr != b"YUYV" {
             return Err(format!(
-                "camera format: драйвер отдал '{}', нужен YUYV",
+                "camera.bad_format|camera format: драйвер отдал '{}', нужен YUYV",
                 String::from_utf8_lossy(&fmt.fourcc.repr)
             ));
         }

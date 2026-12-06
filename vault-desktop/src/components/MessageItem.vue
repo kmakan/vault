@@ -42,7 +42,7 @@
       <div v-else-if="msg.miniapp" class="miniapp-card">
         <div class="miniapp-head">
           <Icon name="square" :size="14" />
-          <strong class="miniapp-name">{{ msg.miniapp.meta.name }}</strong>
+          <strong class="miniapp-name">{{ miniappName(msg) }}</strong>
           <span class="miniapp-ver">v{{ msg.miniapp.meta.version }}</span>
         </div>
         <div class="miniapp-sub">{{ msg.miniapp.meta.id }} · {{ miniappSize(msg.miniapp.size) }}</div>
@@ -224,6 +224,18 @@ defineProps({
  * Подпись автора в человеческом виде. Правило: непроверенный автор — это не
  * «наверное нормально», а явное предупреждение до установки.
  */
+/**
+ * Имя мини-приложения на языке интерфейса: пакет несёт `names` (ru/en/zh), а
+ * `name` — запасной вариант. Без этого карточка в чате оставалась русской при
+ * китайском интерфейсе (видно на устройстве).
+ */
+function miniappName(msg) {
+  const meta = (msg && msg.miniapp && msg.miniapp.meta) || {};
+  const lang = String(useI18n().currentLocale.value || 'en').slice(0, 2);
+  const names = meta.names || {};
+  return names[lang] || names.en || meta.name || '';
+}
+
 function miniappTrust(msg) {
   const tr = t;
   const t = (msg && msg.miniapp && msg.miniapp.trust) || 'unsigned';

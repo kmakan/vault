@@ -43,9 +43,37 @@ DOMAIN = "vault-applet-catalog-v1"
 KEY_PATH = pathlib.Path.home() / ".secrets" / "vault-catalog-signing.json"
 
 
+# Порядок полей записи = порядок в структуре ядра (CatalogEntry). Менять его
+# нельзя: подпись считается по этим байтам, и любое расхождение с Rust даёт
+# «подпись каталога не совпадает с содержимым» уже на устройстве.
+ENTRY_FIELDS = ("id", "name", "version", "url", "sha256", "size", "description", "price", "names")
+
+
+def _normalize_entry(e: dict) -> dict:
+    """Приводит запись к виду, который сериализует Rust.
+
+    Что важно: необязательные поля, которых нет, у Rust ОТСУТСТВУЮТ в JSON
+    (`skip_serializing_if`), а карта `names` — это BTreeMap, то есть ключи
+    языков идут по алфавиту. Если оставить их в порядке файла (ru, en, zh),
+    байты разойдутся и подпись перестанет сходиться (проверено на телефоне).
+    """
+    out = {}
+    for field in ENTRY_FIELDS:
+        value = e.get(field)
+        if value is None:
+            continue
+        if field == "names":
+            if not value:
+                continue
+            out[field] = {k: value[k] for k in sorted(value)}
+            continue
+        out[field] = value
+    return out
+
+
 def canonical_entries(entries: list[dict]) -> str:
     """Тот же канонический вид, что в ядре: сортировка, компактный JSON."""
-    ordered = sorted(entries, key=lambda e: (e["id"], e["version"]))
+    ordered = sorted((_normalize_entry(e) for e in entries), key=lambda e: (e["id"], e["version"]))
     return json.dumps(ordered, ensure_ascii=False, separators=(",", ":"))
 
 

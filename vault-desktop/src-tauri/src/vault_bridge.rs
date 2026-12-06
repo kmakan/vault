@@ -672,13 +672,25 @@ pub fn applets_trust_forget(key_hex: String, role: Option<String>) -> Result<boo
 /// Каталог принимается только с валидной подписью; доверие — только ключам
 /// издателей каталога (роль `catalog`), отдельно от доверия авторам пакетов.
 #[tauri::command]
-pub fn vault_applet_catalog_parse(text: String) -> Result<serde_json::Value, String> {
+pub fn vault_applet_catalog_parse(
+    app: tauri::AppHandle,
+    text: String,
+) -> Result<serde_json::Value, String> {
     use vault_client::vault::applet_catalog::{parse_catalog, CatalogTrust};
     // Доверие = вшитые якоря (минус отозванные) + добавленные человеком.
     // Вшитый якорь нужен обычному пользователю: он не должен настраивать ключи,
     // чтобы поставить мини-приложение из официального каталога.
     let trusted = crate::applet_trust::all_catalog_keys();
-    let (catalog, trust) = parse_catalog(&text, &trusted)?;
+    let (mut catalog, trust) = parse_catalog(&text, &trusted)?;
+    // Имя в списке — на языке интерфейса. Подпись проверена ВЫШЕ и покрывает
+    // канонический JSON записей; подстановка перевода идёт после проверки и
+    // ничего не подписывает.
+    let locale = crate::applets_host::current_ui_locale(&app);
+    for e in &mut catalog.entries {
+        if let Some(localized) = e.names.get(&locale).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            e.name = localized.to_string();
+        }
+    }
     let trust_str = match trust {
         CatalogTrust::Trusted => "trusted",
         CatalogTrust::UnknownPublisher => "unknown_publisher",

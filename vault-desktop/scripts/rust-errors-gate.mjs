@@ -46,6 +46,32 @@ function walk(dir, out = []) {
   return out;
 }
 
+/**
+ * Возвращает аргументы вызова, начинающегося с `open` (индекс в тексте).
+ * Учитывает строки и вложенные скобки: ошибки часто собраны как
+ * `Err(format!(…))`, где литерал лежит двумя строками ниже.
+ */
+function callArgs(text, open) {
+  let depth = 0;
+  let j = open;
+  while (j < text.length) {
+    const ch = text[j];
+    if (ch === '(') depth++;
+    else if (ch === ')') {
+      depth--;
+      if (depth === 0) return text.slice(open + 1, j);
+    } else if (ch === '"') {
+      j++;
+      while (j < text.length && text[j] !== '"') {
+        if (text[j] === '\\') j++;
+        j++;
+      }
+    }
+    j++;
+  }
+  return text.slice(open + 1);
+}
+
 const findings = [];
 const scanned = new Set();
 for (const dir of DIRS) {
@@ -53,21 +79,24 @@ for (const dir of DIRS) {
     const rel = path.relative(ROOT, file).split(path.sep).join('/');
     if (ALLOWED_FILES.has(rel)) continue;
     scanned.add(rel);
-    readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
-      const code = line.replace(/\/\/.*$/, '');
-      // Смотрим КАЖДЫЙ `Err(` на строке и требуем, чтобы его аргумент сразу
-      // начинался строкой (или format!): `Err(e) => panic!(…)` и
-      // `plain(BAD_REQUEST, "…")` — не ошибка с пользовательским текстом.
-      const start = /Err\s*\(\s*(?:\w+::\w+\s*\(\s*)?(?:format!\s*\(\s*)?"((?:\\.|[^"\\])*)"/g;
-      let m;
-      while ((m = start.exec(code))) {
-        if (!CYR.test(m[1])) continue;
-        const coded = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+\|/.test(m[1]);
-        if (coded) continue;
-        findings.push({ file: rel, line: i + 1, text: line.trim().slice(0, 100) });
+    const text = readFileSync(file, 'utf8');
+    const re = /Err\s*\(/g;
+    let m;
+    while ((m = re.exec(text))) {
+      const args = callArgs(text, m.index + m[0].length - 1);
+      // Тесты пишут сообщения по-русски намеренно — это не интерфейс.
+      if (/assert!|panic!/.test(args)) continue;
+      const lits = args.matchAll(/"((?:\\.|[^"\\])*)"/g);
+      for (const lit of lits) {
+        const value = lit[1];
+        if (!CYR.test(value)) continue;
+        // `код|деталь`: до «|» код, после — диагностика для логов.
+        if (/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+\|/.test(value)) continue;
+        const line = text.slice(0, m.index).split('\n').length;
+        findings.push({ file: rel, line, text: value.slice(0, 90) });
         break;
       }
-    });
+    }
   }
 }
 

@@ -98,9 +98,9 @@ pub fn add_at(base: &Path, applet_id: &str, json: &str) -> Result<Vec<Receipt>, 
     }
     if !verified {
         return Err(if keys.is_empty() {
-            "нет доверенных ключей издателя: квитанцию проверить нечем".to_string()
+            "receipt.untrusted|нет доверенных ключей издателя: квитанцию проверить нечем".to_string()
         } else {
-            format!("квитанция не подтверждена доверенным издателем: {last_err}")
+            format!("receipt.untrusted|квитанция не подтверждена доверенным издателем: {last_err}")
         });
     }
 

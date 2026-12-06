@@ -929,4 +929,10 @@ export default {
   err_applet_store_unreadable: 'Could not read the mini-app storage.',
   err_file_save_failed: 'Could not save the file.',
   err_sos_failed: 'The SOS message was not sent.',
+
+  err_applet_invalid_permissions: "The applet's permissions are invalid.",
+  err_receipt_untrusted: 'The receipt is not confirmed by a trusted publisher.',
+  err_letter_no_key: 'The letter opened without a key.',
+  err_camera_bad_format: 'The camera gave an unsupported format.',
+  err_escrow_bad_format: 'The recovery key has an unexpected format.',
 }

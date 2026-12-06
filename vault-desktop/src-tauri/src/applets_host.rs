@@ -840,6 +840,11 @@ pub fn set_ui_locale(locale: String, state: tauri::State<'_, AppletsHostState>) 
 }
 
 /// Язык интерфейса из состояния (по умолчанию `en` — как и в приложении).
+/// Язык интерфейса для команд, которым нужно выбрать локализованный текст.
+pub fn current_ui_locale<R: tauri::Runtime>(app: &AppHandle<R>) -> String {
+    ui_locale_of(app)
+}
+
 fn ui_locale_of<R: tauri::Runtime>(app: &AppHandle<R>) -> String {
     app.try_state::<AppletsHostState>()
         .and_then(|s| s.ui_locale.lock().ok().map(|l| l.clone()))

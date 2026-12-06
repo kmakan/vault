@@ -923,4 +923,10 @@ export default {
   err_applet_store_unreadable: '无法读取小程序存储。',
   err_file_save_failed: '无法保存文件。',
   err_sos_failed: 'SOS 消息未发送。',
+
+  err_applet_invalid_permissions: '小程序的权限无效。',
+  err_receipt_untrusted: '凭据未获受信任发布者确认。',
+  err_letter_no_key: '邮件在没有密钥的情况下被打开。',
+  err_camera_bad_format: '摄像头返回了不支持的格式。',
+  err_escrow_bad_format: '恢复密钥格式异常。',
 }

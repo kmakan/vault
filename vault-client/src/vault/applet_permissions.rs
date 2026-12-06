@@ -62,7 +62,7 @@ impl Permission {
         match raw.trim() {
             CHAT_SEND => Ok(Permission::ChatSend),
             other => Err(format!(
-                "неизвестное право «{other}»: платформа понимает {}",
+                "applet.invalid_permissions|неизвестное право «{other}»: платформа понимает {}",
                 KNOWN_PERMISSIONS.join(", ")
             )),
         }
@@ -77,7 +77,7 @@ pub fn normalize(requested: &[String]) -> Result<Vec<Permission>, String> {
     if requested.len() > MAX_PERMISSIONS + 8 {
         // до схлопывания: защита от манифеста-простыни
         return Err(format!(
-            "в манифесте {} пунктов прав — это больше разумного",
+            "applet.invalid_permissions|в манифесте {} пунктов прав — это больше разумного",
             requested.len()
         ));
     }
@@ -90,7 +90,7 @@ pub fn normalize(requested: &[String]) -> Result<Vec<Permission>, String> {
     }
     if seen.len() > MAX_PERMISSIONS {
         return Err(format!(
-            "апплет просит {} прав, максимум {MAX_PERMISSIONS}",
+            "applet.invalid_permissions|апплет просит {} прав, максимум {MAX_PERMISSIONS}",
             seen.len()
         ));
     }
@@ -156,7 +156,7 @@ impl Grants {
         let raw: Grants = serde_json::from_str(json).map_err(|e| format!("файл прав не читается: {e}"))?;
         if raw.version != GRANTS_VERSION {
             return Err(format!(
-                "версия файла прав {} не поддерживается (ожидается {GRANTS_VERSION})",
+                "applet.invalid_permissions|версия файла прав {} не поддерживается (ожидается {GRANTS_VERSION})",
                 raw.version
             ));
         }

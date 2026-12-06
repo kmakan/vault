@@ -179,10 +179,12 @@ export default {
     // Обычному пользователю каталог показываем сразу. Недоступность зеркала —
     // не ошибка продукта: установка из .zip и из сообщений работает и без него.
     this.loadCatalog({ silent: true });
-    window.addEventListener('vault:locale-changed', this.onLocaleChanged);
+    // Слушаем именно «применён»: к этому моменту Rust уже знает язык и отдаёт
+    // локализованные имена (на «changed» список приходил на прежнем языке).
+    window.addEventListener('vault:locale-applied', this.onLocaleChanged);
   },
   beforeUnmount() {
-    window.removeEventListener('vault:locale-changed', this.onLocaleChanged);
+    window.removeEventListener('vault:locale-applied', this.onLocaleChanged);
   },
   computed: {
     // Строки панели берутся из локалей: интерфейс приложения переводится, и

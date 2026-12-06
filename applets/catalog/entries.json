@@ -1,0 +1,30 @@
+[
+  {
+    "id": "vault.polls",
+    "name": "Голосовалка",
+    "version": "1.2.0",
+    "url": "https://vault-msg.ru/applets/releases/vault.polls-1.2.0.zip",
+    "sha256": "30c53e322e2663ca4ed03080098e15516f25e4418126166563439a376917b6c7",
+    "size": 3939,
+    "description": "Пример мини-приложения Vault (ru/en/zh)",
+    "names": {
+      "ru": "Голосовалка",
+      "en": "Polls",
+      "zh": "投票"
+    }
+  },
+  {
+    "id": "vault.probe",
+    "name": "Проверка песочницы",
+    "version": "1.2.0",
+    "url": "https://vault-msg.ru/applets/releases/vault.probe-1.2.0.zip",
+    "sha256": "a895c7281aabd9dc9206dedc949c20d5aa1ba37b0b2c1948379a4c08fd50a381",
+    "size": 3942,
+    "description": "Самопроверка песочницы (ru/en/zh)",
+    "names": {
+      "ru": "Проверка песочницы",
+      "en": "Sandbox check",
+      "zh": "沙盒自检"
+    }
+  }
+]

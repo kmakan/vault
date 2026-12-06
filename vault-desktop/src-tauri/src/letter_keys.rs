@@ -242,7 +242,7 @@ pub fn open_letter(
             }),
             None => Err(OpenError::NoKey {
                 tried: 0,
-                last_error: Some("ядро вернуло Opened без ключа".to_string()),
+                last_error: Some("letter.no_key|ядро вернуло Opened без ключа".to_string()),
             }),
         },
         // Здесь недостижимо: попытка возвращает Ok(Some(_)) на успехе и не

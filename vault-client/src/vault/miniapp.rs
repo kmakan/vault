@@ -86,7 +86,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 pub fn validate_meta(meta: &MiniAppMeta) -> Result<(), String> {
     if !is_valid_applet_id(&meta.id) {
         return Err(format!(
-            "id «{}»: нужен обратный домен строчными буквами",
+            "applet.invalid_package|id «{}»: нужен обратный домен строчными буквами",
             meta.id
         ));
     }
@@ -107,7 +107,7 @@ pub fn validate_meta(meta: &MiniAppMeta) -> Result<(), String> {
     }
     if meta.size == 0 || meta.size > MAX_PACKAGE_BYTES {
         return Err(format!(
-            "размер пакета {} байт вне допустимого (1…{MAX_PACKAGE_BYTES})",
+            "applet.invalid_package|размер пакета {} байт вне допустимого (1…{MAX_PACKAGE_BYTES})",
             meta.size
         ));
     }
@@ -142,7 +142,7 @@ pub struct MiniAppState {
 pub fn parse_state(text: &str) -> Result<MiniAppState, String> {
     if text.len() > MAX_STATE_BYTES {
         return Err(format!(
-            "состояние больше {} КиБ",
+            "applet.invalid_package|состояние больше {} КиБ",
             MAX_STATE_BYTES / 1024
         ));
     }
@@ -162,7 +162,7 @@ pub fn build_state(st: &MiniAppState) -> Result<String, String> {
     let text = serde_json::to_string(st).map_err(|e| format!("не собрать состояние: {e}"))?;
     if text.len() > MAX_STATE_BYTES {
         return Err(format!(
-            "состояние больше {} КиБ",
+            "applet.invalid_package|состояние больше {} КиБ",
             MAX_STATE_BYTES / 1024
         ));
     }
@@ -311,7 +311,7 @@ pub fn build_package_signed(
     let text = serde_json::to_string(&payload).map_err(|e| format!("не собрать пакет: {e}"))?;
     if text.len() > MAX_PAYLOAD_B64 {
         return Err(format!(
-            "пакет в конверте больше {} байт — используйте download-on-demand",
+            "applet.invalid_package|пакет в конверте больше {} байт — используйте download-on-demand",
             MAX_PAYLOAD_B64
         ));
     }
@@ -322,7 +322,7 @@ pub fn build_package_signed(
             .map_err(|e| format!("данные пакета не декодируются: {e}"))?;
         if bytes.len() as u64 != meta.size {
             return Err(format!(
-                "размер не совпадает: в метаданных {}, в данных {}",
+                "applet.invalid_package|size_mismatch: {} != {}",
                 meta.size,
                 bytes.len()
             ));
@@ -346,7 +346,7 @@ pub fn parse_package(text: &str) -> Result<PackagePayload, String> {
         serde_json::from_str(text).map_err(|e| format!("пакет не разбирается: {e}"))?;
     if payload.vault_miniapp != 1 {
         return Err(format!(
-            "неизвестная версия формата пакета: {}",
+            "applet.invalid_package|format_version={}",
             payload.vault_miniapp
         ));
     }
@@ -454,7 +454,7 @@ pub fn verify_signature(
     use ed25519_dalek::Verifier;
     verifying
         .verify(signing_input(id, version, sha256).as_bytes(), &signature)
-        .map_err(|_| "подпись не совпадает с содержимым пакета".to_string())
+        .map_err(|_| "applet.invalid_package|package_signature".to_string())
 }
 
 /// Классифицирует доверие к пакету.
@@ -513,7 +513,7 @@ mod signature_tests {
         let sha = "a".repeat(64);
         let sig = sig_b64(&k, "vault.polls", "1.0.0", &sha);
         let err = verify_signature(&pub_hex(&k), &sig, "vault.polls", "1.0.1", &sha).unwrap_err();
-        assert!(err.contains("подпись"), "получили: {err}");
+        assert!(err.contains("applet.invalid_package|package_signature"), "получили: {err}");
     }
 
     #[test]
@@ -522,7 +522,7 @@ mod signature_tests {
         let sig = sig_b64(&k, "vault.polls", "1.0.0", &"a".repeat(64));
         let err = verify_signature(&pub_hex(&k), &sig, "vault.polls", "1.0.0", &"b".repeat(64))
             .unwrap_err();
-        assert!(err.contains("подпись"), "получили: {err}");
+        assert!(err.contains("applet.invalid_package|package_signature"), "получили: {err}");
     }
 
     #[test]
@@ -612,7 +612,7 @@ mod payload_tests {
         let (mut meta, b64, name) = fixture();
         meta.size += 1;
         let err = build_package(&meta, &name, "application/zip", Some(&b64), None).unwrap_err();
-        assert!(err.contains("размер"), "получили: {err}");
+        assert!(err.contains("applet.invalid_package|size_mismatch"), "получили: {err}");
     }
 
     #[test]
@@ -620,14 +620,14 @@ mod payload_tests {
         let (mut meta, b64, name) = fixture();
         meta.sha256 = "b".repeat(64);
         let err = build_package(&meta, &name, "application/zip", Some(&b64), None).unwrap_err();
-        assert!(err.contains("отпечаток"), "получили: {err}");
+        assert!(err.contains("applet.invalid_package|archive_fingerprint"), "получили: {err}");
     }
 
     #[test]
     fn deferred_package_requires_dod_mid() {
         let (meta, _b64, name) = fixture();
         let err = build_package(&meta, &name, "application/zip", None, None).unwrap_err();
-        assert!(err.contains("data-письмо"), "получили: {err}");
+        assert!(err.contains("applet.invalid_package|"), "получили: {err}");
         let text = build_package(&meta, &name, "application/zip", None, Some("<dod@x>"))
             .expect("DoD-пакет собирается");
         let back = parse_package(&text).expect("и разбирается");
@@ -678,7 +678,7 @@ mod payload_tests {
         let text = build_package(&meta, &name, "application/zip", Some(&b64), None).unwrap();
         let broken = text.replace("\"vault_miniapp\":1", "\"vault_miniapp\":2");
         let err = parse_package(&broken).unwrap_err();
-        assert!(err.contains("версия"), "получили: {err}");
+        assert!(err.contains("applet.invalid_package|format_version="), "получили: {err}");
     }
 
     #[test]

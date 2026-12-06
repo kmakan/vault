@@ -4496,9 +4496,18 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     },
     // Язык переключили в настройках: сообщаем Rust, чтобы имена апплетов и
     // контекст апплета поехали за интерфейсом, а не остались на прежнем языке.
-    onLocaleChanged(evt) {
+    async onLocaleChanged(evt) {
       const locale = (evt && evt.detail && evt.detail.locale) || 'en';
-      AppletFrameFeature.syncUiLocale(locale);
+      // Сначала сообщаем язык ядру, и только потом объявляем, что он применён:
+      // имена апплетов приходят из Rust, и панель, перечитавшая список раньше,
+      // показывала названия на прежнем языке (проверено на устройстве: панель на
+      // китайском с русскими именами «Голосовалка», «Проверка песочницы»).
+      await AppletFrameFeature.syncUiLocale(locale);
+      try {
+        window.dispatchEvent(new CustomEvent('vault:locale-applied', { detail: { locale } }));
+      } catch (e) {
+        /* не в браузерном окружении */
+      }
     },
     // Передать текущий язык интерфейса в Rust (тихо: если команда недоступна,
     // апплеты просто покажут имена из пакета).

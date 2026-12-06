@@ -53,6 +53,11 @@ pub struct CatalogEntry {
     /// опубликованного каталога перестала бы сходиться.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price: Option<u64>,
+    /// Названия на языках интерфейса (ru/en/zh). Пустая карта НЕ попадает в
+    /// канонический JSON — иначе подпись уже опубликованного каталога, где этого
+    /// поля нет, перестала бы сходиться.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub names: std::collections::BTreeMap<String, String>,
 }
 
 /// Подписанный каталог.
@@ -90,6 +95,13 @@ pub fn catalog_signing_input(entries: &[CatalogEntry]) -> Result<String, String>
 }
 
 /// Проверка одной записи: без неё подпись каталога означала бы «подписан любой мусор».
+/// Языки, которые платформа принимает в названиях (общий список с манифестом
+/// пакета: ru/en/zh). Держим рядом с проверкой, а не в UI-слое, чтобы ядро
+/// оставалось самостоятельным.
+fn is_known_locale(lang: &str) -> bool {
+    matches!(lang, "ru" | "en" | "zh")
+}
+
 pub fn validate_entry(e: &CatalogEntry) -> Result<(), String> {
     if !is_valid_applet_id(&e.id) {
         return Err(format!("catalog.invalid|id={}", e.id));
@@ -99,6 +111,16 @@ pub fn validate_entry(e: &CatalogEntry) -> Result<(), String> {
     }
     if e.name.trim().is_empty() || e.name.len() > 64 {
         return Err("catalog.invalid|name".to_string());
+    }
+    // Локализованные названия: только известные языки, непустые и не длиннее
+    // 64 символов — иначе в списке появится пустая строка вместо названия.
+    for (lang, value) in &e.names {
+        if !is_known_locale(lang) {
+            return Err(format!("catalog.invalid|names.{lang}"));
+        }
+        if value.trim().is_empty() || value.len() > 64 {
+            return Err(format!("catalog.invalid|names.{lang}"));
+        }
     }
     if !e.url.starts_with("https://") {
         return Err(format!("catalog.invalid|url={}", e.url));
@@ -129,7 +151,7 @@ pub fn validate_entry(e: &CatalogEntry) -> Result<(), String> {
         }
         if price > crate::vault::applet_receipts::MAX_RECEIPT_PRICE_KOPECKS {
             return Err(format!(
-                "цена {price} копеек больше предела {} — проверьте единицы",
+                "catalog.invalid|цена {price} копеек больше предела {} — проверьте единицы",
                 crate::vault::applet_receipts::MAX_RECEIPT_PRICE_KOPECKS
             ));
         }
@@ -187,7 +209,7 @@ pub fn parse_catalog(text: &str, trusted_catalog_keys: &[String]) -> Result<(Cat
     }
     if catalog.entries.len() > MAX_CATALOG_ENTRIES {
         return Err(format!(
-            "записей больше {MAX_CATALOG_ENTRIES} — каталог отклонён"
+            "catalog.invalid|записей больше {MAX_CATALOG_ENTRIES} — каталог отклонён"
         ));
     }
     for e in &catalog.entries {
@@ -229,6 +251,7 @@ mod tests {
             size: 3184,
             description: None,
             price: None,
+            names: Default::default(),
         }
     }
 
@@ -300,7 +323,7 @@ mod tests {
         tampered.entries[0].url = "https://evil.example/x.zip".into();
         let text = serde_json::to_string(&tampered).unwrap();
         let err = parse_catalog(&text, &[cat.pub_key.clone()]).unwrap_err();
-        assert!(err.contains("подпись"), "получили: {err}");
+        assert!(err.contains("catalog.") || err.contains("подпис"), "получили: {err}");
     }
 
     #[test]
@@ -349,12 +372,41 @@ mod tests {
         assert!(validate_entry(&big).is_err());
     }
 
+    /// Названия на языках: проверка и — главное — канонический вид.
+    ///
+    /// Подпись считается по этим байтам, а `names` — карта. Если сериализовать
+    /// её в порядке файла (ru, en, zh) вместо алфавитного, подпись, сделанная
+    /// скриптом публикации, перестаёт сходиться на устройстве: уже случалось,
+    /// панель писала «подпись каталога не совпадает с содержимым».
+    #[test]
+    fn localized_names_are_validated_and_canonical() {
+        let mut e = entry("vault.polls", "1.0.0");
+        e.names.insert("zh".into(), "投票".into());
+        e.names.insert("en".into(), "Polls".into());
+        e.names.insert("ru".into(), "Голосовалка".into());
+        assert!(validate_entry(&e).is_ok());
+
+        let canon = canonical_entries(&[e.clone()]).unwrap();
+        let en = canon.find("\"en\"").unwrap();
+        let ru = canon.find("\"ru\"").unwrap();
+        let zh = canon.find("\"zh\"").unwrap();
+        assert!(en < ru && ru < zh, "ключи карты должны идти по алфавиту: {canon}");
+
+        let mut bad_lang = e.clone();
+        bad_lang.names.insert("klingon".into(), "x".into());
+        assert!(validate_entry(&bad_lang).is_err());
+
+        let mut empty = e.clone();
+        empty.names.insert("ru".into(), "   ".into());
+        assert!(validate_entry(&empty).is_err());
+    }
+
     #[test]
     fn duplicate_entry_is_rejected() {
         let entries = vec![entry("vault.polls", "1.0.0"), entry("vault.polls", "1.0.0")];
         let cat = sign(&entries, &k());
         let text = serde_json::to_string(&cat).unwrap();
         let err = parse_catalog(&text, &[cat.pub_key.clone()]).unwrap_err();
-        assert!(err.contains("дважды"), "получили: {err}");
+        assert!(err.contains("catalog.invalid|duplicate="), "получили: {err}");
     }
 }

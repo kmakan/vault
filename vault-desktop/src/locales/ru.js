@@ -931,4 +931,10 @@ export default {
   err_applet_store_unreadable: 'Не удалось прочитать хранилище мини-приложений.',
   err_file_save_failed: 'Не удалось сохранить файл.',
   err_sos_failed: 'SOS-сообщение не отправлено.',
+
+  err_applet_invalid_permissions: 'Права мини-приложения некорректны.',
+  err_receipt_untrusted: 'Квитанция не подтверждена доверенным издателем.',
+  err_letter_no_key: 'Письмо открылось без ключа.',
+  err_camera_bad_format: 'Камера отдала неподдерживаемый формат.',
+  err_escrow_bad_format: 'Ключ восстановления в неожиданном формате.',
 }
