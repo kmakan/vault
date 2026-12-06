@@ -56,6 +56,18 @@ pub const APPLET_RUNTIME_JS: &str = r#"(function () {
     return fetch(new URL(base + '__vault/send?p=' + b64, location.origin).href, { method: 'POST' });
   };
 
+  // Доставка из Vault в апплет в iframe: родитель не может звать функции
+  // чужого origin, поэтому данные приходят сообщением. Принимаем ТОЛЬКО от
+  // своего приложения (origin из контекста) и только наш формат — иначе любая
+  // страница, встроившая апплет, могла бы подсунуть ему данные.
+  var hostOrigin = (window.vaultContext && window.vaultContext.hostOrigin) || '';
+  window.addEventListener('message', function (e) {
+    if (!hostOrigin || e.origin !== hostOrigin) return;
+    var d = e.data;
+    if (!d || d.source !== 'vault') return;
+    window.__vaultDeliver(d.payload);
+  });
+
   // Доставка из Vault в апплет: очередь + колбэк.
   window.__vaultDeliver = function (m) {
     window.__vaultQueue.push(m);
@@ -324,12 +336,20 @@ pub fn handle_uri<R: tauri::Runtime>(
                     .and_then(|v| v.to_str().ok())
                     .unwrap_or("/")
                     .to_string();
+                // Origin приложения: по нему рантайм отличает сообщение от
+                // своего хоста от сообщения любой встроившей апплет страницы.
+                let host_origin = if cfg!(mobile) {
+                    "http://tauri.localhost"
+                } else {
+                    "tauri://localhost"
+                };
                 let ctx = serde_json::json!({
                     "appletId": id,
                     "version": version,
                     "chatId": chat_id,
                     "paid": paid,
                     "base": base,
+                    "hostOrigin": host_origin,
                 });
                 data = inject_head(&data, &ctx);
             }
@@ -1288,6 +1308,37 @@ mod tests {
         // Разные id не должны давать одинаковый label.
         assert_ne!(window_label("vault.polls"), window_label("vault-polls"));
         assert_ne!(window_label("vault.polls"), window_label("vault.polls.dev"));
+    }
+
+    #[test]
+    fn runtime_accepts_messages_only_from_the_app() {
+        // Доставка в iframe идёт сообщением, и без проверки origin любая
+        // страница, встроившая апплет, могла бы подсунуть ему данные.
+        assert!(APPLET_RUNTIME_JS.contains("addEventListener('message'"));
+        assert!(APPLET_RUNTIME_JS.contains("e.origin !== hostOrigin"));
+        assert!(APPLET_RUNTIME_JS.contains("d.source !== 'vault'"));
+    }
+
+    #[test]
+    fn runtime_script_is_served_by_route() {
+        let app = tauri::test::mock_app();
+        app.manage(AppletsHostState::default());
+        let req = Request::builder()
+            .method("GET")
+            .uri("applet://vault.probe/__vault/runtime.js")
+            .body(Vec::new())
+            .unwrap();
+        let resp = handle_uri(app.handle(), req);
+        assert_eq!(resp.status(), StatusCode::OK);
+        let ct = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert!(ct.starts_with("application/javascript"), "не тот тип: {ct}");
+        let body = String::from_utf8_lossy(resp.body()).to_string();
+        assert!(body.contains("window.vaultSend"), "рантайм без моста бесполезен");
+        assert!(body.contains("'__vault/send?p='"), "мост должен ходить через query");
     }
 
     #[test]
