@@ -885,6 +885,9 @@ export default {
   invite_no_group_key: 'The invitation has no group key',
   recovery_bad_format: 'Wrong key format (12 words required)',
   miniapp_broken_message: '🧩 Mini-app (damaged package)',
+  bot_ui_broken_message: '🤖 Bot buttons rejected: damaged message',
+  bot_ui_no_key: 'No peer key — the tap was not sent',
+  bot_ui_send_failed: 'Could not send the tap to the bot',
   dev_mailbox_owner_missing: 'Mailbox owner is not registered',
 
   member_one: 'member',

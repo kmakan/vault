@@ -879,6 +879,9 @@ export default {
   invite_no_group_key: '邀请中没有群组密钥',
   recovery_bad_format: '密钥格式不正确（需要 12 个单词）',
   miniapp_broken_message: '🧩 小程序（包已损坏）',
+  bot_ui_broken_message: '🤖 机器人按钮无效：消息已损坏',
+  bot_ui_no_key: '没有对方的密钥，点击未发送',
+  bot_ui_send_failed: '无法把点击发送给机器人',
   dev_mailbox_owner_missing: '邮箱所有者未注册',
 
   member_one: '位成员',

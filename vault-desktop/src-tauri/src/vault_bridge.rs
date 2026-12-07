@@ -797,6 +797,34 @@ pub fn vault_miniapp_should_apply(current_rev: Option<u64>, incoming_rev: u64) -
     vault_client::vault::miniapp::should_apply_state(current_rev, incoming_rev)
 }
 
+/// B2: сообщение бота с кнопками — построение и разбор (правила в ядре).
+///
+/// UI не собирает протокол руками: текст конверта формирует ядро, там же
+/// проверяются лимиты (12 кнопок, подпись 40, данные 64 байта, текст 4096).
+#[tauri::command]
+pub fn vault_bot_ui_parse(text: String) -> Result<serde_json::Value, String> {
+    let ui = vault_client::vault::bot_ui::parse_ui(&text)?;
+    serde_json::to_value(ui).map_err(|e| format!("bot.invalid_ui|serialize: {e}"))
+}
+
+/// Текст конверта `bot_callback` для нажатой кнопки.
+#[tauri::command]
+pub fn vault_bot_callback_build(
+    id: String,
+    data: String,
+    msg_id: String,
+) -> Result<String, String> {
+    let cb = vault_client::vault::bot_ui::BotCallback { id, data, msg_id };
+    vault_client::vault::bot_ui::validate_callback(&cb)?;
+    serde_json::to_string(&cb).map_err(|e| format!("bot.invalid_ui|serialize: {e}"))
+}
+
+/// Тип конверта относится к ботам (кнопки или нажатие).
+#[tauri::command]
+pub fn vault_bot_is_message(msg_type: String) -> bool {
+    vault_client::vault::bot_ui::is_bot_message(&msg_type)
+}
+
 /// Тип конверта относится к апплетам (пакет или состояние).
 #[tauri::command]
 pub fn vault_miniapp_is_message(msg_type: String) -> bool {

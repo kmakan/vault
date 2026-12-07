@@ -16,6 +16,7 @@ pub mod applet_permissions;
 pub mod applet_receipts;
 pub mod ephemeral;
 pub mod miniapp;
+pub mod bot_ui;
 pub mod filter;
 pub mod folders;
 pub mod groups;

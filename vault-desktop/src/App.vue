@@ -301,6 +301,7 @@
             @miniapp-trust="trustMiniAppAuthor"
             @miniapp-install="installMiniapp"
             @miniapp-open="openMiniapp"
+            @bot-callback="onBotCallback"
             @poll-vote="castPollVote"
             @open-image="openImageViewer"
             @download="downloadAttachmentFile"
@@ -964,6 +965,7 @@ import AppletsPanel from './components/AppletsPanel.vue';
 import AppletFrame from './components/AppletFrame.vue';
 import * as AppletFrameFeature from './features/applet-frame.js';
 import * as MiniappFeature from './features/miniapp.js';
+import * as BotUiFeature from './features/bot-ui.js';
 import * as AppletsFeature from './features/applets.js';
 import LanguageSelector from './components/LanguageSelector.vue';
 import UserAvatar from './components/UserAvatar.vue';
@@ -4070,6 +4072,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         parsePollEnvelope: (env) => this.parsePollEnvelope(env),
         // M3.2: разбор пакета апплета — в ядре (размер и отпечаток сверяются там).
         parseMiniAppPackage: (text) => MiniappFeature.parsePackage(text),
+        // B2: разбор сообщения бота с кнопками — в ядре (лимиты и типы полей).
+        parseBotUi: (text) => BotUiFeature.parseBotUi(text),
         // M3.2: состояние апплета — разбор в ядре, применение через владельца.
         parseMiniAppState: (text) => MiniappFeature.parseState(text),
         onMiniAppState: (st) => { this.handleMiniAppState(st); },
@@ -4293,6 +4297,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         parsePollEnvelope: (env) => this.parsePollEnvelope(env),
         // M3.2: разбор пакета апплета — в ядре (размер и отпечаток сверяются там).
         parseMiniAppPackage: (text) => MiniappFeature.parsePackage(text),
+        // B2: разбор сообщения бота с кнопками — в ядре (лимиты и типы полей).
+        parseBotUi: (text) => BotUiFeature.parseBotUi(text),
         // M3.2: состояние апплета — разбор в ядре, применение через владельца.
         parseMiniAppState: (text) => MiniappFeature.parseState(text),
         onMiniAppState: (st) => { this.handleMiniAppState(st); },
@@ -4608,6 +4614,37 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
       } catch (e) {
         uiStore.toast(String((e && e.message) || e || this.t('applet_err_install')), 6000);
         return null;
+      }
+    },
+    // B2: нажатие кнопки бота. Отправляем конверт `bot_callback` тем же путём,
+    // что и управляющие сигналы (реакция/голос): в чат не пишем, историю не
+    // засоряем. Пока идёт отправка, кнопки этого сообщения блокируются — иначе
+    // двойной тап отправит два нажатия и бот ответит дважды.
+    async onBotCallback({ msg, button }) {
+      if (!msg || !button) return;
+      if (msg.botUiBusy) return;
+      msg.botUiBusy = true;
+      try {
+        await BotUiFeature.sendBotCallback({
+          id: button.id,
+          data: button.data || '',
+          msgId: msg.mid || msg.id || '',
+          activeChat: this.activeChat,
+          activeChatType: this.activeChatType,
+          currentGroup: this.currentGroup,
+          groupKeys: this.groupKeys,
+          peerKeys: this.peerKeys,
+          peerPqKeys: this.peerPqKeys,
+        });
+      } catch (e) {
+        console.error('[bot-ui] callback failed:', e);
+        const code = (e && e.message) || '';
+        uiStore.toast(
+          code === 'bot.no_peer_key' ? this.t('bot_ui_no_key') : this.t('bot_ui_send_failed'),
+          4000,
+        );
+      } finally {
+        msg.botUiBusy = false;
       }
     },
     // M3.2: открыть апплет из сообщения (при необходимости — сначала установить).

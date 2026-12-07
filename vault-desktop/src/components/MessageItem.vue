@@ -57,6 +57,20 @@
           <button class="miniapp-btn ghost" @click.stop="$emit('miniapp-open', msg)">{{ t('miniapp_open_btn') }}</button>
         </div>
       </div>
+      <!-- B2: кнопки бота. Текст сообщения рисует обычный пузырь, здесь —
+           только действия: нажатие уходит боту конвертом `bot_callback`. -->
+      <div v-if="msg.botUiBroken" class="bot-ui-broken">
+        <Icon name="ban" :size="13" /> {{ t('bot_ui_broken_message') }}
+      </div>
+      <div v-else-if="msg.botUi && msg.botUi.buttons && msg.botUi.buttons.length" class="bot-ui-actions">
+        <button
+          v-for="b in msg.botUi.buttons"
+          :key="b.id"
+          class="bot-ui-btn"
+          :disabled="!!msg.botUiBusy"
+          @click.stop="$emit('bot-callback', { msg, button: b })"
+        >{{ b.label }}</button>
+      </div>
       <!-- Голосование: карточка вместо текста (poll-конверт) -->
       <div v-else-if="msg.poll" class="poll-card">
         <div class="poll-title"><Icon name="bar-chart" :size="14" /> {{ msg.poll.question }}</div>
@@ -267,6 +281,22 @@ defineEmits([
 </script>
 
 <style scoped>
+/* Кнопки бота: не «пульт управления», а компактный ряд действий под сообщением.
+   Переполнение — переносом строк, а не горизонтальной прокруткой: на телефоне
+   горизонтальный скролл внутри пузыря легко принять за обычный текст. */
+.bot-ui-actions {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;
+}
+.bot-ui-btn {
+  padding: 6px 12px; border-radius: var(--radius-full, 999px);
+  border: 1px solid var(--accent, #8b5cf6); background: transparent;
+  color: inherit; font-size: 13px; cursor: pointer; line-height: 1.2;
+}
+.bot-ui-btn:hover:not(:disabled) { background: rgba(139, 92, 246, .16); }
+.bot-ui-btn:active:not(:disabled) { transform: scale(.98); }
+.bot-ui-btn:disabled { opacity: .5; cursor: default; }
+.bot-ui-broken { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted, #8b93a1); }
+
 .miniapp-card {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;

@@ -394,6 +394,26 @@ export async function loadMessages(deps, email) {
                     miniapp: pkg,
                   };
                 }
+                // B2: сообщение бота с кнопками. Разбор — в ядре (лимиты:
+                // 12 кнопок, подпись 40, данные 64 байта). Битый конверт не
+                // превращается в кнопки: показываем отказ, как у апплетов.
+                if (env.type === 'bot_ui') {
+                  const ui = await deps.parseBotUi(env.text);
+                  const base = {
+                    id: msgId,
+                    attachment: null,
+                    from: isOut ? 'them' : 'me',
+                    time: m.date ? new Date(m.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+                    encrypted: true,
+                    vault: true,
+                    mid: m.message_id || '',
+                    email: m,
+                  };
+                  if (!ui) {
+                    return { ...base, content: uiStore.tr('bot_ui_broken_message'), botUiBroken: true };
+                  }
+                  return { ...base, content: ui.text, botUi: ui };
+                }
                 // Голосование (poll): карточка вместо текста.
                 if (env.type === 'poll') {
                   const p = deps.parsePollEnvelope(env);

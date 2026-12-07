@@ -887,6 +887,9 @@ export default {
   invite_no_group_key: 'В приглашении нет ключа группы',
   recovery_bad_format: 'Неверный формат ключа (нужно 12 слов)',
   miniapp_broken_message: '🧩 Мини-приложение (повреждённый пакет)',
+  bot_ui_broken_message: '🤖 Кнопки бота не приняты: сообщение повреждено',
+  bot_ui_no_key: 'Нет ключа собеседника — нажатие не отправлено',
+  bot_ui_send_failed: 'Не удалось отправить нажатие боту',
   dev_mailbox_owner_missing: 'Владелец почты не зарегистрирован',
 
   member_one: 'участник',
