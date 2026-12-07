@@ -349,11 +349,15 @@ def main() -> int:
         )
         incoming = [e for e in bot.events if e.get("type") == "msg" and str(e.get("from", "")).lower() == human_email.lower()]
         check("бот получил сообщение человека", delivered, f"события бота: {bot.summary()}")
-        human_mark = bool(incoming) and not incoming[0].get("bot", False)
+        # Оба конца стенда — процессы `vault --listen`, то есть боты, и каждый
+        # ставит в конверт `bot: 1`. Приложение-человек это поле НЕ ставит
+        # (bot=false проверяется юнит-тестами конверта), поэтому здесь верно
+        # ожидать именно пометку бота — иначе проверка противоречит протоколу.
+        marked = bool(incoming) and incoming[0].get("bot") is True
         check(
-            "входящее помечено как «не бот»",
-            human_mark,
-            "" if human_mark else f"событие: {json.dumps({k: incoming[0].get(k) for k in ('from', 'bot', 'msg_type')}, ensure_ascii=False)}" if incoming else "событий нет",
+            "метка бота в конверте доехала",
+            marked,
+            "" if marked else (f"событие: {json.dumps({k: incoming[0].get(k) for k in ('from', 'bot', 'msg_type')}, ensure_ascii=False)}" if incoming else "событий нет"),
         )
         if not delivered:
             # Без логов слушателя «бот молчит» неотличимо от «письмо не дошло»
