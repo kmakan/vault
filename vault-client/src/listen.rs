@@ -173,7 +173,22 @@ async fn tick(
     let folders = client.inbox_folders().await;
     tracing::debug!("listen: scanning folders: {:?}", folders);
     for folder in &folders {
-        match client.fetch_unseen_with_prefix(folder, 512).await {
+        let mut attempt = client.fetch_unseen_with_prefix(folder, 512).await;
+        // Провайдер рвёт TLS на живой сессии (Яндекс: «OpenSSL error», Gmail:
+        // EOF при частых входах). Без переподключения слушатель остаётся
+        // «живым», но получает 0 писем навсегда — со стороны это выглядит как
+        // молчащий бот. Одна повторная попытка после реконнекта.
+        if attempt.is_err() {
+            tracing::warn!(
+                "listen: {folder} fetch failed ({}), reconnecting IMAP",
+                attempt.as_ref().err().map(|e| e.to_string()).unwrap_or_default()
+            );
+            match client.connect_imap().await {
+                Ok(()) => attempt = client.fetch_unseen_with_prefix(folder, 512).await,
+                Err(e) => tracing::warn!("listen: IMAP reconnect failed: {e}"),
+            }
+        }
+        match attempt {
             Ok(ms) => {
                 tracing::debug!("listen: {folder} fetched {} msg(s)", ms.len());
                 for m in &ms {

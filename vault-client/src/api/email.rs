@@ -255,10 +255,26 @@ impl EmailClient {
 
         let message_ids = session.uid_search(query)?;
         let mut uids: Vec<u32> = message_ids.iter().copied().collect();
+        // Только UNSEEN недостаточно: письмо, открытое на телефоне или в вебе,
+        // помечается \Seen до тика бота — и тогда оно не придёт никогда
+        // (проверено: конверт лежал в INBOX с флагом \Seen, слушатель молчал).
+        // Поэтому к непрочитанным добавляем десятку последних по UID: тело
+        // тянем только для них, а не для всех 50, как раньше.
+        if query == "UNSEEN" {
+            if let Ok(all) = session.uid_search("ALL") {
+                let mut recent: Vec<u32> = all.iter().copied().collect();
+                recent.sort_by(|a, b| b.cmp(a));
+                for uid in recent.into_iter().take(10) {
+                    if !uids.contains(&uid) {
+                        uids.push(uid);
+                    }
+                }
+            }
+        }
         uids.sort_by(|a, b| b.cmp(a));
 
         let mut messages = Vec::new();
-        for uid in uids.iter().take(50) {
+        for uid in uids.iter().take(60) {
             let query = format!("(UID FLAGS RFC822.HEADER BODY.PEEK[TEXT]<0.{prefix_bytes}>)");
             if let Ok(data) = session.uid_fetch(uid.to_string(), query) {
                 for fetch in data.iter() {
