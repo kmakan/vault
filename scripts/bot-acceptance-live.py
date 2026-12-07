@@ -118,10 +118,16 @@ def read_keys(home: Path) -> tuple[str, str]:
 class Listener:
     """`vault --listen` как процесс с NDJSON в обе стороны."""
 
-    def __init__(self, home: Path, email: str, password: str, interval: int = 5):
+    def __init__(self, home: Path, email: str, password: str, server: str = "", interval: int = 5):
         env = dict(os.environ, HOME=str(home), VAULT_PASSWORD=password, RUST_LOG="warn")
+        args = [str(VAULT), "--listen", "-e", email, "--listen-interval", str(interval)]
+        # Явный IMAP-хост: автоподбор провайдера знает не все домены (Zoho,
+        # Mail.ru), и при промахе логин уходит не туда — ошибка выглядит как
+        # «неверный пароль», хотя пароль верный.
+        if server:
+            args += ["-s", server]
         self.proc = subprocess.Popen(
-            [str(VAULT), "--listen", "-e", email, "--listen-interval", str(interval)],
+            args,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -223,8 +229,8 @@ def main() -> int:
         checks.append((name, ok, detail))
         print(("  ✓ " if ok else "  ✗ ") + name + (f" — {detail}" if detail and not ok else ""))
 
-    bot = Listener(bot_home, bot_email, bot_pass)
-    human = Listener(human_home, human_email, human_pass)
+    bot = Listener(bot_home, bot_email, bot_pass, server=env.get("VAULT_TEST_CAROL_IMAP", ""))
+    human = Listener(human_home, human_email, human_pass, server=env.get("VAULT_TEST_ALICE_IMAP", ""))
     try:
         time.sleep(12)  # оба успевают подключиться к IMAP
         for who in (human, bot):
