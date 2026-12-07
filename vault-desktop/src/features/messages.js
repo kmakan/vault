@@ -414,6 +414,12 @@ export async function loadMessages(deps, email) {
                   }
                   return { ...base, content: ui.text, botUi: ui };
                 }
+                // B4: бот представляется полем `bot` — запоминаем это для чата
+                // (бейдж, карточка с отпечатком). Ключ сохраняем: по нему видно
+                // смену бота с тем же именем.
+                if (env.bot) {
+                  try { await deps.botMarkChat(isOut ? email : myEmail(), env.key || ''); } catch (e) {}
+                }
                 // B3: бот объявил список команд. Сообщением это не показываем:
                 // список нужен для подсказки в поле ввода, а не для ленты.
                 if (env.type === 'bot_commands') {

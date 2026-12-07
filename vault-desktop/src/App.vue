@@ -154,6 +154,7 @@
         :isOnline="isOnline"
         :membersLabel="membersLabel"
         :channelUnread="id => channelUnread[id] || 0"
+        :botChats="botChats"
         @search="v => searchQuery = v"
         @select-chat="selectChat"
         @select-group="selectGroup"
@@ -185,6 +186,7 @@
           :isMobile="isMobile"
           :isAdmin="isGroupAdmin"
           :hasPeerKey="!!peerKeys[activeChat]"
+          :isBot="activeChatType === 'contact' && isBotChat(activeChat)"
           :relayEmailDelivery="relayDeliveryMode === 'email'"
           :proActive="proActive"
           :expCalls="expCalls"
@@ -687,6 +689,15 @@
               <p class="contact-card-email">{{ contactCardEmail }}</p>
             </div>
           </div>
+          <!-- B4: перед био — предупреждение и отпечаток: у бота нет «галочки»,
+               единственное удостоверение — ключ. -->
+          <div v-if="isBotChat(contactCardEmail)" class="bot-card-note">
+            <div class="bot-card-title"><Icon name="bot" :size="14" /> {{ t('bot_card_title') }}</div>
+            <p class="bot-card-warning">{{ t('bot_card_warning') }}</p>
+            <p v-if="botFingerprint(contactCardEmail)" class="bot-card-fp">
+              {{ t('bot_card_fingerprint') }}: <code>{{ botFingerprint(contactCardEmail) }}</code>
+            </p>
+          </div>
           <div v-if="contactCardBio" class="contact-bio-view">«{{ contactCardBio }}»</div>
           <p v-else class="contact-bio-empty">{{ contactCardEmail === email ? t('contact_bio_self') : t('contact_bio_empty') }}</p>
           <div class="contact-card-footer">
@@ -981,6 +992,7 @@ import * as AppletFrameFeature from './features/applet-frame.js';
 import * as MiniappFeature from './features/miniapp.js';
 import * as BotUiFeature from './features/bot-ui.js';
 import * as BotCommandsFeature from './features/bot-commands.js';
+import * as BotChatsFeature from './features/bot-chats.js';
 import * as AppletsFeature from './features/applets.js';
 import LanguageSelector from './components/LanguageSelector.vue';
 import UserAvatar from './components/UserAvatar.vue';
@@ -1281,6 +1293,9 @@ export default {
       currentView: 'chats',
       // B3: подсказки команд текущего чата (заполняет loadBotCommandHints).
       botCmdHints: [],
+      // B4: чаты-боты { chatKey: pubkeyHex }; заполняется по полю `bot` из
+      // конвертов и подгружается из localStorage при входе.
+      botChats: {},
       // Мобильная навигация: на узком экране
       // видна ОДНА панель — список чатов ИЛИ открытый чат на весь экран.
       // mobileChatOpen=true — показан чат (main-area), кнопка «назад» в шапке.
@@ -3486,6 +3501,7 @@ export default {
           initNotifications().catch(() => {}); // push-уведомления (не блокирует вход)
           this.loadUnreadCounts(); // счётчики непрочитанных из sqlite kv_store
           this.loadChatFlags(); // архив/mute чатов из sqlite kv_store
+        this.loadBotChats(); // B4: какие чаты помечены как «бот»
           this.loadIgnoredUsers(); // ignore-лист (E2E-блокировка) из sqlite kv_store
           this.runAutoclean(); // плановая автоочистка при входе
           this.startPolling()
@@ -4097,6 +4113,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         // B2: разбор сообщения бота с кнопками — в ядре (лимиты и типы полей).
         parseBotUi: (text) => BotUiFeature.parseBotUi(text),
         // B3: список команд бота — разбор в ядре, хранение на устройстве.
+        botMarkChat: (chatKey, key) => this.botMarkChat(chatKey, key),
         botCommandsParse: (text, lang) => BotCommandsFeature.parseHints(text, lang || this.currentLocale, ''),
         botCommandsRemember: (chatKey, hints) => BotCommandsFeature.remember(chatKey, hints, this.botCommandsKv()),
         // M3.2: состояние апплета — разбор в ядре, применение через владельца.
@@ -4325,6 +4342,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         // B2: разбор сообщения бота с кнопками — в ядре (лимиты и типы полей).
         parseBotUi: (text) => BotUiFeature.parseBotUi(text),
         // B3: список команд бота — разбор в ядре, хранение на устройстве.
+        botMarkChat: (chatKey, key) => this.botMarkChat(chatKey, key),
         botCommandsParse: (text, lang) => BotCommandsFeature.parseHints(text, lang || this.currentLocale, ''),
         botCommandsRemember: (chatKey, hints) => BotCommandsFeature.remember(chatKey, hints, this.botCommandsKv()),
         // M3.2: состояние апплета — разбор в ядре, применение через владельца.
@@ -4643,6 +4661,36 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         uiStore.toast(String((e && e.message) || e || this.t('applet_err_install')), 6000);
         return null;
       }
+    },
+    // B4: чаты-боты — состояние и хранение. localStorage с привязкой к
+    // аккаунту: боты двух аккаунтов на одном устройстве не смешиваются.
+    loadBotChats() {
+      try {
+        const raw = localStorage.getItem(BotChatsFeature.storageKey(this.email));
+        this.botChats = BotChatsFeature.parse(raw);
+      } catch (e) {
+        this.botChats = {};
+      }
+    },
+    saveBotChats() {
+      try {
+        localStorage.setItem(BotChatsFeature.storageKey(this.email), BotChatsFeature.serialize(this.botChats));
+      } catch (e) { /* диск недоступен — пометки живут до перезапуска */ }
+    },
+    // Пришло сообщение от бота — отмечаем чат. Ключ бота сохраняем целиком.
+    async botMarkChat(chatKey, key) {
+      if (!chatKey) return;
+      BotChatsFeature.mark(this.botChats, chatKey, key || '');
+      this.saveBotChats();
+    },
+    // Шаблоны спрашивают это у каждого чата — поэтому обычная функция, а не
+    // вычисляемая карта: список чатов перерисовывается на каждое сообщение.
+    isBotChat(chatKey) {
+      return BotChatsFeature.isBot(this.botChats, chatKey);
+    },
+    // Отпечаток ключа бота для карточки ('' — ключ не был передан).
+    botFingerprint(chatKey) {
+      return BotChatsFeature.shortFingerprint(BotChatsFeature.keyOf(this.botChats, chatKey));
     },
     // B3: хранилище подсказок — localStorage с привязкой к аккаунту, чтобы
     // списки команд разных аккаунтов на одном устройстве не смешивались.
@@ -6818,6 +6866,24 @@ body {
 .modal-body {
   padding: 20px 24px;
 }
+
+/* B4: бейдж «БОТ». Одна строка, приглушённый акцент — это маркер, а не кнопка;
+   рядом всегда есть отпечаток ключа в карточке, поэтому бейдж не обещает
+   «проверенности», которой нет. */
+.bot-badge {
+  display: inline-block; margin-left: 6px; padding: 1px 6px;
+  border: 1px solid rgba(139, 92, 246, .55); border-radius: 999px;
+  font-size: 10px; font-weight: 700; letter-spacing: .04em;
+  color: #a78bfa; vertical-align: middle; line-height: 1.6;
+}
+.bot-card-note {
+  margin: 10px 0 12px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid rgba(139, 92, 246, .35); background: rgba(139, 92, 246, .08);
+}
+.bot-card-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.bot-card-warning { font-size: 12px; line-height: 1.45; color: var(--muted, #8b93a1); margin: 0 0 6px; }
+.bot-card-fp { font-size: 12px; margin: 0; }
+.bot-card-fp code { font-family: var(--font-mono, monospace); color: #a78bfa; }
 
 /* B3: подсказка команд бота над полем ввода. Список появляется только когда
    черновик начинается со «/», поэтому он не отнимает место у переписки. */

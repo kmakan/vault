@@ -227,6 +227,15 @@ export const icons = {
     { type: 'path', d: 'M2 12h20' },
     { type: 'path', d: 'M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z' },
   ],
+  // B4: бот — голова робота с антеннами; нужна для бейджа и карточки бота.
+  bot: [
+    { type: 'rect', x: 4, y: 8, w: 16, h: 12, rx: 3 },
+    { type: 'line', x1: 12, y1: 4, x2: 12, y2: 8 },
+    { type: 'circle', cx: 12, cy: 3, r: 1.4 },
+    { type: 'circle', cx: 9, cy: 14, r: 1.2, fill: 'currentColor' },
+    { type: 'circle', cx: 15, cy: 14, r: 1.2, fill: 'currentColor' },
+    { type: 'line', x1: 9.5, y1: 17.5, x2: 14.5, y2: 17.5 },
+  ],
   megaphone: [
     { type: 'path', d: 'M3 11l18-5v12L3 14v-3z' },
     { type: 'path', d: 'M11.6 16.8a3 3 0 1 1-5.8-1.6' },

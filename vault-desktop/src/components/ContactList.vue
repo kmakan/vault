@@ -57,7 +57,10 @@
     >
       <UserAvatar :email="contact.email" :avatarUrl="avatarOf(contact.email)" :size="36" />
       <div class="contact-info">
-        <div class="contact-name">{{ nameOf(contact.email) }}</div>
+        <div class="contact-name">
+          {{ nameOf(contact.email) }}
+          <span v-if="isBotChat(contact.email)" class="bot-badge" :title="t('bot_badge_hint')">{{ t('bot_badge') }}</span>
+        </div>
         <div class="contact-email">{{ contact.email }}</div>
       </div>
       <div class="contact-status">
@@ -159,9 +162,17 @@ import FoldersBar from './FoldersBar.vue'
 // отсюда — только события выбора и контекстные действия.
 const { t } = useI18n()
 
+// B4: чат помечен ботом — по полю `bot` из конверта (см. features/bot-chats.js).
+function isBotChat(chatKey) {
+  const k = String(chatKey || '').toLowerCase();
+  return Object.prototype.hasOwnProperty.call(props.botChats || {}, k);
+}
+
 const props = defineProps({
   search: { type: String, default: '' },
   contacts: { type: Array, default: () => [] },
+  // B4: чаты-боты { chatKey: pubkey }; бейдж «БОТ» ставится по нему.
+  botChats: { type: Object, default: () => ({}) },
   groups: { type: Array, default: () => [] },
   channels: { type: Array, default: () => [] },
   channelAvatars: { type: Object, default: () => ({}) },

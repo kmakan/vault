@@ -32,7 +32,7 @@
         </button>
       </template>
       <div class="chat-header-text" :class="{ 'text-inline': type !== 'group' && chat !== '__notes__' }">
-        <h3>{{ name }}</h3>
+        <h3>{{ name }}<span v-if="isBot" class="bot-badge" :title="t('bot_badge_hint')">{{ t('bot_badge') }}</span></h3>
         <div class="chat-status">
           <template v-if="type === 'group'">
             <span class="members-count" @click="$emit('members')">
@@ -132,6 +132,8 @@ defineProps({
   chat: { type: String, default: '' },
   type: { type: String, default: 'contact' },
   name: { type: String, default: '' },
+  // B4: чат — бот; показываем бейдж рядом с именем.
+  isBot: { type: Boolean, default: false },
   group: { type: Object, default: null },
   channel: { type: Object, default: null },
   channelAvatar: { type: String, default: '' },
