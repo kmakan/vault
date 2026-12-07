@@ -173,6 +173,24 @@ pub fn validate_entry(e: &BotCatalogEntry) -> Result<(), String> {
     Ok(())
 }
 
+/// Порядок показа записей в интерфейсе (ADR-012).
+///
+/// Правило в ОДНОМ месте, чтобы любой потребитель (CLI, экран каталога) не
+/// изобретал своё: сначала поднятые записи (`featured`), по возрастанию ранга,
+/// затем остальные по названию на языке интерфейса. Ранг не влияет на подпись —
+/// подписывается канонический порядок по `id`, а показ сортируется отдельно.
+pub fn sorted_for_display(entries: &[BotCatalogEntry], lang: &str) -> Vec<BotCatalogEntry> {
+    let mut out: Vec<BotCatalogEntry> = entries.to_vec();
+    out.sort_by(|a, b| {
+        let rank = |e: &BotCatalogEntry| e.featured.unwrap_or(i32::MAX);
+        rank(a)
+            .cmp(&rank(b))
+            .then_with(|| a.name_for(lang).cmp(&b.name_for(lang)))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    out
+}
+
 /// Каноническая форма: сортировка по `id` и компактный JSON. Порядок записей в
 /// файле не важен, но правка любой записи ломает подпись — так и задумано.
 pub fn canonical_entries(entries: &[BotCatalogEntry]) -> Result<String, String> {
@@ -275,6 +293,25 @@ mod tests {
             api: Some(1),
             featured: None,
         }
+    }
+
+    /// ADR-012: показ сортируется отдельно от подписи — поднятые записи выше,
+    /// внутри группы по названию, остальные по названию.
+    #[test]
+    fn display_order_puts_featured_first_but_keeps_signature_order() {
+        let mut a = entry("vault.aaa", "a@example.org");
+        a.names.insert("ru".to_string(), "Альфа".to_string());
+        let mut b = entry("vault.bbb", "b@example.org");
+        b.names.insert("ru".to_string(), "Бета".to_string());
+        let mut paid = entry("vault.zzz", "z@example.org");
+        paid.names.insert("ru".to_string(), "Ярик".to_string());
+        paid.featured = Some(-5);
+
+        let entries = vec![a.clone(), b.clone(), paid.clone()];
+        let shown: Vec<String> = sorted_for_display(&entries, "ru").iter().map(|e| e.id.clone()).collect();
+        assert_eq!(shown, vec!["vault.zzz", "vault.aaa", "vault.bbb"], "поднятая — первой");
+        let canon = canonical_entries(&entries).expect("canon");
+        assert!(canon.starts_with("[{\"id\":\"vault.aaa\""), "подпись по-прежнему по id");
     }
 
     /// ADR-012: платное размещение — необязательное ПОСЛЕДНЕЕ поле.

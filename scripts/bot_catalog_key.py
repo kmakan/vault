@@ -7,6 +7,11 @@
     # 1) подписать entries.json (список записей) → index.json
     python3 scripts/bot_catalog_key.py sign bots/catalog/entries.json bots/catalog/index.json
 
+    # платное размещение (ADR-012): выставить ранг, затем пересобрать подпись
+    # меньше ранг — выше запись; clear — снять надбавку
+    python3 scripts/bot_catalog_key.py feature bots/catalog/entries.json vault.hermes -10
+    python3 scripts/bot_catalog_key.py sign bots/catalog/entries.json bots/catalog/index.json
+
     # 2) проверить готовый файл
     python3 scripts/bot_catalog_key.py verify bots/catalog/index.json
 
@@ -113,6 +118,42 @@ def cmd_verify(path: str) -> int:
     return 0
 
 
+def cmd_feature(entries_path: str, bot_id: str, rank: str) -> int:
+    """Выставить/снять платное размещение (ADR-012).
+
+    Правит только `entries.json`; подпись делается отдельным шагом `sign` —
+    чтобы нельзя было случайно опубликовать неподписанный каталог.
+    """
+    path = Path(entries_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    entries = data.get("entries") if isinstance(data, dict) else data
+    if not isinstance(entries, list):
+        raise SystemExit("ожидали список записей или {\"entries\": [...]}")
+    touched = None
+    for e in entries:
+        if e.get("id") == bot_id:
+            if rank.strip().lower() in ("clear", "none", "снять"):
+                e.pop("featured", None)
+                touched = "снято"
+            else:
+                try:
+                    e["featured"] = int(rank)
+                except ValueError:
+                    raise SystemExit("ранг должен быть целым числом или clear")
+                touched = f"featured={e['featured']}"
+            break
+    if touched is None:
+        print(f"нет записи с id {bot_id}")
+        return 1
+    if isinstance(data, dict):
+        data["entries"] = entries
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    else:
+        path.write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"{bot_id}: {touched} (не забудьте пересобрать подпись: sign)")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 2:
         print(__doc__)
@@ -120,6 +161,8 @@ def main(argv: list[str]) -> int:
     cmd = argv[1]
     if cmd == "sign" and len(argv) == 4:
         return cmd_sign(argv[2], argv[3])
+    if cmd == "feature" and len(argv) == 5:
+        return cmd_feature(argv[2], argv[3], argv[4])
     if cmd == "verify" and len(argv) == 3:
         return cmd_verify(argv[2])
     if cmd == "pub":
