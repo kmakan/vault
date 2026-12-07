@@ -819,6 +819,24 @@ pub fn vault_bot_callback_build(
     serde_json::to_string(&cb).map_err(|e| format!("bot.invalid_ui|serialize: {e}"))
 }
 
+/// B3: разобрать список команд бота и вернуть подсказки на нужном языке,
+/// отфильтрованные по набранному префиксу. Фильтрация — здесь, а не в JS:
+/// иначе UI и ядро разойдутся в том, что считать совпадением.
+#[tauri::command]
+pub fn vault_bot_commands_hints(
+    text: String,
+    lang: String,
+    prefix: String,
+) -> Result<Vec<serde_json::Value>, String> {
+    let list = vault_client::vault::bot_commands::parse_commands(&text)?;
+    let hints = vault_client::vault::bot_commands::hints_for(&list, &lang)
+        .into_iter()
+        .filter(|(cmd, _)| vault_client::vault::bot_commands::matches_prefix(cmd, &prefix))
+        .map(|(cmd, desc)| serde_json::json!({ "cmd": cmd, "desc": desc }))
+        .collect();
+    Ok(hints)
+}
+
 /// Тип конверта относится к ботам (кнопки или нажатие).
 #[tauri::command]
 pub fn vault_bot_is_message(msg_type: String) -> bool {

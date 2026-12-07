@@ -78,7 +78,9 @@ pub struct BotCallback {
 
 /// Тип конверта относится к ботовым сообщениям.
 pub fn is_bot_message(msg_type: &str) -> bool {
-    msg_type == BOT_UI_TYPE || msg_type == BOT_CALLBACK_TYPE
+    msg_type == BOT_UI_TYPE
+        || msg_type == BOT_CALLBACK_TYPE
+        || msg_type == crate::vault::bot_commands::BOT_COMMANDS_TYPE
 }
 
 fn bad_code(code: &str) -> String {

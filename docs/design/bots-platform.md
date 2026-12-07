@@ -1,12 +1,21 @@
 # Платформа ботов Vault — проектное решение
 
-Статус: B1 и ядро B2 реализованы (07.12.2026). Сделано: `vault --listen`
+Статус: B1, B2 и B3 реализованы (07.12.2026). Сделано: `vault --listen`
 (headless), мост к ассистенту, поле `bot` в конверте; модуль
 `vault-client/src/vault/bot_ui.rs` (лимиты, разбор `bot_ui`, сборка
 `bot_callback`, 7 тестов), команды моста `vault_bot_ui_parse`,
 `vault_bot_callback_build`, `vault_bot_is_message`, рендер кнопок в
 `MessageItem.vue` и отправка нажатия тем же путём, что управляющие сигналы
-(`api.sendReaction` / `api.sendGroupReact`). Этот документ описывает, что даём
+(`api.sendReaction` / `api.sendGroupReact`).
+
+B3: модуль `vault-client/src/vault/bot_commands.rs` (лимиты 32 команды, имя
+32 символа `[a-z0-9_]`, описание 64, карта `descriptions` ru/en/zh с откатом
+язык → английский → `desc`, 13 тестов вместе с B2), команда моста
+`vault_bot_commands_hints(text, lang, prefix)` — фильтрация по префиксу живёт в
+ядре, а не в JS. Конверт `bot_commands` не попадает в ленту: `messages.js`
+кэширует подсказки для чата, `features/bot-commands.js` хранит их (память +
+localStorage с привязкой к аккаунту), а в поле ввода появляется палитра при
+вводе `/` (Tab выбирает первую команду). Этот документ описывает, что даём
 пользователям дальше и почему именно так.
 
 ## 1. Что мы взяли из других мессенджеров

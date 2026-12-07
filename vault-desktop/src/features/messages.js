@@ -414,6 +414,13 @@ export async function loadMessages(deps, email) {
                   }
                   return { ...base, content: ui.text, botUi: ui };
                 }
+                // B3: бот объявил список команд. Сообщением это не показываем:
+                // список нужен для подсказки в поле ввода, а не для ленты.
+                if (env.type === 'bot_commands') {
+                  const hints = await deps.botCommandsParse(env.text, isOut ? email : myEmail());
+                  if (hints) await deps.botCommandsRemember(email, hints);
+                  return null;
+                }
                 // Голосование (poll): карточка вместо текста.
                 if (env.type === 'poll') {
                   const p = deps.parsePollEnvelope(env);

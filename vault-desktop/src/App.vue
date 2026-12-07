@@ -387,10 +387,24 @@
             @select="insertEmoji"
             @close="showEmojiPicker = false"
           />
+          <!-- B3: подсказка команд бота при вводе `/` -->
+          <div v-if="botCommandPalette.length" class="bot-cmd-palette">
+            <button
+              v-for="c in botCommandPalette"
+              :key="c.cmd"
+              type="button"
+              class="bot-cmd-row"
+              @mousedown.prevent="applyBotCommand(c.cmd)"
+            >
+              <span class="bot-cmd-name">/{{ c.cmd }}</span>
+              <span class="bot-cmd-desc">{{ c.desc }}</span>
+            </button>
+          </div>
           <input
             ref="messageInput"
             v-model="newMessage"
             @keyup.enter="sendMessage"
+            @keydown.tab.prevent="onComposerTab()"
             :placeholder="(t('message_placeholder')) + '...'"
             class="message-field"
           />
@@ -966,6 +980,7 @@ import AppletFrame from './components/AppletFrame.vue';
 import * as AppletFrameFeature from './features/applet-frame.js';
 import * as MiniappFeature from './features/miniapp.js';
 import * as BotUiFeature from './features/bot-ui.js';
+import * as BotCommandsFeature from './features/bot-commands.js';
 import * as AppletsFeature from './features/applets.js';
 import LanguageSelector from './components/LanguageSelector.vue';
 import UserAvatar from './components/UserAvatar.vue';
@@ -1264,6 +1279,8 @@ export default {
   data() {
     return {
       currentView: 'chats',
+      // B3: подсказки команд текущего чата (заполняет loadBotCommandHints).
+      botCmdHints: [],
       // Мобильная навигация: на узком экране
       // видна ОДНА панель — список чатов ИЛИ открытый чат на весь экран.
       // mobileChatOpen=true — показан чат (main-area), кнопка «назад» в шапке.
@@ -3123,6 +3140,11 @@ export default {
     // Автоподбор провайдера по домену введённого email: пользователь вводит
     // kmakan@zoho.com — селект сам становится на Zoho, поля IMAP/SMTP
     // заполняются, вводить серверы вручную не нужно.
+    // B3: у каждого бота свой список команд — при смене чата перечитываем
+    // подсказки (из памяти, при промахе — с диска).
+    activeChat(val) {
+      this.loadBotCommandHints(val);
+    },
     email(val) {
       if (this.mailProvider) return; // уже выбран вручную — не переопределяем
       const id = detectProviderByEmail(val);
@@ -4074,6 +4096,9 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         parseMiniAppPackage: (text) => MiniappFeature.parsePackage(text),
         // B2: разбор сообщения бота с кнопками — в ядре (лимиты и типы полей).
         parseBotUi: (text) => BotUiFeature.parseBotUi(text),
+        // B3: список команд бота — разбор в ядре, хранение на устройстве.
+        botCommandsParse: (text, lang) => BotCommandsFeature.parseHints(text, lang || this.currentLocale, ''),
+        botCommandsRemember: (chatKey, hints) => BotCommandsFeature.remember(chatKey, hints, this.botCommandsKv()),
         // M3.2: состояние апплета — разбор в ядре, применение через владельца.
         parseMiniAppState: (text) => MiniappFeature.parseState(text),
         onMiniAppState: (st) => { this.handleMiniAppState(st); },
@@ -4299,6 +4324,9 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         parseMiniAppPackage: (text) => MiniappFeature.parsePackage(text),
         // B2: разбор сообщения бота с кнопками — в ядре (лимиты и типы полей).
         parseBotUi: (text) => BotUiFeature.parseBotUi(text),
+        // B3: список команд бота — разбор в ядре, хранение на устройстве.
+        botCommandsParse: (text, lang) => BotCommandsFeature.parseHints(text, lang || this.currentLocale, ''),
+        botCommandsRemember: (chatKey, hints) => BotCommandsFeature.remember(chatKey, hints, this.botCommandsKv()),
         // M3.2: состояние апплета — разбор в ядре, применение через владельца.
         parseMiniAppState: (text) => MiniappFeature.parseState(text),
         onMiniAppState: (st) => { this.handleMiniAppState(st); },
@@ -4615,6 +4643,39 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         uiStore.toast(String((e && e.message) || e || this.t('applet_err_install')), 6000);
         return null;
       }
+    },
+    // B3: хранилище подсказок — localStorage с привязкой к аккаунту, чтобы
+    // списки команд разных аккаунтов на одном устройстве не смешивались.
+    botCommandsKv() {
+      const prefix = 'vault-botcmds:' + String(this.email || '').toLowerCase() + ':';
+      return {
+        get: async (k) => localStorage.getItem(prefix + k),
+        set: async (k, v) => { localStorage.setItem(prefix + k, v); },
+      };
+    },
+    // Подтянуть подсказки текущего чата (пусто — не бот или бот не объявлял).
+    async loadBotCommandHints(chatKey) {
+      if (!chatKey) { this.botCmdHints = []; return; }
+      try {
+        this.botCmdHints = await BotCommandsFeature.hintsFor(chatKey, this.botCommandsKv());
+      } catch (e) {
+        this.botCmdHints = [];
+      }
+    },
+    // Что показать над полем ввода: только когда черновик начинается со `/`.
+    botCommandPalette() {
+      return BotCommandsFeature.visibleHints(this.newMessage, this.botCmdHints);
+    },
+    // Выбрали команду: подставляем её в поле ввода и возвращаем фокус.
+    applyBotCommand(cmd) {
+      this.newMessage = BotCommandsFeature.commandDraft(cmd);
+      this.$nextTick(() => { this.$refs.messageInput && this.$refs.messageInput.focus(); });
+    },
+    // Tab выбирает первую подсказку — быстрее, чем тянуться к мыши на телефоне.
+    onComposerTab() {
+      const first = (this.botCommandPalette || [])[0];
+      if (first) { this.applyBotCommand(first.cmd); return true; }
+      return false;
     },
     // B2: нажатие кнопки бота. Отправляем конверт `bot_callback` тем же путём,
     // что и управляющие сигналы (реакция/голос): в чат не пишем, историю не
@@ -6757,6 +6818,24 @@ body {
 .modal-body {
   padding: 20px 24px;
 }
+
+/* B3: подсказка команд бота над полем ввода. Список появляется только когда
+   черновик начинается со «/», поэтому он не отнимает место у переписки. */
+.bot-cmd-palette {
+  position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px);
+  background: var(--bg-secondary, #1b1f26); border: 1px solid var(--border, #2a3140);
+  border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  overflow: hidden; z-index: 30; max-height: 40vh; overflow-y: auto;
+}
+.bot-cmd-row {
+  display: flex; align-items: baseline; gap: 10px; width: 100%;
+  padding: 9px 12px; background: transparent; border: 0; color: inherit;
+  text-align: left; cursor: pointer; font-size: 13px;
+}
+.bot-cmd-row:hover, .bot-cmd-row:focus-visible { background: rgba(139, 92, 246, .16); }
+.bot-cmd-row + .bot-cmd-row { border-top: 1px solid var(--border, #2a3140); }
+.bot-cmd-name { font-family: var(--font-mono, monospace); color: var(--accent, #8b5cf6); flex: none; }
+.bot-cmd-desc { color: var(--muted, #8b93a1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Подсказка в модалках каналов (M2) */
 .channel-modal-hint {
