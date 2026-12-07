@@ -704,6 +704,57 @@ pub fn vault_applet_catalog_parse(
     }))
 }
 
+/// Разбор подписанного каталога ботов (ADR-012).
+///
+/// Доверие — те же якоря, что у каталога апплетов: человек не должен
+/// настраивать ключи, чтобы увидеть официальный каталог. Подпись проверяется
+/// ДО отдачи в UI: битый или чужой каталог не показывается вовсе.
+///
+/// Порядок записей — правило ядра `sorted_for_display`: поднятые (`featured`)
+/// выше, остальные по названию на языке интерфейса. Подпись от этого не
+/// зависит: подписывается канонический порядок по `id`.
+#[tauri::command]
+pub fn vault_bot_catalog_parse(
+    app: tauri::AppHandle,
+    text: String,
+) -> Result<serde_json::Value, String> {
+    use vault_client::vault::bot_catalog::{parse_catalog, sorted_for_display, BotCatalogTrust};
+    let trusted = crate::applet_trust::all_catalog_keys();
+    let (catalog, trust) = parse_catalog(&text, &trusted)?;
+    let locale = crate::applets_host::current_ui_locale(&app);
+    let ordered = sorted_for_display(&catalog.entries, &locale);
+    let entries: Vec<serde_json::Value> = ordered
+        .iter()
+        .map(|e| {
+            serde_json::json!({
+                "id": e.id,
+                "address": e.address,
+                "key": e.key,
+                "name": e.name_for(&locale),
+                "description": e.description_for(&locale),
+                "docs": e.docs,
+                "api": e.api,
+                // ADR-012: платное размещение. UI обязан показать плашку, иначе
+                // это скрытая реклама.
+                "featured": e.featured,
+                "promoted": e.featured.is_some(),
+            })
+        })
+        .collect();
+    let trust_str = match trust {
+        BotCatalogTrust::Trusted => "trusted",
+        BotCatalogTrust::UnknownPublisher => "unknown_publisher",
+    };
+    Ok(serde_json::json!({
+        "entries": entries,
+        "publisher": catalog.pub_key,
+        "publisher_fingerprint": vault_client::vault::miniapp::key_fingerprint(&catalog.pub_key),
+        "trust": trust_str,
+        "updated_ms": catalog.updated_ms,
+        "lang": locale,
+    }))
+}
+
 /// Ключи издателей каталога, которым доверяет человек.
 #[tauri::command]
 pub fn applets_catalog_keys() -> serde_json::Value {

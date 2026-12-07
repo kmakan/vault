@@ -123,6 +123,8 @@
           </button>
           <button :title="t('nav_channels')" @click="showChannelPanel = true"><Icon name="megaphone" :size="20" /></button>
           <button :title="t('applets_title')" @click="showAppletsPanel = true"><Icon name="square" :size="20" /></button>
+          <!-- ADR-012: каталог ботов — подписанный список, показ по правилу ядра. -->
+          <button :title="t('bots_catalog_title')" @click="showBotCatalogPanel = true"><Icon name="bot" :size="20" /></button>
           <button :title="t('nav_add_contact')" @click="showQRCode = true"><Icon name="link" :size="20" /></button>
           <button :title="t('nav_keys')" @click="showKeyManager = true"><Icon name="key" :size="20" /></button>
           <button :title="t('cipher_title')" @click="showCipher = true"><Icon name="shield" :size="20" /></button>
@@ -861,6 +863,11 @@
       @close="showAppletsPanel = false"
       @send="sendAppletToChat"
     />
+    <BotCatalogPanel
+      v-if="showBotCatalogPanel"
+      @close="showBotCatalogPanel = false"
+      @add-contact="addBotFromCatalog"
+    />
 
     <div v-if="showChannelPanel" class="modal-overlay" @click.self="showChannelPanel = false">
       <div class="modal-card">
@@ -987,6 +994,7 @@ import CallOverlay from './components/CallOverlay.vue';
 import EmailSettings from './components/EmailSettings.vue';
 import KeyManager from './components/KeyManager.vue';
 import AppletsPanel from './components/AppletsPanel.vue';
+import BotCatalogPanel from './components/BotCatalogPanel.vue';
 import AppletFrame from './components/AppletFrame.vue';
 import * as AppletFrameFeature from './features/applet-frame.js';
 import * as MiniappFeature from './features/miniapp.js';
@@ -1139,6 +1147,7 @@ export default {
     EmailSettings,
     KeyManager,
     AppletsPanel,
+    BotCatalogPanel,
     LanguageSelector,
     UserAvatar,
     GroupSettings,
@@ -1678,6 +1687,7 @@ export default {
     // UI toggle flagsinj в uiStore.modalFlags (J.5b):
     showChannelPanel: { get() { return uiStore.getModal('showChannelPanel'); }, set(v) { uiStore.setModal('showChannelPanel', v); } },
     showAppletsPanel: { get() { return uiStore.getModal('showAppletsPanel'); }, set(v) { uiStore.setModal('showAppletsPanel', v); } },
+    showBotCatalogPanel: { get() { return uiStore.getModal('showBotCatalogPanel'); }, set(v) { uiStore.setModal('showBotCatalogPanel', v); } },
     showCreateChannel: { get() { return uiStore.getModal('showCreateChannel'); }, set(v) { uiStore.setModal('showCreateChannel', v); } },
     showJoinChannel: { get() { return uiStore.getModal('showJoinChannel'); }, set(v) { uiStore.setModal('showJoinChannel', v); } },
     postingChannel: { get() { return uiStore.getModal('postingChannel'); }, set(v) { uiStore.setModal('postingChannel', v); } },
@@ -4784,6 +4794,21 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         });
       } catch (e) {
         uiStore.toast(String((e && e.message) || e || this.t('applet_err_send')), 5000);
+      }
+    },
+    // Бот из каталога (ADR-012): добавляем адрес в контакты и закрываем панель.
+    // Ключ бота человек получает с первым письмом, поэтому здесь только адрес:
+    // подставлять ключ из каталога нельзя — каталог не является удостоверением
+    // личности бота, он лишь список.
+    async addBotFromCatalog(address) {
+      const email = String(address || '').trim();
+      if (!email) return;
+      try {
+        await api.addContact(email);
+        this.showBotCatalogPanel = false;
+        uiStore.toast(this.t('bots_catalog_added', { email }), 4000);
+      } catch (e) {
+        uiStore.toast(String((e && e.message) || e || this.t('bots_catalog_add_failed')), 5000);
       }
     },
     // Мерж сохранённых реакций + реакций из писем — features/reactions.js.

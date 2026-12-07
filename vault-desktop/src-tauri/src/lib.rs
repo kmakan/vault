@@ -2727,6 +2727,7 @@ fn applet_guarded_ipc() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
             vault_bridge::applets_trust_add,
             vault_bridge::applets_trust_forget,
             vault_bridge::vault_applet_catalog_parse,
+            vault_bridge::vault_bot_catalog_parse,
             vault_bridge::applets_catalog_keys,
             vault_bridge::vault_miniapp_sha256,
             vault_bridge::vault_miniapp_build_state,
