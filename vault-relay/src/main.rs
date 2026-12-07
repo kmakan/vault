@@ -1687,8 +1687,16 @@ pub fn tally_daily(
 /// GET /metrics — счётчики для мониторинга (без пользовательских данных).
 pub async fn metrics(State(app): State<Arc<AppState>>) -> Response {
     let m = &app.metrics;
+    // ADR-011: сколько подписок сейчас с активной надстройкой «бот-профиль».
+    // Это и есть метрика продаж надстройки — отдельная аналитика не нужна.
+    let bot_profiles = {
+        let subs = app.subscriptions.lock().expect("subscriptions lock");
+        subs.values()
+            .filter(|s| !s.revoked && s.bot_profile_until > now())
+            .count()
+    };
     let body = format!(
-        "pub_ok {}\npub_hdr {}\npub_anon {}\npub_tok {}\npoll_hits {}\nws_sessions {}\nrejected {}\nqueued {}\nregister_ok {}\nregister_reuse {}\nregister_keep {}\nlimit_hit {}\nchannel_pub {}\n",
+        "pub_ok {}\npub_hdr {}\npub_anon {}\npub_tok {}\npoll_hits {}\nws_sessions {}\nrejected {}\nqueued {}\nregister_ok {}\nregister_reuse {}\nregister_keep {}\nlimit_hit {}\nchannel_pub {}\nbot_profiles {}\n",
         m.pub_ok.load(Ordering::Relaxed),
         m.pub_hdr.load(Ordering::Relaxed),
         m.pub_anon.load(Ordering::Relaxed),
@@ -1702,6 +1710,7 @@ pub async fn metrics(State(app): State<Arc<AppState>>) -> Response {
         m.register_keep.load(Ordering::Relaxed),
         m.limit_hit.load(Ordering::Relaxed),
         m.channel_pub.load(Ordering::Relaxed),
+        bot_profiles,
     );
     ([("content-type", "text/plain")], body).into_response()
 }
