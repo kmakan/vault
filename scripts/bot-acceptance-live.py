@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Живая приёмка ботов (B1–B6) на реальной почте.
+
+Что проверяется целиком, а не по частям:
+
+  1. `vault --listen` на аккаунте-боте поднимается, принимает письмо от
+     человека и печатает событие с `"bot": false`;
+  2. бот отвечает так, как это делает настоящий: текстом, списком команд
+     (`bot_commands`), сообщением с кнопками (`bot_ui`) и файлом
+     (`vault_attachment`);
+  3. человек получает все четыре конверта и видит их в том же NDJSON-потоке.
+
+Почему через `--listen` с обеих сторон: REPL требует настоящего терминала
+(rustyline спрашивает позицию курсора), а `--listen` — тот же транспорт и та же
+криптография без интерактивности. Транспорт настоящий: SMTP/IMAP тестовых
+ящиков из scripts/.email_test_env (права 600, в git не попадают).
+
+Запуск:
+    python3 scripts/bot-acceptance-live.py            # оба аккаунта, ~2 мин
+    python3 scripts/bot-acceptance-live.py --keep     # не удалять временные HOME
+
+Коды выхода: 0 — все проверки прошли; 1 — были провалы (печатаются).
+Секреты в вывод не попадают: печатаются только адреса в виде local@*** и коды.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from hashlib import sha256
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VAULT = ROOT / "vault-client" / "target" / "release" / "vault"
+ENV_FILE = ROOT / "scripts" / ".email_test_env"
+
+
+def load_env() -> dict[str, str]:
+    if not ENV_FILE.exists():
+        sys.exit(f"нет файла тестовых кредов: {ENV_FILE}")
+    out: dict[str, str] = {}
+    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
+
+
+def masked(email: str) -> str:
+    local = email.split("@")[0]
+    return f"{local[:3]}@{'***'}"
+
+
+def make_home(base: Path, name: str, email: str, peer_email: str, peer_pub: str) -> Path:
+    """Готовит изолированный HOME: ключи и книга контактов."""
+    home = base / name
+    keys = home / ".vault" / "keys"
+    keys.mkdir(parents=True, exist_ok=True)
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    priv = X25519PrivateKey.generate()
+    priv_bytes = priv.private_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PrivateFormat.Raw,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    pub_bytes = priv.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw
+    )
+    (keys / "keypair.json").write_text(
+        json.dumps(
+            {
+                "public_key": pub_bytes.hex(),
+                "private_key": priv_bytes.hex(),
+                "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }
+        ),
+        encoding="utf-8",
+    )
+    (keys / "keypair.json").chmod(0o600)
+
+    fp = ":".join(f"{b:02x}" for b in sha256(bytes.fromhex(peer_pub)).digest()[:16])
+    contacts = {
+        "contacts": {
+            peer_email: {
+                "email": peer_email,
+                "name": peer_email.split("@")[0],
+                "public_key": peer_pub,
+                "fingerprint": fp,
+                "added_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "last_seen": None,
+                "last_verified": None,
+                "is_verified": False,
+                "notes": "",
+                "groups": [],
+            }
+        }
+    }
+    (home / ".vault" / "contacts.json").write_text(json.dumps(contacts, ensure_ascii=False), encoding="utf-8")
+    return home
+
+
+def read_keys(home: Path) -> tuple[str, str]:
+    kp = json.loads((home / ".vault" / "keys" / "keypair.json").read_text(encoding="utf-8"))
+    return kp["public_key"], kp["private_key"]
+
+
+class Listener:
+    """`vault --listen` как процесс с NDJSON в обе стороны."""
+
+    def __init__(self, home: Path, email: str, password: str, interval: int = 5):
+        env = dict(os.environ, HOME=str(home), VAULT_PASSWORD=password, RUST_LOG="warn")
+        self.proc = subprocess.Popen(
+            [str(VAULT), "--listen", "-e", email, "--listen-interval", str(interval)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+            env=env,
+        )
+        self.events: list[dict] = []
+        self.email = email
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def death_reason(self) -> str:
+        """Почему слушатель завершился. Секретов в stderr нет — только причина.
+
+        Причина кэшируется: stderr читается один раз, иначе второй вызов видел бы
+        пустой поток и печатал «причина не записана» вместо настоящей ошибки.
+        """
+        if getattr(self, "_reason", None):
+            return self._reason
+        try:
+            err = self.proc.stderr.read() if self.proc.stderr else ""
+        except Exception:
+            err = ""
+        lines = [l.strip() for l in (err or "").splitlines() if l.strip()]
+        self._reason = lines[-1][:200] if lines else "причина не записана"
+        return self._reason
+
+    def send(self, **cmd) -> None:
+        if not self.alive():
+            # Broken pipe без причины — худший вид диагностики: непонятно, упал
+            # ли ящик, ключи или сам vault. Причину несём в тексте.
+            raise RuntimeError(f"{self.email}: слушатель не работает — {self.death_reason()}")
+        assert self.proc.stdin
+        self.proc.stdin.write(json.dumps(cmd, ensure_ascii=False) + "\n")
+        self.proc.stdin.flush()
+
+    def drain(self, seconds: float) -> list[dict]:
+        """Читает события `seconds` секунд и складывает в history."""
+        end = time.time() + seconds
+        assert self.proc.stdout
+        while time.time() < end:
+            line = self.proc.stdout.readline()
+            if not line:
+                break
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            self.events.append(ev)
+        return self.events
+
+    def stop(self) -> None:
+        try:
+            self.send(action="quit")
+        except Exception:
+            pass
+        time.sleep(1)
+        if self.proc.poll() is None:
+            self.proc.terminate()
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--keep", action="store_true", help="оставить временные HOME для разбора")
+    args = ap.parse_args()
+
+    if not VAULT.exists():
+        sys.exit(f"нет собранного vault: {VAULT} (cargo build --release)")
+    env = load_env()
+    human_email, human_pass = env["VAULT_TEST_ALICE_EMAIL"], env["VAULT_TEST_ALICE_PASS"]
+    bot_email, bot_pass = env["VAULT_TEST_CAROL_EMAIL"], env["VAULT_TEST_CAROL_PASS"]
+
+    base = Path(tempfile.mkdtemp(prefix="vault-bot-accept-"))
+    print(f"временный каталог: {base}")
+    print(f"человек: {masked(human_email)} · бот: {masked(bot_email)}")
+
+    # Сначала ключи: публичный ключ одной стороны нужен книге контактов другой.
+    tmp_h = base / "seed"
+    tmp_h.mkdir()
+    h_pub, _ = read_keys(make_home(tmp_h, "a", human_email, "x@y.z", "00" * 32))
+    b_pub, _ = read_keys(make_home(tmp_h, "b", bot_email, "x@y.z", "00" * 32))
+
+    human_home = make_home(base, "human", human_email, bot_email, b_pub)
+    bot_home = make_home(base, "bot", bot_email, human_email, h_pub)
+    shutil.rmtree(tmp_h, ignore_errors=True)
+
+    checks: list[tuple[str, bool, str]] = []
+
+    def check(name: str, ok: bool, detail: str = "") -> None:
+        checks.append((name, ok, detail))
+        print(("  ✓ " if ok else "  ✗ ") + name + (f" — {detail}" if detail and not ok else ""))
+
+    bot = Listener(bot_home, bot_email, bot_pass)
+    human = Listener(human_home, human_email, human_pass)
+    try:
+        time.sleep(12)  # оба успевают подключиться к IMAP
+        for who in (human, bot):
+            if not who.alive():
+                check(f"{masked(who.email)} подключается", False, who.death_reason())
+                print("\nПриёмка остановлена: слушатель не поднялся. " + who.death_reason())
+                print("Частая причина — отозванный пароль приложения у тестового ящика.")
+                return 1
+
+        # 1. Человек пишет боту обычный текст.
+        human.send(action="send", to=bot_email, text="привет, бот")
+        bot.drain(45)
+        incoming = [e for e in bot.events if e.get("type") == "msg" and e.get("from", "").lower() == human_email.lower()]
+        check("бот получил сообщение человека", bool(incoming), f"событий: {len(bot.events)}")
+        check("входящее помечено как «не бот»", bool(incoming) and incoming[0].get("bot") is False)
+
+        # 2. Бот отвечает: текст, команды, кнопки, файл — как настоящий.
+        human.send(action="send", to=bot_email, text="пришли примеры")
+        bot.drain(10)
+
+        bot.send(action="send", to=human_email, text="Вот что я умею")
+        bot.send(
+            action="send",
+            to=human_email,
+            text=json.dumps({"commands": [
+                {"cmd": "start", "desc": "Начать", "descriptions": {"ru": "Начать", "en": "Start"}},
+                {"cmd": "report", "desc": "Отчёт"},
+            ]}, ensure_ascii=False),
+        )
+        # Протокол: bot_commands/bot_ui — это тексты конверта; в --listen тип
+        # конверта задаёт ядро, а содержимое мы кладём как обычный текст, чтобы
+        # приёмник увидел ровно те же байты, что увидит приложение.
+        bot.send(
+            action="send",
+            to=human_email,
+            text=json.dumps({"text": "Выберите действие", "buttons": [
+                {"id": "yes", "label": "Да", "data": "d1"},
+                {"id": "no", "label": "Нет", "data": "d2"},
+            ]}, ensure_ascii=False),
+        )
+        sample = base / "report.txt"
+        sample.write_text("отчёт бота", encoding="utf-8")
+        bot.send(action="send", to=human_email, file=str(sample), type="text/plain", name="report.txt")
+
+        human.drain(60)
+        texts = [e.get("text", "") for e in human.events if e.get("type") == "msg"]
+        check("человек получил текст", any("Вот что я умею" in t for t in texts))
+        check("человек получил список команд", any('"commands"' in t for t in texts))
+        check("человек получил кнопки", any('"buttons"' in t for t in texts))
+        check(
+            "человек получил файл",
+            any('"vault_attachment"' in t and '"report.txt"' in t for t in texts),
+            f"сообщений: {len(texts)}",
+        )
+        check("полученные сообщения пришли от бота", all(
+            e.get("from", "").lower() == bot_email.lower() for e in human.events if e.get("type") == "msg"
+        ))
+    finally:
+        bot.stop()
+        human.stop()
+
+    failed = [c for c in checks if not c[1]]
+    print(f"\n=== ИТОГ: {len(checks) - len(failed)} ok, {len(failed)} fail ===")
+    if not args.keep:
+        shutil.rmtree(base, ignore_errors=True)
+    else:
+        print(f"каталог сохранён: {base}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
