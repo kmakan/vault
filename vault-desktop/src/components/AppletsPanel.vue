@@ -456,8 +456,50 @@ export default {
 }
 .applets-head { display: flex; align-items: center; justify-content: space-between; }
 .applets-head h2 { margin: 0; font-size: 17px; }
-.close-x { background: none; border: 0; color: inherit; font-size: 16px; cursor: pointer; opacity: .7; }
+/* Кнопка закрытия: зона нажатия 40×40 (как у остальных окон), иначе по крестику
+   в 16 px палец не попадает — проверено на устройстве: тап не закрывал панель. */
+.close-x {
+  display: flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; flex-shrink: 0;
+  background: none; border: 0; border-radius: var(--radius-full, 999px);
+  color: inherit; font-size: 18px; cursor: pointer; opacity: .8;
+}
 .close-x:hover { opacity: 1; }
+
+/* Телефон: панель целиком в безопасной зоне, шапка с крестиком не уезжает.
+   Что было: панель начиналась на y=32 (под статус-баром), а при прокрутке
+   крестик уходил на −39 и закрыть её можно было только прокрутив вверх. */
+@media (max-width: 767px), (max-height: 479px) {
+  .applets-overlay {
+    box-sizing: border-box;
+    align-items: flex-start;
+    padding: var(--safe-top, 0px) 8px var(--safe-bottom, 0px);
+  }
+  .applets-panel {
+    box-sizing: border-box;
+    width: 100%;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .applets-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--bg-secondary, #1b1f26);
+    padding-bottom: 6px;
+  }
+  /* Прокручивается содержимое, а не панель: так шапка с крестиком остаётся. */
+  .applets-panel > .hint,
+  .applets-panel > .install-row,
+  .applets-panel > .applet-list,
+  .applets-panel > section,
+  .applets-panel > div {
+    flex: 0 0 auto;
+  }
+  .applets-panel { overflow-y: auto; }
+}
 .hint { color: #8b93a1; font-size: 12px; line-height: 1.4; margin: 8px 0 14px; }
 .install-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .file-label { position: relative; overflow: hidden; display: inline-block; }

@@ -309,7 +309,18 @@ export default {
   color: var(--text-primary, white);
 }
 
-/* Мобильный: фуллскрин + safe-top, единый вид с настройками/шифром. */
+/* Мобильный: фуллскрин + safe-top, единый вид с настройками/шифром.
+   Шапка с крестиком закреплена: панель прокручивается, а кнопка закрытия
+   оставалась на месте (проверено на устройстве: при свайпе крестик уезжал
+   на −53 и окно нельзя было закрыть, не прокрутив до верха). */
+@media (max-width: 767px), (max-height: 479px) {
+  .panel-header {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    background: var(--bg-secondary, #12122a);
+  }
+}
 @media (max-width: 767px) {
   .key-manager-overlay {
     align-items: stretch;

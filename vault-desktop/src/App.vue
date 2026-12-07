@@ -487,7 +487,7 @@
       <CipherTool v-if="showCipher" :peerKeys="peerKeys" :contacts="contacts" @close="showCipher = false" @open-keys="showCipher = false; showKeyManager = true" />
 
       <!-- SETTINGS MODAL -->
-      <div v-if="showSettings" class="modal-overlay" @click.self="showSettings = false">
+      <div v-if="showSettings" class="modal-overlay modal-overlay--settings" @click.self="showSettings = false">
         <div class="modal-settings settings-modal">
           <button class="modal-close-x" @click="showSettings = false"><Icon name="x" :size="20" /></button>
           <SettingsPage :email="email" :userAvatarUrl="userAvatarUrl" :displayName="displayName" :bio="myBio" @avatar-update="onAvatarUpdate" @icon-changed="onAppIconChanged" @logout="handleLogout" @name-update="onNameUpdate" @change-email="openChangeEmail" @bio-save="onBioSave" @profile-save="onProfileSave" :windowDecorations="windowDecorations" @window-decorations="onWindowDecorations" @experiments-calls="onExperimentsCalls" @experiments-video="onExperimentsVideo" @autoclean-change="runAutoclean" @eco-mode="onEcoMode" @relay-enabled="onRelayEnabled" @presence-enabled="onPresenceEnabled" @pro-state="onProState" />
@@ -7287,11 +7287,21 @@ body {
          и «прокрутка не работает».
      Теперь окно целиком внутри safe-area, крестик вынесен из потока контента,
      а прокручиваются оба столбца по отдельности. */
+  /* Отступы даёт оверлей: центрирование во флексе + margin у окна давало
+     смещение — окно начиналось ниже шторки, но снизу на 24 px заходило в зону
+     навигации (проверено на устройстве: bottom 840 при пределе 816). */
+  .modal-overlay--settings {
+    box-sizing: border-box;
+    align-items: flex-start;
+    padding: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
+  }
+
   .settings-modal {
     padding-top: 0;
-    margin-top: var(--safe-top, 0px);
-    height: calc(100% - var(--safe-top, 0px) - var(--safe-bottom, 0px));
-    max-height: calc(100% - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+    margin: 0;
+    height: 100%;
+    max-height: 100%;
+    border-radius: 16px;
     overflow: hidden;             /* скроллят внутренние области, не окно */
     display: flex;
     flex-direction: column;
