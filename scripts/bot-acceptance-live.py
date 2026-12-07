@@ -121,7 +121,10 @@ class Listener:
     """`vault --listen` как процесс с NDJSON в обе стороны."""
 
     def __init__(self, home: Path, email: str, password: str, server: str = "", interval: int = 5):
-        env = dict(os.environ, HOME=str(home), VAULT_PASSWORD=password, RUST_LOG="warn")
+        # RUST_LOG=debug по флагу окружения: без логов слушателя причина
+        # «письмо пришло, но бот молчит» не видна (декод, ключи, обрыв IMAP).
+        log_level = os.environ.get("VAULT_ACCEPT_LOG", "warn")
+        env = dict(os.environ, HOME=str(home), VAULT_PASSWORD=password, RUST_LOG=log_level)
         args = [str(VAULT), "--listen", "-e", email, "--listen-interval", str(interval)]
         # Явный IMAP-хост: автоподбор провайдера знает не все домены (Zoho,
         # Mail.ru), и при промахе логин уходит не туда — ошибка выглядит как
@@ -139,6 +142,11 @@ class Listener:
         )
         self.events: list[dict] = []
         self.email = email
+        # stderr тоже читаем потоком: иначе причина смерти теряется, а логи
+        # разбора (декод/ключи/IMAP) негде посмотреть.
+        self._err_lines: list[str] = []
+        self._err_thread = threading.Thread(target=self._read_err, daemon=True)
+        self._err_thread.start()
         # Читатель в отдельном потоке: readline() на тихом процессе блокируется
         # навсегда, и drain() зависал вместо возврата по таймауту (проверено:
         # приёмка «висела» 8 минут при пустом потоке).
@@ -149,6 +157,18 @@ class Listener:
     def alive(self) -> bool:
         return self.proc.poll() is None
 
+    def _read_err(self) -> None:
+        if not self.proc.stderr:
+            return
+        for line in self.proc.stderr:
+            line = line.strip().replace("\x1b", "")
+            if line:
+                self._err_lines.append(line)
+
+    def log_tail(self, n: int = 8) -> str:
+        """Последние строки лога слушателя — только для разбора, без секретов."""
+        return " ⏎ ".join(self._err_lines[-n:]) if self._err_lines else "лог пуст"
+
     def death_reason(self) -> str:
         """Почему слушатель завершился. Секретов в stderr нет — только причина.
 
@@ -157,11 +177,7 @@ class Listener:
         """
         if getattr(self, "_reason", None):
             return self._reason
-        try:
-            err = self.proc.stderr.read() if self.proc.stderr else ""
-        except Exception:
-            err = ""
-        lines = [l.strip() for l in (err or "").splitlines() if l.strip()]
+        lines = self._err_lines[-3:]
         self._reason = lines[-1][:200] if lines else "причина не записана"
         return self._reason
 
@@ -318,6 +334,11 @@ def main() -> int:
         incoming = [e for e in bot.events if e.get("type") == "msg" and str(e.get("from", "")).lower() == human_email.lower()]
         check("бот получил сообщение человека", delivered, f"события бота: {bot.summary()}")
         check("входящее помечено как «не бот»", bool(incoming) and incoming[0].get("bot") is False)
+        if not delivered:
+            # Без логов слушателя «бот молчит» неотличимо от «письмо не дошло»
+            # и от «не расшифровалось»: печатаем хвост, чтобы разбор был сразу.
+            print("  лог бота:     ", bot.log_tail(10))
+            print("  лог человека: ", human.log_tail(5))
 
         # 2. Бот отвечает: текст, команды, кнопки, файл — как настоящий.
         bot.drain(5)

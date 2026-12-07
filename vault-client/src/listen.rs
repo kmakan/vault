@@ -700,7 +700,10 @@ async fn send_command(
         .map_err(|e| format!("encrypt failed: {e}"))?;
     // Без таймаутов lettre зависает на SMTP навсегда, а вместе с ней и весь
     // цикл слушателя: select! не доходит ни до команды, ни до тика.
-    let smtp = std::time::Duration::from_secs(90);
+    // 90 с не хватало: на этом канале SMTP Gmail отвечает 12 с на простом
+    // письме и до 90+ с на конверте Vault (замерено), и отправка обрывалась
+    // ровно на финише — «smtp timeout after 90s» при живом ящике.
+    let smtp = std::time::Duration::from_secs(240);
     match tokio::time::timeout(smtp, client.send_email(to, "", &encrypted)).await {
         Err(_) => return Err(format!("smtp timeout after {}s", smtp.as_secs())),
         Ok(Err(e)) => return Err(format!("smtp to {to} failed: {e}")),
