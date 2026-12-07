@@ -282,16 +282,32 @@ def main() -> int:
         checks.append((name, ok, detail))
         print(("  ✓ " if ok else "  ✗ ") + name + (f" — {detail}" if detail and not ok else ""))
 
-    bot = Listener(bot_home, bot_email, bot_pass, server=env.get("VAULT_TEST_CAROL_IMAP", ""))
-    human = Listener(human_home, human_email, human_pass, server=env.get("VAULT_TEST_ALICE_IMAP", ""))
+    def bring_up(home: Path, email: str, password: str, server: str, attempts: int = 3) -> Listener:
+        """Поднимает слушателя, повторяя обрыв TLS.
+
+        Провайдеры (особенно Яндекс) рвут соединение при частых входах:
+        `SSL routines::unexpected eof while reading`. Это не пароль — повтор с
+        паузой проходит, поэтому отличаем сетевую ошибку от отказа в доступе.
+        """
+        last = ""
+        for i in range(1, attempts + 1):
+            lst = Listener(home, email, password, server=server)
+            time.sleep(12)
+            if lst.alive():
+                return lst
+            last = lst.death_reason()
+            lst.stop()
+            transient = any(k in last.lower() for k in ("ssl", "eof", "timeout", "connection reset", "temporarily"))
+            if not transient:
+                break
+            if i < attempts:
+                print(f"  … {masked(email)}: обрыв TLS ({last[:50]}), повтор {i + 1}/{attempts}")
+                time.sleep(20 * i)
+        raise RuntimeError(f"{masked(email)} не поднялся: {last}")
+
     try:
-        time.sleep(12)  # оба успевают подключиться к IMAP
-        for who in (human, bot):
-            if not who.alive():
-                check(f"{masked(who.email)} подключается", False, who.death_reason())
-                print("\nПриёмка остановлена: слушатель не поднялся. " + who.death_reason())
-                print("Частая причина — отозванный пароль приложения у тестового ящика.")
-                return 1
+        human = bring_up(human_home, human_email, human_pass, env.get("VAULT_TEST_ALICE_IMAP", ""))
+        bot = bring_up(bot_home, bot_email, bot_pass, env.get("VAULT_TEST_CAROL_IMAP", ""))
 
         # 1. Человек пишет боту обычный текст.
         human.send(action="send", to=bot_email, text="привет, бот")
