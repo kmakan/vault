@@ -185,6 +185,45 @@ class Listener:
             except json.JSONDecodeError:
                 continue
 
+    def wait_for(self, predicate, timeout: float, label: str = "") -> bool:
+        """Ждёт, пока в событиях появится нужное, но не дольше timeout.
+
+        Фиксированные окна («подожди 45 секунд») не годятся: почта между
+        Gmail и Яндексом доезжает за 10–120 секунд, и прогон превращается в
+        лотерею. Ждём по признаку и печатаем, сколько ждали.
+        """
+        started = time.time()
+        while time.time() - started < timeout:
+            if any(predicate(e) for e in self.events):
+                return True
+            try:
+                self.events.append(self._queue.get(timeout=2.0))
+            except queue.Empty:
+                continue
+        return any(predicate(e) for e in self.events)
+
+    def summary(self) -> str:
+        """Короткая сводка событий для лога: без текста переписки.
+
+        Сначала выгребаем очередь: события читаются потоком, и без этого
+        summary() показывал «событий нет» при живом потоке.
+        """
+        while True:
+            try:
+                self.events.append(self._queue.get_nowait())
+            except queue.Empty:
+                break
+        parts = []
+        for e in self.events[-8:]:
+            kind = e.get("type", "?")
+            if kind == "ack":
+                parts.append(f"ack ok={e.get('ok')} err={str(e.get('error') or '')[:40]}")
+            elif kind == "msg":
+                parts.append(f"msg from={str(e.get('from'))[:12]}*** env_type={e.get('msg_type') or '-'} bot={e.get('bot')}")
+            else:
+                parts.append(str(kind))
+        return " | ".join(parts) or "событий нет"
+
     def drain(self, seconds: float) -> list[dict]:
         """Собирает события за `seconds` секунд и не блокируется дольше."""
         end = time.time() + seconds
@@ -256,14 +295,16 @@ def main() -> int:
 
         # 1. Человек пишет боту обычный текст.
         human.send(action="send", to=bot_email, text="привет, бот")
-        bot.drain(45)
-        incoming = [e for e in bot.events if e.get("type") == "msg" and e.get("from", "").lower() == human_email.lower()]
-        check("бот получил сообщение человека", bool(incoming), f"событий: {len(bot.events)}")
+        delivered = bot.wait_for(
+            lambda e: e.get("type") == "msg" and str(e.get("from", "")).lower() == human_email.lower(),
+            timeout=300,
+        )
+        incoming = [e for e in bot.events if e.get("type") == "msg" and str(e.get("from", "")).lower() == human_email.lower()]
+        check("бот получил сообщение человека", delivered, f"события бота: {bot.summary()}")
         check("входящее помечено как «не бот»", bool(incoming) and incoming[0].get("bot") is False)
 
         # 2. Бот отвечает: текст, команды, кнопки, файл — как настоящий.
-        human.send(action="send", to=bot_email, text="пришли примеры")
-        bot.drain(10)
+        bot.drain(5)
 
         bot.send(action="send", to=human_email, text="Вот что я умею")
         bot.send(
@@ -291,8 +332,15 @@ def main() -> int:
         sample.write_text("отчёт бота", encoding="utf-8")
         bot.send(action="send", to=human_email, file=str(sample), mime="text/plain", name="report.txt", sender_name="Бот")
 
-        human.drain(60)
+        # Ждём не «60 секунд», а четыре конверта — почта между Gmail и Яндексом
+        # идёт от 10 до 120 секунд, фиксированное окно делало прогон лотереей.
+        human.wait_for(
+            lambda e: e.get("type") == "msg" and str(e.get("from", "")).lower() == bot_email.lower(),
+            timeout=300,
+        )
+        human.drain(3)
         texts = [e.get("text", "") for e in human.events if e.get("type") == "msg"]
+        print("  события человека:", human.summary())
         check("человек получил текст", any("Вот что я умею" in t for t in texts))
         check("человек получил список команд", any('"commands"' in t for t in texts))
         check("человек получил кнопки", any('"buttons"' in t for t in texts))

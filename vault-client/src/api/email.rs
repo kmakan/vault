@@ -222,6 +222,30 @@ impl EmailClient {
         folder: &str,
         prefix_bytes: usize,
     ) -> Result<Vec<EmailMessage>> {
+        self.fetch_messages_query(folder, prefix_bytes, "ALL").await
+    }
+
+    /// Только непрочитанные письма папки.
+    ///
+    /// Тик слушателя раньше тянул `ALL` — по 50 писем из каждой папки на каждом
+    /// тике. На Gmail с архивом это 44 секунды (замерено), и всё это время
+    /// цикл не обрабатывает команды: бот «спит» и кажется мёртвым. Новые
+    /// письма по определению непрочитанные, поэтому UNSEEN даёт то же
+    /// покрытие за доли секунды; дедуп по id всё равно отсеивает повторы.
+    pub async fn fetch_unseen_with_prefix(
+        &mut self,
+        folder: &str,
+        prefix_bytes: usize,
+    ) -> Result<Vec<EmailMessage>> {
+        self.fetch_messages_query(folder, prefix_bytes, "UNSEEN").await
+    }
+
+    async fn fetch_messages_query(
+        &mut self,
+        folder: &str,
+        prefix_bytes: usize,
+        query: &str,
+    ) -> Result<Vec<EmailMessage>> {
         let session = self
             .imap_session
             .as_mut()
@@ -229,7 +253,7 @@ impl EmailClient {
 
         session.select(folder)?;
 
-        let message_ids = session.uid_search("ALL")?;
+        let message_ids = session.uid_search(query)?;
         let mut uids: Vec<u32> = message_ids.iter().copied().collect();
         uids.sort_by(|a, b| b.cmp(a));
 

@@ -173,7 +173,7 @@ async fn tick(
     let folders = client.inbox_folders().await;
     tracing::debug!("listen: scanning folders: {:?}", folders);
     for folder in &folders {
-        match client.fetch_messages_with_prefix(folder, 512).await {
+        match client.fetch_unseen_with_prefix(folder, 512).await {
             Ok(ms) => {
                 tracing::debug!("listen: {folder} fetched {} msg(s)", ms.len());
                 for m in &ms {
