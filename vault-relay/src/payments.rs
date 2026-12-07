@@ -75,6 +75,11 @@ pub struct CheckoutRequest {
     pub months: u32,
     /// Язык интерфейса платёжной страницы.
     pub lang: String,
+    /// Дополнительная позиция к подписке (ADR-011): `bot_profile`.
+    ///
+    /// Необязательное поле: старые клиенты его не присылают, и цена тогда
+    /// считается как раньше — только за тариф.
+    pub addon: Option<String>,
 }
 
 /// Созданная платёжная сессия.
@@ -104,6 +109,9 @@ pub struct Checkout {
     /// про этот платёж; у тестового провайдера пустой.
     #[serde(default)]
     pub provider_ref: String,
+    /// Надстройка, оплаченная вместе с тарифом (`bot_profile` или пусто).
+    #[serde(default)]
+    pub addon: String,
 }
 
 /// Статус оплаты по чекауту.
@@ -237,6 +245,7 @@ impl PaymentProvider for TestProvider {
                 months: req.months,
                 created_at: now,
                 provider_ref: String::new(),
+                addon: req.addon.clone().unwrap_or_default(),
             })
         })
     }
@@ -427,6 +436,20 @@ impl YkProvider {
     }
 
     /// Цена в копейках (ЮKassa требует целые копейки). @paid-tokens-spec §2.
+    /// Цена надстройки «бот-профиль» за месяц (ADR-011).
+    pub const BOT_PROFILE_MONTH_KOPECKS: u64 = 9_900;
+
+    /// Стоимость необязательной надстройки за весь срок оплаты.
+    ///
+    /// Считается отдельно от тарифа: неизвестное имя надстройки не должно
+    /// молча увеличивать счёт, поэтому всё, кроме известных, — 0.
+    pub fn addon_kopecks(addon: &Option<String>, months: u32) -> u64 {
+        match addon.as_deref() {
+            Some("bot_profile") => Self::BOT_PROFILE_MONTH_KOPECKS * u64::from(months),
+            _ => 0,
+        }
+    }
+
     pub fn amount_kopecks(plan: Plan, months: u32) -> u64 {
         let rub_month: u64 = match plan {
             Plan::Pro => 149,
@@ -539,6 +562,9 @@ impl PaymentProvider for YkProvider {
             months,
             created_at: now,
             provider_ref: payment_id.to_string(),
+            // Надстройку запоминаем в чекауте: по ней считается цена и по ней
+            // же выдаётся бонус после подтверждения оплаты.
+            addon: req.addon.clone().unwrap_or_default(),
         })
         })
     }
@@ -885,6 +911,7 @@ impl PaymentProvider for CryptoProvider {
                 months,
                 created_at: now,
                 provider_ref: invoice_id,
+                addon: req.addon.clone().unwrap_or_default(),
             })
         })
     }
@@ -947,6 +974,7 @@ mod tests {
             plan,
             months,
             lang: "ru".into(),
+            addon: None,
         }
     }
 
@@ -1010,6 +1038,7 @@ mod tests {
             months: 1,
             created_at: 0,
             provider_ref: String::new(),
+            addon: String::new(),
         };
         assert_eq!(p.verify(&c).await, Err(PaymentError::Unavailable));
     }
@@ -1261,6 +1290,7 @@ mod tests {
             months: 1,
             created_at: 1,
             provider_ref: ref_.into(),
+            addon: String::new(),
         }
     }
 
@@ -1409,6 +1439,7 @@ mod tests {
             months: 12,
             created_at: 1,
             provider_ref: "pay_42".into(),
+            addon: String::new(),
         };
         let json = serde_json::to_string(&c).unwrap();
         c.provider_ref = String::new();
@@ -1501,6 +1532,7 @@ mod tests {
             months: 1,
             created_at: 1,
             provider_ref: ref_.into(),
+            addon: String::new(),
         }
     }
 

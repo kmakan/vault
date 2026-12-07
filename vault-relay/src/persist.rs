@@ -152,6 +152,10 @@ pub struct PendingCheckout {
     /// Сколько раз уже спрашивали провайдера (диагностика «почему не выдано»).
     #[serde(default)]
     pub polls: u32,
+    /// Надстройка, оплаченная вместе с тарифом (`bot_profile` или пусто).
+    /// Пустое значение = покупка без надстройки (все записи до ADR-011).
+    #[serde(default)]
+    pub addon: String,
 }
 
 impl PendingCheckout {
@@ -637,6 +641,7 @@ mod tests {
                 created_at: now_unix(),
                 expires_at: now_unix() + 1800,
                 polls: 2,
+                addon: String::new(),
             },
         );
         PersistedState::snapshot(
@@ -680,6 +685,7 @@ mod tests {
             created_at: now_unix().saturating_sub(3_600),
             expires_at: now_unix() + 1800,
             polls: 0,
+            addon: String::new(),
         };
         let mut bad_plan = good.clone();
         bad_plan.plan = "business-plus".to_string();

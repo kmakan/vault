@@ -291,6 +291,23 @@ impl AppState {
             .cloned()
     }
 
+    /// Продлить надстройку «бот-профиль» у подписки (ADR-011).
+    ///
+    /// Продление идёт от `max(сейчас, текущий срок)`: оплата на год вперёд не
+    /// должна съедать остаток текущего периода. Возвращает новый срок или
+    /// `None`, если подписки нет (тогда и включать нечего).
+    pub fn grant_bot_profile(&self, sub: &str, months: u32) -> Option<u64> {
+        let add = u64::from(months.clamp(1, 24)) * 30 * 86_400;
+        let until = {
+            let mut subs = self.subscriptions.lock().expect("subscriptions lock");
+            let s = subs.get_mut(sub)?;
+            s.bot_profile_until = s.bot_profile_until.max(now()).saturating_add(add);
+            s.bot_profile_until
+        };
+        self.persist();
+        Some(until)
+    }
+
     /// Сохранить подписку (персист: купленный Pro не должен теряться при
     /// рестарте релея).
     pub fn save_subscription(
@@ -357,6 +374,7 @@ impl AppState {
         plan: vault_relay::tokens::Plan,
         months: u32,
         provider: &str,
+        addon: &str,
     ) -> Option<vault_relay::payments::Checkout> {
         let map = self.checkouts.lock().expect("checkouts lock");
         map.values()
@@ -364,6 +382,10 @@ impl AppState {
                 c.fp == fp
                     && c.plan == plan
                     && c.months == months
+                    // Надстройка входит в идемпотентность: иначе клик «Pro»,
+                    // затем «Pro + бот-профиль» вернул бы старый чекаут без
+                    // надстройки, и человек заплатил бы за то, чего не получит.
+                    && c.addon == addon
                     && c.provider == provider
                     && c.expires_at > now()
                     // Выданный чекаут — не «та же покупка»: подписка по нему
@@ -408,6 +430,7 @@ impl AppState {
             created_at: c.created_at,
             expires_at: c.expires_at,
             polls: 0,
+            addon: c.addon.clone(),
         };
         self.pending_checkouts
             .lock()
@@ -2370,18 +2393,11 @@ async fn admin_bot_profile_set(
         return err(StatusCode::NOT_FOUND, "not found");
     }
     let months = req.months.clamp(1, 24);
-    let add = u64::from(months) * 30 * 86_400;
-    let until = {
-        let mut subs = app.subscriptions.lock().expect("subscriptions lock");
-        let Some(s) = subs.get_mut(req.sub.trim()) else {
-            return err(StatusCode::NOT_FOUND, "no such subscription");
-        };
-        // Продление от максимума (сейчас, текущий срок): оплата на год вперёд
-        // не должна «съедать» остаток текущего периода.
-        s.bot_profile_until = s.bot_profile_until.max(now()).saturating_add(add);
-        s.bot_profile_until
+    // Логика продления живёт в одном месте: иначе админ-роут и оплата начали
+    // бы считать срок по-разному.
+    let Some(until) = app.grant_bot_profile(req.sub.trim(), months) else {
+        return err(StatusCode::NOT_FOUND, "no such subscription");
     };
-    app.persist();
     (
         StatusCode::OK,
         AxumJson(serde_json::json!({
@@ -2800,6 +2816,9 @@ pub struct CheckoutReq {
     /// Язык платёжной страницы ("ru" | "en").
     #[serde(default)]
     lang: Option<String>,
+    /// Необязательная надстройка к тарифу (ADR-011): "bot_profile".
+    #[serde(default)]
+    addon: Option<String>,
     /// Способ оплаты: "card" (дефолт — основной провайдер, ЮKassa) или
     /// "crypto" (не-рублёвый канал через сайт). Неизвестный способ —
     /// не «основной провайдер», а отказ: опечатка в методе не должна
@@ -2915,6 +2934,11 @@ fn grant_paid_checkout(
         paid_until as u32,
     );
     app.save_subscription(sub, checkout.plan, &checkout.fp, paid_until, &token);
+    // Надстройка «бот-профиль»: включается ТОЛЬКО после подтверждённой оплаты
+    // и ровно на оплаченный срок — клиент сам себе её выдать не может.
+    if checkout.addon == "bot_profile" {
+        app.grant_bot_profile(&sub.to_string(), checkout.months);
+    }
     // Адрес очереди (topic) — тот же hash, что и у любого read-токена.
     let topic = vault_relay::parse(&app.keys, &token)
         .map(|t| t.hash)
@@ -3507,7 +3531,8 @@ async fn relay_purchase_checkout(
     // ИДЕМПОТЕНТНОСТЬ: тот же fp + план + срок + провайдер → тот же
     // checkout_id (иначе повторный клик «купить» плодит платёжные сессии,
     // а смена способа не должна возвращать ссылку прошлого способа).
-    if let Some(existing) = app.find_checkout(&fp, plan, req.months, provider.name()) {
+    let addon = req.addon.as_deref().unwrap_or("").to_string();
+    if let Some(existing) = app.find_checkout(&fp, plan, req.months, provider.name(), &addon) {
         return (
             StatusCode::OK,
             AxumJson(serde_json::json!({
@@ -3524,6 +3549,7 @@ async fn relay_purchase_checkout(
         plan,
         months: req.months,
         lang: req.lang.unwrap_or_else(|| "ru".to_string()),
+        addon: req.addon.clone(),
     };
     match provider.create_checkout(&cr).await {
         Ok(c) => {
@@ -3835,6 +3861,7 @@ fn checkout_from_pending(
         fp: p.fp.clone(),
         plan: paid_plan(&p.plan).unwrap_or(vault_relay::tokens::Plan::Pro),
         months: p.months,
+        addon: p.addon.clone(),
         created_at: p.created_at,
         provider_ref: provider_ref.to_string(),
     }
@@ -5578,6 +5605,7 @@ mod tests {
             fp: fp.to_string(),
             lang: Some("ru".to_string()),
             method: None,
+            addon: None,
         }
     }
 
@@ -6059,7 +6087,7 @@ mod tests {
         // Выданный чекаут не считается «той же покупкой»: идемпотентность
         // обязана мимо него проходить (повторный клик = новый платёж).
         assert!(
-            app.find_checkout("fp-site", vault_relay::tokens::Plan::Pro, 1, "test")
+            app.find_checkout("fp-site", vault_relay::tokens::Plan::Pro, 1, "test", "")
                 .is_none(),
             "выданный чекаут снят с идемпотентности"
         );
@@ -7373,6 +7401,41 @@ mod tests {
         );
     }
 
+    /// ADR-011: цена надстройки прибавляется к цене тарифа, а неизвестное имя
+    /// надстройки не должно молча увеличивать счёт.
+    #[test]
+    fn bot_profile_pricing_is_added_to_plan_price() {
+        use vault_relay::payments::YkProvider;
+        let base = YkProvider::amount_kopecks(Plan::Pro, 1);
+        assert_eq!(base, 14_900, "Pro 149 ₽");
+        let with_addon = base + YkProvider::addon_kopecks(&Some("bot_profile".to_string()), 1);
+        assert_eq!(with_addon, 24_800, "Pro + бот-профиль = 248 ₽");
+        assert_eq!(
+            YkProvider::addon_kopecks(&Some("bot_profile".to_string()), 12),
+            118_800,
+            "год надстройки — 1 188 ₽"
+        );
+        assert_eq!(
+            YkProvider::addon_kopecks(&Some("unknown".to_string()), 12),
+            0,
+            "неизвестная надстройка не стоит денег"
+        );
+        assert_eq!(YkProvider::addon_kopecks(&None, 12), 0, "без надстройки — только тариф");
+    }
+
+    /// ADR-011: срок надстройки продлевается от максимума (сейчас, текущий
+    /// срок), а неизвестная подписка не создаёт запись.
+    #[test]
+    fn bot_profile_grant_extends_from_max_and_rejects_unknown_sub() {
+        let app = limit_app(keys(), 100, false);
+        app.save_subscription(7, Plan::Pro, "fp-owner", now() + 1_000, "tok-7");
+        assert!(app.grant_bot_profile("999", 1).is_none());
+        let first = app.grant_bot_profile("7", 1).expect("первый месяц");
+        let second = app.grant_bot_profile("7", 1).expect("второй месяц");
+        assert_eq!(second - first, 30 * 86_400, "продление прибавляет месяц к сроку");
+        assert!(first > now(), "срок в будущем");
+    }
+
     /// ADR-011: надстройка «бот-профиль» даёт прибавку только платным тарифам.
     ///
     /// Иначе бесплатный установочный токен получал бы бонус и обходил тариф,
@@ -8175,6 +8238,7 @@ mod tests {
             months: 1,
             created_at: created,
             provider_ref: provider_ref.to_string(),
+            addon: String::new(),
         }
     }
 
