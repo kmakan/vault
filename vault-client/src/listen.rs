@@ -413,6 +413,10 @@ async fn tick(
                 // Признак отправителя-бота из конверта (нет поля — значит
                 // пишет человек). Мосту нужен, чтобы не отвечать боту на бота.
                 "bot": value.get("bot").and_then(|v| v.as_u64()).unwrap_or(0) == 1,
+                // Тип конверта (`bot_ui`, `bot_commands`, …): ключ называется
+                // msg_type, потому что `type` занят типом события NDJSON.
+                // Без него мост не отличит кнопки от обычного текста.
+                "msg_type": value.get("type").and_then(|v| v.as_str()).unwrap_or(""),
             }),
         );
     }
@@ -612,7 +616,18 @@ async fn send_command(
                     .unwrap_or("file")
                     .to_string()
             });
-        let mime = cmd.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        // `mime` — отдельное поле: `type` занято типом конверта. Старые мосты
+        // присылали MIME в `type`; поддерживаем это, только если значение
+        // похоже на MIME, а не на ботовый тип.
+        let mime = cmd
+            .get("mime")
+            .and_then(|v| v.as_str())
+            .or_else(|| {
+                cmd.get("type")
+                    .and_then(|v| v.as_str())
+                    .filter(|t| t.contains('/') && !crate::vault::bot_ui::is_bot_message(t))
+            })
+            .unwrap_or("");
         owned_payload = crate::vault::bot_files::build_meta(&name, mime, &bytes)?;
         owned_payload.as_str()
     };
@@ -628,12 +643,26 @@ async fn send_command(
     crypto
         .set_peer_key_pq(&contact.public_key, contact.pq_public_key.as_deref())
         .map_err(|e| format!("set peer key failed: {e}"))?;
+    // Тип конверта: приложение распознаёт кнопки и список команд по полю `type`.
+    // Без него бот физически не мог прислать `bot_ui`/`bot_commands` — текст
+    // приходил, но рисовался как обычное сообщение с JSON.
+    let msg_type = cmd.get("type").and_then(|v| v.as_str()).unwrap_or("");
+    if !crate::vault::bot_ui::is_sendable_type(msg_type) {
+        return Err(format!("bot.invalid_type|{msg_type}"));
+    }
+    // Имя отправителя: при отправке файла `name` — это имя файла, поэтому
+    // подпись берём из `sender_name`, иначе имя файла подменяло бы имя бота.
+    let sender_name = if file_path.is_empty() {
+        cmd.get("name").and_then(|v| v.as_str()).unwrap_or("")
+    } else {
+        cmd.get("sender_name").and_then(|v| v.as_str()).unwrap_or("")
+    };
     let envelope = serde_json::json!({
         "vault": 1,
         "id": uuid::Uuid::new_v4().to_string(),
         "text": text,
         "reply_to": cmd.get("reply_to").and_then(|v| v.as_str()).unwrap_or(""),
-        "name": cmd.get("name").and_then(|v| v.as_str()).unwrap_or(""),
+        "name": sender_name,
         "avatar": "",
         "key": crypto.public_key_hex().unwrap_or_default(),
         "pq": crypto.pq_ek_b64.clone().unwrap_or_default(),
@@ -643,6 +672,9 @@ async fn send_command(
         // пометку «бот» и не путать его с человеком. Список полей конверта
         // расширяется только так — добавлением, никогда переименованием.
         "bot": 1,
+        // Необязательный тип: пусто — обычное сообщение. Старые клиенты поле
+        // игнорируют (в ядре нет deny_unknown_fields).
+        "type": if msg_type.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(msg_type.to_string()) },
         "ts": std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)

@@ -249,6 +249,7 @@ def main() -> int:
         bot.send(
             action="send",
             to=human_email,
+            type="bot_commands",
             text=json.dumps({"commands": [
                 {"cmd": "start", "desc": "Начать", "descriptions": {"ru": "Начать", "en": "Start"}},
                 {"cmd": "report", "desc": "Отчёт"},
@@ -260,6 +261,7 @@ def main() -> int:
         bot.send(
             action="send",
             to=human_email,
+            type="bot_ui",
             text=json.dumps({"text": "Выберите действие", "buttons": [
                 {"id": "yes", "label": "Да", "data": "d1"},
                 {"id": "no", "label": "Нет", "data": "d2"},
@@ -267,13 +269,18 @@ def main() -> int:
         )
         sample = base / "report.txt"
         sample.write_text("отчёт бота", encoding="utf-8")
-        bot.send(action="send", to=human_email, file=str(sample), type="text/plain", name="report.txt")
+        bot.send(action="send", to=human_email, file=str(sample), mime="text/plain", name="report.txt", sender_name="Бот")
 
         human.drain(60)
         texts = [e.get("text", "") for e in human.events if e.get("type") == "msg"]
         check("человек получил текст", any("Вот что я умею" in t for t in texts))
         check("человек получил список команд", any('"commands"' in t for t in texts))
         check("человек получил кнопки", any('"buttons"' in t for t in texts))
+        # Тип конверта — то, по чему приложение отличает кнопки от обычного текста.
+        check(
+            "тип bot_commands доехал",
+            any(e.get("msg_type") == "bot_commands" for e in human.events),
+        )
         check(
             "человек получил файл",
             any('"vault_attachment"' in t and '"report.txt"' in t for t in texts),

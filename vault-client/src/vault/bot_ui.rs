@@ -76,6 +76,17 @@ pub struct BotCallback {
     pub msg_id: String,
 }
 
+/// Тип конверта, который бот вправе отправить сам.
+///
+/// `bot_callback` сюда не входит: это нажатие пользователя, и бот, отправляющий
+/// его от своего имени, выглядел бы как человек, нажимающий кнопки у себя.
+/// Пустая строка — обычное сообщение без типа.
+pub fn is_sendable_type(msg_type: &str) -> bool {
+    msg_type.is_empty()
+        || msg_type == BOT_UI_TYPE
+        || msg_type == crate::vault::bot_commands::BOT_COMMANDS_TYPE
+}
+
 /// Тип конверта относится к ботовым сообщениям.
 pub fn is_bot_message(msg_type: &str) -> bool {
     msg_type == BOT_UI_TYPE
@@ -252,6 +263,16 @@ mod tests {
         assert!(validate_callback(&bad).is_err());
         let parsed: BotCallback = parse_callback(r#"{"id":"yes","data":"1","msg_id":"m1"}"#).unwrap();
         assert_eq!(parsed.id, "yes");
+    }
+
+    #[test]
+    fn sendable_types_exclude_callback() {
+        assert!(is_sendable_type(""), "обычное сообщение разрешено");
+        assert!(is_sendable_type(BOT_UI_TYPE));
+        assert!(is_sendable_type(crate::vault::bot_commands::BOT_COMMANDS_TYPE));
+        assert!(!is_sendable_type(BOT_CALLBACK_TYPE), "бот не нажимает кнопки за человека");
+        assert!(!is_sendable_type("miniapp"), "чужие типы бот отправлять не должен");
+        assert!(!is_sendable_type("call_request"));
     }
 
     #[test]
