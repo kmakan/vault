@@ -1456,6 +1456,47 @@ pub fn bot_profile_active(app: &AppState, t: &vault_relay::tokens::Token) -> boo
     }
 }
 
+/// Тело ответа «состояние надстройки» — отдельно от роута, чтобы проверять тестом.
+///
+/// Отдаём только то, что нужно витрине: действует ли надстройка, до какого
+/// срока, какая квота и сколько стоит месяц. Ничего, что клиент мог бы
+/// «подделать»: срок живёт в персисте релея.
+pub fn addon_status_body(app: &AppState, t: &vault_relay::tokens::Token) -> serde_json::Value {
+    let (until, active) = {
+        let subs = app.subscriptions.lock().expect("subscriptions lock");
+        match subs.get(&t.sub.to_string()) {
+            Some(s) if t.sub != 0 => {
+                (s.bot_profile_until, !s.revoked && s.bot_profile_until > now())
+            }
+            _ => (0, false),
+        }
+    };
+    let limit = daily_limit_for_token_with_bot(t, app.free_daily_limit, active);
+    serde_json::json!({
+        "bot_profile": active,
+        "bot_profile_until": until,
+        "daily_bonus": BOT_PROFILE_DAILY_BONUS,
+        "daily_limit": limit,
+        "month_price_rub": vault_relay::payments::YkProvider::BOT_PROFILE_MONTH_KOPECKS as f64 / 100.0,
+    })
+}
+
+/// GET /relay/addon — витрина надстройки «бот-профиль» (ADR-011).
+async fn relay_addon_status(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let Some(tok) = auth_header(&headers) else {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::UNAUTHORIZED, "bad token");
+    };
+    let Some(t) = vault_relay::tokens::parse(&app.keys, &tok) else {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::UNAUTHORIZED, "bad token");
+    };
+    if token_revoked(&app, &t.hash) {
+        return err(StatusCode::UNAUTHORIZED, "token revoked");
+    }
+    AxumJson(addon_status_body(&app, &t)).into_response()
+}
+
 /// Суточная квота токена с учётом надстройки «бот-профиль».
 pub fn daily_limit_for_token_with_bot(
     t: &vault_relay::tokens::Token,
@@ -4219,6 +4260,7 @@ async fn main() {
         .route("/relay/tokens/info", get(relay_tokens_info))
         // Лицензия проекта: одна оплата — все приложения аккаунта.
         .route("/relay/license", post(relay_license))
+        .route("/relay/addon", get(relay_addon_status))
         .route("/relay/license/bind", post(relay_license_bind))
         // TURN REST: временные креды для звонков вне одной подсети.
         .route("/relay/turn", get(relay_turn))
@@ -7399,6 +7441,42 @@ mod tests {
             Some(PRO_DAILY_LIMIT),
             "free-выключатель не отключает квоту платного тарифа"
         );
+    }
+
+    /// ADR-011: витрина показывает срок и действующую квоту, а до покупки —
+    /// что надстройки нет.
+    #[test]
+    fn addon_status_body_reports_term_and_limit() {
+        let k = keys();
+        // keys() детерминирован ([7u8; 32]), поэтому второй вызов даёт те же ключи.
+        let app = limit_app(keys(), 100, false);
+        let now32 = now() as u32;
+        let pro = parse(
+            &k,
+            &issue_v2(&k, Scope::Read, Plan::Pro, 1, 4_102_444_800),
+        )
+        .expect("pro");
+
+        let off = addon_status_body(&app, &pro);
+        assert_eq!(off["bot_profile"], serde_json::json!(false), "до покупки надстройки нет");
+        assert_eq!(off["daily_limit"], serde_json::json!(PRO_DAILY_LIMIT));
+        assert_eq!(off["bot_profile_until"], serde_json::json!(0));
+
+        app.save_subscription(1, Plan::Pro, "fp-owner", now() + 86_400, "tok-1");
+        app.grant_bot_profile("1", 2).expect("надстройка на два месяца");
+
+        let on = addon_status_body(&app, &pro);
+        assert_eq!(on["bot_profile"], serde_json::json!(true));
+        assert_eq!(
+            on["daily_limit"],
+            serde_json::json!(PRO_DAILY_LIMIT + BOT_PROFILE_DAILY_BONUS),
+            "квота с прибавкой"
+        );
+        assert!(
+            on["bot_profile_until"].as_u64().unwrap_or(0) > now() as u64,
+            "срок в будущем"
+        );
+        assert_eq!(on["month_price_rub"], serde_json::json!(99.0));
     }
 
     /// ADR-011: цена надстройки прибавляется к цене тарифа, а неизвестное имя
