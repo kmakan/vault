@@ -211,6 +211,24 @@ console.log('4. buyPro');
   await P.buyPro(deps({ checkout_id: 'co_m' }, { token: 'v2', plan: 'pro', paid_until: NOW + 30 * DAY }));
   check('дефолт периода: месяц (calls[0].months === 1)', calls[0][2] === 1, calls);
 
+  // ADR-011: тумблер «бот-профиль» доходит до кассы отдельным полем addon,
+  // а без тумблера поле пустое — иначе человек платил бы за надстройку молча.
+  calls.length = 0; toasts.length = 0;
+  {
+    const d = deps({ checkout_id: 'co_bot' }, { token: 'v2', plan: 'pro', paid_until: NOW + 30 * DAY }, 1);
+    d.botProfile = true;
+    d.checkout = async (plan, m, addon) => { calls.push(['checkout', plan, m, addon]); return { checkout_id: 'co_bot' }; };
+    await P.buyPro(d);
+    check('бот-профиль: addon доходит до кассы', calls[0] && calls[0][3] === 'bot_profile', calls);
+  }
+  calls.length = 0; toasts.length = 0;
+  {
+    const d = deps({ checkout_id: 'co_nobot' }, { token: 'v2', plan: 'pro', paid_until: NOW + 30 * DAY }, 1);
+    d.checkout = async (plan, m, addon) => { calls.push(['checkout', plan, m, addon]); return { checkout_id: 'co_nobot' }; };
+    await P.buyPro(d);
+    check('без тумблера addon пустой', calls[0] && calls[0][3] === '', calls);
+  }
+
   // Выбранный срок (6 мес) проходит сквозь buyPro к кассе без подмены.
   calls.length = 0; toasts.length = 0;
   await P.buyPro(deps({ checkout_id: 'co_6' }, { token: 'v2', plan: 'pro', paid_until: NOW + 180 * DAY }, 6));

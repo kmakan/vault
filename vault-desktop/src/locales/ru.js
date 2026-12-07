@@ -719,6 +719,7 @@ export default {
   pro_period_month: 'Месяц',
   pro_period_year: 'Год',
   pro_period_months: '{n} мес.',
+  pro_bot_profile: 'Бот-профиль: +500 действий в сутки (+99 ₽/мес)',
   pro_err_disabled: 'Покупка пока недоступна (платёжный провайдер не подключён)',
   pro_err_active: 'У вас уже есть активная подписка',
   pro_err_rate: 'Слишком много попыток. Повторите через час',

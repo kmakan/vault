@@ -717,6 +717,7 @@ export default {
   pro_period_month: '1 month',
   pro_period_year: '1 year',
   pro_period_months: '{n} months',
+  pro_bot_profile: 'Bot profile: +500 actions a day (+99 ₽/month)',
   pro_err_disabled: 'Purchases are not available yet (no payment provider connected)',
   pro_err_active: 'You already have an active subscription',
   pro_err_rate: 'Too many attempts. Try again in an hour',

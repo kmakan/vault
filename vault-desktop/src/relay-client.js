@@ -1101,7 +1101,7 @@ export async function purchasePlans() {
 // lang — язык интерфейса человека («ru» | «en» | «zh»); он уходит на сервер и
 // определяет текст страницы возврата. НЕ подставлять 'ru' по умолчанию:
 // иначе англоязычный покупатель получает русскую страницу.
-export async function purchaseCheckout(account, plan, months, lang) {
+export async function purchaseCheckout(account, plan, months, lang, addon) {
   try {
     account = await accountNamespace(account);
     const url = normalizeRelayUrl(DEFAULT_RELAY_URL);
@@ -1110,7 +1110,10 @@ export async function purchaseCheckout(account, plan, months, lang) {
     const res = await rfetch(url + '/purchase/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ plan, months, fp, lang: lang || 'ru' }),
+      // addon (ADR-011): необязательная надстройка «бот-профиль». Не передаём
+      // пустое значение, чтобы старый релей не увидел лишнего поля.
+      body: JSON.stringify(addon ? { plan, months, fp, lang: lang || 'ru', addon }
+        : { plan, months, fp, lang: lang || 'ru' }),
       connectTimeout: 10000,
     });
     let body = null;

@@ -42,6 +42,10 @@ export const PRO_KIND = {
 };
 
 export const PRO_PLAN = 'pro';
+
+/// Надстройка «бот-профиль» (ADR-011): +500 действий в сутки к тарифу.
+/// Покупка той же кнопкой, что и тариф, — отдельный SKU не нужен.
+export const PRO_ADDON_BOT = 'bot_profile';
 // Период по умолчанию, если человек ничего не выбрал: МЕСЯЦ. Годовая подписка
 // в неизвестном приложении с порога не продаётся, поэтому вход — дешёвый.
 export const PRO_DEFAULT_MONTHS = 1;
@@ -282,7 +286,10 @@ export async function buyPro(deps) {
   // Период выбирает человек (кнопки месяца/года на экране), клиент его лишь
   // передаёт; цену и допустимость срока считает сервер (касса = /relay/plans).
   const months = Number(deps.months) > 0 ? deps.months : PRO_DEFAULT_MONTHS;
-  const res = await deps.checkout(PRO_PLAN, months);
+  // Надстройку выбирает человек тумблером; сервер сам решает, что она стоит
+  // и когда включать (после подтверждённой оплаты).
+  const addon = deps.botProfile ? PRO_ADDON_BOT : '';
+  const res = await deps.checkout(PRO_PLAN, months, addon);
   if (!res || res.error) {
     const why = (res && res.error) || 'network';
     deps.toast(deps.tr('pro_buy_failed', { why: proErrorText(why, deps.tr) }));

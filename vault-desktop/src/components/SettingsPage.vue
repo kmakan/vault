@@ -348,6 +348,12 @@
         <div v-if="proDetailsText" style="font-size:12px;opacity:.7">{{ proDetailsText }}</div>
         <!-- Покупка: список периодов и цены берём с сервера (/relay/plans),
              клиент не решает, сколько стоит и что можно купить (ADR-005). -->
+        <!-- Надстройка «бот-профиль» (ADR-011): +500 действий в сутки для
+             аккаунта бота. Включается сервером только после оплаты. -->
+        <label v-if="purchasesAllowed" style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:2px">
+          <input type="checkbox" v-model="proBotProfile" :disabled="proBusy">
+          <span>{{ t('pro_bot_profile') }}</span>
+        </label>
         <div v-if="purchasesAllowed" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px">
           <button v-for="p in proPlans" :key="p.months" class="btn-primary"
                   style="padding:9px 14px;border-radius:8px;border:none;cursor:pointer"
@@ -610,6 +616,9 @@ export default {
       // что отдаст реле, то и показываем; пусто — значит сеть не ответила, и
       // кнопка откатывается на одиночный «Купить Pro» на месяц.
       proPlans: [],
+      // Тумблер надстройки «бот-профиль»: по умолчанию выключен — это
+      // осознанная доплата, а не скрытая галочка.
+      proBotProfile: false,
       // Мобильный режим: на телефоне список разделов и контент
       // отдельные «экраны» (v-show), на десктопе оба видны всегда.
       isMobile: window.matchMedia('(max-width: 767px)').matches,
@@ -808,7 +817,8 @@ export default {
       try {
         const r = await ProPlan.buyPro({
           months,
-          checkout: (plan, m) => relayClient.purchaseCheckout(this.email || 'anon', plan, m, this.currentLocale),
+          botProfile: this.proBotProfile,
+          checkout: (plan, m, addon) => relayClient.purchaseCheckout(this.email || 'anon', plan, m, this.currentLocale, addon),
           verify: (id) => relayClient.purchaseVerify(this.email || 'anon', id),
           open: (url) => this.openExternalLink(url),
           sleep: (ms) => new Promise((r) => setTimeout(r, ms)),

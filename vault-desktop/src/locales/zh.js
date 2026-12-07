@@ -711,6 +711,7 @@ export default {
   pro_period_month: '1 个月',
   pro_period_year: '1 年',
   pro_period_months: '{n} 个月',
+  pro_bot_profile: '机器人配置：每天 +500 次操作（+99 ₽/月）',
   pro_err_disabled: '购买暂不可用（未接入支付服务商）',
   pro_err_active: '您已有有效订阅',
   pro_err_rate: '尝试次数过多，请一小时后再试',
