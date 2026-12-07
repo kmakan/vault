@@ -405,6 +405,11 @@ def main() -> int:
         human.drain(3)
         texts = [e.get("text", "") for e in human.events if e.get("type") == "msg"]
         print("  события человека:", human.summary())
+        # Без ack-ов бота не видно, ушли ли все четыре конверта: при провале
+        # доставки важно отличить «не отправил» от «отправил, но не доехало».
+        print("  события бота:    ", bot.summary())
+        if not bot.alive():
+            print("  лог бота:         ", bot.log_tail(6))
         check("человек получил текст", any("Вот что я умею" in t for t in texts))
         check("человек получил список команд", any('"commands"' in t for t in texts))
         check("человек получил кнопки", any('"buttons"' in t for t in texts))
