@@ -61,8 +61,21 @@ def masked(email: str) -> str:
     return f"{local[:3]}@{'***'}"
 
 
-def make_home(base: Path, name: str, email: str, peer_email: str, peer_pub: str) -> Path:
-    """Готовит изолированный HOME: ключи и книга контактов."""
+def make_home(
+    base: Path,
+    name: str,
+    email: str,
+    peer_email: str,
+    peer_pub: str,
+    own_keys: tuple[str, str] | None = None,
+) -> Path:
+    """Готовит изолированный HOME: ключи и книга контактов.
+
+    `own_keys=(pub, priv)` — использовать готовую пару. Без этого каждая
+    подготовка генерировала НОВУЮ пару, и стенд ломался сам о себя: человек
+    шифровал на ключ из «семечка», а бот поднимался с другим приватным ключом,
+    и каждое письмо падало на AAD («Not a vault message… or wrong key»).
+    """
     home = base / name
     keys = home / ".vault" / "keys"
     keys.mkdir(parents=True, exist_ok=True)
@@ -70,20 +83,23 @@ def make_home(base: Path, name: str, email: str, peer_email: str, peer_pub: str)
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
-    priv = X25519PrivateKey.generate()
-    priv_bytes = priv.private_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PrivateFormat.Raw,
-        encryption_algorithm=serialization.NoEncryption(),
-    )
-    pub_bytes = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw
-    )
+    if own_keys is not None:
+        pub_hex, priv_hex = own_keys
+    else:
+        priv = X25519PrivateKey.generate()
+        pub_hex = priv.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw
+        ).hex()
+        priv_hex = priv.private_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PrivateFormat.Raw,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).hex()
     (keys / "keypair.json").write_text(
         json.dumps(
             {
-                "public_key": pub_bytes.hex(),
-                "private_key": priv_bytes.hex(),
+                "public_key": pub_hex,
+                "private_key": priv_hex,
                 "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             }
         ),
@@ -285,11 +301,11 @@ def main() -> int:
     # Сначала ключи: публичный ключ одной стороны нужен книге контактов другой.
     tmp_h = base / "seed"
     tmp_h.mkdir()
-    h_pub, _ = read_keys(make_home(tmp_h, "a", human_email, "x@y.z", "00" * 32))
-    b_pub, _ = read_keys(make_home(tmp_h, "b", bot_email, "x@y.z", "00" * 32))
+    h_pub, h_priv = read_keys(make_home(tmp_h, "a", human_email, "x@y.z", "00" * 32))
+    b_pub, b_priv = read_keys(make_home(tmp_h, "b", bot_email, "x@y.z", "00" * 32))
 
-    human_home = make_home(base, "human", human_email, bot_email, b_pub)
-    bot_home = make_home(base, "bot", bot_email, human_email, h_pub)
+    human_home = make_home(base, "human", human_email, bot_email, b_pub, own_keys=(h_pub, h_priv))
+    bot_home = make_home(base, "bot", bot_email, human_email, h_pub, own_keys=(b_pub, b_priv))
     shutil.rmtree(tmp_h, ignore_errors=True)
 
     checks: list[tuple[str, bool, str]] = []
@@ -333,7 +349,12 @@ def main() -> int:
         )
         incoming = [e for e in bot.events if e.get("type") == "msg" and str(e.get("from", "")).lower() == human_email.lower()]
         check("бот получил сообщение человека", delivered, f"события бота: {bot.summary()}")
-        check("входящее помечено как «не бот»", bool(incoming) and incoming[0].get("bot") is False)
+        human_mark = bool(incoming) and not incoming[0].get("bot", False)
+        check(
+            "входящее помечено как «не бот»",
+            human_mark,
+            "" if human_mark else f"событие: {json.dumps({k: incoming[0].get(k) for k in ('from', 'bot', 'msg_type')}, ensure_ascii=False)}" if incoming else "событий нет",
+        )
         if not delivered:
             # Без логов слушателя «бот молчит» неотличимо от «письмо не дошло»
             # и от «не расшифровалось»: печатаем хвост, чтобы разбор был сразу.
@@ -371,9 +392,11 @@ def main() -> int:
 
         # Ждём не «60 секунд», а четыре конверта — почта между Gmail и Яндексом
         # идёт от 10 до 120 секунд, фиксированное окно делало прогон лотереей.
+        # Бот отправляет четыре конверта подряд, и каждый SMTP-сеанс на этом
+        # канале занимает до 90 с: 300 с хватало только на половину.
         human.wait_for(
             lambda e: e.get("type") == "msg" and str(e.get("from", "")).lower() == bot_email.lower(),
-            timeout=300,
+            timeout=600,
         )
         human.drain(3)
         texts = [e.get("text", "") for e in human.events if e.get("type") == "msg"]
