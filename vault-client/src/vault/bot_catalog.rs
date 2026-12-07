@@ -59,6 +59,13 @@ pub struct BotCatalogEntry {
     /// Версия протокола бота: 1 — `bot`/`bot_ui`/`bot_commands`/`bot_callback`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api: Option<u8>,
+    /// Платное размещение (ADR-012): меньше — выше в каталоге.
+    ///
+    /// Необязательное поле: каталоги без него подписываются ровно так же, как
+    /// раньше, поэтому старые подписи остаются валидными, а сортировку задаёт
+    /// только подписанный индекс — сервер выдачи не участвует.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub featured: Option<i32>,
 }
 
 impl BotCatalogEntry {
@@ -266,7 +273,28 @@ mod tests {
             descriptions,
             docs: Some("https://vault-msg.ru/bots.html".into()),
             api: Some(1),
+            featured: None,
         }
+    }
+
+    /// ADR-012: платное размещение — необязательное ПОСЛЕДНЕЕ поле.
+    ///
+    /// Оно не должно менять подпись каталогов, где его нет, и должно попадать
+    /// в canonical-форму ровно в конец (порядок совпадает с scripts/bot_catalog_key.py).
+    #[test]
+    fn featured_is_optional_last_field_in_canonical_form() {
+        let plain = entry("vault.a", "a@example.org");
+        let canon_plain = canonical_entries(&[plain.clone()]).expect("canon");
+        assert!(!canon_plain.contains("featured"), "без поля подпись прежняя");
+
+        let mut paid = entry("vault.a", "a@example.org");
+        paid.featured = Some(-10);
+        let canon_paid = canonical_entries(&[paid]).expect("canon");
+        assert!(canon_paid.contains("\"featured\":-10"));
+        assert!(
+            canon_paid.contains("\"api\":1,\"featured\":-10}]"),
+            "featured идёт последним в записи: {canon_paid}"
+        );
     }
 
     fn signed(entries: Vec<BotCatalogEntry>) -> BotCatalog {

@@ -29,7 +29,9 @@ KEY_PATH = Path.home() / ".secrets" / "vault-catalog-signing.json"
 # (vault-client/src/vault/bot_catalog.rs), иначе байты разойдутся и подпись
 # не сойдётся на устройстве. Проверено на каталоге апплетов: рассинхрон
 # порядка — самая частая причина «подпись не совпадает».
-ENTRY_FIELDS = ("id", "address", "key", "names", "descriptions", "docs", "api")
+# Порядок ПОЛЕЙ = порядок сериализации в Rust (bot_catalog.rs). Добавлять новые
+# поля только В КОНЕЦ: иначе canonical-форма разойдётся и подпись «сломается».
+ENTRY_FIELDS = ("id", "address", "key", "names", "descriptions", "docs", "api", "featured")
 MAP_FIELDS = ("names", "descriptions")
 
 
