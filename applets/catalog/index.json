@@ -13,6 +13,11 @@
         "ru": "Голосовалка",
         "en": "Polls",
         "zh": "投票"
+      },
+      "descriptions": {
+        "ru": "Голосования и опросы прямо в чате: варианты, результаты, без выхода из Vault.",
+        "en": "Polls inside the chat: options, live results, without leaving Vault.",
+        "zh": "聊天内的投票与问卷：选项、结果，无需离开 Vault。"
       }
     },
     {
@@ -27,9 +32,14 @@
         "ru": "Проверка песочницы",
         "en": "Sandbox check",
         "zh": "沙盒自检"
+      },
+      "descriptions": {
+        "ru": "Самопроверка песочницы: показывает, что мини-приложение видит только переданные данные.",
+        "en": "Sandbox self-check: shows that an applet sees only the data it was given.",
+        "zh": "沙盒自检：展示小程序只能看到被传入的数据。"
       }
     }
   ],
-  "sig": "iXwChnpC7bVRDDpQH3B+GoHaTeJEz1ljVsusRKF3ATAXf7sEab/jRvq36KXe2PqmVDlZK2gHC0tUKZATncscAg==",
+  "sig": "NVBwgiz78Q82SA2ZRlXcJCtOzLTS0r2SpseUKB2YES1TtSyy8pmPa5WgfK2UcO06A4W4StAGrqxnT3JSNQxzBg==",
   "pub": "8977429f7915873db1c1ec3bbc2d8b8dbbb73784aa0bb8e148680e416b6d1593"
 }

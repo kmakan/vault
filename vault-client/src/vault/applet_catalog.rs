@@ -58,6 +58,12 @@ pub struct CatalogEntry {
     /// поля нет, перестала бы сходиться.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub names: std::collections::BTreeMap<String, String>,
+    /// Описания на языках интерфейса (ru/en/zh) — то, что пользователь читает
+    /// в каталоге до установки. Пустая карта, как и у `names`, не попадает в
+    /// канонический JSON: иначе подпись уже опубликованного каталога, где поля
+    /// нет, перестала бы сходиться.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub descriptions: std::collections::BTreeMap<String, String>,
 }
 
 /// Подписанный каталог.
@@ -140,6 +146,17 @@ pub fn validate_entry(e: &CatalogEntry) -> Result<(), String> {
     if let Some(d) = &e.description {
         if d.chars().count() > 200 {
             return Err("catalog.invalid|description_too_long".to_string());
+        }
+    }
+    // Локализованные описания: только известные языки, непустые и не длиннее
+    // 200 символов — иначе в каталоге появится либо пустая строка, либо
+    // чужой язык, который интерфейс не покажет.
+    for (lang, value) in &e.descriptions {
+        if !is_known_locale(lang) {
+            return Err(format!("catalog.invalid|descriptions.{lang}"));
+        }
+        if value.trim().is_empty() || value.chars().count() > 200 {
+            return Err(format!("catalog.invalid|descriptions.{lang}"));
         }
     }
     // Цена: либо бесплатно, либо в разумных пределах. Тот же предел, что у
@@ -250,6 +267,7 @@ mod tests {
             sha256: "a".repeat(64),
             size: 3184,
             description: None,
+            descriptions: Default::default(),
             price: None,
             names: Default::default(),
         }

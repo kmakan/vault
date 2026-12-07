@@ -7385,7 +7385,7 @@ dependencies = [
 
 [[package]]
 name = "vault-desktop"
-version = "0.1.316"
+version = "0.1.317"
 dependencies = [
  "android_logger",
  "anyhow",

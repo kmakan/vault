@@ -91,10 +91,11 @@
       <ul v-if="catalogEntries.length" class="applet-list">
         <li v-for="e in catalogEntries" :key="e.id + e.version">
           <div class="meta">
-            <strong>{{ e.name }}</strong>
+            <strong>{{ entryName(e) }}</strong>
             <span class="sub">
               {{ e.id }} · {{ e.version }} · {{ Math.round(e.size / 1024) }} {{ t('applets_kb') }} · {{ priceLabel(e) }}
             </span>
+            <span v-if="entryDesc(e)" class="desc">{{ entryDesc(e) }}</span>
           </div>
           <button class="primary" @click="installFromCatalog(e)">{{ t('applets_install') }}</button>
         </li>
@@ -146,6 +147,9 @@ export default {
       applets: [],
       // id апплета, у которого удаление ждёт подтверждения («Удалить?»).
       pendingDelete: '',
+      // Язык интерфейса для имён/описаний каталога: <html lang> ставит i18n при
+      // применении локали, отдельного источника истины не заводим.
+      lang: (typeof document !== 'undefined' && document.documentElement.lang) || 'ru',
       trusted: [],
       // Адрес — только подсказка, откуда взять файл. Доверие даёт подпись
       // издателя (вшитый якорь официального каталога или ключ, добавленный
@@ -194,8 +198,23 @@ export default {
     },
   },
   methods: {
+    // Имя апплета на языке интерфейса: каталог несёт карту `names` (ru/en/zh),
+    // а `name` — язык издателя. Показывать русское имя в английском интерфейсе
+    // значит снова получить смесь языков, за которую уже получали замечание.
+    entryName(e) {
+      const names = (e && e.names) || {};
+      return names[this.lang] || names.en || (e && e.name) || (e && e.id) || '';
+    },
+    // Описание из каталога на языке интерфейса, с откатом на английский и
+    // затем на поле `description` (каталоги без карты описаний).
+    entryDesc(e) {
+      const m = (e && e.descriptions) || {};
+      const d = m[this.lang] || m.en || (e && e.description) || '';
+      return String(d).trim();
+    },
     // Язык сменили — имена апплетов приходят из Rust, поэтому перечитываем.
     async onLocaleChanged() {
+      this.lang = (typeof document !== 'undefined' && document.documentElement.lang) || 'ru';
       try {
         await this.refresh();
         await this.loadPermissions();
@@ -549,6 +568,12 @@ button.ghost-btn {
 }
 button.ghost-btn:disabled { opacity: .45; cursor: default; }
 .applet-list .sub { font-size: 11px; color: #8b93a1; }
+/* Описание апплета из каталога: строка под названием, до установки — чтобы
+   человек понимал, что ставит, не открывая страницу проекта. */
+.applet-list .desc {
+  display: block; margin-top: 3px; font-size: 12px; line-height: 1.35;
+  color: #a7aeb9; max-width: 52ch;
+}
 .perm { font-size: 11px; color: #8b93a1; margin-top: 2px; }
 .perm.warn { color: #f59e0b; }
 </style>

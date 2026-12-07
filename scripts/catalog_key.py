@@ -46,7 +46,8 @@ KEY_PATH = pathlib.Path.home() / ".secrets" / "vault-catalog-signing.json"
 # Порядок полей записи = порядок в структуре ядра (CatalogEntry). Менять его
 # нельзя: подпись считается по этим байтам, и любое расхождение с Rust даёт
 # «подпись каталога не совпадает с содержимым» уже на устройстве.
-ENTRY_FIELDS = ("id", "name", "version", "url", "sha256", "size", "description", "price", "names")
+ENTRY_FIELDS = ("id", "name", "version", "url", "sha256", "size", "description",
+                "descriptions", "price", "names")
 
 
 def _normalize_entry(e: dict) -> dict:
@@ -62,7 +63,7 @@ def _normalize_entry(e: dict) -> dict:
         value = e.get(field)
         if value is None:
             continue
-        if field == "names":
+        if field in ("names", "descriptions"):
             if not value:
                 continue
             out[field] = {k: value[k] for k in sorted(value)}
