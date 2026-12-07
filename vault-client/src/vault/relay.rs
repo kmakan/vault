@@ -23,7 +23,7 @@ const PUB_PACING_MS: u64 = 120;
 
 // ───────────────────────── Персист (~/.vault/relay.json) ─────────────────────────
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone)]
 pub struct RelayState {
     /// Релей включён — дублировать отправки.
     pub enabled: bool,
@@ -194,6 +194,45 @@ pub enum PubOutcome {
     /// Адрес получателя протух (402): peer забыт, ждём новый конверт от него.
     PeerExpired,
     Error(String),
+}
+
+/// Публикация из async-цикла: сетевой вызов релея (`https_post_json`) —
+/// блокирующий, и раньше он выполнялся прямо в tokio-потоке слушателя. Любое
+/// зависание релея останавливало не только публикацию, но и приём входящих и
+/// обработку команд: бот молчал целиком.
+///
+/// Считаем публикацию в отдельном blocking-потоке с копией состояния, а назад
+/// переносим то, что она могла изменить в оригинале (суточный лимит и список
+/// peer-токенов). Ждать дольше `timeout` нет смысла: письмо уже ушло по SMTP,
+/// поэтому истёкший таймаут — это предупреждение в лог, а не потеря сообщения.
+pub async fn publish_async(
+    state: &mut RelayState,
+    chat_id: &str,
+    envelope_id: &str,
+    encrypted_body: &str,
+    from_email: &str,
+    fp: &str,
+    timeout: std::time::Duration,
+) -> PubOutcome {
+    let mut owned = state.clone();
+    let chat = chat_id.to_string();
+    let env = envelope_id.to_string();
+    let body = encrypted_body.to_string();
+    let from = from_email.to_string();
+    let fp = fp.to_string();
+    let job = tokio::task::spawn_blocking(move || {
+        let out = publish(&mut owned, &chat, &env, &body, &from, &fp);
+        (out, owned.limit_day, owned.peers)
+    });
+    match tokio::time::timeout(timeout, job).await {
+        Err(_) => PubOutcome::Error(format!("relay publish timeout {}s", timeout.as_secs())),
+        Ok(Err(e)) => PubOutcome::Error(format!("relay publish task failed: {e}")),
+        Ok(Ok((out, limit_day, peers))) => {
+            state.limit_day = limit_day;
+            state.peers = peers;
+            out
+        }
+    }
 }
 
 /// Дубль конверта на релей (вызывается ПОСЛЕ SMTP-отправки).
@@ -431,6 +470,41 @@ pub fn is_virtual_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Асинхронная обёртка не должна тянуть сеть, когда релей выключен, и не
+    /// должна терять изменения состояния после blocking-потока.
+    #[tokio::test]
+    async fn publish_async_returns_disabled_without_network() {
+        let mut state = RelayState::default(); // enabled=false
+        let out = publish_async(
+            &mut state, "peer@x", "env1", "body", "me@x", "fp",
+            std::time::Duration::from_secs(2),
+        )
+        .await;
+        assert!(matches!(out, PubOutcome::Disabled));
+        assert!(state.limit_day.is_none());
+    }
+
+    /// Без peer-токена публикация не идёт в сеть, но состояние возвращается из
+    /// потока целым: peers не теряются, чужой лимит не подменяется.
+    #[tokio::test]
+    async fn publish_async_preserves_state_when_peer_unknown() {
+        let mut state = RelayState {
+            enabled: true,
+            my_token: "tok".into(),
+            limit_day: Some(42),
+            ..Default::default()
+        };
+        state.peers.insert("other@x".into(), "ptok".into());
+        let out = publish_async(
+            &mut state, "peer@x", "env1", "body", "me@x", "fp",
+            std::time::Duration::from_secs(2),
+        )
+        .await;
+        assert!(matches!(out, PubOutcome::NoPeerToken));
+        assert_eq!(state.limit_day, Some(42));
+        assert_eq!(state.peers.get("other@x").map(String::as_str), Some("ptok"));
+    }
 
     #[test]
     fn test_parse_url() {

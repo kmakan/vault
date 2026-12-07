@@ -638,7 +638,11 @@ async fn send_command(
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-    let relay = relay::publish(relay_state, to, &env_id, &encrypted, &from, &crypto.fingerprint());
+    let relay = relay::publish_async(
+        relay_state, to, &env_id, &encrypted, &from, &crypto.fingerprint(),
+        std::time::Duration::from_secs(20),
+    )
+    .await;
     if let relay::PubOutcome::Error(e) = &relay {
         tracing::warn!("relay publish failed for {to}: {e}");
     }
