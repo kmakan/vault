@@ -186,6 +186,14 @@ pub struct Subscription {
     /// Подписка отозвана (возврат/отмена) — токены подписки не работают.
     #[serde(default)]
     pub revoked: bool,
+    /// Докуда оплачена надстройка «бот-профиль» (unix-сек, 0 = не куплена).
+    ///
+    /// ADR-010/ADR-011: продаётся как add-on к Pro/Business и даёт прибавку к
+    /// суточной квоте релея для аккаунта бота. Хранится у ПОДПИСКИ, а не в
+    /// токене: формат токена (v2, 63 Б) не меняется, старые клиенты ничего не
+    /// замечают, а срок действия надстройки живёт ровно столько, сколько оплачен.
+    #[serde(default)]
+    pub bot_profile_until: u64,
     /// Токен, выпущенный при оплате. Хранится, потому что выпуск НЕ
     /// детерминирован (в токене случайный dev_nonce): без сохранённого
     /// значения повторная выдача дала бы ДРУГОЙ адрес очереди, и приложение,
@@ -562,6 +570,7 @@ mod tests {
                 plan: "pro".to_string(),
                 fp: "fp-alice".to_string(),
                 paid_until: 1_800_000_000,
+                bot_profile_until: 0,
                 revoked: false,
                 token: String::new(),
                 account_pub: String::new(),
@@ -716,6 +725,7 @@ mod tests {
                 plan: "pro".to_string(),
                 fp: "fp-alice".to_string(),
                 paid_until: 1_800_000_000,
+                bot_profile_until: 0,
                 revoked: true,
                 token: String::new(),
                 account_pub: String::new(),

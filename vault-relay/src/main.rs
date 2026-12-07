@@ -310,6 +310,9 @@ impl AppState {
                     fp: fp.to_string(),
                     paid_until,
                     revoked: false,
+                    // Надстройка «бот-профиль» покупается отдельно: при обычной
+                    // оплате подписки её нет.
+                    bot_profile_until: 0,
                     token: token.to_string(),
                     // Привязка к аккаунту — отдельным шагом (`bind_subscription_account`):
                     // при покупке релей знает только устройство-покупателя.
@@ -1389,9 +1392,10 @@ fn publisher_key(
         .filter(|s| !s.is_empty());
     for tok in candidates {
         if let Some(t) = vault_relay::parse(&app.keys, tok) {
+            let bot = bot_profile_active(&app, &t);
             return (
                 format!("t:{}", t.hash),
-                daily_limit_for_token(&t, app.free_daily_limit),
+                daily_limit_for_token_with_bot(&t, app.free_daily_limit, bot),
             );
         }
     }
@@ -1413,6 +1417,38 @@ fn publisher_key(
 /// `free_limit = 0` (VAULT_RELAY_FREE_DAILY_LIMIT) выключает счётчик
 /// БЕСПЛАТНОГО тарифа и анонимов (стенд/отладка): у Pro/Business остаются
 /// их квоты — выключатель free-лимита не должен отключать монетизацию.
+/// Действует ли сейчас надстройка «бот-профиль» у этого токена.
+///
+/// Надстройка принадлежит ПОДПИСКЕ (`t.sub`), а не токену: формат токена v2 не
+/// меняется. Отозванная подписка надстройку выключает — иначе возврат денег
+/// оставлял бы бонус живым до конца оплаченного периода.
+pub fn bot_profile_active(app: &AppState, t: &vault_relay::tokens::Token) -> bool {
+    if t.sub == 0 {
+        return false;
+    }
+    let subs = app.subscriptions.lock().expect("subscriptions lock");
+    match subs.get(&t.sub.to_string()) {
+        Some(s) => !s.revoked && s.bot_profile_until > now(),
+        None => false,
+    }
+}
+
+/// Суточная квота токена с учётом надстройки «бот-профиль».
+pub fn daily_limit_for_token_with_bot(
+    t: &vault_relay::tokens::Token,
+    free_limit: u32,
+    bot_active: bool,
+) -> Option<u32> {
+    let base = daily_limit_for_token(t, free_limit)?;
+    // Бонус — только платным тарифам: у установочного токена и без того
+    // минимальная квота, а безлимитные (Test) в прибавке не нуждаются.
+    if bot_active && matches!(Kind::of(t), Kind::Paid) {
+        Some(base.saturating_add(BOT_PROFILE_DAILY_BONUS))
+    } else {
+        Some(base)
+    }
+}
+
 pub fn daily_limit_for_token(
     t: &vault_relay::tokens::Token,
     free_limit: u32,
@@ -1540,6 +1576,11 @@ pub const DEFAULT_FREE_DAILY_LIMIT: u32 = 100;
 /// одной «качалки», а тариф — это размер квоты, а не её отсутствие.
 pub const PRO_DAILY_LIMIT: u32 = 1_000;
 pub const BUSINESS_DAILY_LIMIT: u32 = 10_000;
+/// Прибавка к суточной квоте за надстройку «бот-профиль» (ADR-011).
+///
+/// Бот отвечает на каждое входящее конвертом, поэтому его расход выше
+/// человеческого: 500 действий в сутки — уровень «небольшой личный бот».
+pub const BOT_PROFILE_DAILY_BONUS: u32 = 500;
 
 /// Разбор `VAULT_RELAY_FREE_DAILY_LIMIT`. Отдельной ЧИСТОЙ функцией потому,
 /// что «мусорное значение = дефолт, а не ноль» иначе не проверить: ноль —
@@ -2299,6 +2340,60 @@ pub struct TestCodeReq {
     days: Option<u32>,
 }
 
+/// POST /admin/bot-profile — включить/продлить надстройку «бот-профиль».
+#[derive(Deserialize)]
+pub struct BotProfileReq {
+    /// id подписки (поле `sub` в токене, строкой).
+    sub: String,
+    /// На сколько месяцев продлить (1..=24). Продление прибавляется к текущему
+    /// сроку, если надстройка ещё действует.
+    #[serde(default = "default_bot_months")]
+    months: u32,
+}
+
+fn default_bot_months() -> u32 {
+    1
+}
+
+/// POST /admin/bot-profile — продажа надстройки (ADR-011).
+///
+/// Платная функция включается ТОЛЬКО здесь: клиент не может сам себе выдать
+/// бонус, потому что `bot_profile_until` живёт в персисте релея и меняется
+/// лишь админ-роутом с секретом. Ошибка «нет подписки» — 404, чтобы не
+/// подтверждать существование чужих sub id.
+async fn admin_bot_profile_set(
+    State(app): State<Arc<AppState>>,
+    headers: HeaderMap,
+    AxumJson(req): AxumJson<BotProfileReq>,
+) -> Response {
+    if !admin_ok(&app, &headers) {
+        return err(StatusCode::NOT_FOUND, "not found");
+    }
+    let months = req.months.clamp(1, 24);
+    let add = u64::from(months) * 30 * 86_400;
+    let until = {
+        let mut subs = app.subscriptions.lock().expect("subscriptions lock");
+        let Some(s) = subs.get_mut(req.sub.trim()) else {
+            return err(StatusCode::NOT_FOUND, "no such subscription");
+        };
+        // Продление от максимума (сейчас, текущий срок): оплата на год вперёд
+        // не должна «съедать» остаток текущего периода.
+        s.bot_profile_until = s.bot_profile_until.max(now()).saturating_add(add);
+        s.bot_profile_until
+    };
+    app.persist();
+    (
+        StatusCode::OK,
+        AxumJson(serde_json::json!({
+            "sub": req.sub,
+            "months": months,
+            "bot_profile_until": until,
+            "daily_bonus": BOT_PROFILE_DAILY_BONUS,
+        })),
+    )
+        .into_response()
+}
+
 /// POST /admin/test-code — выдать персональный код тестеру.
 async fn admin_test_code_create(
     State(app): State<Arc<AppState>>,
@@ -2985,7 +3080,12 @@ async fn relay_tokens_info(
             .unwrap_or(0)
     };
     // 0 = «лимита нет» (Trial / выключенный счётчик): контракт с клиентом.
-    let daily_limit = daily_limit_for_token(&t, app.free_daily_limit).unwrap_or(0);
+    let daily_limit = daily_limit_for_token_with_bot(
+        &t,
+        app.free_daily_limit,
+        bot_profile_active(&app, &t),
+    )
+    .unwrap_or(0);
     (
         StatusCode::OK,
         AxumJson(serde_json::json!({
@@ -3289,7 +3389,7 @@ async fn relay_turn(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Res
     if t.scope.is_channel() {
         return err(StatusCode::FORBIDDEN, "channel token");
     }
-    let limit = daily_limit_for_token(&t, app.free_daily_limit);
+    let limit = daily_limit_for_token_with_bot(&t, app.free_daily_limit, bot_profile_active(&app, &t));
     if let Some(limit) = limit.filter(|l| *l > 0) {
         let day = now() / 86400;
         let retry_after = {
@@ -4111,6 +4211,7 @@ async fn main() {
         .route("/admin/test-code", post(admin_test_code_create))
         .route("/admin/test-codes", get(admin_test_codes_list))
         .route("/admin/revoke", post(admin_revoke))
+        .route("/admin/bot-profile", post(admin_bot_profile_set))
         // Учёт оплат и налог НПД: страница (браузер, Basic) и JSON (curl).
         .route("/admin/accounting", get(admin_accounting_page))
         .route("/admin/payments", get(admin_accounting_json))
@@ -7269,6 +7370,52 @@ mod tests {
             daily_limit_for_token(&pro, 0),
             Some(PRO_DAILY_LIMIT),
             "free-выключатель не отключает квоту платного тарифа"
+        );
+    }
+
+    /// ADR-011: надстройка «бот-профиль» даёт прибавку только платным тарифам.
+    ///
+    /// Иначе бесплатный установочный токен получал бы бонус и обходил тариф,
+    /// а безлимитному тестовому прибавка не нужна вовсе.
+    #[test]
+    fn bot_profile_adds_daily_bonus_only_to_paid_plans() {
+        let k = keys();
+        let now32 = now() as u32;
+        let free = parse(&k, &issue_install(&k, now32)).expect("install");
+        let trial = parse(&k, &issue_test(&k, now32)).expect("trial");
+        let pro = parse(
+            &k,
+            &issue_v2(&k, Scope::Read, Plan::Pro, 1, 4_102_444_800),
+        )
+        .expect("pro");
+        let business = parse(
+            &k,
+            &issue_v2(&k, Scope::Read, Plan::Business, 1, 4_102_444_800),
+        )
+        .expect("business");
+
+        assert_eq!(
+            daily_limit_for_token_with_bot(&pro, 100, false),
+            Some(PRO_DAILY_LIMIT),
+            "без надстройки — обычная квота Pro"
+        );
+        assert_eq!(
+            daily_limit_for_token_with_bot(&pro, 100, true),
+            Some(PRO_DAILY_LIMIT + BOT_PROFILE_DAILY_BONUS)
+        );
+        assert_eq!(
+            daily_limit_for_token_with_bot(&business, 100, true),
+            Some(BUSINESS_DAILY_LIMIT + BOT_PROFILE_DAILY_BONUS)
+        );
+        assert_eq!(
+            daily_limit_for_token_with_bot(&free, 100, true),
+            Some(100),
+            "установочный токен бонус не получает"
+        );
+        assert_eq!(
+            daily_limit_for_token_with_bot(&trial, 100, true),
+            None,
+            "тестовый безлимит в прибавке не нуждается"
         );
     }
 
