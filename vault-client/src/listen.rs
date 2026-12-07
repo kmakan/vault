@@ -410,6 +410,9 @@ async fn tick(
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_millis() as u64)
                     .unwrap_or(0),
+                // Признак отправителя-бота из конверта (нет поля — значит
+                // пишет человек). Мосту нужен, чтобы не отвечать боту на бота.
+                "bot": value.get("bot").and_then(|v| v.as_u64()).unwrap_or(0) == 1,
             }),
         );
     }
@@ -612,6 +615,11 @@ async fn send_command(
         "key": crypto.public_key_hex().unwrap_or_default(),
         "pq": crypto.pq_ek_b64.clone().unwrap_or_default(),
         "tok": relay_state.my_token.clone(),
+        // Бот представляется в самом конверте: поле необязательное, поэтому
+        // старые клиенты его просто игнорируют, а новые могут показать
+        // пометку «бот» и не путать его с человеком. Список полей конверта
+        // расширяется только так — добавлением, никогда переименованием.
+        "bot": 1,
         "ts": std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
