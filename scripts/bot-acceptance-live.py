@@ -29,8 +29,10 @@ import json
 import os
 import shutil
 import signal
+import queue
 import subprocess
 import sys
+import threading
 import tempfile
 import time
 from hashlib import sha256
@@ -137,6 +139,12 @@ class Listener:
         )
         self.events: list[dict] = []
         self.email = email
+        # Читатель в отдельном потоке: readline() на тихом процессе блокируется
+        # навсегда, и drain() зависал вместо возврата по таймауту (проверено:
+        # приёмка «висела» 8 минут при пустом потоке).
+        self._queue: "queue.Queue[dict]" = queue.Queue()
+        self._reader = threading.Thread(target=self._read_loop, daemon=True)
+        self._reader.start()
 
     def alive(self) -> bool:
         return self.proc.poll() is None
@@ -166,22 +174,28 @@ class Listener:
         self.proc.stdin.write(json.dumps(cmd, ensure_ascii=False) + "\n")
         self.proc.stdin.flush()
 
-    def drain(self, seconds: float) -> list[dict]:
-        """Читает события `seconds` секунд и складывает в history."""
-        end = time.time() + seconds
+    def _read_loop(self) -> None:
         assert self.proc.stdout
-        while time.time() < end:
-            line = self.proc.stdout.readline()
-            if not line:
-                break
+        for line in self.proc.stdout:
             line = line.strip()
             if not line.startswith("{"):
                 continue
             try:
-                ev = json.loads(line)
+                self._queue.put(json.loads(line))
             except json.JSONDecodeError:
                 continue
-            self.events.append(ev)
+
+    def drain(self, seconds: float) -> list[dict]:
+        """Собирает события за `seconds` секунд и не блокируется дольше."""
+        end = time.time() + seconds
+        while True:
+            left = end - time.time()
+            if left <= 0:
+                break
+            try:
+                self.events.append(self._queue.get(timeout=min(left, 1.0)))
+            except queue.Empty:
+                continue
         return self.events
 
     def stop(self) -> None:
