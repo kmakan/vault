@@ -274,7 +274,9 @@ impl EmailClient {
         uids.sort_by(|a, b| b.cmp(a));
 
         let mut messages = Vec::new();
-        for uid in uids.iter().take(60) {
+        // 60 писем на тик — это минута на Gmail (замерено); для живого бота
+        // достаточно 20 самых новых плюс непрочитанные.
+        for uid in uids.iter().take(20) {
             let query = format!("(UID FLAGS RFC822.HEADER BODY.PEEK[TEXT]<0.{prefix_bytes}>)");
             if let Ok(data) = session.uid_fetch(uid.to_string(), query) {
                 for fetch in data.iter() {
