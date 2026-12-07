@@ -592,9 +592,32 @@ async fn send_command(
         .get("to")
         .and_then(|v| v.as_str())
         .ok_or_else(|| "send without to".to_string())?;
-    let text = cmd.get("text").and_then(|v| v.as_str()).unwrap_or("");
+    let raw_text = cmd.get("text").and_then(|v| v.as_str()).unwrap_or("");
+    // B6: вложение. Meta собирает ЯДРО, а не мост: иначе каждый мост придумает
+    // свои правила имени/типа/размера, и один пропустит «../../.ssh/id_rsa».
+    let file_path = cmd.get("file").and_then(|v| v.as_str()).unwrap_or("");
+    let owned_payload;
+    let text: &str = if file_path.is_empty() {
+        raw_text
+    } else {
+        let bytes = std::fs::read(file_path).map_err(|e| format!("bot.file_read|{e}"))?;
+        let name = cmd
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                std::path::Path::new(file_path)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("file")
+                    .to_string()
+            });
+        let mime = cmd.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        owned_payload = crate::vault::bot_files::build_meta(&name, mime, &bytes)?;
+        owned_payload.as_str()
+    };
     if text.is_empty() {
-        return Err("send without text".to_string());
+        return Err("send without text or file".to_string());
     }
     let contact = contact_book
         .get(to)

@@ -19,6 +19,7 @@ pub mod miniapp;
 pub mod bot_ui;
 pub mod bot_commands;
 pub mod bot_catalog;
+pub mod bot_files;
 pub mod filter;
 pub mod folders;
 pub mod groups;
