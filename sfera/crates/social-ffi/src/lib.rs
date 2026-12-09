@@ -25,6 +25,7 @@ use social_app::{
 
 mod stream;
 mod persistence;
+mod invites;
 
 pub use stream::{
     media_url, parse_http_range, resolve_range, serve_range, stream_info, valid_blob_id,
@@ -76,6 +77,8 @@ pub struct SferaState {
     received_avatars: Mutex<std::collections::HashMap<String, social_library::AvatarManifest>>,
     /// Каталог локальных ключей и метаданных (media_library.json).
     keys_dir: std::path::PathBuf,
+    /// Выданные приглашения в контакты: без них принимать заявки нечем (ADR-008).
+    invites: Mutex<social_invite::InviteBook>,
     /// Локальные публичные витрины. Путь фиксируется при старте состояния:
     /// команды не перечитывают env на каждый вызов.
     public_root: std::path::PathBuf,
@@ -99,6 +102,7 @@ impl SferaState {
             delivery,
             received_avatars: Mutex::new(std::collections::HashMap::new()),
             keys_dir,
+            invites: Mutex::new(social_invite::InviteBook::default()),
             public_root,
         }
     }
@@ -124,6 +128,8 @@ impl SferaState {
             Ok(avatars)
         })?;
         *self.received_avatars.lock().map_err(|_| CommandError::backend("received avatars lock"))? = avatars;
+        let book = invites::load_at(&self.keys_dir).map_err(CommandError::backend)?;
+        *self.invites.lock().map_err(|_| CommandError::backend("invites lock"))? = book;
         Ok(self)
     }
 
@@ -1272,23 +1278,34 @@ fn social_create_invite(
     req: CreateInviteRequest,
 ) -> Result<ContactInviteDto, CommandError> {
     check(req.v)?;
-    state.call(|app| {
+    let invite = state.call(|app| {
         let seed = hex::decode(&req.seed_hex)
             .map_err(|e| CommandError::input(format!("bad seed: {e}")))?;
-        let invite = social_invite::Invite::new(
+        social_invite::Invite::new(
             &seed,
             app.identity().fingerprint().clone(),
             app.identity().author().pub_key.clone(),
             req.expires_at,
         )
-        .map_err(CommandError::input)?;
-        Ok(ContactInviteDto {
-            v: API_VERSION,
-            code: invite.code,
-            owner_fp: invite.owner_fp.as_str().to_string(),
-            owner_pub_key: invite.owner_pub_key,
-            expires_at: invite.expires_at,
-        })
+        .map_err(CommandError::input)
+    })?;
+    // Книга приглашений — единственное доказательство «код выдали мы» (ADR-008),
+    // поэтому сохраняем до ответа в UI: иначе принятая заявка после рестарта
+    // не пройдёт проверку приглашения.
+    {
+        let mut book = state
+            .invites
+            .lock()
+            .map_err(|_| CommandError::backend("invites lock"))?;
+        book.issue(invite.clone());
+        invites::save_at(&state.keys_dir, &book).map_err(CommandError::backend)?;
+    }
+    Ok(ContactInviteDto {
+        v: API_VERSION,
+        code: invite.code,
+        owner_fp: invite.owner_fp.as_str().to_string(),
+        owner_pub_key: invite.owner_pub_key,
+        expires_at: invite.expires_at,
     })
 }
 

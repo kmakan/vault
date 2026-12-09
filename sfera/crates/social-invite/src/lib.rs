@@ -164,3 +164,15 @@ mod tests {
         assert_eq!(b.len(), 64, "code — hex SHA-256");
     }
 }
+
+impl InviteBook {
+    /// Все выданные приглашения (включая отозванные) — для сохранения на диск.
+    pub fn invites(&self) -> &[Invite] {
+        &self.invites
+    }
+
+    /// Восстановить книгу из сохранённых приглашений.
+    pub fn from_invites(invites: Vec<Invite>) -> Self {
+        Self { invites }
+    }
+}
