@@ -57,7 +57,13 @@ function quota(bytes) {
 
     <div class="card upload">
       <h2>{{ api.t('storage_upload_title') }}</h2>
-      <input ref="fileInput" type="file" class="file-input" @change="onFile" />
+      <!-- Нативный input прячем: WebKit рисует у него свою английскую подпись
+           «no file selected» на любом языке интерфейса. Открываем его нашей
+           кнопкой с локализованным текстом. -->
+      <input ref="fileInput" type="file" class="file-input-hidden" tabindex="-1"
+             aria-hidden="true" @change="onFile" />
+      <button type="button" class="primary" :disabled="busy"
+              @click="fileInput?.click()">{{ api.t('storage_choose_file') }}</button>
       <p v-if="uploadStatus" class="muted">{{ uploadStatus }}</p>
     </div>
 
@@ -125,7 +131,10 @@ function quota(bytes) {
 
 .upload { margin-bottom: 12px; }
 .upload h2 { font-size: 15px; margin: 0 0 8px; }
-.file-input { max-width: 100%; font: inherit; font-size: 12px; }
+.file-input-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 
 .gallery { margin-bottom: 12px; }
 .gallery h2 { font-size: 15px; margin: 0 0 10px; }

@@ -259,6 +259,7 @@ export default {
   contacts_receive_hint: 'Один запрос к ящику; обычные письма не читаются и не отмечаются прочитанными',
 
   storage_upload_title: 'Добавить файл',
+  storage_choose_file: 'Выбрать файл',
   storage_uploaded: 'Зашифровано: {name} ({kind}, {size} байт)',
   storage_upload_fail: 'Не удалось загрузить файл',
   create_attached: 'Прикреплено:',

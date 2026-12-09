@@ -258,6 +258,7 @@ export default {
   contacts_receive_hint: 'One mailbox check; ordinary mail is not read or marked as seen',
 
   storage_upload_title: 'Add file',
+  storage_choose_file: 'Choose file',
   storage_uploaded: 'Encrypted: {name} ({kind}, {size} bytes)',
   storage_upload_fail: 'Could not upload file',
   create_attached: 'Attached:',

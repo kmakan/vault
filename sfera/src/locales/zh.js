@@ -258,6 +258,7 @@ export default {
   contacts_receive_hint: '仅检查一次邮箱；普通邮件不会被读取或标记为已读',
 
   storage_upload_title: '添加文件',
+  storage_choose_file: '选择文件',
   storage_uploaded: '已加密：{name}（{kind}，{size} 字节）',
   storage_upload_fail: '无法上传文件',
   create_attached: '已附加：',
