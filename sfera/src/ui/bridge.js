@@ -89,6 +89,7 @@ export const COMMANDS = Object.freeze({
   setAudienceMembers: 'social_set_audience_members',
   audienceMembers: 'social_audience_members',
   acceptInvite: 'social_accept_contact_request',
+  createInvite: 'social_create_invite',
   publishPost: 'social_publish_post',
   commentOnPost: 'social_comment_on_post',
   receiveComment: 'social_receive_comment',
@@ -477,6 +478,12 @@ export function createBridge(invoke) {
 
     acceptInvite(req) {
       return invoke(COMMANDS.acceptInvite, { req });
+    },
+
+    // Приглашение создаёт Rust: код = SHA-256(seed), отпечаток и ключ берутся
+    // из собственной Identity. JS приносит только entropy и срок.
+    createInvite(req) {
+      return invoke(COMMANDS.createInvite, { req });
     },
 
     publishPost(req) {

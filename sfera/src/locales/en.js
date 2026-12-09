@@ -244,6 +244,13 @@ export default {
   create_sphere_no_contacts: 'Add contacts to build a sphere',
 
   contacts_invite_title: 'Invitation',
+  contacts_invite_create: 'Create invitation',
+  contacts_invite_create_action: 'Create invite code',
+  contacts_invite_create_hint: 'Share the code in person or as a QR: it carries your fingerprint and public key, never the private key.',
+  contacts_invite_your_fp: 'Your fingerprint',
+  contacts_invite_expires_never: 'Invitation does not expire',
+  contacts_invite_expires_at: 'Valid until {when}',
+  contacts_invite_create_fail: 'Could not create the invitation',
   contacts_invite_hint: 'Paste the invitation code from QR',
   contacts_invite_action: 'Accept invitation',
   contacts_invite_accepted: 'Invitation accepted',

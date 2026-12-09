@@ -919,6 +919,18 @@ export function createAppState({
       state.contacts = await bridge.contacts();
       return accepted;
     },
+    // Приглашение в контакты: entropy генерирует платформа (ядро случайность
+    // само не создаёт), срок и код считает Rust.
+    async createInvite({ expiresAt = 0 } = {}) {
+      const seed = new Uint8Array(32);
+      crypto.getRandomValues(seed);
+      const seedHex = [...seed].map((b) => b.toString(16).padStart(2, '0')).join('');
+      return bridge.createInvite({
+        v: state.apiVersion,
+        seed_hex: seedHex,
+        expires_at: expiresAt,
+      });
+    },
     loadAudiences: () => load('audiences', () => bridge.audiences()),
 
     // Сфера создаётся на устройстве: id и состав контактов приходят из формы,

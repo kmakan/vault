@@ -582,6 +582,29 @@ fn role_options() -> Vec<RoleOptionDto> {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct InviteDto { pub v: u8, pub request: social_contacts::ContactRequest }
 
+/// Запрос на создание приглашения: seed и время приходят от UI (ядро не
+/// генерирует случайность само — так поведение детерминировано и тестируемо).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CreateInviteRequest {
+    pub v: u8,
+    /// 32 байта энтропии в hex; `code` приглашения = SHA-256(seed).
+    pub seed_hex: String,
+    /// `0` — бессрочное; иначе unix-время окончания.
+    #[serde(default)]
+    pub expires_at: u64,
+}
+
+/// Приглашение для передачи человеку: код + отпечаток и публичный ключ
+/// владельца. Приватного ключа здесь нет и быть не может.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ContactInviteDto {
+    pub v: u8,
+    pub code: String,
+    pub owner_fp: String,
+    pub owner_pub_key: String,
+    pub expires_at: u64,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AudienceDto {
     pub v: u8,
@@ -1238,6 +1261,34 @@ fn social_accept_contact_request(
         let outcome = app.contacts_mut().accept_request(&req.request)
             .map_err(|e| CommandError::input(format!("{e:?}")))?;
         Ok(outcome == social_contacts::RequestOutcome::Accepted)
+    })
+}
+
+/// Создать приглашение в контакты. Код = SHA-256(seed), отпечаток и публичный
+/// ключ берутся из собственной Identity — приватный ключ ядро не отдаёт.
+#[tauri::command]
+fn social_create_invite(
+    state: tauri::State<'_, SferaState>,
+    req: CreateInviteRequest,
+) -> Result<ContactInviteDto, CommandError> {
+    check(req.v)?;
+    state.call(|app| {
+        let seed = hex::decode(&req.seed_hex)
+            .map_err(|e| CommandError::input(format!("bad seed: {e}")))?;
+        let invite = social_invite::Invite::new(
+            &seed,
+            app.identity().fingerprint().clone(),
+            app.identity().author().pub_key.clone(),
+            req.expires_at,
+        )
+        .map_err(CommandError::input)?;
+        Ok(ContactInviteDto {
+            v: API_VERSION,
+            code: invite.code,
+            owner_fp: invite.owner_fp.as_str().to_string(),
+            owner_pub_key: invite.owner_pub_key,
+            expires_at: invite.expires_at,
+        })
     })
 }
 
@@ -4236,6 +4287,7 @@ pub fn handles(command: &str) -> bool {
             | "social_set_contact_role"
             | "social_role_options"
             | "social_accept_contact_request"
+            | "social_create_invite"
             | "social_upload_media"
             | "social_upload_avatar"
             | "social_library_items"
@@ -4307,6 +4359,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_set_contact_role,
         social_role_options,
         social_accept_contact_request,
+        social_create_invite,
         social_upload_media,
         social_upload_avatar,
         social_library_items,

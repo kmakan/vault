@@ -245,6 +245,13 @@ export default {
   create_sphere_no_contacts: 'Добавьте контакты, чтобы собрать сферу',
 
   contacts_invite_title: 'Приглашение',
+  contacts_invite_create: 'Создать приглашение',
+  contacts_invite_create_action: 'Создать код приглашения',
+  contacts_invite_create_hint: 'Код передачи лично или как QR: в нём ваш отпечаток и публичный ключ, приватного ключа там нет.',
+  contacts_invite_your_fp: 'Ваш отпечаток',
+  contacts_invite_expires_never: 'Бессрочное приглашение',
+  contacts_invite_expires_at: 'Действует до {when}',
+  contacts_invite_create_fail: 'Не удалось создать приглашение',
   contacts_invite_hint: 'Вставьте код приглашения из QR',
   contacts_invite_action: 'Принять приглашение',
   contacts_invite_accepted: 'Приглашение принято',

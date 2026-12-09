@@ -244,6 +244,13 @@ export default {
   create_sphere_no_contacts: '添加联系人以创建圈子',
 
   contacts_invite_title: '邀请',
+  contacts_invite_create: '创建邀请',
+  contacts_invite_create_action: '生成邀请码',
+  contacts_invite_create_hint: '可当面或以二维码分享邀请码：其中只有您的指纹和公钥，不含私钥。',
+  contacts_invite_your_fp: '您的指纹',
+  contacts_invite_expires_never: '长期有效',
+  contacts_invite_expires_at: '有效期至 {when}',
+  contacts_invite_create_fail: '邀请创建失败',
   contacts_invite_hint: '粘贴二维码中的邀请码',
   contacts_invite_action: '接受邀请',
   contacts_invite_accepted: '邀请已接受',

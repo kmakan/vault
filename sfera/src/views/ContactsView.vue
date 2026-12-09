@@ -5,6 +5,9 @@ import { ref, computed } from 'vue';
 const props = defineProps({ state: Object, api: Object });
 const inviteText = ref('');
 const inviteStatus = ref('');
+const inviteOut = ref(null);
+const inviteCreateStatus = ref('');
+const inviteCreateBusy = ref(false);
 const busy = ref(false);
 const editing = ref('');
 const draft = ref([]);
@@ -127,6 +130,22 @@ async function saveMembers(id) {
   }
 }
 
+// Приглашение создаёт Rust: JS приносит только энтропию, код и отпечаток
+// считает ядро — идентичность не изобретается в интерфейсе.
+async function createInvite() {
+  if (inviteCreateBusy.value) return;
+  inviteCreateBusy.value = true;
+  inviteCreateStatus.value = '';
+  inviteOut.value = null;
+  try {
+    inviteOut.value = await props.api.createInvite({ expiresAt: 0 });
+  } catch (e) {
+    inviteCreateStatus.value = props.api.t('contacts_invite_create_fail') + ': ' + (e?.message ?? e);
+  } finally {
+    inviteCreateBusy.value = false;
+  }
+}
+
 async function acceptInvite() {
   if (busy.value || !inviteText.value.trim()) return;
   busy.value = true;
@@ -163,6 +182,26 @@ async function acceptInvite() {
       <p v-if="inboxStatus" class="muted" role="status">{{ inboxStatus }}</p>
       <p v-if="inboxStatus && deliverySummary" class="muted">{{ deliverySummary }}</p>
       <p class="muted hint">{{ api.t('contacts_receive_hint') }}</p>
+    </div>
+
+    <div class="card invite">
+      <h2>{{ api.t('contacts_invite_create') }}</h2>
+      <button type="button" class="ghost" :disabled="inviteCreateBusy" @click="createInvite">
+        {{ inviteCreateBusy ? api.t('create_encrypting') : api.t('contacts_invite_create_action') }}
+      </button>
+      <p class="muted hint">{{ api.t('contacts_invite_create_hint') }}</p>
+      <p v-if="inviteCreateStatus" class="error">{{ inviteCreateStatus }}</p>
+      <template v-if="inviteOut">
+        <p class="muted">
+          {{ api.t('contacts_invite_your_fp') }}: <span class="fp">{{ inviteOut.owner_fp }}</span>
+        </p>
+        <p class="muted">
+          {{ inviteOut.expires_at
+              ? api.t('contacts_invite_expires_at', { when: new Date(inviteOut.expires_at * 1000).toLocaleString() })
+              : api.t('contacts_invite_expires_never') }}
+        </p>
+        <textarea class="invite-input" rows="3" readonly :value="inviteOut.code"></textarea>
+      </template>
     </div>
 
     <div class="card invite">
