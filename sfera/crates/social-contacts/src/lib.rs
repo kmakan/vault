@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use social_model::Fingerprint;
+use social_model::{post as signing, Author, Fingerprint};
 use social_rights::{RelationState, Role, RoleOverrides};
 
 /// Заявка в контакты. `fp` заявителя извлекается из подписанного ключа, а не
@@ -134,6 +134,20 @@ pub enum ContactError {
     AlreadyContact,
     /// Менять роль можно только у принятого контакта.
     NotContact,
+    /// Версия конверта заявки не та (ADR-008).
+    BadVersion(u8),
+    /// В заявке нет кода приглашения.
+    InviteRequired,
+    /// Отпечаток автора не совпал с `from`.
+    FpMismatch,
+    /// Подпись не прошла проверку.
+    BadSignature,
+    /// Заявка слишком старая или из будущего.
+    StaleRequest,
+    /// Приглашение неизвестно, отозвано или истекло.
+    InviteRejected(String),
+    /// Подпись/ключ не удалось собрать (некорректный seed).
+    Sign(String),
 }
 
 /// Переход отношения. Чистая функция: то же решение на всех устройствах.
@@ -290,5 +304,235 @@ impl ContactBook {
 
     pub fn remove(&mut self, fp: &Fingerprint) -> Option<ContactRecord> {
         self.records.remove(fp.as_str())
+    }
+}
+
+// ── Подписанная заявка (ADR-008) ─────────────────────────────────────────────
+//
+// Заявка в контакты — такой же подписанный конверт, как пост или событие
+// заказа: подпись закрывает подмену `from`, а поле `invite` привязывает заявку
+// к приглашению, которое принимающая сторона сама выдала (и может отозвать).
+
+/// Домен подписи заявки. Отдельный от постов и заказов: подпись из одного
+/// контекста нельзя переиспользовать в другом.
+pub const CONTACT_REQUEST_DOMAIN: &[u8] = b"sfera-contact-request:v1\0";
+
+/// Максимальный возраст заявки: старее — отказ. Иначе старое письмо можно
+/// принести повторно уже после перевыпуска приглашения.
+pub const CONTACT_REQUEST_MAX_AGE: u64 = 30 * 24 * 3600;
+
+/// Допустимый уход времени вперёд (расхождение часов у сторон).
+pub const CONTACT_REQUEST_FUTURE_SKEW: u64 = 10 * 60;
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SignedContactRequest {
+    pub v: u8,
+    pub request: ContactRequest,
+    /// Код приглашения, по которому отправлена заявка.
+    pub invite: String,
+    /// Отпечаток и публичный ключ заявителя: `fp` выводится из ключа.
+    pub author: Author,
+    /// Подпись канонического payload в домене `CONTACT_REQUEST_DOMAIN`.
+    pub sig: String,
+}
+
+/// То, что реально подписывается. `author` сюда не входит: отпечаток выводится
+/// из `pub_key`, и его включение в payload дало бы циклическую зависимость.
+#[derive(serde::Serialize)]
+struct RequestPayload<'a> {
+    v: u8,
+    request: &'a ContactRequest,
+    invite: &'a str,
+}
+
+impl SignedContactRequest {
+    pub const VERSION: u8 = 1;
+
+    fn payload(&self) -> RequestPayload<'_> {
+        RequestPayload {
+            v: self.v,
+            request: &self.request,
+            invite: &self.invite,
+        }
+    }
+
+    /// Собрать и подписать заявку. `seed_hex` — ключ заявителя; публичный ключ
+    /// и отпечаток выводятся из него, а не принимаются на веру.
+    pub fn new(
+        request: ContactRequest,
+        invite: impl Into<String>,
+        seed_hex: &str,
+    ) -> Result<Self, ContactError> {
+        let invite = invite.into();
+        if invite.trim().is_empty() {
+            return Err(ContactError::InviteRequired);
+        }
+        let pub_key = signing::public_key_hex(seed_hex).map_err(ContactError::Sign)?;
+        let author = Author::from_public_key_hex(&pub_key).map_err(ContactError::Sign)?;
+        if !author.fp.same(&request.from) {
+            return Err(ContactError::FpMismatch);
+        }
+        let unsigned = Self {
+            v: Self::VERSION,
+            request,
+            invite,
+            author,
+            sig: String::new(),
+        };
+        let sig = signing::sign_with_domain(CONTACT_REQUEST_DOMAIN, seed_hex, &unsigned.payload())
+            .map_err(ContactError::Sign)?;
+        Ok(Self { sig, ..unsigned })
+    }
+
+    /// Проверить форму, подпись и свежесть. Книга приглашений здесь не нужна —
+    /// это отдельный шаг `accept_signed_request`.
+    pub fn verify(&self, now: u64) -> Result<(), ContactError> {
+        if self.v != Self::VERSION {
+            return Err(ContactError::BadVersion(self.v));
+        }
+        if self.invite.trim().is_empty() {
+            return Err(ContactError::InviteRequired);
+        }
+        // Отпечаток автора обязан совпасть с `from`: чужое имя подписать нельзя.
+        if !self.author.is(&self.request.from) {
+            return Err(ContactError::FpMismatch);
+        }
+        if !signing::verify_with_domain(CONTACT_REQUEST_DOMAIN, &self.payload(), &self.author, &self.sig)
+        {
+            return Err(ContactError::BadSignature);
+        }
+        if self.request.ts > now.saturating_add(CONTACT_REQUEST_FUTURE_SKEW) {
+            return Err(ContactError::StaleRequest);
+        }
+        if now.saturating_sub(self.request.ts) > CONTACT_REQUEST_MAX_AGE {
+            return Err(ContactError::StaleRequest);
+        }
+        Ok(())
+    }
+}
+
+impl ContactBook {
+    /// Принять подписанную заявку: подпись + свежесть + приглашение + дедуп.
+    /// Проверка приглашения приходит замыканием — книга приглашений живёт у
+    /// вызывающей стороны, ядро остаётся без файлов и времени.
+    pub fn accept_signed_request(
+        &mut self,
+        signed: &SignedContactRequest,
+        now: u64,
+        invite_ok: impl Fn(&str) -> Result<(), String>,
+    ) -> Result<RequestOutcome, ContactError> {
+        signed.verify(now)?;
+        invite_ok(&signed.invite).map_err(ContactError::InviteRejected)?;
+        self.accept_request(&signed.request)
+    }
+}
+
+#[cfg(test)]
+mod signed_request_tests {
+    use super::*;
+    use social_model::post::public_key_hex;
+
+    const ME_SEED: &str = "1100000000000000000000000000000000000000000000000000000000000000";
+    const PEER_SEED: &str = "2200000000000000000000000000000000000000000000000000000000000000";
+    const NOW: u64 = 1_800_000_000;
+
+    fn fp(seed: &str) -> Fingerprint {
+        Author::from_public_key_hex(&public_key_hex(seed).unwrap())
+            .unwrap()
+            .fp
+    }
+
+    fn request(nonce: &str) -> ContactRequest {
+        ContactRequest::new(fp(PEER_SEED), fp(ME_SEED), NOW, nonce, "привет")
+            .unwrap()
+            .with_address("peer@example.org")
+    }
+
+    fn invite_ok(code: &str) -> Result<(), String> {
+        if code == "abc123" {
+            Ok(())
+        } else {
+            Err("неизвестное приглашение".into())
+        }
+    }
+
+    #[test]
+    fn signed_request_roundtrip_accepts_contact() {
+        let signed = SignedContactRequest::new(request("n1"), "abc123", PEER_SEED).unwrap();
+        signed.verify(NOW).unwrap();
+        let mut book = ContactBook::new();
+        let outcome = book.accept_signed_request(&signed, NOW, invite_ok).unwrap();
+        assert_eq!(outcome, RequestOutcome::Accepted);
+        let rec = book.get(&fp(PEER_SEED)).unwrap();
+        assert_eq!(rec.address, "peer@example.org");
+    }
+
+    #[test]
+    fn tampered_request_breaks_signature() {
+        let mut signed = SignedContactRequest::new(request("n2"), "abc123", PEER_SEED).unwrap();
+        signed.request.message = "подменённый текст".into();
+        assert_eq!(signed.verify(NOW), Err(ContactError::BadSignature));
+    }
+
+    #[test]
+    fn signature_of_other_key_cannot_claim_foreign_fp() {
+        // Подписываем СВОИМ ключом заявку, где from — чужой отпечаток.
+        let mut forged = request("n3");
+        forged.from = fp(ME_SEED);
+        forged.to = fp(PEER_SEED);
+        let err = SignedContactRequest::new(forged, "abc123", PEER_SEED).unwrap_err();
+        assert_eq!(err, ContactError::FpMismatch);
+    }
+
+    #[test]
+    fn empty_invite_is_rejected_at_creation_and_verification() {
+        assert_eq!(
+            SignedContactRequest::new(request("n4"), "   ", PEER_SEED).unwrap_err(),
+            ContactError::InviteRequired
+        );
+        let mut signed = SignedContactRequest::new(request("n5"), "abc123", PEER_SEED).unwrap();
+        signed.invite = String::new();
+        assert_eq!(signed.verify(NOW), Err(ContactError::InviteRequired));
+    }
+
+    #[test]
+    fn unknown_or_revoked_invite_blocks_acceptance() {
+        let signed = SignedContactRequest::new(request("n6"), "revoked", PEER_SEED).unwrap();
+        let mut book = ContactBook::new();
+        assert!(matches!(
+            book.accept_signed_request(&signed, NOW, invite_ok),
+            Err(ContactError::InviteRejected(_))
+        ));
+        assert!(book.get(&fp(PEER_SEED)).is_none(), "контакт не должен появиться");
+    }
+
+    #[test]
+    fn stale_and_future_requests_are_rejected() {
+        let signed = SignedContactRequest::new(request("n7"), "abc123", PEER_SEED).unwrap();
+        let too_late = NOW + CONTACT_REQUEST_MAX_AGE + 1;
+        assert_eq!(signed.verify(too_late), Err(ContactError::StaleRequest));
+        let too_early = NOW - CONTACT_REQUEST_FUTURE_SKEW - 1;
+        assert_eq!(signed.verify(too_early), Err(ContactError::StaleRequest));
+    }
+
+    #[test]
+    fn duplicate_delivery_is_idempotent() {
+        let signed = SignedContactRequest::new(request("n8"), "abc123", PEER_SEED).unwrap();
+        let mut book = ContactBook::new();
+        assert_eq!(
+            book.accept_signed_request(&signed, NOW, invite_ok).unwrap(),
+            RequestOutcome::Accepted
+        );
+        assert_eq!(
+            book.accept_signed_request(&signed, NOW, invite_ok).unwrap(),
+            RequestOutcome::Duplicate
+        );
+    }
+
+    #[test]
+    fn bad_version_is_rejected() {
+        let mut signed = SignedContactRequest::new(request("n9"), "abc123", PEER_SEED).unwrap();
+        signed.v = 2;
+        assert_eq!(signed.verify(NOW), Err(ContactError::BadVersion(2)));
     }
 }
