@@ -29,14 +29,30 @@ sfera/src-tauri/target/release/bundle/
 
 ## Android
 
-Пока не настроен `gen/android` (`npm run tauri android init` — отдельная
-партия). После инициализации:
+`gen/android` инициализирован (партия 06.12), package id `com.vault.sfera`,
+**свой** keystore (не мессенджера): `~/.local/share/sfera/sfera-release.keystore`,
+alias `sfera`, пароль в `~/.local/share/sfera/keystore-pass.txt` (600).
 
-- package id `com.vault.sfera`, **свой** keystore (не мессенджера);
-- APK — RuStore и прямой канал, AAB — Google Play;
-- проверка JNI/DEX — тем же принципом, что в мессенджере (R8 не должен
-  вырезать мост);
-- подпись и ключи — в `~/.hermes/secrets`, в git не попадают.
+| Артефакт | Куда | Команда |
+|---|---|---|
+| APK | RuStore, прямой канал | `VER=<v> bash ~/scripts/build-sfera-apk.sh` |
+| AAB | Google Play | `VER=<v> bash sfera/scripts/build-aab.sh` |
+
+Оба скрипта заканчиваются проверкой содержимого, а не кода возврата:
+
+- гейт фронтенда (`check-apk-assets.py`) — без вшитых ассетов APK открывается
+  пустым окном;
+- подпись: `CN=Sfera, OU=Nous, O=Nous, L=Moscow, C=RU`;
+- JNI/DEX: в APK — `lib/arm64-v8a/*.so` и `classes.dex`, в AAB — `base/lib/...`
+  и `base/dex/...`; должно быть 40+ экспортов `Java_com_vault_sfera_*`;
+- **AAB от Gradle приходит НЕПОДПИСАННЫМ** — подпись `jarsigner` с
+  `-sigalg SHA256withRSA -digestalg SHA-256`, иначе Play отклонит (SHA-1).
+
+`versionCode` вычисляется из `version` в `tauri.conf.json`
+(`major*1e6 + minor*1e3 + patch`: 0.1.0 → 1000) и пишется в автогенерируемый
+`src-tauri/gen/android/app/tauri.properties`. Готовые артефакты —
+`~/vault-releases/sfera/<версия>/` + `SHA256SUMS`. Подробности и разбор
+грабель — `docs/android-build.md`.
 
 ## Магазины
 
