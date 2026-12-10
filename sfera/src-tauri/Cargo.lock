@@ -4602,6 +4602,7 @@ dependencies = [
  "social-delivery",
  "social-device",
  "social-discussion",
+ "social-feed",
  "social-invite",
  "social-keys",
  "social-library",
