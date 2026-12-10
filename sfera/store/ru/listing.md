@@ -59,7 +59,7 @@ Sfera — распределённая социальная сеть. Ваша �
 обычно делается, у нас нет. Условия обработки — в политике конфиденциальности.
 
 ПОДДЕРЖКА
-support@vault-msg.ru
+support@vault-msg.tech
 ```
 
 ## Что нового (для 0.1.0)
@@ -79,9 +79,13 @@ support@vault-msg.ru
 
 ## Ссылки для карточки
 
-- Политика конфиденциальности: `https://vault-msg.ru/legal/privacy`
-- Условия использования: `https://vault-msg.ru/legal/terms`
-- Поддержка: `support@vault-msg.ru`
+Проверено 09.12.2026 живыми запросами: `/legal/privacy` и `/legal/terms` отдают **404**,
+рабочие адреса — `/privacy.html` и `/terms.html` (HTTP 200). Поддержка — `@vault-msg.tech`:
+у домена `vault-msg.ru` нет MX, письма на него отбиваются.
+
+- Политика конфиденциальности: `https://vault-msg.ru/privacy.html`
+- Условия использования: `https://vault-msg.ru/terms.html`
+- Поддержка: `support@vault-msg.tech`
 - Сайт: `https://vault-msg.ru`
 
 ## Ключевые слова
