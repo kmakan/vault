@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="129 129 766 766">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#1a1a3e"/><stop offset="1" stop-color="#0a0a1a"/>
@@ -7,13 +7,14 @@
       <stop offset="0" stop-color="#a5b0ff"/><stop offset="0.45" stop-color="#818cf8"/><stop offset="1" stop-color="#4f46e5"/>
     </radialGradient>
   </defs>
-
   <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
-  <g transform="rotate(-24 512 512)">
-    <ellipse cx="512" cy="512" rx="392" ry="150" fill="none" stroke="#f59e0b" stroke-opacity="0.35" stroke-width="34"/>
-    <circle cx="512" cy="512" r="216" fill="url(#sphere)"/>
-    <path d="M120,512 a392,150 0 0,0 784,0" fill="none" stroke="#fbbf24" stroke-width="34" stroke-linecap="round"/>
-    <circle cx="904" cy="512" r="46" fill="#fde68a"/>
-    <circle cx="120" cy="512" r="46" fill="#fbbf24"/>
+  <g transform="rotate(-28 512 512)">
+    <ellipse cx="512" cy="512" rx="340" ry="250" fill="none" stroke="#f59e0b" stroke-opacity="0.35" stroke-width="34"/>
+    <circle cx="512" cy="512" r="228" fill="url(#sphere)"/>
+    <circle cx="512" cy="512" r="228" fill="none" stroke="#a5b0ff" stroke-opacity="0.30" stroke-width="3"/>
+    <ellipse cx="452" cy="424" rx="84" ry="62" fill="#ffffff" fill-opacity="0.22"/>
+    <path d="M172,512 a340,250 0 0,0 680,0" fill="none" stroke="#fbbf24" stroke-width="34" stroke-linecap="round"/>
+    <circle cx="852" cy="512" r="48" fill="#fde68a"/>
+    <circle cx="172" cy="512" r="48" fill="#fbbf24"/>
   </g>
 </svg>
