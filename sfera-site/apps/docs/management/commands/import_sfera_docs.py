@@ -41,6 +41,23 @@ SLUGS = {
     "14. Словарь": "glossary",
 }
 
+EN_SLUGS = {
+    "1. What Sfera is": "what-is-sfera",
+    "2. Installing and first launch": "getting-started",
+    "3. Where Sfera keeps data": "data-and-backup",
+    "4. Mail setup": "email",
+    "5. Interface": "interface",
+    "6. Contacts and spheres": "contacts-and-spheres",
+    "7. Posts, feed and discussions": "posts-and-feed",
+    "8. Profile and storage": "profile-and-storage",
+    "9. Public channels": "public-channels",
+    "10. Paid channels and monetisation (plans)": "paid-channels",
+    "11. Privacy and security": "privacy",
+    "12. Current limitations": "limitations",
+    "13. Troubleshooting": "troubleshooting",
+    "14. Glossary": "glossary",
+}
+
 # Section 15 is an internal checklist for publishing this very guide; it is
 # not user documentation and must not appear on the public site.
 EXCLUDED = {"15. Что нужно для публикации этого руководства на сайте"}
@@ -74,6 +91,9 @@ class Command(BaseCommand):
         if not source.exists():
             raise CommandError(f"Guide not found: {source}")
         text = source.read_text(encoding="utf-8")
+        # Русский и английский гайды различаются заголовками: карта slug'ов
+        # выбирается по локали, иначе английский импорт молча создаёт 0 страниц.
+        slugs = EN_SLUGS if options["locale"] == "en" else SLUGS
         site = Site.objects.get(domain=options["domain"])
         sections = re.split(r"^## ", text, flags=re.MULTILINE)
         imported = 0
@@ -85,7 +105,7 @@ class Command(BaseCommand):
                 if title in EXCLUDED or not title:
                     continue
                 body_md = "\n".join(lines[1:]).strip()
-                slug = SLUGS.get(title)
+                slug = slugs.get(title)
                 if not slug:
                     continue
                 body_html = markdown.markdown(
