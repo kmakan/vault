@@ -19,6 +19,7 @@ social-upload = { path = "../social-upload" }
 social-media-kind = { path = "../social-media-kind" }
 social-manifest = { path = "../social-manifest" }
 social-library = { path = "../social-library" }
+social-feed = { path = "../social-feed" }
 social-post = { path = "../social-post" }
 social-public = { path = "../social-public" }
 social-paid = { path = "../social-paid" }

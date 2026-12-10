@@ -766,6 +766,19 @@ fn social_receive_posts(state: tauri::State<'_, SferaState>, req: ReceivePostsRe
 }
 
 /// Снимок ленты для UI. Порядок и дедуп посчитаны в `social-feed`.
+/// Какие записи ленты показывать: посты заблокированных авторов — нет.
+/// Вынесено из команды, чтобы полярность фильтра проверялась тестом, а не глазами:
+/// перепутать «скрыть заблокированного» с «скрыть всех остальных» слишком легко.
+fn visible_entries<'a>(
+    entries: Vec<&'a ::social_feed::FeedEntry>,
+    blocked: &std::collections::BTreeSet<String>,
+) -> Vec<&'a ::social_feed::FeedEntry> {
+    entries
+        .into_iter()
+        .filter(|e| !blocked.contains(e.post.post.author.fp.as_str()))
+        .collect()
+}
+
 #[tauri::command]
 fn social_feed(state: tauri::State<'_, SferaState>) -> Result<Vec<serde_json::Value>, CommandError> {
     state.call(|app| {
@@ -775,8 +788,9 @@ fn social_feed(state: tauri::State<'_, SferaState>) -> Result<Vec<serde_json::Va
             .lock()
             .map_err(|_| CommandError::backend("blocked lock"))?
             .clone();
-        app.feed().ordered().iter()
-            .filter(|e| !blocked.contains(e.post.post.author.fp.as_str()))
+        let entries = visible_entries(app.feed().ordered(), &blocked);
+        entries
+            .into_iter()
             .map(|e| {
                 let mut value = serde_json::to_value(e).map_err(CommandError::input)?;
                 // Аудитория и «мой пост» — структурными полями: UI не
@@ -2211,7 +2225,7 @@ fn social_open_paid_post_impl(
     }
     if !matches!(
         &req.post.post.audience.spec,
-        social_rights::Audience::Sphere { id } if id == channel_id
+        ::social_rights::Audience::Sphere { id } if id == channel_id
     ) {
         return Err(CommandError::input("paid post audience is not the channel sphere"));
     }
@@ -2360,14 +2374,14 @@ fn social_publish_paid_post_impl(
     let sealed = social_paid::seal_channel_payload(&access, req.body.as_bytes())
         .map_err(|e| CommandError::input(e.to_string()))?;
     let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
-    let post = social_post::compose(
+    let post = ::social_post::compose(
         &seed,
         req.ts,
         sealed,
-        social_post::PostAudience {
+        ::social_post::PostAudience {
             id: req.channel_id.clone(),
             epoch: access.epoch(),
-            spec: social_rights::Audience::Sphere {
+            spec: ::social_rights::Audience::Sphere {
                 id: req.channel_id.clone(),
             },
         },
@@ -4312,10 +4326,10 @@ fn social_publish_public_post_impl(
         let post = app.publish_post(
             req.ts,
             req.body,
-            social_post::PostAudience {
+            ::social_post::PostAudience {
                 id: req.channel_id.clone(),
                 epoch: 1,
-                spec: social_rights::Audience::Public,
+                spec: ::social_rights::Audience::Public,
             },
             media,
             req.now,
@@ -4974,7 +4988,7 @@ mod tests {
             app.publish_post(
                 200,
                 "первый пост",
-                social_post::PostAudience { id: "news".into(), epoch: 1, spec: social_rights::Audience::Public },
+                ::social_post::PostAudience { id: "news".into(), epoch: 1, spec: ::social_rights::Audience::Public },
                 vec![],
                 200,
             )
@@ -5162,14 +5176,14 @@ mod tests {
         let access = book.get("paid-news").unwrap().creator_access();
         let sealed = social_paid::seal_channel_payload(&access, "Платный пост".as_bytes()).unwrap();
         let seed = author_state.call(|app| Ok(app.identity().signing_seed().to_string())).unwrap();
-        let post = social_post::compose(
+        let post = ::social_post::compose(
             &seed,
             1_100,
             sealed,
-            social_post::PostAudience {
+            ::social_post::PostAudience {
                 id: "paid-news".into(),
                 epoch: access.epoch(),
-                spec: social_rights::Audience::Sphere { id: "paid-news".into() },
+                spec: ::social_rights::Audience::Sphere { id: "paid-news".into() },
             },
             vec![],
         )
@@ -5232,14 +5246,14 @@ mod tests {
         let next_sealed =
             social_paid::seal_channel_payload(&next_access, "Пост новой эпохи".as_bytes()).unwrap();
         let seed = author_state.call(|app| Ok(app.identity().signing_seed().to_string())).unwrap();
-        let next_post = social_post::compose(
+        let next_post = ::social_post::compose(
             &seed,
             1_200,
             next_sealed,
-            social_post::PostAudience {
+            ::social_post::PostAudience {
                 id: "paid-news".into(),
                 epoch: next_access.epoch(),
-                spec: social_rights::Audience::Sphere { id: "paid-news".into() },
+                spec: ::social_rights::Audience::Sphere { id: "paid-news".into() },
             },
             vec![],
         )
@@ -5880,13 +5894,13 @@ mod tests {
             app.publish_post(
                 300,
                 "публичный",
-                social_post::PostAudience { id: "pub".into(), epoch: 1, spec: social_rights::Audience::Public },
+                ::social_post::PostAudience { id: "pub".into(), epoch: 1, spec: ::social_rights::Audience::Public },
                 vec![],
                 300,
             )
             .map_err(CommandError::from)
         }).unwrap();
-        assert!(matches!(post.post.audience.spec, social_rights::Audience::Public));
+        assert!(matches!(post.post.audience.spec, ::social_rights::Audience::Public));
         let outbox_empty = st.call(|app| Ok(app.outbox().is_empty())).unwrap();
         assert!(outbox_empty, "публичный пост не уходит в адресный outbox");
     }
@@ -6672,5 +6686,63 @@ mod tests {
         assert_eq!((report.sealed, report.skipped), (0, 1));
         assert_eq!(report.recipients.len(), 1, "согласие было включено");
         assert_eq!(report.recipients[0].fp, peer_fp.as_str());
+    }
+}
+
+
+#[cfg(test)]
+mod blocked_filter_tests {
+    use super::visible_entries;
+    use std::collections::BTreeSet;
+
+    const ME: &str = "3300000000000000000000000000000000000000000000000000000000000000";
+    const PEER: &str = "4400000000000000000000000000000000000000000000000000000000000000";
+    const THIRD: &str = "5500000000000000000000000000000000000000000000000000000000000000";
+
+    fn entry(seed: &str, ts: u64, body: &str) -> ::social_feed::FeedEntry {
+        let post = ::social_post::compose(
+            seed,
+            ts,
+            body.to_string(),
+            ::social_post::PostAudience {
+                id: "circle".into(),
+                epoch: 1,
+                spec: ::social_rights::Audience::Sphere { id: "circle".into() },
+            },
+            vec![],
+        )
+        .unwrap();
+        ::social_feed::FeedEntry::new(post, ts).unwrap()
+    }
+
+    #[test]
+    fn blocked_author_posts_are_hidden_and_others_stay() {
+        let peer = entry(PEER, 1_800_000_000, "от пира");
+        let third = entry(THIRD, 1_800_000_001, "от третьего");
+        let mut blocked = BTreeSet::new();
+        blocked.insert(peer.post.post.author.fp.as_str().to_string());
+
+        let shown = visible_entries(vec![&peer, &third], &blocked);
+        let bodies: Vec<&str> = shown.iter().map(|e| e.post.post.body.as_str()).collect();
+        assert_eq!(bodies, vec!["от третьего"], "пост заблокированного не показывается, остальные — да");
+    }
+
+    #[test]
+    fn empty_block_list_shows_everything() {
+        let peer = entry(PEER, 1_800_000_000, "от пира");
+        let mine = entry(ME, 1_800_000_002, "мой пост");
+        let shown = visible_entries(vec![&peer, &mine], &BTreeSet::new());
+        assert_eq!(shown.len(), 2);
+    }
+
+    #[test]
+    fn blocking_everyone_empties_the_feed() {
+        let peer = entry(PEER, 1_800_000_000, "от пира");
+        let third = entry(THIRD, 1_800_000_001, "от третьего");
+        let blocked: BTreeSet<String> = [&peer, &third]
+            .iter()
+            .map(|e| e.post.post.author.fp.as_str().to_string())
+            .collect();
+        assert!(visible_entries(vec![&peer, &third], &blocked).is_empty());
     }
 }
