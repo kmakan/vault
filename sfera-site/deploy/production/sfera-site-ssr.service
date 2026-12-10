@@ -1,0 +1,19 @@
+[Unit]
+Description=Sfera/Vault site SSR (Node, 3010)
+After=network.target sfera-site-web.service
+Wants=sfera-site-web.service
+
+[Service]
+User=maksim
+Group=maksim
+WorkingDirectory=/home/maksim/sites/sfera-site/frontend
+Environment=PORT=3010
+Environment=API_ORIGIN=http://127.0.0.1:8010
+Environment=SITE_HOST=vault-msg.ru
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node server.mjs
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

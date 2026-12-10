@@ -6,8 +6,18 @@ const API_ORIGIN = process.env.API_ORIGIN || 'http://127.0.0.1:8000'
 const DEFAULT_SITE = process.env.SITE_HOST || 'vault-msg.ru'
 
 async function get(path, host) {
+  const siteHost = host || DEFAULT_SITE
+  // С боевым DEBUG=0 Django включает SECURE_SSL_REDIRECT и отвечает 301 на
+  // http-запрос без X-Forwarded-Proto — SSR уходил в редирект на публичный
+  // адрес и вставал намертво. Заголовки говорят правду о том, как пришёл
+  // посетитель: nginx снял TLS и передал это нам.
   const response = await fetch(`${API_ORIGIN}${path}`, {
-    headers: { 'X-Site-Host': host || DEFAULT_SITE },
+    headers: {
+      'X-Site-Host': siteHost,
+      'X-Forwarded-Proto': 'https',
+      'X-Forwarded-Host': siteHost,
+      'X-Forwarded-For': '127.0.0.1',
+    },
   })
   if (!response.ok) {
     const error = new Error(`API ${response.status} for ${path}`)

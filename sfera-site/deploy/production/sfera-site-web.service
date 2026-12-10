@@ -1,0 +1,18 @@
+[Unit]
+Description=Sfera/Vault site (Django, gunicorn 8010)
+After=network.target
+
+[Service]
+User=maksim
+Group=maksim
+WorkingDirectory=/home/maksim/sites/sfera-site
+EnvironmentFile=/home/maksim/sites/sfera-site/.env
+ExecStart=/home/maksim/sites/sfera-site/.venv/bin/gunicorn config.wsgi:application \
+    --bind 127.0.0.1:8010 --workers 2 --timeout 60 \
+    --access-logfile /home/maksim/sites/sfera-site/gunicorn.access.log \
+    --error-logfile /home/maksim/sites/sfera-site/gunicorn.error.log
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
