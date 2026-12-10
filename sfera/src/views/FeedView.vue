@@ -18,6 +18,21 @@ async function report(entry) {
     ? props.api.t('report_sent')
     : props.api.t('report_failed', { reason: props.state.error || '—' });
 }
+// Блокировка автора: пост уходит из ленты и не вернётся после перезапуска —
+// это требование магазинов к приложениям с пользовательским контентом.
+async function block(entry) {
+  reportNote.value = '';
+  const fp = entry?.post?.post?.author?.fp;
+  if (!fp) return;
+  if (!window.confirm(props.api.t('block_confirm'))) return;
+  try {
+    await props.api.blockAuthor(fp);
+    reportNote.value = props.api.t('block_done');
+    await props.api.loadFeed();
+  } catch (e) {
+    reportNote.value = props.api.t('block_failed', { reason: e?.message ?? e });
+  }
+}
 const mediaStatus = ref('');
 // Фильтр по сфере — локальное состояние экрана; какие сферы есть, знает Rust.
 const filter = ref('all');
@@ -137,6 +152,8 @@ function when(ts) {
         <time class="muted">{{ when(entry.post?.post?.ts) }}</time>
         <button type="button" class="report-btn" :title="api.t('report_action')"
                 @click="report(entry)">{{ api.t('report_action') }}</button>
+        <button type="button" class="report-btn" :title="api.t('block_action')"
+                @click="block(entry)">{{ api.t('block_action') }}</button>
       </div>
       <p class="post-body">{{ entry.post?.post?.body }}</p>
       <div v-if="entry.post?.post?.media?.length" class="media-row">

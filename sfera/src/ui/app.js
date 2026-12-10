@@ -237,6 +237,14 @@ export function createAppState({
     ///
     /// Текст письма собирает Rust: форма того, что увидит оператор, — контракт,
     /// а не деталь вёрстки. Здесь только сбор полей из DTO и вызов.
+    async blockAuthor(fp) {
+      return bridge.blockAuthor(fp);
+    },
+
+    async unblockAuthor(fp) {
+      return bridge.unblockAuthor(fp);
+    },
+
     async reportContent(entry, reason = null) {
       state.error = null;
       const post = entry?.post?.post ?? {};

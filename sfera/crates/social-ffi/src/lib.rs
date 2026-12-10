@@ -26,6 +26,7 @@ use social_app::{
 mod stream;
 mod persistence;
 mod invites;
+mod blocked;
 
 pub use stream::{
     media_url, parse_http_range, resolve_range, serve_range, stream_info, valid_blob_id,
@@ -79,6 +80,9 @@ pub struct SferaState {
     keys_dir: std::path::PathBuf,
     /// Выданные приглашения в контакты: без них принимать заявки нечем (ADR-008).
     invites: Mutex<social_invite::InviteBook>,
+    /// Заблокированные авторы: держим на диске, иначе блокировка живёт до рестарта,
+    /// а магазины требуют, чтобы она работала постоянно (UGC).
+    blocked: Mutex<std::collections::BTreeSet<String>>,
     /// Локальные публичные витрины. Путь фиксируется при старте состояния:
     /// команды не перечитывают env на каждый вызов.
     public_root: std::path::PathBuf,
@@ -103,6 +107,7 @@ impl SferaState {
             received_avatars: Mutex::new(std::collections::HashMap::new()),
             keys_dir,
             invites: Mutex::new(social_invite::InviteBook::default()),
+            blocked: Mutex::new(std::collections::BTreeSet::new()),
             public_root,
         }
     }
@@ -130,6 +135,17 @@ impl SferaState {
         *self.received_avatars.lock().map_err(|_| CommandError::backend("received avatars lock"))? = avatars;
         let book = invites::load_at(&self.keys_dir).map_err(CommandError::backend)?;
         *self.invites.lock().map_err(|_| CommandError::backend("invites lock"))? = book;
+        // Блокировки восстанавливаем в книгу контактов: лента и обсуждения смотрят на неё.
+        let blocked = blocked::load_at(&self.keys_dir).map_err(CommandError::backend)?;
+        {
+            let mut app = self.app.lock().map_err(|_| CommandError::backend("app lock"))?;
+            for fp in &blocked {
+                let parsed = social_app::Fingerprint::from_str(fp);
+                app.contacts_mut()
+                    .upsert(social_contacts::ContactRecord::blocked(parsed));
+            }
+        }
+        *self.blocked.lock().map_err(|_| CommandError::backend("blocked lock"))? = blocked;
         Ok(self)
     }
 
@@ -754,7 +770,13 @@ fn social_receive_posts(state: tauri::State<'_, SferaState>, req: ReceivePostsRe
 fn social_feed(state: tauri::State<'_, SferaState>) -> Result<Vec<serde_json::Value>, CommandError> {
     state.call(|app| {
         let me = app.identity().fingerprint().clone();
+        let blocked = state
+            .blocked
+            .lock()
+            .map_err(|_| CommandError::backend("blocked lock"))?
+            .clone();
         app.feed().ordered().iter()
+            .filter(|e| !blocked.contains(e.post.post.author.fp.as_str()))
             .map(|e| {
                 let mut value = serde_json::to_value(e).map_err(CommandError::input)?;
                 // Аудитория и «мой пост» — структурными полями: UI не
@@ -775,6 +797,44 @@ fn social_feed(state: tauri::State<'_, SferaState>) -> Result<Vec<serde_json::Va
             })
             .collect()
     })
+}
+
+/// Заблокировать автора: его посты уходят из ленты, заявки игнорируются,
+/// и блокировка переживает перезапуск (требование магазинов к UGC).
+#[tauri::command]
+fn social_block_author(state: tauri::State<'_, SferaState>, fp: String) -> Result<bool, CommandError> {
+    let parsed = social_app::Fingerprint::from_str(&fp);
+    let key = parsed.as_str().to_string();
+    {
+        let mut set = state.blocked.lock().map_err(|_| CommandError::backend("blocked lock"))?;
+        set.insert(key);
+        blocked::save_at(&state.keys_dir, &set).map_err(CommandError::backend)?;
+    }
+    state.call(|app| {
+        app.contacts_mut().upsert(social_contacts::ContactRecord::blocked(parsed));
+        Ok(())
+    })?;
+    Ok(true)
+}
+
+/// Снять блокировку. Разблокировать можно только заблокированного — иначе
+/// ошибка, чтобы UI не показывал «разблокирован» там, где ничего не менялось.
+#[tauri::command]
+fn social_unblock_author(state: tauri::State<'_, SferaState>, fp: String) -> Result<bool, CommandError> {
+    let parsed = social_app::Fingerprint::from_str(&fp);
+    let key = parsed.as_str().to_string();
+    {
+        let mut set = state.blocked.lock().map_err(|_| CommandError::backend("blocked lock"))?;
+        if !set.remove(&key) {
+            return Err(CommandError::input("автор не заблокирован"));
+        }
+        blocked::save_at(&state.keys_dir, &set).map_err(CommandError::backend)?;
+    }
+    state.call(|app| {
+        app.contacts_mut().remove(&parsed);
+        Ok(())
+    })?;
+    Ok(true)
 }
 
 /// Варианты адресата для экрана «Создать»: id, эпоха и спецификация уже в
@@ -4305,6 +4365,8 @@ pub fn handles(command: &str) -> bool {
             | "social_role_options"
             | "social_accept_contact_request"
             | "social_create_invite"
+            | "social_block_author"
+            | "social_unblock_author"
             | "social_upload_media"
             | "social_upload_avatar"
             | "social_library_items"
@@ -4377,6 +4439,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_role_options,
         social_accept_contact_request,
         social_create_invite,
+        social_block_author,
+        social_unblock_author,
         social_upload_media,
         social_upload_avatar,
         social_library_items,

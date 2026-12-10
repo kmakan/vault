@@ -9,6 +9,8 @@ export const COMMANDS = Object.freeze({
   apiVersion: 'social_api_version',
   // Жалоба на контент: текст письма собирается в Rust (src/complaint.rs).
   reportContent: 'sfera_report_content',
+  blockAuthor: 'social_block_author',
+  unblockAuthor: 'social_unblock_author',
   linkStatus: 'social_link_status',
   linkAccept: 'social_link_accept',
   identity: 'social_identity',
@@ -129,6 +131,14 @@ export function createBridge(invoke) {
 
     reportContent(fields) {
       return invoke(COMMANDS.reportContent, fields);
+    },
+
+    blockAuthor(fp) {
+      return invoke(COMMANDS.blockAuthor, { fp });
+    },
+
+    unblockAuthor(fp) {
+      return invoke(COMMANDS.unblockAuthor, { fp });
     },
 
     linkStatus() {
