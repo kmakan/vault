@@ -6821,6 +6821,28 @@ mod blocked_filter_tests {
         assert_eq!(bodies, vec!["от третьего"], "пост заблокированного не показывается, остальные — да");
     }
 
+    /// Инструмент приёмки, а не проверка: печатает подписанный пост «чужого»
+    /// автора, чтобы на устройстве прогнать жалобу и блокировку без второй
+    /// установки и без почты.
+    /// Запуск: cargo test --lib mint_foreign_post -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn mint_foreign_post() {
+        let post = ::social_post::compose(
+            PEER,
+            1_800_000_500,
+            "Пост чужого автора для приёмки блокировки".to_string(),
+            ::social_post::PostAudience {
+                id: "circle".into(),
+                epoch: 1,
+                spec: ::social_rights::Audience::Sphere { id: "circle".into() },
+            },
+            vec![],
+        )
+        .unwrap();
+        println!("FOREIGN_POST_JSON={}", serde_json::to_string(&post).unwrap());
+    }
+
     /// Требование магазина (UGC §3.5): блокировка действует после перезапуска.
     /// Проверяем именно последовательность «записали на диск → прочитали заново →
     /// лента по-прежнему скрывает», а не только полярность фильтра в памяти.
