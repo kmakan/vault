@@ -258,6 +258,7 @@ export default {
   contacts_invite_hint: '粘贴二维码中的邀请码',
   contacts_invite_action: '接受邀请',
   contacts_invite_accepted: '邀请已接受',
+  contacts_invite_share_hint: '请完整发送这段文本：其中包含邀请代码和你的指纹',
   contacts_request_build: '用邀请生成联系人请求',
   contacts_request_hint: '粘贴收到的邀请（包含代码与所有者指纹的 JSON）',
   contacts_request_message: '简单介绍自己（可选）',

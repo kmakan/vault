@@ -11,6 +11,14 @@ const inviteCreateBusy = ref(false)
 const requestInvite = ref('');
 const requestMessage = ref('');
 const requestOut = ref('');
+const inviteShare = computed(() => (inviteOut.value
+  ? JSON.stringify({
+      v: 1,
+      code: inviteOut.value.code,
+      owner_fp: inviteOut.value.owner_fp,
+      expires_at: inviteOut.value.expires_at,
+    })
+  : ''));
 const requestStatus = ref('');
 const requestBusy = ref(false);;
 const busy = ref(false);
@@ -228,7 +236,8 @@ async function acceptInvite() {
               ? api.t('contacts_invite_expires_at', { when: new Date(inviteOut.expires_at * 1000).toLocaleString() })
               : api.t('contacts_invite_expires_never') }}
         </p>
-        <textarea class="invite-input" rows="3" readonly :value="inviteOut.code"></textarea>
+        <p class="muted hint">{{ api.t('contacts_invite_share_hint') }}</p>
+        <textarea class="invite-input" rows="4" readonly :value="inviteShare"></textarea>
       </template>
     </div>
 

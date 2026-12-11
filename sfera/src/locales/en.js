@@ -258,6 +258,7 @@ export default {
   contacts_invite_hint: 'Paste the invitation code from QR',
   contacts_invite_action: 'Accept invitation',
   contacts_invite_accepted: 'Invitation accepted',
+  contacts_invite_share_hint: 'Hand over this whole text: it carries the invitation code and your fingerprint',
   contacts_request_build: 'Build a contact request',
   contacts_request_hint: 'Paste the invitation you received (JSON with the code and the owner fingerprint)',
   contacts_request_message: 'A few words about yourself (optional)',

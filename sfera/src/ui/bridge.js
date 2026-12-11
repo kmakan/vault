@@ -491,6 +491,12 @@ export function createBridge(invoke) {
       return invoke(COMMANDS.acceptInvite, { req });
     },
 
+    // Заявка по чужому приглашению: сборка и подпись — в Rust, JS приносит
+    // только приглашение, nonce и текст (ADR-008).
+    buildRequest(req) {
+      return invoke(COMMANDS.buildRequest, { req });
+    },
+
     // Приглашение создаёт Rust: код = SHA-256(seed), отпечаток и ключ берутся
     // из собственной Identity. JS приносит только entropy и срок.
     createInvite(req) {

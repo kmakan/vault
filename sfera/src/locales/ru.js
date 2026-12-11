@@ -259,6 +259,7 @@ export default {
   contacts_invite_hint: 'Вставьте код приглашения из QR',
   contacts_invite_action: 'Принять приглашение',
   contacts_invite_accepted: 'Приглашение принято',
+  contacts_invite_share_hint: 'Передайте этот текст целиком: в нём код приглашения и ваш отпечаток',
   contacts_request_build: 'Собрать заявку по приглашению',
   contacts_request_hint: 'Вставьте приглашение, которое вам прислали (JSON с кодом и отпечатком владельца)',
   contacts_request_message: 'Пара слов о себе (необязательно)',
