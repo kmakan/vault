@@ -6821,6 +6821,32 @@ mod blocked_filter_tests {
         assert_eq!(bodies, vec!["от третьего"], "пост заблокированного не показывается, остальные — да");
     }
 
+    /// Требование магазина (UGC §3.5): блокировка действует после перезапуска.
+    /// Проверяем именно последовательность «записали на диск → прочитали заново →
+    /// лента по-прежнему скрывает», а не только полярность фильтра в памяти.
+    #[test]
+    fn block_survives_reload_and_keeps_hiding_posts() {
+        let peer = entry(PEER, 1_800_000_000, "от пира");
+        let third = entry(THIRD, 1_800_000_001, "от третьего");
+
+        let dir = std::env::temp_dir().join(format!("sfera-blocked-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let mut blocked = BTreeSet::new();
+        blocked.insert(peer.post.post.author.fp.as_str().to_string());
+        super::blocked::save_at(&dir, &blocked).unwrap();
+
+        // «Перезапуск»: состояние читается с диска заново.
+        let restored = super::blocked::load_at(&dir).unwrap();
+        assert_eq!(restored, blocked, "список блокировок пережил перезапуск");
+
+        let shown = visible_entries(vec![&peer, &third], &restored);
+        assert_eq!(shown.len(), 1, "виден только незаблокированный автор");
+        assert_eq!(shown[0].post.post.body, "от третьего");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     #[test]
     fn empty_block_list_shows_everything() {
         let peer = entry(PEER, 1_800_000_000, "от пира");
