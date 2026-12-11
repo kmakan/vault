@@ -20,7 +20,7 @@ use serde::Serialize;
 
 /// Куда уходят жалобы. Тот же ящик, что у мессенджера: почтовый сервер домена
 /// не поднят, и «support@домен» письма не примет.
-pub const OPERATOR_EMAIL: &str = "vault-msg@ya.ru";
+pub const OPERATOR_EMAIL: &str = "support@vault-msg.tech";
 
 /// Сколько символов тела поста попадает в письмо.
 pub const MAX_BODY_CHARS: usize = 500;
@@ -241,9 +241,11 @@ mod tests {
     }
 
     #[test]
-    fn operator_address_is_operator_mailbox() {
-        // Почта домена не поднята: адрес вида support@vault-msg.ru письма не примет.
-        assert_eq!(OPERATOR_EMAIL, "vault-msg@ya.ru");
-        assert!(!OPERATOR_EMAIL.ends_with("vault-msg.ru"));
+    fn operator_address_is_project_mailbox() {
+        // Почта домена поднята и проверена 11.12.2026: входящие на support@ доходят
+        // (Gmail → support@ = INBOX). Адрес обязан быть на нашем домене, чтобы жалоба
+        // не уходила в личный ящик и совпадала с адресом поддержки в карточке магазина.
+        assert_eq!(OPERATOR_EMAIL, "support@vault-msg.tech");
+        assert!(OPERATOR_EMAIL.ends_with("@vault-msg.tech"));
     }
 }
