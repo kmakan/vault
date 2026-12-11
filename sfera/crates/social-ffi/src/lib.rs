@@ -26,6 +26,7 @@ use social_app::{
 mod stream;
 mod persistence;
 mod invites;
+mod requests;
 mod blocked;
 
 pub use stream::{
@@ -1380,6 +1381,95 @@ fn social_create_invite(
         owner_fp: invite.owner_fp.as_str().to_string(),
         owner_pub_key: invite.owner_pub_key,
         expires_at: invite.expires_at,
+    })
+}
+
+/// Запрос на сборку заявки в контакты от лица владельца устройства.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BuildContactRequest {
+    pub v: u8,
+    /// Код приглашения, которое выдал получатель.
+    pub invite: String,
+    /// Отпечаток получателя (`fp`), не адрес: адрес — лишь подсказка доставки.
+    pub to_fp: String,
+    pub nonce: String,
+    #[serde(default)]
+    pub message: String,
+    /// Адрес заявителя для доставки письма.
+    #[serde(default)]
+    pub address: String,
+}
+
+/// Готовая подписанная заявка: то, что человек передаёт получателю (QR/письмо).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SignedContactRequestDto {
+    pub v: u8,
+    pub signed: social_contacts::SignedContactRequest,
+    /// Тот же конверт строкой JSON — так его удобно передать по QR или письмом.
+    pub json: String,
+}
+
+fn unix_now() -> Result<u64, CommandError> {
+    Ok(std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs())
+}
+
+/// Собрать и подписать заявку в контакты (ADR-008). Ключ устройства не покидает
+/// мост: наружу уходит только подписанный конверт.
+#[tauri::command]
+fn social_build_contact_request(
+    state: tauri::State<'_, SferaState>,
+    req: BuildContactRequest,
+) -> Result<SignedContactRequestDto, CommandError> {
+    check(req.v)?;
+    let now = unix_now()?;
+    let signed = state.call(|app| {
+        let to = social_model::Fingerprint::from_str(&req.to_fp);
+        requests::build_signed_request(
+            app.identity().signing_seed(),
+            to,
+            now,
+            req.nonce.clone(),
+            req.message.clone(),
+            req.address.clone(),
+            req.invite.clone(),
+        )
+        .map_err(CommandError::input)
+    })?;
+    let json = serde_json::to_string(&signed)
+        .map_err(|e| CommandError::backend(format!("request json: {e}")))?;
+    Ok(SignedContactRequestDto { v: API_VERSION, signed, json })
+}
+
+/// Принять подписанную заявку: подпись → свежесть → наше приглашение → дедуп.
+/// Неподписанный путь (`social_accept_contact_request`) оставлен для старых
+/// конвертов, но UI обязан звать этот.
+#[tauri::command]
+fn social_accept_signed_request(
+    state: tauri::State<'_, SferaState>,
+    req: SignedContactRequestDto,
+) -> Result<serde_json::Value, CommandError> {
+    check(req.v)?;
+    let now = unix_now()?;
+    state.call(|app| {
+        let invites = state
+            .invites
+            .lock()
+            .map_err(|_| CommandError::backend("invites lock"))?;
+        let outcome = requests::accept_signed_request(
+            app.contacts_mut(),
+            &invites,
+            &req.signed,
+            now,
+        )
+        .map_err(CommandError::input)?;
+        Ok(serde_json::json!({
+            "v": API_VERSION,
+            "accepted": outcome == social_contacts::RequestOutcome::Accepted,
+            "peer_fp": req.signed.request.from.as_str(),
+        }))
     })
 }
 
@@ -4379,6 +4469,8 @@ pub fn handles(command: &str) -> bool {
             | "social_role_options"
             | "social_accept_contact_request"
             | "social_create_invite"
+            | "social_build_contact_request"
+            | "social_accept_signed_request"
             | "social_block_author"
             | "social_unblock_author"
             | "social_upload_media"
@@ -4453,6 +4545,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_role_options,
         social_accept_contact_request,
         social_create_invite,
+        social_build_contact_request,
+        social_accept_signed_request,
         social_block_author,
         social_unblock_author,
         social_upload_media,

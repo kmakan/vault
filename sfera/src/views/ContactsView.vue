@@ -7,7 +7,12 @@ const inviteText = ref('');
 const inviteStatus = ref('');
 const inviteOut = ref(null);
 const inviteCreateStatus = ref('');
-const inviteCreateBusy = ref(false);
+const inviteCreateBusy = ref(false)
+const requestInvite = ref('');
+const requestMessage = ref('');
+const requestOut = ref('');
+const requestStatus = ref('');
+const requestBusy = ref(false);;
 const busy = ref(false);
 const editing = ref('');
 const draft = ref([]);
@@ -146,6 +151,29 @@ async function createInvite() {
   }
 }
 
+async function buildRequest() {
+  if (requestBusy.value || !requestInvite.value.trim()) return;
+  requestBusy.value = true;
+  requestStatus.value = '';
+  requestOut.value = '';
+  try {
+    // Приглашение — JSON, который прислал владелец; отпечаток и код берём из
+    // него, а не из полей формы: так нельзя «подставить» чужой отпечаток.
+    const invite = JSON.parse(requestInvite.value.trim());
+    const built = await props.api.buildContactRequest({
+      invite: invite.code,
+      toFp: invite.owner_fp,
+      message: requestMessage.value,
+    });
+    requestOut.value = built.json;
+    requestStatus.value = props.api.t('contacts_request_done');
+  } catch (e) {
+    requestStatus.value = props.api.t('contacts_request_fail') + ': ' + (e?.message ?? e);
+  } finally {
+    requestBusy.value = false;
+  }
+}
+
 async function acceptInvite() {
   if (busy.value || !inviteText.value.trim()) return;
   busy.value = true;
@@ -202,6 +230,19 @@ async function acceptInvite() {
         </p>
         <textarea class="invite-input" rows="3" readonly :value="inviteOut.code"></textarea>
       </template>
+    </div>
+
+    <div class="card invite">
+      <h2>{{ api.t('contacts_request_build') }}</h2>
+      <textarea v-model="requestInvite" class="invite-input" rows="3"
+                :placeholder="api.t('contacts_request_hint')"></textarea>
+      <input v-model="requestMessage" class="invite-input"
+             :placeholder="api.t('contacts_request_message')" />
+      <button class="ghost" :disabled="requestBusy || !requestInvite.trim()" @click="buildRequest">
+        {{ requestBusy ? api.t('create_encrypting') : api.t('contacts_request_action') }}
+      </button>
+      <p v-if="requestStatus" class="muted" role="status">{{ requestStatus }}</p>
+      <textarea v-if="requestOut" class="invite-input" rows="4" readonly :value="requestOut"></textarea>
     </div>
 
     <div class="card invite">

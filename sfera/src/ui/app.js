@@ -918,14 +918,33 @@ export function createAppState({
 
     // Заявка приходит готовой (QR/файл): ts и nonce уже в ней. UI не
     // изобретает идентичность и не обходит дедуп в social-contacts.
-    async acceptInvite(request) {
-      if (!request) throw new Error('invite required');
-      const accepted = await bridge.acceptInvite({
+    // Принимаем только подписанный конверт (ADR-008): подпись закрывает подмену
+    // отправителя, а привязка к приглашению — приём заявки «по чужому коду».
+    async acceptInvite(signed) {
+      if (!signed) throw new Error('invite required');
+      const result = await bridge.acceptInvite({
         v: state.apiVersion,
-        request,
+        signed,
+        json: '',
       });
       state.contacts = await bridge.contacts();
-      return accepted;
+      return Boolean(result?.accepted);
+    },
+    // Заявка по чужому приглашению: seed и подпись — в Rust, наружу уходит
+    // готовый конверт, который человек передаёт владельцу приглашения.
+    async buildContactRequest({ invite, toFp, message = '', address = '' }) {
+      if (!invite || !toFp) throw new Error('invite and to_fp required');
+      const seed = new Uint8Array(16);
+      crypto.getRandomValues(seed);
+      const nonce = [...seed].map((b) => b.toString(16).padStart(2, '0')).join('');
+      return bridge.buildRequest({
+        v: state.apiVersion,
+        invite,
+        to_fp: toFp,
+        nonce,
+        message,
+        address,
+      });
     },
     // Приглашение в контакты: entropy генерирует платформа (ядро случайность
     // само не создаёт), срок и код считает Rust.
