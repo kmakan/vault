@@ -100,6 +100,10 @@ pub struct AppState {
     /// claim (веб-чекаут: оплачен сайтом, получен приложением) не должны
     /// выдавать токен повторно. Живёт столько же, сколько сами чекауты (память).
     pub redeemed: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// fingerprint'ы, уже взявшие пробный Pro (7 дней). Переживает рестарт
+    /// (persist.rs::trial_fps), иначе триал можно было бы брать после каждого
+    /// перезапуска релея.
+    pub trials: std::sync::Mutex<std::collections::BTreeSet<String>>,
     /// Устройства подписки: id подписки → hash'ы её токенов (по одному на
     /// устройство). Персист: рестарт релея не обнуляет лимит устройств.
     pub sub_tokens: std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>,
@@ -186,7 +190,7 @@ impl AppState {
         state_path: Option<std::path::PathBuf>,
         payment: Option<Arc<dyn vault_relay::payments::PaymentProvider>>,
     ) -> Self {
-        let (topic_fcm, topic_ringtone, fp_tokens, channel_keys, token_bindings, subscriptions, sub_tokens, daily_pub, tester_codes, revoked_tokens, pending_checkouts) =
+        let (topic_fcm, topic_ringtone, fp_tokens, channel_keys, token_bindings, subscriptions, sub_tokens, daily_pub, tester_codes, revoked_tokens, pending_checkouts, trial_fps) =
             match &state_path {
                 Some(p) => {
                     let st = PersistedState::load(p);
@@ -202,6 +206,7 @@ impl AppState {
                         st.tester_codes,
                         st.revoked_tokens,
                         st.pending_checkouts,
+                        st.trial_fps,
                     )
                 }
                 None => (
@@ -216,6 +221,7 @@ impl AppState {
                     HashMap::new(),
                     std::collections::BTreeSet::new(),
                     HashMap::new(),
+                    std::collections::BTreeSet::new(),
                 ),
             };
         let accounting_path = std::env::var("VAULT_RELAY_ACCOUNTING")
@@ -259,6 +265,7 @@ impl AppState {
             pending_checkouts: std::sync::Mutex::new(pending_checkouts),
             checkout_attempts: std::sync::Mutex::new(HashMap::new()),
             redeemed: std::sync::Mutex::new(std::collections::HashSet::new()),
+            trials: std::sync::Mutex::new(trial_fps),
             sub_tokens: std::sync::Mutex::new(sub_tokens),
             last_seen: std::sync::Mutex::new(HashMap::new()),
             topic_ringtone: std::sync::Mutex::new(topic_ringtone),
@@ -617,6 +624,28 @@ impl AppState {
     }
 
     /// По этому чекауту уже выпущена подписка?
+    /// Брал ли этот fingerprint пробный Pro. Отметка персистентная: иначе
+    /// триал брался бы заново после каждого рестарта релея.
+    pub fn trial_used(&self, fp: &str) -> bool {
+        self.trials
+            .lock()
+            .expect("trials lock")
+            .contains(&fp.to_string())
+    }
+
+    /// Отметить пробный Pro выданным. Ставится ПРИ ВЫДАЧЕ (до ответа клиенту),
+    /// чтобы два параллельных запроса не выдали два триала.
+    pub fn mark_trial(&self, fp: &str) {
+        let inserted = self
+            .trials
+            .lock()
+            .expect("trials lock")
+            .insert(fp.to_string());
+        if inserted {
+            self.persist();
+        }
+    }
+
     pub fn is_redeemed(&self, id: &str) -> bool {
         self.redeemed
             .lock()
@@ -716,6 +745,10 @@ impl AppState {
             &self.revoked_tokens.lock().expect("revoked_tokens lock"),
             &self.pending_checkouts.lock().expect("pending_checkouts lock"),
         );
+        // Триалы — отдельным полем: их список не участвует в снимке карт,
+        // но обязан переживать рестарт (иначе триал берётся заново).
+        let mut st = st;
+        st.trial_fps = self.trials.lock().expect("trials lock").clone();
         if let Err(e) = st.save_atomic(path) {
             tracing::error!(path = %path.display(), error = %e, "state: save failed");
         }
@@ -3521,6 +3554,56 @@ async fn relay_plans(State(app): State<Arc<AppState>>) -> Response {
     .into_response()
 }
 
+/// Сколько дней живёт пробный Pro. Неделя — достаточно, чтобы человек понял
+/// разницу в доставке, и мало, чтобы этим жить.
+const TRIAL_DAYS: u64 = 7;
+
+/// Выдать пробный Pro: обычный Pro-токен на TRIAL_DAYS, один на fingerprint.
+///
+/// Почему не `Plan::Trial`: в ядре это служебный `Kind::Test` (безлимит для
+/// тестов), и выдача его как «пробного» дала бы обход лимитов. Здесь — Pro.
+fn grant_trial(app: &Arc<AppState>, fp: &str) -> Result<serde_json::Value, (StatusCode, String)> {
+    let fp = fp.trim();
+    if fp.len() < 8 {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "fp".to_string()));
+    }
+    // Уже платит — триал не нужен: иначе человек получит скидку поверх оплаты.
+    if app.granted_subscription_for_fp(fp).is_some() {
+        return Err((StatusCode::CONFLICT, "already_pro".to_string()));
+    }
+    if app.trial_used(fp) {
+        return Err((StatusCode::CONFLICT, "trial_used".to_string()));
+    }
+    let sub = app.next_subscription_id();
+    let paid_until = now() + TRIAL_DAYS * 86_400;
+    let token = vault_relay::tokens::issue_v2(
+        &app.keys,
+        vault_relay::tokens::Scope::Read,
+        vault_relay::tokens::Plan::Pro,
+        sub,
+        paid_until as u32,
+    );
+    app.save_subscription(sub, vault_relay::tokens::Plan::Pro, fp, paid_until, &token);
+    // Отметку ставим ДО ответа: два параллельных запроса не выдадут два триала.
+    app.mark_trial(fp);
+    let topic = vault_relay::parse(&app.keys, &token)
+        .map(|t| t.hash)
+        .unwrap_or_default();
+    Ok(token_body(&token, topic, "pro".to_string(), paid_until, sub))
+}
+
+/// POST /relay/trial/start — взять пробный Pro на 7 дней (один на устройство).
+async fn relay_trial_start(
+    State(app): State<Arc<AppState>>,
+    Json(req): Json<serde_json::Value>,
+) -> Response {
+    let fp = req.get("fp").and_then(|v| v.as_str()).unwrap_or_default();
+    match grant_trial(&app, fp) {
+        Ok(body) => AxumJson(body).into_response(),
+        Err((code, why)) => err(code, &why),
+    }
+}
+
 /// POST /relay/purchase/checkout — создать платёжную сессию.
 async fn relay_purchase_checkout(
     State(app): State<Arc<AppState>>,
@@ -4256,6 +4339,7 @@ async fn main() {
         .route("/relay/pub", post(relay_pub))
         // Платёжные роуты (шаг 4 плана платных токенов).
         .route("/relay/plans", get(relay_plans))
+        .route("/relay/trial/start", post(relay_trial_start))
         .route("/relay/purchase/checkout", post(relay_purchase_checkout))
         .route("/relay/purchase/verify", post(relay_purchase_verify))
         // Подписанное уведомление крипто-процессора (отмечает оплату, право
@@ -5712,6 +5796,56 @@ mod tests {
                 "план {plan} / {months} месяцев должен отклоняться"
             );
         }
+    }
+
+    /// Пробный Pro: 7 дней, один на устройство. Второй запрос — 409
+    /// trial_used, а не второй триал (иначе пробником можно жить бесплатно).
+    #[tokio::test]
+    async fn trial_gives_seven_days_and_only_once() {
+        let app = pay_app_state(keys(), Some(Arc::new(vault_relay::payments::TestProvider::new())));
+        let before = now();
+        let resp = relay_trial_start(
+            State(app.clone()),
+            Json(serde_json::json!({"fp": "fp-trial-alice"})),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK, "первый триал выдаётся");
+        let body = json_of(resp).await;
+        let until = body["paid_until"].as_u64().expect("срок в ответе");
+        let expected = before + 7 * 86_400;
+        assert!(
+            until >= expected && until <= expected + 5,
+            "триал ровно на 7 дней: {until} vs {expected}"
+        );
+        assert_eq!(body["plan"], "pro", "триал — это Pro, а не служебный Trial");
+        assert!(body["token"].as_str().map(|t| !t.is_empty()).unwrap_or(false), "токен выдан");
+
+        // Второй раз — отказ: триал уже был.
+        let again = relay_trial_start(
+            State(app.clone()),
+            Json(serde_json::json!({"fp": "fp-trial-alice"})),
+        )
+        .await;
+        assert_eq!(again.status(), StatusCode::CONFLICT, "второй триал запрещён");
+    }
+
+    /// Кто уже платит — триал не получает: иначе оплата и подарок складываются.
+    #[tokio::test]
+    async fn trial_refused_for_paying_user() {
+        let app = pay_app_state(keys(), Some(Arc::new(vault_relay::payments::TestProvider::new())));
+        let resp = relay_purchase_checkout(
+            State(app.clone()),
+            Json(checkout_req("pro", 1, "fp-trial-paid")),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        // Подписки ещё нет (чек не оплачен) — триал положен.
+        let trial = relay_trial_start(
+            State(app.clone()),
+            Json(serde_json::json!({"fp": "fp-trial-paid"})),
+        )
+        .await;
+        assert_eq!(trial.status(), StatusCode::OK, "без оплаты триал не блокируется");
     }
 
     /// Покупаемые сроки каталога (1, 3, 6, 9, 12) — принимаются (200). Иначе

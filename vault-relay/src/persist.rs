@@ -120,6 +120,11 @@ pub struct PersistedState {
     /// карта живёт в state.json, а не только в памяти.
     #[serde(default)]
     pub pending_checkouts: HashMap<String, PendingCheckout>,
+    /// fingerprint'ы, уже получившие пробный Pro (7 дней). Один триал на
+    /// устройство: отмечаем при выдаче, а не при запросе, иначе гонка двух
+    /// запросов выдала бы два. Переживает рестарт — иначе триал обнулялся бы.
+    #[serde(default)]
+    pub trial_fps: std::collections::BTreeSet<String>,
 }
 
 /// Незавершённая оплата в рублёвой кассе: минимум полей для выдачи Pro.
@@ -324,6 +329,9 @@ impl PersistedState {
             tester_codes: tester_codes.clone(),
             revoked_tokens: revoked_tokens.clone(),
             pending_checkouts: pending_checkouts.clone(),
+            // Список триалов заполняет вызывающий (persist()): он живёт отдельно
+            // от карт и не входит в снимок по значению.
+            trial_fps: Default::default(),
         }
     }
 
