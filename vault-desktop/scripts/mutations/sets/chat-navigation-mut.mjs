@@ -29,7 +29,7 @@ export default {
       pattern: "    deps.setShowQRCode(true);",
       replacement: "    void 0;" },
     { name: "без ключа пользователю ничего не объясняют (молчаливый отказ)",
-      pattern: "    deps.alert(deps.tr('chat_no_key') || 'Нет ключа собеседника — обменяйтесь ключами: нажмите кнопку «Добавить контакт» (кнопка со значком ссылки вверху) и введите id участника или отсканируйте QR-код.');",
+      pattern: "    deps.alert(deps.tr('chat_no_key'));",
       replacement: "    void 0;" },
     { name: "ключ ищется по голой строке адреса (после смены почты — попап вместо чата)",
       pattern: "  const peer = await deps.peerContactFor(email);\n  if (!peer.key) {",

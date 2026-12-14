@@ -66,11 +66,11 @@ export default {
     // `} finally { setModal('postingChannel', false) }` одинаков в
     // createChannelAndClose и publishChannelPost — якорь по строке тоста.
     { name: "createChannelAndClose: флаг posting не снимается (форма залипает)",
-      pattern: "    uiStore.toast(uiStore.tr('channel_create_failed') || 'Не удалось создать канал', 3000);\n  } finally { uiStore.setModal('postingChannel', false); }",
-      replacement: "    uiStore.toast(uiStore.tr('channel_create_failed') || 'Не удалось создать канал', 3000);\n  } finally { void 0; }" },
+      pattern: "    uiStore.toast(uiStore.tr('channel_create_failed'), 3000);\n  } finally { uiStore.setModal('postingChannel', false); }",
+      replacement: "    uiStore.toast(uiStore.tr('channel_create_failed'), 3000);\n  } finally { void 0; }" },
     { name: "publishChannelPost: флаг posting не снимается (форма залипает)",
       pattern: "    uiStore.toast(uiStore.tr('channel_post_failed'), 3000);\n  } finally { uiStore.setModal('postingChannel', false); }",
-      replacement: "    uiStore.toast(uiStore.tr('channel_post_failed') || 'Пост не отправлен', 3000);\n  } finally { void 0; }" },
+      replacement: "    uiStore.toast(uiStore.tr('channel_post_failed'), 3000);\n  } finally { void 0; }" },
     { name: "не владелец публикует",
       pattern: "  if (!ch || !ch.is_owner || !text || uiStore.getModal('postingChannel')) return;",
       replacement: "  if (!ch || !text || uiStore.getModal('postingChannel')) return;" },
@@ -105,7 +105,7 @@ export default {
       pattern: "  ch.name = name.trim();",
       replacement: "  ch.name = name;" },
     { name: "канал удаляется без подтверждения",
-      pattern: "  if (!deps.confirm(uiStore.tr('channel_delete_confirm') || 'Удалить канал и всю его локальную историю?')) return;",
+      pattern: "  if (!deps.confirm(uiStore.tr('channel_delete_confirm'))) return;",
       replacement: "  void 0;" },
   ],
 };

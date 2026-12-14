@@ -8,10 +8,10 @@ export default {
   smoke: 'clipboard-export-smoke.mjs',
   mutations: [
     { name: "сбой буфера не показывается (пользователь думает, что скопировано)",
-      pattern: "  deps.alert(deps.tr('copy_failed') || 'Не удалось скопировать');",
+      pattern: "  deps.alert(deps.tr('copy_failed'));",
       replacement: "  void 0;" },
     { name: "успешное копирование не показывается (нет обратной связи)",
-      pattern: "    deps.alert(deps.tr('copied') || 'Скопировано');",
+      pattern: "    deps.alert(deps.tr('copied'));",
       replacement: "    void 0;" },
     { name: "копирование сообщения берёт сырой текст вместо цитаты",
       pattern: "  return copyText(deps, deps.replyBody(msg.content || ''));",

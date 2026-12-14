@@ -54,7 +54,7 @@ export default {
       pattern: "    console.error('deleteGroup failed:', e);\n  }\n  deps.setGroups(deps.groups().filter((g) => g.id !== gid));\n  deps.setGroupSettings(false);\n  deps.setCurrentGroup(null);\n  if (deps.activeChat() === `group:${gid}`) {",
       replacement: "    console.error('deleteGroup failed:', e);\n  }\n  deps.setGroups(deps.groups().filter((g) => g.id !== gid));\n  deps.setGroupSettings(false);\n  deps.setCurrentGroup(null);\n  if (false) {" },
     { name: "битая картинка проглатывается молча (промес навсегда)",
-      pattern: "    deps.alert(deps.tr('err_image_decode') || 'Не удалось прочитать изображение');",
+      pattern: "    deps.alert(deps.tr('err_image_decode'));",
       replacement: "    void 0;" },
     { name: "слишком большой файл принимается (аватар не влезет)",
       pattern: "  if (deps.avatarTooBig(file.size)) {",

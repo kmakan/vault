@@ -28,8 +28,8 @@ export default {
     },
     {
       name: 'пустой список прав уходит в Rust вместо отказа',
-      pattern: "  if (!Array.isArray(perms) || !perms.length) throw new Error('нет прав для выдачи');",
-      replacement: "  if (false) throw new Error('нет прав для выдачи');",
+      pattern: "  if (!Array.isArray(perms) || !perms.length) throw fail('applet.no_perms');",
+      replacement: "  if (false) throw fail('applet.no_perms');",
     },
     {
       name: 'отзыв вызывает не ту команду',
@@ -38,18 +38,18 @@ export default {
     },
     {
       name: 'без id вызов всё-таки уходит в Rust',
-      pattern: "  if (!id) throw new Error('не указан апплет');\n  return invoke('applet_permissions_status', { id });",
+      pattern: "  if (!id) throw fail('applet.no_id');\n  return invoke('applet_permissions_status', { id });",
       replacement: "  return invoke('applet_permissions_status', { id });",
     },
     {
       name: 'подпись права не переводится на человеческий язык',
-      pattern: "    'chat.send': 'отправка сообщений в чат',",
-      replacement: "",
+      pattern: "  const ids = { 'chat.send': 'perm_chat_send' };",
+      replacement: "  const ids = {};",
     },
     {
       name: 'неизвестное право теряется (вместо показа как есть)',
-      pattern: '  return map[key] || key;',
-      replacement: "  return map[key] || 'неизвестное право';",
+      pattern: '  return key;',
+      replacement: "  return '';",
     },
   ],
 };

@@ -41,7 +41,7 @@ export default {
       pattern: "  if (!msg || msg.from !== 'me' || msg.deleted) return;\n  const email = deps.email();",
       replacement: "  if (!msg) return;\n  const email = deps.email();" },
     { name: "удаление без подтверждения",
-      pattern: "  const ok = await deps.confirm(uiStore.tr('delete_message_confirm') || 'Удалить сообщение у всех?');",
+      pattern: "  const ok = await deps.confirm(uiStore.tr('delete_message_confirm'));",
       replacement: "  const ok = true;" },
     { name: "tombstone не ставится (сообщение воскреснет)",
       pattern: "  deps.addTombstone(msg.id);\n  deps.addMidTombstone(msg.mid);\n  msg.deleted = true;",
