@@ -187,8 +187,10 @@ mod tests {
     #[test]
     fn description_falls_back_lang_then_en_then_desc() {
         let mut c = cmd("start", "fallback");
+        // hygiene:cjk-begin — тест выбора языка подсказок: китайский здесь ДАННЫЕ теста
         c.descriptions.insert("zh".into(), "开始".into());
         assert_eq!(c.description_for("zh"), "开始");
+        // hygiene:cjk-end
         assert_eq!(c.description_for("ru"), "fallback", "нет ru и en — берём desc");
         c.descriptions.insert("en".into(), "Start".into());
         assert_eq!(c.description_for("ru"), "Start", "нет ru — берём английский");

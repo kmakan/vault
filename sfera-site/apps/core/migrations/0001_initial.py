@@ -60,7 +60,9 @@ class Migration(migrations.Migration):
                 (
                     "locale",
                     models.CharField(
+                        # hygiene:cjk-begin — варианты языка в подписанном каталоге апплетов
                         choices=[("ru", "Русский"), ("en", "English"), ("zh", "中文")],
+                        # hygiene:cjk-end
                         default="ru",
                         max_length=8,
                     ),

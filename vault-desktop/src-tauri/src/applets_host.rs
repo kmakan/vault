@@ -1403,10 +1403,14 @@ mod tests {
 
     #[test]
     fn name_follows_ui_locale_with_fallback() {
+        // hygiene:cjk-begin — тест выбора имени по языку интерфейса: китайский — ДАННЫЕ теста
         let manifest_json = r#"{"id":"vault.probe","name":"Проба","version":"1.0.0","entry":"index.html","names":{"en":"Probe","zh":"探针"}}"#;
+        // hygiene:cjk-end
         let mut m: applets::Manifest = serde_json::from_slice(manifest_json.as_bytes()).unwrap();
         assert_eq!(localized_name(&m, "en"), "Probe");
+        // hygiene:cjk-begin — тест выбора имени по языку интерфейса: китайский — ДАННЫЕ теста
         assert_eq!(localized_name(&m, "zh"), "探针");
+        // hygiene:cjk-end
         // Перевода нет — показываем имя из пакета, а не пустоту.
         assert_eq!(localized_name(&m, "ru"), "Проба");
         // Пустой перевод не должен «съедать» имя.

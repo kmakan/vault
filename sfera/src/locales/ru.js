@@ -17,7 +17,7 @@ export default {
   channels_post_placeholder: 'Текст публичного поста',
   channels_media: 'Изображение, видео или аудио из библиотеки (станет публичным)',
   channels_media_add: 'Выбрать медиа и опубликовать файл',
-  channels_media_attached: 'Файл опубликован на витrине: {blob_id}',
+  channels_media_attached: 'Файл опубликован на витрине: {blob_id}',
   channels_media_open: 'Открыть файл',
   channels_comment: 'Комментировать',
   channels_comment_placeholder: 'Публичный комментарий',

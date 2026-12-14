@@ -399,7 +399,9 @@ mod tests {
     #[test]
     fn localized_names_are_validated_and_canonical() {
         let mut e = entry("vault.polls", "1.0.0");
+        // hygiene:cjk-begin — тест локализованных имён апплета: китайский здесь ДАННЫЕ теста
         e.names.insert("zh".into(), "投票".into());
+        // hygiene:cjk-end
         e.names.insert("en".into(), "Polls".into());
         e.names.insert("ru".into(), "Голосовалка".into());
         assert!(validate_entry(&e).is_ok());

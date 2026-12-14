@@ -9,7 +9,9 @@ from django.db import models
 class Locale(models.TextChoices):
     RU = "ru", "Русский"
     EN = "en", "English"
+    # hygiene:cjk-begin — название языка в списке локалей сайта
     ZH = "zh", "中文"
+    # hygiene:cjk-end
 
 
 class SiteProfile(models.Model):

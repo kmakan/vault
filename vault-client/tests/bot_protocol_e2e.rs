@@ -95,7 +95,9 @@ fn ui_to_callback_chain() {
 #[test]
 fn commands_chain() {
     let text = r#"{"commands":[
+        // hygiene:cjk-begin — фикстура протокола: китайское описание — ДАННЫЕ теста
         {"cmd":"start","desc":"Начать","descriptions":{"ru":"Начать","en":"Start","zh":"开始"}},
+        // hygiene:cjk-end
         {"cmd":"report","desc":"Отчёт","descriptions":{"ru":"Отчёт","en":"Report"}}
     ]}"#;
     let list = parse_commands(text).expect("список команд разбирается");

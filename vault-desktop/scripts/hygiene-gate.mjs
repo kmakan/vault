@@ -118,6 +118,18 @@ function isAllowedLine(rel, line) {
 const CJK_BEGIN = /hygiene:cjk-begin/;
 const CJK_END = /hygiene:cjk-end/;
 
+// КОНТЕНТ АППЛЕТОВ — чужой текст. Апплет пишет его автор: локализованные имена
+// и подписи на китайском — часть манифеста и скрипта (ADR-012), а не порча
+// нашего кода, и правит их автор апплета, а не мы. JSON комментариев не держит,
+// поэтому исключение живёт здесь, а не маркерами в файле. Битые байты и склейка
+// алфавитов в этих файлах по-прежнему находка: это дефект при любом авторстве.
+const CJK_CONTENT = [
+  /(^|\/)applets\/[^/]+\/(app|index)\.js$/,
+  /(^|\/)applets\/[^/]+\/manifest\.json$/,
+  /(^|\/)applets\/catalog\/[^/]+\.json$/,
+];
+const isCjkContent = (rel) => CJK_CONTENT.some((re) => re.test(rel));
+
 let skippedData = 0;
 function scanTree(root, label, findings) {
   if (!existsSync(root)) return 0;
@@ -150,6 +162,7 @@ function scanTree(root, label, findings) {
       const rel = path.relative(root, full);
       if (isDataFile(rel)) { skippedData++; continue; }
       if (isAllowedFile(rel)) continue;
+      const cjkContent = isCjkContent(rel);
       const lines = txt.split('\n');
       let cjkBlock = false;
       for (let i = 0; i < lines.length; i++) {
@@ -162,6 +175,8 @@ function scanTree(root, label, findings) {
         // В помеченном блоке язык — это язык: пропускаем только «чужие буквы»,
         // битые байты и склейку алфавитов оставляем находкой.
         if (cjkBlock && /^(иероглифы|кана|хангыль)/.test(kind)) continue;
+        // Чужой контент апплета: китайский — язык, а не порча.
+        if (cjkContent && /^(иероглифы|кана|хангыль)/.test(kind)) continue;
         findings.push({ file: path.join(label, rel), line: i + 1, kind, text: line.trim().slice(0, 140) });
       }
     }

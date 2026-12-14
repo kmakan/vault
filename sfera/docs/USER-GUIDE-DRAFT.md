@@ -177,7 +177,9 @@ export SFERA_IMAP_PORT="993"
 Горячие клавиши: `Ctrl+1`…`Ctrl+5` (на macOS — `Cmd`) переключают вкладки.
 `Esc` закрывает предпросмотр файла.
 
+<!-- hygiene:cjk-begin — перечень языков интерфейса -->
 Темы: Dark, Light, Amber. Языки: русский, English, 中文.
+<!-- hygiene:cjk-end -->
 
 ---
 
