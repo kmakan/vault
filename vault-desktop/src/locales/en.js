@@ -92,6 +92,7 @@ export default {
   relay_delivery_email_hint: "Fast delivery (relay) unavailable — messages go by email. Nothing is lost.",
   relay_limit_banner: "Free relay limit reached until 00:00 UTC — delivery goes by email, nothing is lost. Priority delivery is Pro: 149 ₽/month or 1,990 ₽ lifetime, in Settings",
   relay_limit_toast: "Relay unavailable or limit reached — delivery goes by email, nothing is lost.",
+  relay_limit_banner_cta: 'Pro plans',
   relay_offline_toast: "Relay unavailable — switched to autonomous mode (delivery by email, nothing is lost)",
   relay_check: "Test",
   relay_my_token: "My relay read-token",

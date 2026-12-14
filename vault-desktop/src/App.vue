@@ -243,6 +243,15 @@
           <button class="ignore-banner-unblock" @click="unblockActiveChat()">{{ t('chat_unblock') }}</button>
         </div>
 
+        <!-- Paywall в момент лимита: не всплывающее окно и не таймер, а
+             спокойная строка там, где человек сам упёрся в ограничение.
+             Текст нейтрален («доставка идёт по почте»), предложение — кнопкой. -->
+        <div v-if="relayStore.state.relayLimitReached" class="ignore-banner relay-limit-banner">
+          <Icon name="alert" :size="14" />
+          <span>{{ t('relay_limit_banner') }}</span>
+          <button class="ignore-banner-unblock" @click="openProOffer()">{{ t('relay_limit_banner_cta') }}</button>
+        </div>
+
         <!-- Список сообщений: контейнер/пустые состояния/баннер закрепа —
              отдельный компонент; карточки сообщений — слотом (следующий
              шаг декомпозиции выделит их в MessageItem) -->
@@ -509,7 +518,7 @@
       <div v-if="showSettings" class="modal-overlay modal-overlay--settings" @click.self="showSettings = false">
         <div class="modal-settings settings-modal">
           <button class="modal-close-x" @click="showSettings = false"><Icon name="x" :size="20" /></button>
-          <SettingsPage :email="email" :userAvatarUrl="userAvatarUrl" :displayName="displayName" :bio="myBio" @avatar-update="onAvatarUpdate" @icon-changed="onAppIconChanged" @logout="handleLogout" @name-update="onNameUpdate" @change-email="openChangeEmail" @bio-save="onBioSave" @profile-save="onProfileSave" :windowDecorations="windowDecorations" @window-decorations="onWindowDecorations" @experiments-calls="onExperimentsCalls" @experiments-video="onExperimentsVideo" @autoclean-change="runAutoclean" @eco-mode="onEcoMode" @relay-enabled="onRelayEnabled" @presence-enabled="onPresenceEnabled" @pro-state="onProState" />
+          <SettingsPage :startSection="settingsStartSection" :email="email" :userAvatarUrl="userAvatarUrl" :displayName="displayName" :bio="myBio" @avatar-update="onAvatarUpdate" @icon-changed="onAppIconChanged" @logout="handleLogout" @name-update="onNameUpdate" @change-email="openChangeEmail" @bio-save="onBioSave" @profile-save="onProfileSave" :windowDecorations="windowDecorations" @window-decorations="onWindowDecorations" @experiments-calls="onExperimentsCalls" @experiments-video="onExperimentsVideo" @autoclean-change="runAutoclean" @eco-mode="onEcoMode" @relay-enabled="onRelayEnabled" @presence-enabled="onPresenceEnabled" @pro-state="onProState" />
         </div>
       </div>
 
@@ -1300,6 +1309,9 @@ export default {
   data() {
     return {
       currentView: 'chats',
+      // Раздел настроек, который открыть сразу ('' — обычный дефолт). Нужен
+      // кнопке paywall-баннера: она ведёт прямо к тарифам Pro.
+      settingsStartSection: '',
       // B3: подсказки команд текущего чата (заполняет loadBotCommandHints).
       botCmdHints: [],
       // B4: чаты-боты { chatKey: pubkeyHex }; заполняется по полю `bot` из
@@ -4540,6 +4552,13 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async toggleIgnoreContact() { return BlockUserFeature.toggleIgnoreContact(this.blockUserDeps); },
     // Разблок из баннера открытого чата: новые сообщения снова показываются.
     async unblockActiveChat() { return BlockUserFeature.unblockActiveChat(this.blockUserDeps); },
+
+    // Кнопка paywall-баннера: открыть настройки сразу на том разделе, где
+    // живут тарифы Pro (сейчас это раздел «Приватность/релей»), а не на профиле.
+    openProOffer() {
+      this.settingsStartSection = 'privacy';
+      this.showSettings = true;
+    },
     // Ignore из меню сообщения: 1:1 — адрес чата, группа — sender_id автора
     // (msgSenderEmail). Тост объясняет, что именно произошло.
     async blockSenderOfMessage(msg) { return BlockUserFeature.blockSenderOfMessage(this.blockUserDeps, msg); },

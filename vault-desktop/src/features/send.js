@@ -327,6 +327,8 @@ export async function sendMessage(deps) {
                     // §1: обновляем индикатор доставки по результату pub.
                     if (r && r.why === 'daily-limit') {
                       relayState.setRelayMode('email');
+                      // Баннер с предложением Pro (App.vue) — по факту, а не всегда.
+                      relayState.setRelayLimitReached(true);
                       // Баннер один раз за день (kv-флаг) — не спамим тостами.
                       invoke('db_kv_get', { account: myEmail(), key: 'relay-limit-banner' }).then(v => {
                         const today = String(Math.floor(Date.now() / 86400000));

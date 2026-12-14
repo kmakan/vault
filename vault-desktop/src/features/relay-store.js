@@ -36,6 +36,9 @@ export function createRelayStore() {
     // этот же стор: подписка относится к релею, и читателей много (экран
     // настроек, бейдж в шапке чата, гейт отправки).
     proState: null,
+    // Лимит релея исчерпан в этой сессии: баннер с предложением Pro показываем
+    // только когда это правда (владелец — send.js, читатель — App.vue).
+    relayLimitReached: false,
   };
 
   return {
@@ -53,6 +56,10 @@ export function createRelayStore() {
     setRelayFails(n) { this.state.relayFails = n; return this.state.relayFails; },
     bumpRelayFails() { this.state.relayFails += 1; return this.state.relayFails; },
     resetRelayFails() { this.state.relayFails = 0; return this.state.relayFails; },
+
+    // ── relayLimitReached (paywall-баннер) ──────────────────────────────
+    setRelayLimitReached(v) { this.state.relayLimitReached = !!v; return this.state.relayLimitReached; },
+    isRelayLimitReached() { return this.state.relayLimitReached; },
 
     setLastRelayHealth(v) { this.state.lastRelayHealth = v; return this.state.lastRelayHealth; },
     getLastRelayHealth() { return this.state.lastRelayHealth; },

@@ -566,7 +566,12 @@ import EmailSettings from './EmailSettings.vue';
 export default {
   name: 'SettingsPage',
   components: { AvatarUpload, ThemeSelector, IconPicker, FontSelector, AppBehavior, LanguageSelector, EmailSettings, Icon },
-  props: { email: String, userAvatarUrl: String, displayName: String, bio: String },
+  props: {
+    email: String, userAvatarUrl: String, displayName: String, bio: String,
+    // Раздел, который надо открыть сразу (paywall-баннер ведёт в тарифы):
+    // пустая строка — обычное поведение (профиль).
+    startSection: { type: String, default: '' },
+  },
   emits: ['avatar-update', 'logout', 'icon-changed', 'name-update', 'change-email', 'bio-save', 'experiments-calls', 'experiments-video', 'autoclean-change', 'eco-mode', 'relay-enabled', 'keys-changed', 'pro-state'],
   setup() { const { t, currentLocale } = useI18n(); return { t, currentLocale }; },
   data() {
@@ -623,7 +628,9 @@ export default {
       // отдельные «экраны» (v-show), на десктопе оба видны всегда.
       isMobile: window.matchMedia('(max-width: 767px)').matches,
       // На мобильном стартуем со списка разделов, на десктопе — «Профиль».
-      activeCategory: window.matchMedia('(max-width: 767px)').matches ? '' : 'profile',
+      // startSection приходит извне (баннер «лимит исчерпан»): он важнее
+      // дефолта и мобильного «закрытого» состояния — человек нажал кнопку.
+      activeCategory: this.startSection || (window.matchMedia('(max-width: 767px)').matches ? '' : 'profile'),
       localDisplayName: this.displayName || '',
       localBio: this.bio || '',
       localMediaQuality: 'high',
