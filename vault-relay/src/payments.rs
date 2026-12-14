@@ -559,7 +559,20 @@ impl PaymentProvider for YkProvider {
                 "type": "redirect",
                 "return_url": format!("{}/pay-return/{}?lang={}", self.return_base, id, req.lang),
             },
-            "description": format!("Vault {}: {} мес", format!("{:?}", req.plan).to_lowercase(), req.months),
+            // Что человек увидит на странице ЮKassa. Пожизненный срок — «пожизненно»,
+            // а не «0 мес»: описание платежа читают и покупатель, и поддержка.
+            "description": if req.months == LIFETIME_MONTHS {
+                format!(
+                    "Vault {}: пожизненно",
+                    format!("{:?}", req.plan).to_lowercase()
+                )
+            } else {
+                format!(
+                    "Vault {}: {} мес",
+                    format!("{:?}", req.plan).to_lowercase(),
+                    req.months
+                )
+            },
             "metadata": { "checkout_id": id },
         });
         let shop_id = self.shop_id.clone();
