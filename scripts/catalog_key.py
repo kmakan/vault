@@ -46,8 +46,13 @@ KEY_PATH = pathlib.Path.home() / ".secrets" / "vault-catalog-signing.json"
 # Порядок полей записи = порядок в структуре ядра (CatalogEntry). Менять его
 # нельзя: подпись считается по этим байтам, и любое расхождение с Rust даёт
 # «подпись каталога не совпадает с содержимым» уже на устройстве.
+# Порядок ОБЯЗАН совпадать с объявлением полей в CatalogEntry
+# (vault-client/src/vault/applet_catalog.rs): канонический JSON — это serde-
+# сериализация в порядке полей структуры. Разойдётся порядок — подпись,
+# сделанная этим скриптом, перестанет сходиться в приложении, и каталог
+# окажется «недоверенным» при полностью зелёной локальной проверке.
 ENTRY_FIELDS = ("id", "name", "version", "url", "sha256", "size", "description",
-                "descriptions", "price", "names")
+                "price", "names", "descriptions")
 
 
 def _normalize_entry(e: dict) -> dict:
