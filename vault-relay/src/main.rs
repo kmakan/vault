@@ -5830,6 +5830,10 @@ mod tests {
         )
         .await;
         assert_eq!(again.status(), StatusCode::CONFLICT, "второй триал запрещён");
+        // Именно trial_used, а не already_pro: через неделю триал истечёт, и
+        // «у вас уже есть Pro» было бы неправдой, которую человек не поймёт.
+        let body = json_of(again).await;
+        assert_eq!(body["error"], "trial_used", "отказ обязан называть причину");
     }
 
     /// Кто уже платит — триал не получает: иначе оплата и подарок складываются.
