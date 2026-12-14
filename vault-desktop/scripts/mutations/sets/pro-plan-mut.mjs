@@ -104,7 +104,9 @@ export default {
       replacement: "    if (false) await deps.sleep(deps.pollMs || 3000);" },
     // ── Выбор периода: месяц/год ──
     { name: "период человека игнорируется — всегда год (месяц за 149 ₽ купить нельзя)",
-      pattern: "  const months = Number(deps.months) > 0 ? deps.months : PRO_DEFAULT_MONTHS;",
+      // Срок теперь проходит без подмены: 0 — законное значение (пожизненный
+      // Pro), поэтому «игнорировать период» = всегда 12 месяцев.
+      pattern: "  const months = Number.isFinite(asked) && asked >= 0 ? asked : PRO_DEFAULT_MONTHS;",
       replacement: "  const months = 12;" },
     { name: "дефолт без выбора — год вместо дешёвого входа (месяц)",
       pattern: "export const PRO_DEFAULT_MONTHS = 1;",

@@ -69,7 +69,7 @@ export default {
       pattern: "    uiStore.toast(uiStore.tr('channel_create_failed') || 'Не удалось создать канал', 3000);\n  } finally { uiStore.setModal('postingChannel', false); }",
       replacement: "    uiStore.toast(uiStore.tr('channel_create_failed') || 'Не удалось создать канал', 3000);\n  } finally { void 0; }" },
     { name: "publishChannelPost: флаг posting не снимается (форма залипает)",
-      pattern: "    uiStore.toast(uiStore.tr('channel_post_failed') || 'Пост не отправлен', 3000);\n  } finally { uiStore.setModal('postingChannel', false); }",
+      pattern: "    uiStore.toast(uiStore.tr('channel_post_failed'), 3000);\n  } finally { uiStore.setModal('postingChannel', false); }",
       replacement: "    uiStore.toast(uiStore.tr('channel_post_failed') || 'Пост не отправлен', 3000);\n  } finally { void 0; }" },
     { name: "не владелец публикует",
       pattern: "  if (!ch || !ch.is_owner || !text || uiStore.getModal('postingChannel')) return;",

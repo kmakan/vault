@@ -23,7 +23,7 @@ export default {
       pattern: "    if (locales[locale]) {",
       replacement: "    if (true) {" },
     { name: "выбор языка не сохраняется (после перезапуска язык сбрасывается)",
-      pattern: "      localStorage.setItem('vault-locale', locale)",
+      pattern: "      localStorage.setItem('vault-locale', next)",
       replacement: "      void 0;" },
   ],
 };

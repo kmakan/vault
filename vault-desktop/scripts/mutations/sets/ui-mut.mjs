@@ -26,7 +26,7 @@ export default {
       pattern: "      overlay.remove();",
       replacement: "      void 0;" },
     { name: "alert не показывает тост (текст пропадает)",
-      pattern: "window.alert = function (msg) {\n  toast(String(msg));\n};",
+      pattern: "window.alert = function (msg) {\n  toast(msg);\n};",
       replacement: "window.alert = function (msg) { void 0; };" },
   ],
 };

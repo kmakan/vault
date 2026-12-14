@@ -42,7 +42,7 @@ export default {
       pattern: "  await deps.unignoreUser(email);\n  deps.toast(deps.tr('ignore_off_toast') || 'Разблокирован');",
       replacement: "  await deps.unignoreUser(email);\n  void 0;" },
     { name: "тост о разблокировке из баннера не показывается",
-      pattern: "  await deps.unignoreUser(deps.activeChat());\n  deps.toast(deps.tr('ignore_off_toast') || 'Разблокирован');",
+      pattern: "  await deps.unignoreUser(deps.activeChat());\n  deps.toast(deps.tr('ignore_off_toast'));",
       replacement: "  await deps.unignoreUser(deps.activeChat());\n  void 0;" },
     { name: "блокировка автора сообщения берёт не того (блокируется не тот человек)",
       pattern: "  const sender = deps.msgSenderEmail(msg)\n    || (deps.activeChatType() === 'chat' ? deps.activeChat() : '');",

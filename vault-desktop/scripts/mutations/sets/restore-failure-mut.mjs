@@ -10,9 +10,12 @@ export default {
     { name: "неизвестная причина даёт пустую строку вместо общего текста",
       pattern: "  const e = RESTORE_ERRORS[reason] || RESTORE_ERRORS.generic;",
       replacement: "  const e = RESTORE_ERRORS[reason] || { key: '', fallback: '' };" },
-    { name: "запасной текст не подставляется",
-      pattern: "  return t(e.key) || e.fallback;",
-      replacement: "  return t(e.key) || '';" },
+    // Запасных текстов в коде больше нет (t() возвращает ключ). Мутация меряет
+    // то, что осталось: текст ошибки обязан пройти через переводчик, иначе
+    // человек увидит технический ключ вместо причины.
+    { name: "текст ошибки не переводится",
+      pattern: "  return t(e.key);",
+      replacement: "  return e.key;" },
     { name: "порт не приводится к строке",
       pattern: "  return v ? String(v) : '';",
       replacement: "  return v || '';" },

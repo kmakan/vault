@@ -18,11 +18,11 @@ export default {
       pattern: "      return Math.floor((performance.timeOrigin + performance.now()) / 1000);",
       replacement: "      return Math.floor(Date.now() / 1000);" },
     { name: "покупка не отправляет fingerprint (релей не узнает, кто платит)",
-      pattern: "      body: JSON.stringify({ plan, months, fp, lang: lang || 'ru' }),",
-      replacement: "      body: JSON.stringify({ plan, months, lang: lang || 'ru' })," },
+      pattern: "        : { plan, months, fp, lang: lang || 'ru' }),",
+      replacement: "        : { plan, months, lang: lang || 'ru' })," },
     { name: "язык платёжной страницы всегда русский (en-покупатель получает русскую страницу возврата)",
-      pattern: "      body: JSON.stringify({ plan, months, fp, lang: lang || 'ru' }),",
-      replacement: "      body: JSON.stringify({ plan, months, fp, lang: 'ru' })," },
+      pattern: "        : { plan, months, fp, lang: lang || 'ru' }),",
+      replacement: "        : { plan, months, fp, lang: 'ru' })," },
     { name: "токен после оплаты не активируется на устройстве (лимит устройств не считается)",
       // purchaseVerify и purchaseClaim делают одинаковые три шага; якорь —
       // комментарий над verify-веткой, иначе мутация сядет не на то решение.
