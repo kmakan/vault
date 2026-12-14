@@ -1170,6 +1170,46 @@ export async function purchaseVerify(account, checkoutId) {
   }
 }
 
+// POST /relay/trial/start — пробный Pro на 7 дней (один на устройство).
+// Триал — это обычный Pro с коротким сроком, поэтому дальше делаем ровно то же,
+// что после purchaseVerify: активируем токен, кладём в relay-list, сохраняем
+// proState и забираем лимиты. Второй раз сервер ответит trial_used — это не
+// ошибка клиента, а честный отказ, который экран покажет словами.
+export async function relayTrialStart(account) {
+  try {
+    account = await accountNamespace(account);
+    const url = normalizeRelayUrl(DEFAULT_RELAY_URL);
+    const fp = await myFingerprint(account);
+    if (!url || !fp) return { error: 'no_fp' };
+    const res = await rfetch(url + '/trial/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fp }),
+      connectTimeout: 10000,
+    });
+    let body = null;
+    try { body = await res.json(); } catch (e) { body = null; }
+    if (!res.ok) {
+      return { error: (body && body.error) || ('http_' + res.status), status: res.status, body };
+    }
+    if (body && body.token) {
+      const act = await activateToken(account, body.token);
+      if (act && act.error) return { error: act.error, status: act.status, body };
+      await setOurToken(account, url, body.token);
+    }
+    await saveProState(account, {
+      plan: (body && body.plan) || 'pro',
+      paid_until: (body && body.paid_until) || 0,
+      checkout_id: '',
+    });
+    await fetchTokenInfo(account, url);
+    return body || { error: 'empty_body' };
+  } catch (e) {
+    console.log('[relay] trial/start failed:', e && e.message || e);
+    return { error: 'network' };
+  }
+}
+
 // POST /relay/purchase/claim — получка подписки, купленной НА САЙТЕ. Оплата
 // живёт в браузере: сайт создаёт чекаут с нашим fp (код оплаты на экране Pro)
 // и проводит платёж; приложение знает только свой fp, поэтому предъявляет

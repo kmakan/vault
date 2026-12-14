@@ -249,6 +249,7 @@
         <div v-if="relayStore.state.relayLimitReached" class="ignore-banner relay-limit-banner">
           <Icon name="alert" :size="14" />
           <span>{{ t('relay_limit_banner') }}</span>
+          <button class="ignore-banner-unblock" :disabled="trialBusy" @click="startTrial()">{{ t('relay_trial_cta') }}</button>
           <button class="ignore-banner-unblock" @click="openProOffer()">{{ t('relay_limit_banner_cta') }}</button>
         </div>
 
@@ -1312,6 +1313,8 @@ export default {
       // Раздел настроек, который открыть сразу ('' — обычный дефолт). Нужен
       // кнопке paywall-баннера: она ведёт прямо к тарифам Pro.
       settingsStartSection: '',
+      // Кнопка триала: не даём нажать дважды, пока идёт запрос.
+      trialBusy: false,
       // B3: подсказки команд текущего чата (заполняет loadBotCommandHints).
       botCmdHints: [],
       // B4: чаты-боты { chatKey: pubkeyHex }; заполняется по полю `bot` из
@@ -4558,6 +4561,35 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     openProOffer() {
       this.settingsStartSection = 'privacy';
       this.showSettings = true;
+    },
+
+    // Пробный Pro на 7 дней: кнопка живёт там же, где человек упёрся в лимит.
+    // Сервер решает сам (один триал на устройство), клиент лишь честно
+    // показывает его ответ: trial_used — это отказ, а не сбой сети.
+    async startTrial() {
+      if (this.trialBusy) return;
+      this.trialBusy = true;
+      try {
+        const r = await relay.relayTrialStart(this.email);
+        if (r && !r.error) {
+          relayState.setRelayLimitReached(false);
+          uiStore.toast(this.t('relay_trial_ok'));
+          // Экран Pro должен увидеть новый срок сразу, а не после перезахода:
+          // читаем состояние тем же путём, что и настройки.
+          try {
+            const st = await relay.proState(this.email);
+            const info = await relay.fetchTokenInfo(this.email);
+            relayState.setProState(info ? { ...st, ...info, offline: false } : st);
+          } catch (e) { /* покажем при следующем открытии настроек */ }
+        } else {
+          const why = (r && r.error) || 'network';
+          uiStore.toast(why === 'trial_used'
+            ? this.t('relay_trial_used')
+            : this.t('relay_trial_failed', { why }));
+        }
+      } finally {
+        this.trialBusy = false;
+      }
     },
     // Ignore из меню сообщения: 1:1 — адрес чата, группа — sender_id автора
     // (msgSenderEmail). Тост объясняет, что именно произошло.
