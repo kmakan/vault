@@ -33,6 +33,9 @@ const ALLOW = new Set([
   'startFastPolling',     // состояние живёт в module-level loop, не во Vue
   'stopFastPolling',      // то же
   'showHistoryFirst',     // чистая функция решения («показывать ли первую стр.»)
+  'openApplet',           // возвращает ответ моста (окно открыто), состояние UI не здесь
+  'closeApplet',          // возвращает ответ моста (окно закрыто)
+  'setWindowDecorations', // возвращает применённое значение; выбор хранится в kv (kvSet), не во Vue
 ]);
 
 function bodyFrom(srcText, startIdx) {
