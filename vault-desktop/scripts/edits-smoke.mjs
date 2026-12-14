@@ -222,6 +222,16 @@ check('Регрессия: нет ctx в переведённых', clean);
     await edits.deleteMessage(deps, { id: 'm1', from: 'me', content: 'x' });
     check('deleteMessage: без подтверждения → не удаляем', calls.tomb.length === 0 && calls.mails.length === 0);
 
+    // 3b-2. Заметка для себя: без подтверждения она тоже НЕ удаляется.
+    // Ветка заметок имеет свой confirm, и без этого кейса мутация «удаление без
+    // подтверждения» в ней выживала (смоук видел только путь обычного письма).
+    reset();
+    calls.activeChat = '__notes__';
+    calls.confirm = false;
+    await edits.deleteMessage(deps, { id: 'n0', from: 'me', content: 'заметка' });
+    check('deleteMessage: заметка без подтверждения → не удаляем',
+      !notes.removed, { removed: notes.removed });
+
     // 3c. Заметка для себя удаляется полностью (без писем)
     reset();
     calls.activeChat = '__notes__';

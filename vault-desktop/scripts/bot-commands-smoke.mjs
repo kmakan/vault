@@ -47,6 +47,11 @@ reset();
 const hints = await mod.parseHints('{"commands":[]}', 'ru', 'st');
 ok('parseHints вызывает команду ядра', core.calls[0]?.cmd === 'vault_bot_commands_hints');
 ok('parseHints передаёт язык', core.calls[0]?.args?.lang === 'ru');
+// Не только ru: иначе мутация «язык подменён на русский» выживает, и англоязычный
+// пользователь получает подсказки на чужом языке.
+core.calls.length = 0;
+await mod.parseHints('envelope', 'en', 'st');
+ok('parseHints передаёт НЕ-русский язык как есть', core.calls[0]?.args?.lang === 'en', core.calls[0]);
 ok('parseHints передаёт префикс', core.calls[0]?.args?.prefix === 'st');
 ok('parseHints отдаёт список', Array.isArray(hints) && hints.length === 2);
 ok('битый конверт → null', (await mod.parseHints('broken', 'ru')) === null);
@@ -75,6 +80,11 @@ ok('обычный текст — без палитры', mod.visibleHints('пр
 ok('«/» — показываем всё', mod.visibleHints('/', list).length === 3);
 ok('«/st» — только start и stop', mod.visibleHints('/st', list).map((h) => h.cmd).join(',') === 'start,stop');
 ok('«/start аргумент» — палитра скрыта', mod.visibleHints('/start 42', list).length === 0);
+// Наблюдаемый случай для правила «пробел → без палитры»: подсказка, чьё имя само
+// содержит пробел. Без правила она бы всплыла поверх переписки во время набора.
+const spaced = [{ cmd: 'start 42', desc: 'с аргументом' }];
+ok('команда с пробелом в имени не всплывает во время набора',
+  mod.visibleHints('/start 42', spaced).length === 0, mod.visibleHints('/start 42', spaced));
 ok('регистр не важен', mod.visibleHints('/ST', list).length === 2);
 ok('несовпадение — пусто', mod.visibleHints('/zzz', list).length === 0);
 ok('visibleHints обрезает по MAX_HINTS',

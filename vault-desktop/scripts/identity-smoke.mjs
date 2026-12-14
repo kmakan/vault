@@ -33,6 +33,7 @@ const state = {
   migrateFails: false,
   dropCalls: [],
   dropFails: false,
+  dropBadShape: false,
   variantCalls: [],
   variantFails: false,
   variantAnswer: (a) => [a],
@@ -84,6 +85,7 @@ globalThis.__invoke = async (cmd, args) => {
   if (cmd === 'contacts_drop_own') {
     state.dropCalls.push(args);
     if (state.dropFails) throw new Error('команда недоступна');
+    if (state.dropBadShape) return {}; // нарушение контракта: не список пар
     const mine = new Set([String(args.email).toLowerCase(), ...(args.aliases || []).map(a => String(a).toLowerCase())]);
     const own = (args.ownPublicKey || 'PUBKEY1').toLowerCase();
     return args.contacts.filter(([e, k]) => !mine.has(String(e).toLowerCase())
@@ -135,6 +137,7 @@ function reset() {
   state.migrateFails = false;
   state.dropCalls = [];
   state.dropFails = false;
+  state.dropBadShape = false;
   state.variantCalls = [];
   state.variantFails = false;
   state.variantAnswer = (a) => [a];
@@ -290,6 +293,19 @@ function reset() {
   } catch (e) { threw = e; }
   ok('мост молчит — fail-open: список не потерян, себя отсекаем строкой',
     threw === null && kept.length === 1 && kept[0].email === 'anna@x.ru', { kept, threw: String(threw) });
+}
+
+{
+  // Мост ответил не списком (контракт нарушен). Это НЕ повод отдать список как
+  // есть: собственный адрес отсекается прежним правилом — иначе в контактах
+  // появится сам пользователь. Мутация «fail-open всегда» ловится именно здесь.
+  reset();
+  state.dropBadShape = true;
+  const kept = await I.dropOwnEntries([
+    { email: 'me@bk.ru', public_key: 'K1' }, { email: 'anna@x.ru', public_key: 'K2' },
+  ], 'me@bk.ru');
+  ok('мост вернул не список — себя всё равно отсекаем',
+    kept.length === 1 && kept[0].email === 'anna@x.ru', kept);
 }
 
 // ── peerContactFor: ключ пира по любой форме адреса ──────────────────────
