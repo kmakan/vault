@@ -809,6 +809,8 @@ export default {
     proPeriodLabel(m) {
       if (m === 1) return this.t('pro_period_month');
       if (m === 12) return this.t('pro_period_year');
+      // 0 месяцев — пожизненная покупка: подпись «навсегда», а не «0 мес.».
+      if (m === 0) return this.t('pro_period_lifetime');
       return this.t('pro_period_months', { n: m });
     },
     async proBuy(months) {

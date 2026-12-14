@@ -285,7 +285,11 @@ export async function buyPro(deps) {
   }
   // Период выбирает человек (кнопки месяца/года на экране), клиент его лишь
   // передаёт; цену и допустимость срока считает сервер (касса = /relay/plans).
-  const months = Number(deps.months) > 0 ? deps.months : PRO_DEFAULT_MONTHS;
+  // 0 — законный срок: пожизненная покупка (Founder). Подменять его на месяц
+  // нельзя: человек увидел «навсегда» и заплатил бы за 30 дней. Запасное
+  // значение — только когда срок не передан вовсе.
+  const asked = Number(deps.months);
+  const months = Number.isFinite(asked) && asked >= 0 ? asked : PRO_DEFAULT_MONTHS;
   // Надстройку выбирает человек тумблером; сервер сам решает, что она стоит
   // и когда включать (после подтверждённой оплаты).
   const addon = deps.botProfile ? PRO_ADDON_BOT : '';

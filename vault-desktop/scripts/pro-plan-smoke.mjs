@@ -211,6 +211,18 @@ console.log('4. buyPro');
   await P.buyPro(deps({ checkout_id: 'co_m' }, { token: 'v2', plan: 'pro', paid_until: NOW + 30 * DAY }));
   check('дефолт периода: месяц (calls[0].months === 1)', calls[0][2] === 1, calls);
 
+  // Пожизненная покупка: срок 0 обязан дойти до кассы как 0. Если клиент
+  // подменит его «месяцем по умолчанию», человек заплатит за 30 дней, а
+  // увидит «навсегда» — это дороже любой ошибки в цене.
+  calls.length = 0; toasts.length = 0;
+  await P.buyPro({
+    ...deps({ checkout_id: 'co_life' }, { token: 'v2', plan: 'pro', paid_until: NOW + 365 * DAY }),
+    months: 0,
+    checkout: async (plan, m) => { calls.push(['checkout', plan, m]); return { checkout_id: 'co_life' }; },
+    verify: async () => ({ token: 'v2', plan: 'pro', paid_until: NOW + 365 * DAY }),
+  });
+  check('пожизненный срок доходит до кассы как 0', calls[0][2] === 0, calls);
+
   // ADR-011: тумблер «бот-профиль» доходит до кассы отдельным полем addon,
   // а без тумблера поле пустое — иначе человек платил бы за надстройку молча.
   calls.length = 0; toasts.length = 0;

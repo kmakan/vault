@@ -2972,7 +2972,9 @@ fn grant_paid_checkout(
     // Подписка — ПЕРСИСТ (persist.rs): купленный Pro не должен
     // теряться при рестарте релея. Токен — v2 (в нём план и срок).
     let sub = app.next_subscription_id();
-    let paid_until = now() + (checkout.months as u64) * 30 * 86400;
+    // Срок считает ядро (payments::paid_until_from): пожизненная покупка
+    // (months == 0) даёт «не истекает», обычная — месяцы по 30 суток.
+    let paid_until = vault_relay::payments::paid_until_from(now(), checkout.months);
     // Токен выпускаем ДО сохранения подписки: он в ней и останется — иначе
     // повторная выдача (приложение забирает покупку на каждом старте) дала бы
     // новый адрес очереди, и сообщения на прежний адрес потерялись бы.
@@ -3555,7 +3557,7 @@ async fn relay_purchase_checkout(
     let Some(plan) = paid_plan(&req.plan) else {
         return err(StatusCode::UNPROCESSABLE_ENTITY, "bad plan/months");
     };
-    if !vault_relay::payments::PURCHASABLE_MONTHS.contains(&req.months) {
+    if !vault_relay::payments::is_purchasable_months(req.months) {
         return err(StatusCode::UNPROCESSABLE_ENTITY, "bad plan/months");
     }
     let Some(fp) = norm_fp(Some(&req.fp)) else {
@@ -5687,10 +5689,11 @@ mod tests {
     #[tokio::test]
     async fn purchase_checkout_rejects_bad_plan_or_months() {
         let app = pay_app_state(keys(), Some(Arc::new(vault_relay::payments::TestProvider::new())));
+        // 0 месяцев — НЕ ошибка: это пожизненная покупка (Founder), её проверяем
+        // отдельным тестом на 200. Здесь — только сроки, которых нет в витрине.
         for (plan, months) in [
             ("free", 1u32),
             ("trial", 1),
-            ("pro", 0),
             ("pro", 2),
             ("pro", 4),
             ("pro", 5),
@@ -5718,7 +5721,12 @@ mod tests {
     #[tokio::test]
     async fn purchase_checkout_accepts_every_catalog_period() {
         let app = pay_app_state(keys(), Some(Arc::new(vault_relay::payments::TestProvider::new())));
-        for months in vault_relay::payments::PURCHASABLE_MONTHS {
+        // Пожизненный срок (0) — такой же покупаемый, как и месячные: он есть
+        // в витрине, значит маршрут обязан его принимать.
+        for months in vault_relay::payments::PURCHASABLE_MONTHS
+            .into_iter()
+            .chain(std::iter::once(vault_relay::payments::LIFETIME_MONTHS))
+        {
             let fp = format!("fp-buy-{months}");
             let resp = relay_purchase_checkout(
                 State(app.clone()),
@@ -6438,7 +6446,8 @@ mod tests {
             Some(crypto_stub()),
         );
         let b = json_of(relay_plans(State(app)).await).await;
-        assert_eq!(b["plans"].as_array().expect("₽-витрина").len(), 5);
+        // 5 сроков + пожизненное предложение (Founder)
+        assert_eq!(b["plans"].as_array().expect("₽-витрина").len(), 6);
         assert_eq!(b["crypto"]["enabled"], serde_json::json!(true));
         assert_eq!(b["crypto"]["currency"], "USD");
         let cp = b["crypto"]["plans"].as_array().expect("крипто-витрина");

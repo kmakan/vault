@@ -451,6 +451,15 @@ impl YkProvider {
     }
 
     pub fn amount_kopecks(plan: Plan, months: u32) -> u64 {
+        // Пожизненный Pro («Founder»): разовая покупка, срок не истекает.
+        // Business пожизненно не продаём, но и бесплатно не отдаём — считаем
+        // по годовому тарифу (завысить безопаснее, чем продать дешевле).
+        if months == LIFETIME_MONTHS {
+            return match plan {
+                Plan::Pro => LIFETIME_PRO_KOPECKS,
+                _ => Self::amount_kopecks(plan, 12),
+            };
+        }
         let rub_month: u64 = match plan {
             Plan::Pro => 149,
             Plan::Business => 499,
@@ -473,11 +482,40 @@ impl YkProvider {
 /// разъезжаются (иначе можно показать срок, за который нельзя заплатить).
 pub const PURCHASABLE_MONTHS: [u32; 5] = [1, 3, 6, 9, 12];
 
+/// Пожизненный Pro («Founder»): покупается один раз, срок не истекает.
+/// Отдельное значение `months`, а не отдельный `Plan`: токен, лимиты и права
+/// у пожизненного Pro те же, что у обычного, меняется только срок.
+pub const LIFETIME_MONTHS: u32 = 0;
+
+/// Цена пожизненного Pro, копейки (1 990 ₽).
+pub const LIFETIME_PRO_KOPECKS: u64 = 199_000;
+
+/// До какого unix-времени действует пожизненная покупка: 2100-01-01T00:00:00Z.
+/// Влезает в u32 токена (4 102 444 800 < 4 294 967 295) и переживает любой
+/// разумный срок службы сервиса, оставаясь честным «не истекает» для проверок.
+pub const LIFETIME_UNTIL: u64 = 4_102_444_800;
+
+/// Можно ли купить такой срок: витрина и касса проверяют ОДНО правило, иначе
+/// покажем срок, за который нельзя заплатить, или примем срок, которого нет.
+pub fn is_purchasable_months(months: u32) -> bool {
+    months == LIFETIME_MONTHS || PURCHASABLE_MONTHS.contains(&months)
+}
+
+/// До какого unix-времени действует оплата. ОДНО правило для verify и claim:
+/// иначе веб-канал и приложение получили бы разные сроки за одну и ту же оплату.
+pub fn paid_until_from(now_ts: u64, months: u32) -> u64 {
+    if months == LIFETIME_MONTHS {
+        LIFETIME_UNTIL
+    } else {
+        now_ts + u64::from(months) * 30 * 86_400
+    }
+}
+
 /// Витрина тарифов Pro для клиента. Цена — ровно `amount_kopecks`, поэтому
 /// показанное в приложении и списанное ЮKassa — одно и то же число (ADR-005:
 /// цену считает Rust, JS лишь рисует ответ сервера, своей цены у клиента нет).
 pub fn pro_catalog() -> Vec<serde_json::Value> {
-    PURCHASABLE_MONTHS
+    let mut out: Vec<serde_json::Value> = PURCHASABLE_MONTHS
         .iter()
         .map(|&months| {
             let kopecks = YkProvider::amount_kopecks(Plan::Pro, months);
@@ -489,7 +527,18 @@ pub fn pro_catalog() -> Vec<serde_json::Value> {
                 "currency": "RUB",
             })
         })
-        .collect()
+        .collect();
+    // Пожизненный Pro — отдельной строкой в конце витрины: разовая покупка,
+    // поэтому его нельзя выразить «месяцами» наравне с остальными.
+    out.push(serde_json::json!({
+        "plan": "pro",
+        "months": LIFETIME_MONTHS,
+        "lifetime": true,
+        "kopecks": LIFETIME_PRO_KOPECKS,
+        "amount": format!("{:.2}", LIFETIME_PRO_KOPECKS as f64 / 100.0),
+        "currency": "RUB",
+    }));
+    out
 }
 
 impl PaymentProvider for YkProvider {
@@ -1254,8 +1303,8 @@ mod tests {
         // не исполнит, либо срок, который вообще нельзя купить.
         assert_eq!(PURCHASABLE_MONTHS, [1, 3, 6, 9, 12]);
         let cat = pro_catalog();
-        assert_eq!(cat.len(), 5, "витрина обязана предлагать ровно покупаемые сроки");
-        for row in &cat {
+        assert_eq!(cat.len(), 6, "пять сроков + пожизненное предложение");
+        for row in cat.iter().filter(|r| r["months"].as_u64() != Some(0)) {
             let months = row["months"].as_u64().unwrap() as u32;
             assert!(
                 PURCHASABLE_MONTHS.contains(&months),
@@ -1276,6 +1325,51 @@ mod tests {
         assert_eq!(cat[2]["amount"], "894.00");
         assert_eq!(cat[3]["amount"], "1341.00");
         assert_eq!(cat[4]["amount"], "1490.00");
+
+        // Пожизненное предложение — последним, разовое, по цене из константы.
+        let founder = cat
+            .iter()
+            .find(|r| r["lifetime"] == true)
+            .expect("пожизненное предложение есть в витрине");
+        assert_eq!(founder["months"].as_u64(), Some(0));
+        assert_eq!(founder["kopecks"].as_u64(), Some(LIFETIME_PRO_KOPECKS));
+        assert_eq!(founder["amount"], "1990.00");
+        assert_eq!(
+            YkProvider::amount_kopecks(Plan::Pro, LIFETIME_MONTHS),
+            LIFETIME_PRO_KOPECKS,
+            "цена пожизненного = цена в витрине"
+        );
+    }
+
+    #[test]
+    fn founder_lifetime_is_not_free_for_other_plans() {
+        // Пожизненный Business не продаём, но и даром не отдаём: цена не ниже года.
+        assert_eq!(
+            YkProvider::amount_kopecks(Plan::Business, LIFETIME_MONTHS),
+            YkProvider::amount_kopecks(Plan::Business, 12)
+        );
+        assert!(YkProvider::amount_kopecks(Plan::Business, LIFETIME_MONTHS) > 0);
+    }
+
+    #[test]
+    fn lifetime_term_does_not_expire_monthly_term_is_months() {
+        let now = 1_800_000_000u64;
+        assert_eq!(paid_until_from(now, LIFETIME_MONTHS), LIFETIME_UNTIL);
+        assert!(LIFETIME_UNTIL > now, "пожизненный срок в будущем");
+        assert!(LIFETIME_UNTIL <= u32::MAX as u64, "влезает в срок токена");
+        assert_eq!(paid_until_from(now, 1), now + 30 * 86_400);
+        assert_eq!(paid_until_from(now, 12), now + 12 * 30 * 86_400);
+    }
+
+    #[test]
+    fn purchasable_gate_accepts_lifetime_and_listed_months_only() {
+        assert!(is_purchasable_months(LIFETIME_MONTHS));
+        for m in PURCHASABLE_MONTHS {
+            assert!(is_purchasable_months(m), "срок {m} из списка обязан проходить");
+        }
+        for bad in [2u32, 7, 13, 24, 999] {
+            assert!(!is_purchasable_months(bad), "срок {bad} не продаётся");
+        }
     }
 
     fn checkout_with_ref(ref_: &str) -> Checkout {

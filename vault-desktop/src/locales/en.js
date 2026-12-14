@@ -717,6 +717,7 @@ export default {
   pro_period_month: '1 month',
   pro_period_year: '1 year',
   pro_period_months: '{n} months',
+  pro_period_lifetime: 'lifetime',
   pro_bot_profile: 'Bot profile: +500 actions a day (+99 ₽/month)',
   bots_catalog_title: 'Bot catalog',
   bots_catalog_close: 'Close',

@@ -711,6 +711,7 @@ export default {
   pro_period_month: '1 个月',
   pro_period_year: '1 年',
   pro_period_months: '{n} 个月',
+  pro_period_lifetime: '永久',
   pro_bot_profile: '机器人配置：每天 +500 次操作（+99 ₽/月）',
   bots_catalog_title: '机器人目录',
   bots_catalog_close: '关闭',

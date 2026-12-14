@@ -719,6 +719,7 @@ export default {
   pro_period_month: 'Месяц',
   pro_period_year: 'Год',
   pro_period_months: '{n} мес.',
+  pro_period_lifetime: 'навсегда',
   pro_bot_profile: 'Бот-профиль: +500 действий в сутки (+99 ₽/мес)',
   bots_catalog_title: 'Каталог ботов',
   bots_catalog_close: 'Закрыть',
