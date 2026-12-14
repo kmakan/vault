@@ -30,7 +30,7 @@ export default {
       pattern: '            tally_daily(&mut map, &format!("t:{}", t.hash), day, limit, now())',
       replacement: '            tally_daily(&mut map, &format!("turn:{}", t.hash), day, limit, now())' },
     { name: 'порог выдач перестаёт зависеть от тарифа (купленный лимит на звонки не влияет)',
-      pattern: '    let limit = daily_limit_for_token(&t, app.free_daily_limit);',
+      pattern: '    let limit = daily_limit_for_token_with_bot(t, app.free_daily_limit, active);',
       replacement: '    let limit = Some(1_000_000);' },
     { name: 'выключатель бесплатного лимита гасит выдачи (на стенде звонки молча умирают)',
       pattern: '    if let Some(limit) = limit.filter(|l| *l > 0) {',

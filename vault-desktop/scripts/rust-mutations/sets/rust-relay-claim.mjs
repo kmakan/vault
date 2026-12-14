@@ -62,7 +62,7 @@ export default {
       pattern: '    app.save_subscription(sub, checkout.plan, &checkout.fp, paid_until, &token);',
       replacement: '    let _ = paid_until;' },
     { name: 'срок подписки не зависит от купленных месяцев (год = ноль дней)',
-      pattern: '    let paid_until = now() + (checkout.months as u64) * 30 * 86400;',
+      pattern: '    let paid_until = vault_relay::payments::paid_until_from(now(), checkout.months);',
       replacement: '    let paid_until = now();' },
     { name: 'выдача не помечает чекаут выданным (повтор claim выдаёт токен заново)',
       pattern: '    app.mark_redeemed(&checkout.id);\n    // Незавершённая запись больше не нужна',

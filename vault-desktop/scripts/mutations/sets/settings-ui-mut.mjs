@@ -14,8 +14,8 @@ export default {
     },
     {
       name: 'заголовок не применяется к окну (переключатель «не работает»)',
-      pattern: "  await deps.invoke('set_window_decorations', { enabled });",
-      replacement: '  void 0;',
+      pattern: "  await deps.invoke('set_window_decorations', { enabled });\n  await deps.kvSet(WINDOW_DECORATIONS_KEY, enabled ? '1' : '0');",
+      replacement: "  void 0;\n  await deps.kvSet(WINDOW_DECORATIONS_KEY, enabled ? '1' : '0');",
     },
     {
       name: 'сохранённый выбор игнорируется (всегда умолчание среды)',

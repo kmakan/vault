@@ -60,7 +60,7 @@ export default {
     },
     {
       name: 'срок подписки берётся из константы, а не из покупки (месяц = срок по умолчанию)',
-      pattern: '        months: p.months,\n        created_at: p.created_at,',
+      pattern: '        months: p.months,\n        addon: p.addon.clone(),\n        created_at: p.created_at,',
       replacement: '        months: 1,\n        created_at: p.created_at,',
     },
     {
@@ -137,8 +137,8 @@ export default {
     },
     {
       name: 'выдача не сохраняет токен подписки (повторная получка даст другой адрес очереди)',
-      pattern: '                    revoked: false,\n                    token: token.to_string(),',
-      replacement: '                    revoked: false,\n                    token: String::new(),',
+      pattern: '                    bot_profile_until: 0,\n                    token: token.to_string(),',
+      replacement: '                    bot_profile_until: 0,\n                    token: String::new(),',
     },
     {
       name: 'запоминается платёж без id у провайдера (ожидание, которое не о чем спрашивать)',

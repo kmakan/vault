@@ -25,7 +25,7 @@ export default {
     {
       name: 'неизвестное право принимается за chat.send',
       pattern: `            other => Err(format!(
-                "неизвестное право «{other}»: платформа понимает {}",
+                "applet.invalid_permissions|неизвестное право «{other}»: платформа понимает {}",
                 KNOWN_PERMISSIONS.join(", ")
             )),`,
       replacement: '            _ => Ok(Permission::ChatSend),',

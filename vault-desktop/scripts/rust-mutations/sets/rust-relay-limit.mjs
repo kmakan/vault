@@ -55,11 +55,11 @@ export default {
     { name: 'издатели считаются по адресату, а не по отправителю (один забивает очередь всем)',
       pattern: `            return (
                 format!("t:{}", t.hash),
-                daily_limit_for_token(&t, app.free_daily_limit),
+                daily_limit_for_token_with_bot(&t, app.free_daily_limit, bot),
             );`,
       replacement: `            return (
                 format!("to:{}", req.to),
-                daily_limit_for_token(&t, app.free_daily_limit),
+                daily_limit_for_token_with_bot(&t, app.free_daily_limit, bot),
             );` },
     { name: 'анонимный pub без токена не учитывается в лимите',
       pattern: '    (format!("ip:{}", addr.ip()), anon_quota)',
