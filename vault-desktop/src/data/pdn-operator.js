@@ -8,7 +8,7 @@
 export const PDN_OPERATOR = {
   name: 'Козлов Максим Анатольевич',
   inn: '774338097699',
-  email: 'vault-msg@ya.ru',
+  email: 'support@vault-msg.tech',
   registry: '168588/77',
   registeredAt: '10.11.2026',
   notice: '100494543',

@@ -70,9 +70,9 @@ ok('сведения о ПДн — https', /^https:\/\//.test(P.PDN_LINKS.person
 ok('условия — https', /^https:\/\//.test(P.PDN_LINKS.terms));
 ok('адреса документов РАЗНЫЕ (не копия одного)',
   new Set([P.PDN_LINKS.policy, P.PDN_LINKS.personalData, P.PDN_LINKS.terms]).size === 3);
-ok('почта поддержки — vault-msg@ya.ru, а не несуществующий домен',
-  P.PDN_SUPPORT_EMAIL === 'vault-msg@ya.ru');
-ok('mailto собран из адреса', P.PDN_SUPPORT_MAILTO === 'mailto:vault-msg@ya.ru');
+ok('почта поддержки — на домене проекта, а не личный ящик',
+  P.PDN_SUPPORT_EMAIL.endsWith('@vault-msg.tech'));
+ok('mailto собран из адреса', P.PDN_SUPPORT_MAILTO === 'mailto:' + P.PDN_SUPPORT_EMAIL);
 
 // ── Реквизиты оператора: данные, а не перевод ─────────────────────────
 const fields = P.operatorFields(t);
@@ -112,7 +112,7 @@ ok('условия ведут на свою страницу', links.some((l) =>
 // ── Контакт поддержки (§3.5: жалобы и модерация) ──────────────────────
 const sup = P.supportLink(t);
 ok('поддержка: mailto, а не сайт', sup.url === P.PDN_SUPPORT_MAILTO);
-ok('поддержка: адрес показан явно', sup.email === 'vault-msg@ya.ru');
+ok('поддержка: адрес показан явно', sup.email === P.PDN_SUPPORT_EMAIL);
 ok('поддержка: подпись переведена', sup.label === 'Поддержка и жалобы');
 
 // ── Согласие: чтение ──────────────────────────────────────────────────

@@ -71,8 +71,12 @@ ok('неизвестный ключ виден как ключ', lines[0].starts
 
 // ── mailto (запасной путь) ─────────────────────────────────────────────
 const url = R.buildReportMailto('Жалоба на контент', lines);
+// Адрес обязан быть на домене проекта: с 14.12.2026 у него есть MX и рабочая
+// исходящая почта, личный ящик оператора больше не нужен.
+ok('адрес оператора — на домене проекта',
+  R.OPERATOR_EMAIL.endsWith('@vault-msg.tech'));
 ok('адрес оператора один и тот же в коде и в ссылке',
-  R.OPERATOR_EMAIL === 'vault-msg@ya.ru' && url.startsWith('mailto:' + R.OPERATOR_EMAIL + '?'));
+  url.startsWith('mailto:' + R.OPERATOR_EMAIL + '?'));
 ok('тема в subject', url.includes('subject=' + encodeURIComponent('Жалоба на контент')));
 ok('текст в body, переносы строк закодированы',
   url.includes('body=' + encodeURIComponent(lines.join('\n'))));

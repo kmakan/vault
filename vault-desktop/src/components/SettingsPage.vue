@@ -479,8 +479,8 @@
         <h2>{{ t('settings_help') }}</h2>
         <div class="help-links">
           <a href="https://vault-msg.ru" target="_blank"><Icon name="book" :size="15" /> {{ t('settings_docs') }}</a>
-          <!-- RuStore §3.5: контакт службы поддержки/модерации — операторский
-               ящик (vault-msg@ya.ru), а не личный адрес разработчика. -->
+          <!-- RuStore §3.5: контакт службы поддержки/модерации — ящик оператора
+               на домене проекта (support@vault-msg.tech), а не личный адрес. -->
           <a :href="pdnSupport.url"><Icon name="bug" :size="15" /> {{ t('settings_report_bug') }}</a>
           <div class="update-check">
             <button
@@ -1532,7 +1532,7 @@ export default {
 .settings-link-arrow { color: var(--accent-primary, #58a6ff); }
 
 /* Строка поддержки в блоке «Данные и ПДн»: подпись и адрес стоят рядом, и
-   без зазора они слипаются в «Написать в поддержкуvault-msg@ya.ru». */
+   без зазора они слипаются в «Написать в поддержкуsupport@vault-msg.tech». */
 .pdn-block .settings-link-row { gap: 8px; }
 
 /* «Данные и ПДн» (§5.2/§3.5): карточка с документами, реквизитами оператора и

@@ -40,7 +40,7 @@ export { PDN_OPERATOR } from '../data/pdn-operator.js';
 import { PDN_OPERATOR } from '../data/pdn-operator.js';
 
 // Служба поддержки и модерации (§3.5 требует контактов в приложении).
-export const PDN_SUPPORT_EMAIL = 'vault-msg@ya.ru';
+export const PDN_SUPPORT_EMAIL = 'support@vault-msg.tech';
 export const PDN_SUPPORT_MAILTO = 'mailto:' + PDN_SUPPORT_EMAIL;
 
 // Ключ сохранённого согласия в localStorage. Версия в ключе: смена формулировки
