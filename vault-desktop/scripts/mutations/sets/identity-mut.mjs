@@ -32,8 +32,8 @@ export default {
     // `dropOwnEntries` забрал их у `contacts-load-mut`, иначе они висели бы
     // «паттерн не найден» на файле, где кода уже нет.
     { name: "решение ядра выбрасывается даже при корректном ответе (fail-open всегда)",
-      pattern: "    if (!Array.isArray(kept)) throw new Error('contacts_drop_own: не список');",
-      replacement: "    if (true) throw new Error('contacts_drop_own: не список');" },
+      pattern: "    if (!Array.isArray(kept)) throw fail('contacts.drop_own_bad_shape');",
+      replacement: "    if (!Array.isArray(kept)) return list;" },
     { name: "ответ ядра о «своих» не применяется к списку (свой аккаунт остаётся в контактах)",
       pattern: "    return list.filter(e => keep.has(String(e.email || '').toLowerCase()));",
       replacement: "    return list;" },

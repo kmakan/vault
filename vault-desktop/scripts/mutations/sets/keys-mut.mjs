@@ -65,7 +65,7 @@ export default {
       pattern: "    if (!/^[0-9a-f]{64}$/i.test(publicKeyHex)) {",
       replacement: "    if (false) {" },
     { name: "email не спрашивается для голого ключа",
-      pattern: "      email = await deps.prompt('Email контакта?');",
+      pattern: "      email = await deps.prompt(uiStore.tr('keys_contact_email_prompt'));",
       replacement: "      email = email || '';" },
     { name: "взаимный инвайт не уходит (контакт не появится у собеседника)",
       pattern: "        await api.sendContactInvite(normalized, deps.publicKey());",

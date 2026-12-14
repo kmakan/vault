@@ -53,7 +53,7 @@ export default {
       pattern: "      groupKey = await decryptGroupKey(inv.group_key_enc, inv.sender_public_key);",
       replacement: "      groupKey = inv.group_key_enc;" },
     { name: "ключ группы не обязателен (принимаем без секрета — в группу писать нельзя)",
-      pattern: "    if (!groupKey) throw new Error('В приглашении нет ключа группы');",
+      pattern: "    if (!groupKey) throw fail('invite.no_group_key');",
       replacement: "    // ключ не обязателен" },
     { name: "готовность криптографии не проверяется (шифрованный инвайт принимается вслепую)",
       pattern: "    if (!groupKey && inv.group_key_enc && inv.sender_public_key && isCryptoReady()) {",

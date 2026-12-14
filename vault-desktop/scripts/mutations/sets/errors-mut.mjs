@@ -19,8 +19,8 @@ export default {
     },
     {
       name: 'данные подстановки не передаются (остаётся «{kb}»)',
-      pattern: 'const text = t(key, (e && e.params) || undefined);',
-      replacement: 'const text = t(key);',
+      pattern: '    const text = t(key, params);',
+      replacement: '    const text = t(key);',
     },
     {
       name: 'любая строка считается кодом (текст Rust ломается)',

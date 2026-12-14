@@ -43,7 +43,7 @@ export default {
     },
     {
       name: 'без ключа группы состояние уходит открытым текстом',
-      pattern: "    if (!groupKey) throw new Error('нет ключа группы');",
+      pattern: "    if (!groupKey) throw fail('applet.no_group_key');",
       replacement: '    if (false) throw new Error();',
     },
     {
@@ -93,7 +93,7 @@ export default {
     },
     {
       name: 'размер файла каталога не проверяется',
-      pattern: "  if (text.length > 256 * 1024) throw new Error('файл каталога больше 256 КБ');",
+      pattern: "  if (text.length > 256 * 1024) throw fail('applet.catalog_too_big');",
       replacement: '  void 0;',
     },
     {
