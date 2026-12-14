@@ -3567,12 +3567,15 @@ fn grant_trial(app: &Arc<AppState>, fp: &str) -> Result<serde_json::Value, (Stat
     if fp.len() < 8 {
         return Err((StatusCode::UNPROCESSABLE_ENTITY, "fp".to_string()));
     }
-    // Уже платит — триал не нужен: иначе человек получит скидку поверх оплаты.
-    if app.granted_subscription_for_fp(fp).is_some() {
-        return Err((StatusCode::CONFLICT, "already_pro".to_string()));
-    }
+    // Порядок важен для текста на экране: кто уже брал триал, должен услышать
+    // «пробный уже использован», а не «у вас уже есть Pro» — второе неправда
+    // через неделю, когда триал истёк.
     if app.trial_used(fp) {
         return Err((StatusCode::CONFLICT, "trial_used".to_string()));
+    }
+    // Уже платит — триал не нужен: иначе человек получит подарок поверх оплаты.
+    if app.granted_subscription_for_fp(fp).is_some() {
+        return Err((StatusCode::CONFLICT, "already_pro".to_string()));
     }
     let sub = app.next_subscription_id();
     let paid_until = now() + TRIAL_DAYS * 86_400;
