@@ -262,4 +262,28 @@ mod tests {
         let _ = revoke_at(&base, "vault.absent");
         assert!(!path_in(&base).exists() || load_at(&base).unwrap().is_empty());
     }
+
+    #[test]
+    fn grant_persists_to_disk() {
+        let base = temp_base("grant");
+        let dir = applets::applet_dir(&base, "vault.polls", "1.0.0");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("manifest.json"),
+            r#"{"id":"vault.polls","name":"Голосовалка","version":"1.0.0","entry":"index.html","permissions":["chat.send"]}"#,
+        )
+        .unwrap();
+
+        let st = grant_at(&base, "vault.polls", &[CHAT_SEND.to_string()]).unwrap();
+        assert!(
+            st.granted.contains(&CHAT_SEND.to_string()),
+            "право должно быть в статусе: {:?}",
+            st.granted
+        );
+        // Выдача обязана пережить перезапуск: она лежит в файле, а не в памяти.
+        assert!(
+            load_at(&base).unwrap().has("vault.polls", Permission::ChatSend),
+            "выдача не сохранилась на диск"
+        );
+    }
 }
