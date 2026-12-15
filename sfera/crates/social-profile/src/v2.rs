@@ -392,6 +392,41 @@ pub fn sign_profile_v2(seed_hex: &str, profile: &ProfileV2) -> Result<SignedProf
     Ok(SignedProfileV2 { profile: profile.clone(), sig })
 }
 
+/// Собрать и подписать минимальный широкий профиль из ключа автора (имя,
+/// остальные поля — пустые/по умолчанию). Дальше вызывающий дополняет поля и
+/// подписывает `sign_profile_v2`. Нужна для провода `social-app`: там нет
+/// доступа к конструктору `Author`, кроме как через public_key_hex.
+pub fn compose_v2(
+    seed_hex: &str,
+    ts: u64,
+    display_name: impl Into<String>,
+) -> Result<SignedProfileV2, ProfileV2Error> {
+    let pub_key = signing::public_key_hex(seed_hex).map_err(ProfileV2Error::BadAuthor)?;
+    let author = Author::from_public_key_hex(&pub_key).map_err(ProfileV2Error::BadAuthor)?;
+    let profile = ProfileV2 {
+        v: FORMAT_VERSION_V2,
+        kind: PROFILE_KIND.to_string(),
+        author,
+        ts,
+        display_name: display_name.into(),
+        bio: String::new(),
+        avatar: None,
+        links: vec![],
+        username: None,
+        status: None,
+        cover: None,
+        location: None,
+        birth_date: None,
+        occupation: None,
+        interests: vec![],
+        pronouns: None,
+        languages: vec![],
+        visibility: Visibility::Contacts,
+        storage: Storage::Device,
+    };
+    sign_profile_v2(seed_hex, &profile)
+}
+
 /// Проверка подписи и формы v2. Подпись v1 здесь не пройдёт: домен другой.
 pub fn verify_profile_v2(signed: &SignedProfileV2) -> bool {
     signed.profile.validate().is_ok()
@@ -612,6 +647,17 @@ mod tests {
 
         let v9 = json2.replace("\"v\":2", "\"v\":9");
         assert!(matches!(parse_any_signed(&v9), Err(ProfileV2Error::InvalidVersion(9))));
+    }
+
+    #[test]
+    fn compose_v2_builds_minimal_signed_profile() {
+        let (seed, _) = author_and_seed();
+        let s = compose_v2(&seed, 77, "Анна").unwrap();
+        assert!(verify_profile_v2(&s));
+        assert_eq!(s.profile.v, 2);
+        assert_eq!(s.profile.display_name, "Анна");
+        assert!(!s.profile.is_public());
+        assert!(s.profile.content_is_device_only());
     }
 
     #[test]
