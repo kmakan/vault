@@ -375,19 +375,35 @@ impl SferaState {
         envelope: &social_delivery::SealedEnvelope,
     ) -> Result<OutcomeDto, CommandError> {
         let encryption = self.encryption()?;
-        let (outcome, profile_id, manifest) = self.call(|app| {
-            let received = app.receive_profile_envelope(
+        let (dto, manifest_info) = self.call(|app| {
+            match app.receive_any_envelope(
                 envelope,
                 encryption.x25519_private_hex(),
                 encryption.pq_seed_hex(),
-            )?;
-            Ok((received.outcome, received.profile_id, received.avatar_manifest))
+            )? {
+                social_app::ReceivedEnvelope::Profile(r) => {
+                    Ok((OutcomeDto::from(r.outcome), Some((r.profile_id, r.avatar_manifest))))
+                }
+                social_app::ReceivedEnvelope::Presence { accepted } => Ok((
+                    OutcomeDto {
+                        v: API_VERSION,
+                        outcome: if accepted { "updated" } else { "stale" }.into(),
+                        kind: Some("presence".into()),
+                        event: None,
+                    },
+                    None,
+                )),
+            }
         })?;
-        if let Some(manifest) = manifest {
-            self.received_avatars.lock().map_err(|_| CommandError::backend("received avatars lock"))?
-                .insert(profile_id, manifest);
+        if let Some((profile_id, manifest)) = manifest_info {
+            if let Some(manifest) = manifest {
+                self.received_avatars
+                    .lock()
+                    .map_err(|_| CommandError::backend("received avatars lock"))?
+                    .insert(profile_id, manifest);
+            }
         }
-        self.mutate(|_| Ok(outcome.into()))
+        Ok(dto)
     }
 
     /// Контакты нового проверенного bundle: меняем сразу, не требуя перезапуска.
@@ -1013,6 +1029,16 @@ fn social_presence(
             .and_then(|p| serde_json::to_value(p).ok());
         Ok(serde_json::json!({ "online": online, "presence": presence }))
     })
+}
+
+#[tauri::command]
+fn social_publish_presence_contacts(
+    state: tauri::State<'_, SferaState>,
+    ts: u64,
+    ttl_ms: u64,
+    now: u64,
+) -> Result<usize, CommandError> {
+    state.mutate(|app| Ok(app.publish_presence_to_contacts(ts, ttl_ms, now)?.1))
 }
 
 #[tauri::command]
@@ -4571,6 +4597,7 @@ pub fn handles(command: &str) -> bool {
             | "social_publish_presence"
             | "social_receive_presence"
             | "social_presence"
+            | "social_publish_presence_contacts"
             | "social_receive_profile"
             | "social_profile"
             | "social_access"
@@ -4650,6 +4677,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_publish_presence,
         social_receive_presence,
         social_presence,
+        social_publish_presence_contacts,
         social_receive_profile,
         social_profile,
         social_access,

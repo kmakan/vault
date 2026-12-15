@@ -104,6 +104,7 @@ export const COMMANDS = Object.freeze({
   publishPresence: 'social_publish_presence',
   receivePresence: 'social_receive_presence',
   presence: 'social_presence',
+  publishPresenceContacts: 'social_publish_presence_contacts',
   receiveProfile: 'social_receive_profile',
   receiveInbox: 'social_receive_inbox',
   openReceivedAvatar: 'social_open_received_avatar',
@@ -549,6 +550,10 @@ export function createBridge(invoke) {
     },
     presence(fp, nowMs) {
       return invoke(COMMANDS.presence, { fp, nowMs });
+    },
+    // Разослать heartbeat контактам (та же упаковка конверта, что у профиля).
+    publishPresenceContacts(ts, ttlMs, now) {
+      return invoke(COMMANDS.publishPresenceContacts, { ts, ttlMs, now });
     },
 
     // Входной E2E-конверт и ключи разбирает только Rust.

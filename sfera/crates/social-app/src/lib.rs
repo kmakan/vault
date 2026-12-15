@@ -19,6 +19,7 @@ use social_post::PostError;
 use social_profile::{ProfileBook, ProfileError};
 mod profile_publish;
 mod profile_receive;
+pub use profile_receive::ReceivedEnvelope;
 mod presence_publish;
 mod discussion;
 mod post_delivery;
@@ -866,6 +867,21 @@ impl SferaApp {
     /// Принять чужой профиль; «новее побеждает» решает `social-profile`.
     pub fn receive_profile(&mut self, signed: SignedProfile) -> Result<ProfileUpsertOutcome, AppError> {
         Ok(self.profiles.upsert(signed)?)
+    }
+
+    /// Принять любой адресный конверт: профиль или presence.
+    pub fn receive_any_envelope(
+        &mut self,
+        envelope: &social_delivery::SealedEnvelope,
+        recipient_x25519_private_hex: &str,
+        recipient_pq_seed_hex: &str,
+    ) -> Result<ReceivedEnvelope, AppError> {
+        profile_receive::receive_any_envelope(
+            self,
+            envelope,
+            recipient_x25519_private_hex,
+            recipient_pq_seed_hex,
+        )
     }
 
     /// Принять адресный конверт своими приватными ключами Sfera.

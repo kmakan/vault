@@ -934,7 +934,15 @@ export function createAppState({
       if (state.apiVersion == null || !state.identity?.fp) return null;
       try {
         // presence живёт в миллисекундах Unix (clock() — секунды).
-        return await bridge.publishPresence(Date.now(), ttlMs);
+        const now = Date.now();
+        const signed = await bridge.publishPresence(now, ttlMs);
+        // Плюс рассылка контактам: у кого есть ключи — получат heartbeat.
+        try {
+          await bridge.publishPresenceContacts(now, ttlMs, Math.floor(now / 1000));
+        } catch {
+          // Рассылка необязательна: локальный статус уже подписан.
+        }
+        return signed;
       } catch {
         return null;
       }
