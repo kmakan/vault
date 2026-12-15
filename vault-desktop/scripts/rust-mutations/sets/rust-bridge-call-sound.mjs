@@ -56,6 +56,6 @@ export default {
       replacement: '        "missed" => SND_END,' },
     { name: 'неизвестное имя получило ассет вместо отказа (молчание стало бы успехом)',
       pattern: '        _ => return None,\n    })',
-      replacement: '        _ => Some(SND_INCOMING),\n    })' },
+      replacement: '        _ => SND_INCOMING,\n    })' },
   ],
 };

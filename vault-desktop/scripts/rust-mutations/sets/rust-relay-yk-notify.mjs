@@ -61,7 +61,7 @@ export default {
     {
       name: 'срок подписки берётся из константы, а не из покупки (месяц = срок по умолчанию)',
       pattern: '        months: p.months,\n        addon: p.addon.clone(),\n        created_at: p.created_at,',
-      replacement: '        months: 1,\n        created_at: p.created_at,',
+      replacement: '        months: 1,\n        addon: p.addon.clone(),\n        created_at: p.created_at,',
     },
     {
       name: 'отменённый платёж остаётся в ожидании (вечный опрос мёртвого платежа)',
