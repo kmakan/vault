@@ -996,6 +996,15 @@ fn social_profile(state: tauri::State<'_, SferaState>, fp: String) -> Result<Opt
                         object.insert("profile_id".into(), serde_json::Value::String(id));
                     }
                 }
+                // Широкий профиль v2, если он есть в книге v2: отдельный ключ,
+                // форма v1-ответа не меняется (старые читатели его игнорируют).
+                if let Some(v2) = app.profile_v2_of(&fp) {
+                    if let Ok(v2v) = serde_json::to_value(v2) {
+                        if let Some(object) = value.as_object_mut() {
+                            object.insert("profile_v2".into(), v2v);
+                        }
+                    }
+                }
                 Ok(Some(value))
             }
         }
