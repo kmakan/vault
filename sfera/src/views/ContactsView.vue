@@ -60,6 +60,13 @@ async function receiveInbox() {
 }
 
 function profileOf(fp) { return props.state.contactProfiles?.[fp]?.profile ?? null; }
+
+// Бейдж «Открытый»: visibility из широкого профиля v2 (ProfileV2),
+// пришедшего рядом с v1 в ответе social_profile. Форма v1 не менялась.
+function isPublicAccount(fp) {
+  const v2 = props.state.contactProfiles?.[fp]?.profile_v2?.profile;
+  return !!v2 && v2.visibility === 'public';
+}
 function avatarOf(fp) { return props.state.contactAvatars?.[fp] ?? ''; }
 
 // Значения ролей и права приходят из Rust; UI только подставляет подписи.
@@ -305,6 +312,7 @@ async function acceptInvite() {
           <strong v-if="profileOf(contact.fp)">{{ profileOf(contact.fp).display_name }}</strong>
           <span class="fp">{{ contact.fp }}</span>
           <span class="muted">{{ stateLabel(contact.state) }}</span>
+          <span v-if="isPublicAccount(contact.fp)" class="chip">{{ api.t('account_public_badge') }}</span>
         </div>
       </div>
       <div class="role-row">
