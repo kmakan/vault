@@ -202,6 +202,11 @@ export default {
 
   profile_name: 'Name',
   profile_bio: 'Bio',
+  account_content_unavailable: "This account's content is currently unavailable: the owner's device is offline",
+  account_public_badge: 'Public',
+  account_online: 'Online',
+  account_offline: 'Offline',
+  account_offline_copy: 'Offline copy (may be outdated)',
   profile_username: 'Nickname (@username)',
   profile_status: 'Status',
   profile_location: 'City',

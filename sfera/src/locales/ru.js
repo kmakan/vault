@@ -203,6 +203,11 @@ export default {
 
   profile_name: 'Имя',
   profile_bio: 'О себе',
+  account_content_unavailable: 'Контент аккаунта в данный момент недоступен: устройство владельца не в сети',
+  account_public_badge: 'Открытый',
+  account_online: 'В сети',
+  account_offline: 'Не в сети',
+  account_offline_copy: 'Офлайн-копия (могла устареть)',
   profile_username: 'Ник (@username)',
   profile_status: 'Статус',
   profile_location: 'Город',

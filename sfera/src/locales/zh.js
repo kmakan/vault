@@ -202,6 +202,11 @@ export default {
 
   profile_name: '名称',
   profile_bio: '简介',
+  account_content_unavailable: '该账号的内容目前不可用：所有者的设备离线',
+  account_public_badge: '公开',
+  account_online: '在线',
+  account_offline: '离线',
+  account_offline_copy: '离线副本（可能已过期）',
   profile_username: '昵称 (@username)',
   profile_status: '状态',
   profile_location: '城市',
