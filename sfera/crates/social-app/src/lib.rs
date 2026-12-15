@@ -19,6 +19,7 @@ use social_post::PostError;
 use social_profile::{ProfileBook, ProfileError};
 mod profile_publish;
 mod profile_receive;
+mod presence_publish;
 mod discussion;
 mod post_delivery;
 mod delivery_report;
@@ -905,6 +906,19 @@ impl SferaApp {
         let fp = signed.presence.author.fp.as_str().to_string();
         self.presences.insert(fp, signed.clone());
         Ok(signed)
+    }
+
+    /// Разослать свой presence контактам с ключами (та же упаковка конверта,
+    /// что у профиля). Возвращает подписанный presence и число ушедших.
+    pub fn publish_presence_to_contacts(
+        &mut self,
+        ts: u64,
+        ttl_ms: u64,
+        now: u64,
+    ) -> Result<(social_model::presence::SignedPresence, usize), AppError> {
+        let sender = self.encryption.clone();
+        let peers = self.peers.clone();
+        presence_publish::publish_presence(self, ts, ttl_ms, now, &peers, sender.as_ref())
     }
 
     /// Принять чужой presence: подпись проверяется; прежний более новый не
