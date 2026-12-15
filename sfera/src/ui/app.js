@@ -895,7 +895,7 @@ export function createAppState({
     },
 
     // Имя, био и ссылки приходят из формы; подпись и валидация — в Rust.
-    async saveProfile({ displayName, bio = '', links = [] }) {
+    async saveProfile({ displayName, bio = '', links = [], extra = {} }) {
       if (!displayName || !displayName.trim()) throw new Error('display name required');
       if (state.apiVersion == null) throw new Error('bridge not initialized');
       const now = clock();
@@ -908,6 +908,9 @@ export function createAppState({
         avatar: state.avatarDraft ?? null,
         links,
         now,
+        // Широкий профиль v2 (все поля необязательные): Rust собирает v2,
+        // если заполнено хоть одно; иначе идёт прежний путь v1.
+        ...extra,
       });
       if (state.identity?.fp) {
         state.myProfile = await bridge.profile(state.identity.fp);

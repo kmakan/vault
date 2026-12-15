@@ -27,6 +27,15 @@ const businessVerified = ref(false);
 const name = ref('');
 const bio = ref('');
 const links = ref([]);
+// Широкий профиль v2: заполняет человек, ничего не обязательно.
+const username = ref('');
+const statusText = ref('');
+const location = ref('');
+const occupation = ref('');
+const interestsText = ref('');
+const languagesText = ref('');
+const visibility = ref('contacts');
+const storage = ref('device');
 const profileBusy = ref(false);
 const profileStatus = ref('');
 const avatarInput = ref(null);
@@ -74,6 +83,15 @@ watch(
     name.value = profile.display_name ?? '';
     bio.value = profile.bio ?? '';
     links.value = (profile.links ?? []).map((l) => ({ label: l.label, url: l.url }));
+    const v2 = p?.profile_v2?.profile;
+    username.value = v2?.username ?? '';
+    statusText.value = v2?.status ?? '';
+    location.value = v2?.location ?? '';
+    occupation.value = v2?.occupation ?? '';
+    interestsText.value = (v2?.interests ?? []).join(', ');
+    languagesText.value = (v2?.languages ?? []).join(', ');
+    visibility.value = v2?.visibility ?? 'contacts';
+    storage.value = v2?.storage ?? 'device';
   },
   { immediate: true },
 );
@@ -96,7 +114,18 @@ async function saveProfile() {
     const clean = links.value
       .map((l) => ({ label: l.label.trim(), url: l.url.trim() }))
       .filter((l) => l.label || l.url);
-    await props.api.saveProfile({ displayName: name.value, bio: bio.value, links: clean });
+    // Пустые новые поля не отправляем: если все пусты — Rust идёт путём v1.
+    const split = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
+    const extra = {};
+    if (username.value.trim()) extra.username = username.value.trim();
+    if (statusText.value.trim()) extra.status = statusText.value.trim();
+    if (location.value.trim()) extra.location = location.value.trim();
+    if (occupation.value.trim()) extra.occupation = occupation.value.trim();
+    if (split(interestsText.value).length) extra.interests = split(interestsText.value);
+    if (split(languagesText.value).length) extra.languages = split(languagesText.value);
+    if (visibility.value !== 'contacts') extra.visibility = visibility.value;
+    if (storage.value !== 'device') extra.storage = storage.value;
+    await props.api.saveProfile({ displayName: name.value, bio: bio.value, links: clean, extra });
     profileStatus.value = props.api.t('profile_saved');
   } catch (e) {
     profileStatus.value = props.api.t('profile_save_fail') + ': ' + (e?.message ?? e);
@@ -230,6 +259,45 @@ async function exportStorefront() {
       <label class="field">
         <span class="muted">{{ api.t('profile_bio') }}</span>
         <textarea v-model="bio" class="text-input" rows="3" maxlength="500"></textarea>
+      </label>
+      <label class="field">
+        <span class="muted">{{ api.t('profile_username') }}</span>
+        <input v-model="username" class="text-input" maxlength="30" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span class="muted">{{ api.t('profile_status') }}</span>
+        <input v-model="statusText" class="text-input" maxlength="70" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span class="muted">{{ api.t('profile_location') }}</span>
+        <input v-model="location" class="text-input" maxlength="64" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span class="muted">{{ api.t('profile_occupation') }}</span>
+        <input v-model="occupation" class="text-input" maxlength="120" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span class="muted">{{ api.t('profile_interests') }}</span>
+        <input v-model="interestsText" class="text-input" maxlength="340" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span class="muted">{{ api.t('profile_languages') }}</span>
+        <input v-model="languagesText" class="text-input" maxlength="80" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span class="muted">{{ api.t('profile_visibility') }}</span>
+        <select v-model="visibility" class="text-input">
+          <option value="contacts">{{ api.t('profile_visibility_contacts') }}</option>
+          <option value="public">{{ api.t('profile_visibility_public') }}</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="muted">{{ api.t('profile_storage') }}</span>
+        <select v-model="storage" class="text-input">
+          <option value="device">{{ api.t('profile_storage_device') }}</option>
+          <option value="cloud">{{ api.t('profile_storage_cloud') }}</option>
+          <option value="mixed">{{ api.t('profile_storage_mixed') }}</option>
+        </select>
       </label>
       <div class="links">
         <div v-for="(l, i) in links" :key="i" class="link-row">
