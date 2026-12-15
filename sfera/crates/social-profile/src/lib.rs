@@ -17,6 +17,7 @@ use std::fmt;
 use social_model::{post as signing, Author, Fingerprint, FORMAT_VERSION};
 
 pub mod v2;
+pub mod v2_book;
 pub use v2::*;
 use storage_api::BlobId;
 
