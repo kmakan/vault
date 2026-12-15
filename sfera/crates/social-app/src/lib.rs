@@ -145,6 +145,8 @@ pub struct SferaApp {
     identity: Identity,
     feed: Feed,
     profiles: ProfileBook,
+    /// Широкие профили v2 — отдельная книга; книга v1 не меняется.
+    profiles_v2: social_profile::v2_book::ProfileBookV2,
     discussion: social_discussion::DiscussionBook,
     contacts: ContactBook,
     outbox: Outbox,
@@ -200,6 +202,7 @@ impl SferaApp {
             identity,
             feed: Feed::new(),
             profiles: ProfileBook::new(),
+            profiles_v2: social_profile::v2_book::ProfileBookV2::new(),
             discussion: social_discussion::DiscussionBook::new(),
             contacts: ContactBook::new(),
             outbox: Outbox::new(retry, quota),
@@ -328,6 +331,10 @@ impl SferaApp {
 
     pub fn profiles(&self) -> &ProfileBook {
         &self.profiles
+    }
+
+    pub fn profiles_v2(&self) -> &social_profile::v2_book::ProfileBookV2 {
+        &self.profiles_v2
     }
 
     pub fn discussion(&self) -> &social_discussion::DiscussionBook {
@@ -872,6 +879,29 @@ impl SferaApp {
     /// Профиль по отпечатку (для показа контактам).
     pub fn profile_of(&self, fp: &Fingerprint) -> Option<&SignedProfile> {
         self.profiles.get(fp)
+    }
+
+    /// Широкий профиль v2 по отпечатку (если он есть в книге v2).
+    pub fn profile_v2_of(&self, fp: &Fingerprint) -> Option<&social_profile::v2::SignedProfileV2> {
+        self.profiles_v2.get(fp)
+    }
+
+    /// Опубликовать минимальный широкий профиль v2: подпись в домене v2 и
+    /// запись в книгу v2. Книга v1 и рассылка контактам не затрагиваются —
+    /// dual-publish делает вызывающий слой (см. план P2a).
+    pub fn set_my_profile_v2(
+        &mut self,
+        ts: u64,
+        display_name: impl Into<String>,
+    ) -> Result<social_profile::v2_book::UpsertOutcomeV2, AppError> {
+        let seed = self.identity().signing_seed();
+        let signed = social_profile::v2::compose_v2(seed, ts, display_name)
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        let out = self
+            .profiles_v2
+            .upsert(signed)
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        Ok(out)
     }
 
     /// Решение о доступе: состояние отношения из `social-contacts`, вердикт
