@@ -101,6 +101,9 @@ export const COMMANDS = Object.freeze({
   discussion: 'social_discussion',
   profile: 'social_profile',
   setMyProfile: 'social_set_my_profile',
+  publishPresence: 'social_publish_presence',
+  receivePresence: 'social_receive_presence',
+  presence: 'social_presence',
   receiveProfile: 'social_receive_profile',
   receiveInbox: 'social_receive_inbox',
   openReceivedAvatar: 'social_open_received_avatar',
@@ -535,6 +538,17 @@ export function createBridge(invoke) {
     // Форму профиля собирает UI, подпись и «новее побеждает» — в Rust.
     setMyProfile(req) {
       return invoke(COMMANDS.setMyProfile, { req });
+    },
+
+    // Presence: подписанный heartbeat владельца и статус узла (TTL считает Rust).
+    publishPresence(ts, ttlMs) {
+      return invoke(COMMANDS.publishPresence, { ts, ttlMs });
+    },
+    receivePresence(json) {
+      return invoke(COMMANDS.receivePresence, { json });
+    },
+    presence(fp, nowMs) {
+      return invoke(COMMANDS.presence, { fp, nowMs });
     },
 
     // Входной E2E-конверт и ключи разбирает только Rust.

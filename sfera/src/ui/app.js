@@ -17,6 +17,9 @@ export function createAppState({
 } = {}) {
   if (!bridge) throw new Error('bridge required');
 
+  // Таймер presence-сердцебиения (мс-время, см. social-presence).
+  let heartbeatTimer = null;
+
   const shell = createShell();
   // Реактивный объект создаётся здесь: все методы замыкаются на него же.
   // Если обернуть state снаружи в main.js, появится Proxy рядом с обычным
@@ -318,6 +321,12 @@ export function createAppState({
       if (state.identity?.fp) {
         await load('myProfile', () => bridge.profile(state.identity.fp));
         state.avatarDraft = state.myProfile?.profile?.avatar ?? null;
+        // Heartbeat presence: сразу и каждые 60 с (TTL 180 с — три пропуска = офлайн).
+        this.publishPresence();
+        if (typeof setInterval === 'function' && !heartbeatTimer) {
+          heartbeatTimer = setInterval(() => { this.publishPresence(); }, 60000);
+          if (heartbeatTimer.unref) heartbeatTimer.unref();
+        }
       }
       await Promise.all((state.audiences ?? []).map((a) => fetchAudienceMembers(a.id)));
       await Promise.all((state.contacts ?? []).map((c) => loadContactProfile(c.fp)));
@@ -917,6 +926,28 @@ export function createAppState({
         state.avatarDraft = state.myProfile?.profile?.avatar ?? null;
       }
       return result;
+    },
+
+    // Presence: подписать «я в сети» (Rust: домен sfera-presence:v1, TTL
+    // ограничен). Ошибки не роняют UI — heartbeat фоновый.
+    async publishPresence(ttlMs = 180000) {
+      if (state.apiVersion == null || !state.identity?.fp) return null;
+      try {
+        // presence живёт в миллисекундах Unix (clock() — секунды).
+        return await bridge.publishPresence(Date.now(), ttlMs);
+      } catch {
+        return null;
+      }
+    },
+
+    async receivePresence(json) {
+      if (state.apiVersion == null) return false;
+      return bridge.receivePresence(String(json));
+    },
+
+    async presenceOf(fp, nowMs) {
+      if (state.apiVersion == null || !fp) return { online: false, presence: null };
+      return bridge.presence(fp, nowMs ?? Date.now());
     },
 
     // Заявка приходит готовой (QR/файл): ts и nonce уже в ней. UI не
