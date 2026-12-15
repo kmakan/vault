@@ -147,6 +147,8 @@ pub struct SferaApp {
     profiles: ProfileBook,
     /// Широкие профили v2 — отдельная книга; книга v1 не меняется.
     profiles_v2: social_profile::v2_book::ProfileBookV2,
+    /// Последние подписанные presence (heartbeat) авторов по fp.
+    presences: BTreeMap<String, social_model::presence::SignedPresence>,
     discussion: social_discussion::DiscussionBook,
     contacts: ContactBook,
     outbox: Outbox,
@@ -203,6 +205,7 @@ impl SferaApp {
             feed: Feed::new(),
             profiles: ProfileBook::new(),
             profiles_v2: social_profile::v2_book::ProfileBookV2::new(),
+            presences: BTreeMap::new(),
             discussion: social_discussion::DiscussionBook::new(),
             contacts: ContactBook::new(),
             outbox: Outbox::new(retry, quota),
@@ -879,6 +882,59 @@ impl SferaApp {
     /// Профиль по отпечатку (для показа контактам).
     pub fn profile_of(&self, fp: &Fingerprint) -> Option<&SignedProfile> {
         self.profiles.get(fp)
+    }
+
+    /// Подписать и запомнить собственный presence («я в сети»). storage берётся
+    /// из своего профиля v2 (по умолчанию device).
+    pub fn publish_my_presence(
+        &mut self,
+        ts: u64,
+        ttl_ms: u64,
+    ) -> Result<social_model::presence::SignedPresence, AppError> {
+        let seed = self.identity().signing_seed();
+        let storage = self
+            .profile_v2_of(self.identity().fingerprint())
+            .map(|p| match p.profile.storage {
+                social_profile::v2::Storage::Device => "device",
+                social_profile::v2::Storage::Cloud => "cloud",
+                social_profile::v2::Storage::Mixed => "mixed",
+            })
+            .unwrap_or("device");
+        let signed = social_model::presence::compose_presence(seed, ts, ttl_ms, storage)
+            .map_err(AppError::Canonical)?;
+        let fp = signed.presence.author.fp.as_str().to_string();
+        self.presences.insert(fp, signed.clone());
+        Ok(signed)
+    }
+
+    /// Принять чужой presence: подпись проверяется; прежний более новый не
+    /// перетирается профилем со старым ts.
+    pub fn receive_presence(
+        &mut self,
+        signed: social_model::presence::SignedPresence,
+    ) -> Result<bool, AppError> {
+        if !social_model::presence::verify_presence(&signed) {
+            return Err(AppError::Canonical("presence signature invalid".into()));
+        }
+        let fp = signed.presence.author.fp.as_str().to_string();
+        match self.presences.get(&fp) {
+            Some(old) if signed.presence.ts <= old.presence.ts => Ok(false),
+            _ => {
+                self.presences.insert(fp, signed);
+                Ok(true)
+            }
+        }
+    }
+
+    pub fn presence_of(&self, fp: &Fingerprint) -> Option<&social_model::presence::SignedPresence> {
+        self.presences.get(fp.as_str())
+    }
+
+    /// В сети ли узел в момент now_ms по последнему принятому presence.
+    pub fn is_peer_online(&self, fp: &Fingerprint, now_ms: u64) -> bool {
+        self.presence_of(fp)
+            .map(|s| social_model::presence::is_online(s, now_ms))
+            .unwrap_or(false)
     }
 
     /// Широкий профиль v2 по отпечатку (если он есть в книге v2).
