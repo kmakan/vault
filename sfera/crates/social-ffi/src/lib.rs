@@ -549,6 +549,28 @@ pub struct SetProfileRequest {
     #[serde(default)]
     pub links: Vec<ProfileLink>,
     pub now: u64,
+    // Поля широкого профиля v2 (все необязательные: старый фронт их не шлёт,
+    // и запрос идёт по прежнему пути v1). Заполнено хоть одно → публикуем v2.
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub location: Option<String>,
+    #[serde(default)]
+    pub birth_date: Option<String>,
+    #[serde(default)]
+    pub occupation: Option<String>,
+    #[serde(default)]
+    pub interests: Vec<String>,
+    #[serde(default)]
+    pub pronouns: Option<String>,
+    #[serde(default)]
+    pub languages: Vec<String>,
+    #[serde(default)]
+    pub visibility: Option<String>,
+    #[serde(default)]
+    pub storage: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
