@@ -49,6 +49,8 @@ const EXEMPT = new Map([
   ['vault-client/src/vault/mod.rs', 'список модулей фичи и реэкспорты — без логики'],
   ['vault-desktop/src/main.js', 'точка входа фронтенда — сборка приложения'],
   ['vault-desktop/src/fonts.js', 'каталог шрифтов — данные, а не логика'],
+  ['vault-desktop/src/data/pdn-operator.js', 'юридические реквизиты оператора ПДн — данные (ИНН, реестровый номер), а не логика; не переводятся намеренно'],
+  ['vault-desktop/src/locales/index.js', 'реестр локалей: собирает каталог src/locales и нормализует код языка — данных и тонкой обвязки, решений предметной области нет; полноту держит гейт locale-parity и смоук языков'],
   ['vault-client/src/api/email.rs', 'IMAP/SMTP-клиент: проверяется e2e-сценарием tests/email_e2e.rs (нужен живой сервер)'],
   ['vault-client/src/api/client.rs', 'тонкий HTTP-обвязка (23 строки) — решений нет'],
   ['vault-client/src/listen.rs', 'IMAP-listener: нужен живой сервер, проверяется e2e'],

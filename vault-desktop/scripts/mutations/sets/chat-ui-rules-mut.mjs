@@ -22,5 +22,8 @@ export default {
     { name: "выбор эмодзи не закрывается (окно висит поверх чата)",
       pattern: "  deps.setShowEmojiPicker(false);",
       replacement: "  void 0;" },
+    { name: "эмодзи встаёт в начало поля вместо конца (порядок текста ломается)",
+      pattern: "  deps.setNewMessage(deps.newMessage() + emoji);",
+      replacement: "  deps.setNewMessage(emoji + deps.newMessage());" },
   ],
 };

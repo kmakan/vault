@@ -348,4 +348,16 @@ mod tests {
             assert!(add(&"c".repeat(64), "x", ROLE_AUTHOR, 1).is_err());
         });
     }
+
+    #[test]
+    fn unreadable_file_is_error_not_empty() {
+        with_tmp("unreadable", || {
+            let path = std::env::var("VAULT_APPLET_TRUST_FILE").unwrap();
+            // Каталог вместо файла: чтение падает не с NotFound, и это ОШИБКА,
+            // а не «доверия нет» — иначе сбой ФС выглядит как пустой список.
+            std::fs::create_dir_all(&path).unwrap();
+            assert!(list().is_err(), "нечитаемый файл доверия должен сообщать об ошибке");
+            assert!(known_keys().is_empty());
+        });
+    }
 }

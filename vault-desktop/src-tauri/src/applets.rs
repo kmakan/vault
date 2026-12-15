@@ -554,6 +554,31 @@ mod tests {
         assert!(read_package(&zip2).is_err());
     }
 
+    #[test]
+    fn id_without_domain_is_rejected() {
+        // Без точки id выглядит как имя, а не обратный домен: такие id
+        // склеиваются с именами окон/протоколов, поэтому отказ отдельный.
+        let zip = make_zip(&[
+            ("manifest.json", &manifest("vaultpolls", "1.0.0")),
+            ("index.html", "x"),
+        ]);
+        let err = read_package(&zip).unwrap_err();
+        assert!(err.contains("обратный домен"), "ожидали отказ по домену, получили: {err}");
+    }
+
+    #[test]
+    fn absolute_path_with_allowed_ext_is_rejected_as_absolute() {
+        // Расширение .js разрешено, поэтому единственная защита от записи вне
+        // каталога — отказ по абсолютному пути, а не отказ по расширению.
+        let zip = make_zip(&[
+            ("manifest.json", &manifest("vault.polls", "1.0.0")),
+            ("index.html", "x"),
+            ("/etc/x.js", "alert(1)"),
+        ]);
+        let err = read_package(&zip).unwrap_err();
+        assert!(err.contains("абсолютный путь"), "ожидали отказ по пути, получили: {err}");
+    }
+
     /// Апплеты из репозитория должны собираться и устанавливаться без правок:
     /// это защита от расхождения спеки и примеров.
     #[test]
