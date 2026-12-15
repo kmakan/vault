@@ -932,10 +932,51 @@ fn social_set_my_profile(state: tauri::State<'_, SferaState>, req: SetProfileReq
             None
         }
     };
+    let has_v2 = req.username.is_some()
+        || req.status.is_some()
+        || req.location.is_some()
+        || req.birth_date.is_some()
+        || req.occupation.is_some()
+        || !req.interests.is_empty()
+        || req.pronouns.is_some()
+        || !req.languages.is_empty()
+        || req.visibility.is_some()
+        || req.storage.is_some();
     state.mutate(|app| {
-        Ok(app.set_my_profile(
-            req.ts, req.display_name, req.bio, req.avatar, req.links, req.now, manifest,
-        )?.into())
+        // v1-публикация и рассылка контактам идут всегда (dual-publish):
+        // старые клиенты видят профиль как раньше.
+        let publication = app.set_my_profile(
+            req.ts,
+            req.display_name.clone(),
+            req.bio.clone(),
+            req.avatar.clone(),
+            req.links.clone(),
+            req.now,
+            manifest,
+        )?;
+        if has_v2 {
+            let fields = social_profile::v2::ProfileV2Fields {
+                username: req.username.clone(),
+                status: req.status.clone(),
+                location: req.location.clone(),
+                birth_date: req.birth_date.clone(),
+                occupation: req.occupation.clone(),
+                interests: req.interests.clone(),
+                pronouns: req.pronouns.clone(),
+                languages: req.languages.clone(),
+                visibility: req.visibility.clone(),
+                storage: req.storage.clone(),
+            };
+            app.set_my_profile_v2(
+                req.ts,
+                req.display_name.clone(),
+                req.bio.clone(),
+                req.avatar.clone(),
+                req.links.clone(),
+                fields,
+            )?;
+        }
+        Ok(publication.into())
     })
 }
 

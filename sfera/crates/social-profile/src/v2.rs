@@ -228,6 +228,22 @@ impl From<crate::ProfileError> for ProfileV2Error {
     }
 }
 
+/// Поля широкого профиля, приходящие из UI/bridge (все необязательные).
+/// Отдельная структура, чтобы сигнатуры не обрастали позиционными аргументами.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProfileV2Fields {
+    pub username: Option<String>,
+    pub status: Option<String>,
+    pub location: Option<String>,
+    pub birth_date: Option<String>,
+    pub occupation: Option<String>,
+    pub interests: Vec<String>,
+    pub pronouns: Option<String>,
+    pub languages: Vec<String>,
+    pub visibility: Option<String>,
+    pub storage: Option<String>,
+}
+
 /// Подписанный широкий профиль.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SignedProfileV2 {

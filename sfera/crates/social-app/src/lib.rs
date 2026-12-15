@@ -889,13 +889,47 @@ impl SferaApp {
     /// Опубликовать минимальный широкий профиль v2: подпись в домене v2 и
     /// запись в книгу v2. Книга v1 и рассылка контактам не затрагиваются —
     /// dual-publish делает вызывающий слой (см. план P2a).
+    #[allow(clippy::too_many_arguments)]
     pub fn set_my_profile_v2(
         &mut self,
         ts: u64,
         display_name: impl Into<String>,
+        bio: impl Into<String>,
+        avatar: Option<AvatarRef>,
+        links: Vec<ProfileLink>,
+        v2: social_profile::v2::ProfileV2Fields,
     ) -> Result<social_profile::v2_book::UpsertOutcomeV2, AppError> {
         let seed = self.identity().signing_seed();
-        let signed = social_profile::v2::compose_v2(seed, ts, display_name)
+        let mut signed = social_profile::v2::compose_v2(seed, ts, display_name)
+            .map_err(|e| AppError::Canonical(e.to_string()))?;
+        signed.profile.bio = bio.into();
+        signed.profile.avatar = avatar;
+        signed.profile.links = links;
+        signed.profile.username = v2.username;
+        signed.profile.status = v2.status;
+        signed.profile.location = v2.location;
+        signed.profile.birth_date = v2.birth_date;
+        signed.profile.occupation = v2.occupation;
+        signed.profile.interests = v2.interests;
+        signed.profile.pronouns = v2.pronouns;
+        signed.profile.languages = v2.languages;
+        if let Some(v) = v2.visibility.as_deref() {
+            signed.profile.visibility = match v {
+                "contacts" => social_profile::v2::Visibility::Contacts,
+                "public" => social_profile::v2::Visibility::Public,
+                other => return Err(AppError::Canonical(format!("unknown visibility: {other}"))),
+            };
+        }
+        if let Some(s) = v2.storage.as_deref() {
+            signed.profile.storage = match s {
+                "device" => social_profile::v2::Storage::Device,
+                "cloud" => social_profile::v2::Storage::Cloud,
+                "mixed" => social_profile::v2::Storage::Mixed,
+                other => return Err(AppError::Canonical(format!("unknown storage: {other}"))),
+            };
+        }
+        // Пересобираем подпись: поля дополнили профиль после compose_v2.
+        let signed = social_profile::v2::sign_profile_v2(seed, &signed.profile)
             .map_err(|e| AppError::Canonical(e.to_string()))?;
         let out = self
             .profiles_v2
