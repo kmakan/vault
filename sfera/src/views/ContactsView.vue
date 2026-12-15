@@ -1,8 +1,35 @@
 <script setup>
 // Контакты: состав и состояние приходят из `social-contacts`.
-import { ref, computed } from 'vue';
+import { ref, computed, reactive, onMounted } from 'vue';
 
 const props = defineProps({ state: Object, api: Object });
+
+// Presence по отпечатку: { online, presence } из Rust (TTL считает Rust).
+const presence = reactive({});
+async function refreshPresence(fp) {
+  try {
+    presence[fp] = await props.api.presenceOf(fp, Date.now());
+  } catch {
+    presence[fp] = { online: false, presence: null };
+  }
+}
+function presenceLabel(fp) {
+  const p = presence[fp];
+  if (!p) return '';
+  return p.online ? props.api.t('account_online') : props.api.t('account_offline');
+}
+// Контент живёт только на устройстве (device|mixed) и узел офлайн →
+// показываем сообщение вместо пустой стены (account_content_unavailable).
+function isOfflineDevice(fp) {
+  const p = presence[fp];
+  if (!p || p.online) return false;
+  const st = props.state.contactProfiles?.[fp]?.profile_v2?.profile?.storage;
+  if (!st) return false;
+  return st === 'device' || st === 'mixed';
+}
+onMounted(() => {
+  for (const c of props.state.contacts ?? []) refreshPresence(c.fp);
+});
 const inviteText = ref('');
 const inviteStatus = ref('');
 const inviteOut = ref(null);
@@ -313,6 +340,8 @@ async function acceptInvite() {
           <span class="fp">{{ contact.fp }}</span>
           <span class="muted">{{ stateLabel(contact.state) }}</span>
           <span v-if="isPublicAccount(contact.fp)" class="chip">{{ api.t('account_public_badge') }}</span>
+          <span v-if="presenceLabel(contact.fp)" class="muted">{{ presenceLabel(contact.fp) }}</span>
+          <span v-if="isOfflineDevice(contact.fp)" class="muted">{{ api.t('account_content_unavailable') }}</span>
         </div>
       </div>
       <div class="role-row">
