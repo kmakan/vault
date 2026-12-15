@@ -981,6 +981,41 @@ fn social_set_my_profile(state: tauri::State<'_, SferaState>, req: SetProfileReq
 }
 
 #[tauri::command]
+fn social_publish_presence(
+    state: tauri::State<'_, SferaState>,
+    ts: u64,
+    ttl_ms: u64,
+) -> Result<serde_json::Value, CommandError> {
+    state.mutate(|app| {
+        let s = app.publish_my_presence(ts, ttl_ms)?;
+        serde_json::to_value(s).map_err(CommandError::input)
+    })
+}
+
+#[tauri::command]
+fn social_receive_presence(state: tauri::State<'_, SferaState>, json: String) -> Result<bool, CommandError> {
+    let signed: social_model::presence::SignedPresence =
+        serde_json::from_str(&json).map_err(CommandError::input)?;
+    state.mutate(|app| Ok(app.receive_presence(signed)?))
+}
+
+#[tauri::command]
+fn social_presence(
+    state: tauri::State<'_, SferaState>,
+    fp: String,
+    now_ms: u64,
+) -> Result<serde_json::Value, CommandError> {
+    state.call(|app| {
+        let fp = social_app::Fingerprint::from_str(&fp);
+        let online = app.is_peer_online(&fp, now_ms);
+        let presence = app
+            .presence_of(&fp)
+            .and_then(|p| serde_json::to_value(p).ok());
+        Ok(serde_json::json!({ "online": online, "presence": presence }))
+    })
+}
+
+#[tauri::command]
 fn social_profile(state: tauri::State<'_, SferaState>, fp: String) -> Result<Option<serde_json::Value>, CommandError> {
     state.call(|app| {
         let fp = social_app::Fingerprint::from_str(&fp);
@@ -4533,6 +4568,9 @@ pub fn handles(command: &str) -> bool {
             | "social_audiences"
             | "social_mark_read"
             | "social_set_my_profile"
+            | "social_publish_presence"
+            | "social_receive_presence"
+            | "social_presence"
             | "social_receive_profile"
             | "social_profile"
             | "social_access"
@@ -4609,6 +4647,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_audiences,
         social_mark_read,
         social_set_my_profile,
+        social_publish_presence,
+        social_receive_presence,
+        social_presence,
         social_receive_profile,
         social_profile,
         social_access,
