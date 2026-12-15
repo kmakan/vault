@@ -15,6 +15,9 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use social_model::{post as signing, Author, Fingerprint, FORMAT_VERSION};
+
+pub mod v2;
+pub use v2::*;
 use storage_api::BlobId;
 
 /// Тип конверта профиля.
