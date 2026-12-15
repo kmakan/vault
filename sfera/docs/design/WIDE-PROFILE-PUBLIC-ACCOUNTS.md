@@ -190,8 +190,16 @@ presence_v1 { fp, ts, ttl_ms, storage, sig }
 2. **P1:** `social-profile`: `ProfileV2` + `validate` + канонизация + подпись,
    обратная совместимость с v1, тесты/мутационные наборы (по правилу
    плотности — новый модуль обязан иметь мутации).
-3. **P2:** UI «Редактировать профиль»: поля §2 (кроме contacts), обложка,
-   интересы, языки; локали ru/en/zh; смоук ProfileView.
+3. **P2 (разбит на два шага):**
+   - **P2a — провод профиля v2 через Rust**: `social-ffi` (`set_my_profile`
+     принимает необязательные поля v2) → `social-app::set_my_profile`: если
+     хоть одно поле v2 непусто — собираем `ProfileV2` и подписываем в домене
+     `sfera-profile:v2`; если все пусты — путь v1 без изменений (старые
+     подписи и книги не трогаем). `profile()` отдаёт `profile.v` + поля;
+     тесты обоих путей.
+   - **P2b — UI**: `ProfileView.vue` — поля §2 (кроме contacts), обложка,
+     интересы, языки; локали ru/en/zh; смоук ProfileView; `app.js::saveProfile`
+     передаёт новые поля; `ChannelsView.saveProfile` не затронут.
 4. **P3:** `visibility` + `AccountKind=Organization` bootstrap (бизнес-аккаунт
    = public + BusinessCardV1), бейдж «Открытый», публичная страница
    `AccountView` (через `social-public`), доступ без контакта.
