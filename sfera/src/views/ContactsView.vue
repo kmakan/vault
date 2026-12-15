@@ -1,6 +1,6 @@
 <script setup>
 // Контакты: состав и состояние приходят из `social-contacts`.
-import { ref, computed, reactive, onMounted } from 'vue';
+import { ref, computed, reactive, onMounted, onUnmounted, watch } from 'vue';
 
 const props = defineProps({ state: Object, api: Object });
 
@@ -27,9 +27,19 @@ function isOfflineDevice(fp) {
   if (!st) return false;
   return st === 'device' || st === 'mixed';
 }
-onMounted(() => {
+function refreshAllPresence() {
   for (const c of props.state.contacts ?? []) refreshPresence(c.fp);
+}
+let presenceTimer = null;
+onMounted(() => {
+  refreshAllPresence();
+  // Статус «в сети» протухает по TTL (180 с) — обновляем раз в минуту.
+  presenceTimer = setInterval(refreshAllPresence, 60000);
+  if (presenceTimer?.unref) presenceTimer.unref();
 });
+onUnmounted(() => { if (presenceTimer) clearInterval(presenceTimer); });
+// Состав контактов изменился — сразу спросить статусы новых.
+watch(() => (props.state.contacts ?? []).length, refreshAllPresence);
 const inviteText = ref('');
 const inviteStatus = ref('');
 const inviteOut = ref(null);
