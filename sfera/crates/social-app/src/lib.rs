@@ -151,6 +151,8 @@ pub struct SferaApp {
     profiles_v2: social_profile::v2_book::ProfileBookV2,
     /// Последние подписанные presence (heartbeat) авторов по fp.
     presences: BTreeMap<String, social_model::presence::SignedPresence>,
+    /// Вид собственного аккаунта (Person | Organization) — правило P3.
+    account_kind: social_account::AccountKind,
     discussion: social_discussion::DiscussionBook,
     contacts: ContactBook,
     outbox: Outbox,
@@ -208,6 +210,7 @@ impl SferaApp {
             profiles: ProfileBook::new(),
             profiles_v2: social_profile::v2_book::ProfileBookV2::new(),
             presences: BTreeMap::new(),
+            account_kind: social_account::AccountKind::Person,
             discussion: social_discussion::DiscussionBook::new(),
             contacts: ContactBook::new(),
             outbox: Outbox::new(retry, quota),
@@ -869,6 +872,16 @@ impl SferaApp {
         Ok(self.profiles.upsert(signed)?)
     }
 
+    /// Вид собственного аккаунта (Person | Organization).
+    pub fn account_kind(&self) -> social_account::AccountKind {
+        self.account_kind
+    }
+
+    /// Сменить вид собственного аккаунта (решение человека, не автора пакета).
+    pub fn set_account_kind(&mut self, kind: social_account::AccountKind) {
+        self.account_kind = kind;
+    }
+
     /// Принять любой адресный конверт: профиль или presence.
     pub fn receive_any_envelope(
         &mut self,
@@ -1014,6 +1027,13 @@ impl SferaApp {
                 other => return Err(AppError::Canonical(format!("unknown storage: {other}"))),
             };
         }
+        // Правило P3: организация — только открытый аккаунт и только с бизнес-карточкой.
+        social_account::validate_business_visibility(
+            self.account_kind == social_account::AccountKind::Organization,
+            signed.profile.visibility == social_profile::v2::Visibility::Public,
+            self.business_card.is_some(),
+        )
+        .map_err(AppError::Canonical)?;
         // Пересобираем подпись: поля дополнили профиль после compose_v2.
         let signed = social_profile::v2::sign_profile_v2(seed, &signed.profile)
             .map_err(|e| AppError::Canonical(e.to_string()))?;
