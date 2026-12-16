@@ -1080,6 +1080,35 @@ fn social_publish_presence_contacts(
 }
 
 #[tauri::command]
+fn social_publish_story(
+    state: tauri::State<'_, SferaState>,
+    ts: u64,
+    text: String,
+    now: u64,
+) -> Result<serde_json::Value, CommandError> {
+    state.mutate(|app| {
+        let (signed, sealed) = app.publish_story_to_contacts(ts, &text, now)?;
+        Ok(serde_json::json!({ "sealed": sealed, "story": signed }))
+    })
+}
+
+#[tauri::command]
+fn social_stories(
+    state: tauri::State<'_, SferaState>,
+    fp: String,
+    now_ms: u64,
+) -> Result<Vec<serde_json::Value>, CommandError> {
+    state.call(|app| {
+        let fp = social_app::Fingerprint::from_str(&fp);
+        Ok(app
+            .stories_of(&fp, now_ms)
+            .into_iter()
+            .filter_map(|s| serde_json::to_value(s).ok())
+            .collect())
+    })
+}
+
+#[tauri::command]
 fn social_account_kind(state: tauri::State<'_, SferaState>) -> Result<&'static str, CommandError> {
     state.call(|app| Ok(app.account_kind_name()))
 }
@@ -4652,6 +4681,8 @@ pub fn handles(command: &str) -> bool {
             | "social_receive_presence"
             | "social_presence"
             | "social_publish_presence_contacts"
+            | "social_publish_story"
+            | "social_stories"
             | "social_account_kind"
             | "social_set_account_kind"
             | "social_public_accounts"
@@ -4735,6 +4766,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_receive_presence,
         social_presence,
         social_publish_presence_contacts,
+        social_publish_story,
+        social_stories,
         social_account_kind,
         social_set_account_kind,
         social_public_accounts,
