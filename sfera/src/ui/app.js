@@ -946,11 +946,6 @@ export function createAppState({
 
     // Presence: подписать «я в сети» (Rust: домен sfera-presence:v1, TTL
     // ограничен). Ошибки не роняют UI — heartbeat фоновый.
-    async publishPresence(ttlMs = 180000) {
-      if (state.apiVersion == null || !state.identity?.fp) return null;
-      try {
-        // presence живёт в миллисекундах Unix (clock() — секунды).
-        const now = Date.now();
     // Опубликовать историю 24ч (текст). Время в мс (как presence), now — сек.
     async publishStory(text) {
       const now = Date.now();
@@ -962,6 +957,11 @@ export function createAppState({
       return bridge.stories(fp, Date.now());
     },
 
+    async publishPresence(ttlMs = 180000) {
+      if (state.apiVersion == null || !state.identity?.fp) return null;
+      try {
+        // presence живёт в миллисекундах Unix (clock() — секунды).
+        const now = Date.now();
         const signed = await bridge.publishPresence(now, ttlMs);
         // Плюс рассылка контактам: у кого есть ключи — получат heartbeat.
         try {
