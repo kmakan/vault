@@ -956,6 +956,10 @@ export function createAppState({
       if (!fp) return [];
       return bridge.stories(fp, Date.now());
     },
+    // Лента историй: все живые (свои и контактов) на текущий момент.
+    async storiesFeed() {
+      return bridge.storiesAll(Date.now());
+    },
 
     async publishPresence(ttlMs = 180000) {
       if (state.apiVersion == null || !state.identity?.fp) return null;

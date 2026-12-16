@@ -1080,6 +1080,20 @@ fn social_publish_presence_contacts(
 }
 
 #[tauri::command]
+fn social_stories_all(
+    state: tauri::State<'_, SferaState>,
+    now_ms: u64,
+) -> Result<Vec<serde_json::Value>, CommandError> {
+    state.call(|app| {
+        Ok(app
+            .all_stories(now_ms)
+            .into_iter()
+            .filter_map(|s| serde_json::to_value(s).ok())
+            .collect())
+    })
+}
+
+#[tauri::command]
 fn social_publish_story(
     state: tauri::State<'_, SferaState>,
     ts: u64,
@@ -4683,6 +4697,7 @@ pub fn handles(command: &str) -> bool {
             | "social_publish_presence_contacts"
             | "social_publish_story"
             | "social_stories"
+            | "social_stories_all"
             | "social_account_kind"
             | "social_set_account_kind"
             | "social_public_accounts"
@@ -4768,6 +4783,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_publish_presence_contacts,
         social_publish_story,
         social_stories,
+        social_stories_all,
         social_account_kind,
         social_set_account_kind,
         social_public_accounts,

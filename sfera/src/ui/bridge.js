@@ -107,6 +107,7 @@ export const COMMANDS = Object.freeze({
   publishPresenceContacts: 'social_publish_presence_contacts',
   publishStory: 'social_publish_story',
   stories: 'social_stories',
+  storiesAll: 'social_stories_all',
   accountKind: 'social_account_kind',
   setAccountKind: 'social_set_account_kind',
   publicAccounts: 'social_public_accounts',
@@ -567,6 +568,9 @@ export function createBridge(invoke) {
     },
     stories(fp, nowMs) {
       return invoke(COMMANDS.stories, { fp, nowMs });
+    },
+    storiesAll(nowMs) {
+      return invoke(COMMANDS.storiesAll, { nowMs });
     },
     // Вид аккаунта: person | organization (Organization ⇒ public + бизнес-карточка).
     accountKind() {

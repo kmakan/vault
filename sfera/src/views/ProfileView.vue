@@ -109,6 +109,11 @@ const importSeed = ref('');
 const importBusy = ref(false);
 const importStatus = ref('');
 const storyText = ref('');
+const storiesFeed = ref([]);
+async function loadStories() {
+  try { storiesFeed.value = (await props.api.storiesFeed()) ?? []; } catch { storiesFeed.value = []; }
+}
+
 const storyBusy = ref(false);
 const storyStatus = ref('');
 async function publishStory() {
@@ -118,6 +123,7 @@ async function publishStory() {
     const res = await props.api.publishStory(storyText.value);
     storyText.value = '';
     storyStatus.value = props.api.t('profile_story_published') + ' (' + (res?.sealed ?? 0) + ')';
+    await loadStories();
   } catch (e) {
     storyStatus.value = props.api.t('profile_story_fail') + ': ' + (e?.message ?? e);
   }
@@ -271,6 +277,7 @@ async function exportStorefront() {
   a.click();
   URL.revokeObjectURL(url);
 }
+import StoriesSection from '../components/StoriesSection.vue';
 </script>
 
 <template>
@@ -374,14 +381,7 @@ async function exportStorefront() {
       </button>
       <p v-if="profileStatus" class="muted">{{ profileStatus }}</p>
       <hr />
-      <h3>{{ api.t('profile_story_title') }}</h3>
-      <label class="field">
-        <input v-model="storyText" class="text-input" maxlength="300" :placeholder="api.t('profile_story_placeholder')" />
-      </label>
-      <button class="ghost" :disabled="storyBusy || !storyText.trim()" @click="publishStory">
-        {{ api.t('profile_story_btn') }}
-      </button>
-      <p v-if="storyStatus" class="muted">{{ storyStatus }}</p>
+      <StoriesSection :api="api" />
       <hr />
       <h3>{{ api.t('profile_import_title') }}</h3>
       <p class="muted">{{ api.t('profile_import_hint') }}</p>

@@ -929,6 +929,15 @@ impl SferaApp {
             .collect()
     }
 
+    /// Все живые истории (свои и чужие) на момент now_ms — для ленты.
+    pub fn all_stories(&self, now_ms: u64) -> Vec<social_model::story::SignedStory> {
+        self.stories
+            .iter()
+            .filter(|s| social_model::story::is_story_alive(s, now_ms))
+            .cloned()
+            .collect()
+    }
+
     /// Убрать истёкшие истории (чистка памяти).
     pub fn prune_stories(&mut self, now_ms: u64) {
         self.stories.retain(|s| social_model::story::is_story_alive(s, now_ms));
