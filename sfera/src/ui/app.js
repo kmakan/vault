@@ -960,6 +960,15 @@ export function createAppState({
     async storiesFeed() {
       return bridge.storiesAll(Date.now());
     },
+    // Голосовые комнаты: анонс (mesh≤4 бесплатно, sfu платно) и список открытых.
+    async publishRoom(title, mode = 'mesh', maxPeers = 4) {
+      const now = Date.now();
+      const roomId = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      return bridge.publishRoom(now, roomId, String(title ?? ''), mode, maxPeers, Math.floor(now / 1000));
+    },
+    async openRooms() {
+      return bridge.rooms(Date.now());
+    },
 
     async publishPresence(ttlMs = 180000) {
       if (state.apiVersion == null || !state.identity?.fp) return null;

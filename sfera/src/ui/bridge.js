@@ -108,6 +108,8 @@ export const COMMANDS = Object.freeze({
   publishStory: 'social_publish_story',
   stories: 'social_stories',
   storiesAll: 'social_stories_all',
+  publishRoom: 'social_publish_room',
+  rooms: 'social_rooms',
   accountKind: 'social_account_kind',
   setAccountKind: 'social_set_account_kind',
   publicAccounts: 'social_public_accounts',
@@ -571,6 +573,13 @@ export function createBridge(invoke) {
     },
     storiesAll(nowMs) {
       return invoke(COMMANDS.storiesAll, { nowMs });
+    },
+    // Голосовые комнаты: подпись и правила mesh/sfu — в Rust.
+    publishRoom(ts, roomId, title, mode, maxPeers, now) {
+      return invoke(COMMANDS.publishRoom, { ts, roomId, title, mode, maxPeers, now });
+    },
+    rooms(nowMs) {
+      return invoke(COMMANDS.rooms, { nowMs });
     },
     // Вид аккаунта: person | organization (Organization ⇒ public + бизнес-карточка).
     accountKind() {

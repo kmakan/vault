@@ -414,6 +414,15 @@ impl SferaState {
                     },
                     None,
                 )),
+                social_app::ReceivedEnvelope::Room { accepted } => Ok((
+                    OutcomeDto {
+                        v: API_VERSION,
+                        outcome: if accepted { "updated" } else { "stale" }.into(),
+                        kind: Some("room".into()),
+                        event: None,
+                    },
+                    None,
+                )),
             }
         })?;
         if let Some((profile_id, manifest)) = manifest_info {
@@ -1077,6 +1086,42 @@ fn social_publish_presence_contacts(
     now: u64,
 ) -> Result<usize, CommandError> {
     state.mutate(|app| Ok(app.publish_presence_to_contacts(ts, ttl_ms, now)?.1))
+}
+
+#[tauri::command]
+fn social_publish_room(
+    state: tauri::State<'_, SferaState>,
+    ts: u64,
+    room_id: String,
+    title: String,
+    mode: String,
+    max_peers: u16,
+    now: u64,
+) -> Result<serde_json::Value, CommandError> {
+    let mode = match mode.as_str() {
+        "mesh" => social_model::room::RoomMode::Mesh,
+        "sfu" => social_model::room::RoomMode::Sfu,
+        _ => return Err(CommandError::input("mode must be mesh or sfu")),
+    };
+    state.mutate(|app| {
+        let (signed, sealed) =
+            app.publish_room_to_contacts(ts, &room_id, &title, mode, max_peers, now)?;
+        Ok(serde_json::json!({ "sealed": sealed, "room": signed }))
+    })
+}
+
+#[tauri::command]
+fn social_rooms(
+    state: tauri::State<'_, SferaState>,
+    now_ms: u64,
+) -> Result<Vec<serde_json::Value>, CommandError> {
+    state.call(|app| {
+        Ok(app
+            .open_rooms(now_ms)
+            .into_iter()
+            .filter_map(|r| serde_json::to_value(r).ok())
+            .collect())
+    })
 }
 
 #[tauri::command]
@@ -4698,6 +4743,8 @@ pub fn handles(command: &str) -> bool {
             | "social_publish_story"
             | "social_stories"
             | "social_stories_all"
+            | "social_publish_room"
+            | "social_rooms"
             | "social_account_kind"
             | "social_set_account_kind"
             | "social_public_accounts"
@@ -4784,6 +4831,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_publish_story,
         social_stories,
         social_stories_all,
+        social_publish_room,
+        social_rooms,
         social_account_kind,
         social_set_account_kind,
         social_public_accounts,

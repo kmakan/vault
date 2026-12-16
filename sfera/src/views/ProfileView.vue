@@ -278,6 +278,7 @@ async function exportStorefront() {
   URL.revokeObjectURL(url);
 }
 import StoriesSection from '../components/StoriesSection.vue';
+import RoomsSection from '../components/RoomsSection.vue';
 </script>
 
 <template>
@@ -382,6 +383,8 @@ import StoriesSection from '../components/StoriesSection.vue';
       <p v-if="profileStatus" class="muted">{{ profileStatus }}</p>
       <hr />
       <StoriesSection :api="api" />
+      <hr />
+      <RoomsSection :api="api" />
       <hr />
       <h3>{{ api.t('profile_import_title') }}</h3>
       <p class="muted">{{ api.t('profile_import_hint') }}</p>

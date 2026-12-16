@@ -36,6 +36,7 @@ pub enum ReceivedEnvelope {
     Profile(ReceivedProfile),
     Presence { accepted: bool },
     Story { accepted: bool },
+    Room { accepted: bool },
 }
 
 /// Открыть конверт и разобрать полезную нагрузку по виду: профиль — как
@@ -71,6 +72,10 @@ pub fn receive_any_envelope(
     if let Ok(s) = serde_json::from_str::<social_model::story::SignedStory>(&plaintext) {
         let accepted = app.receive_story(s, now_ms)?;
         return Ok(ReceivedEnvelope::Story { accepted });
+    }
+    if let Ok(r) = serde_json::from_str::<social_model::room::SignedRoom>(&plaintext) {
+        let accepted = app.receive_room(r, now_ms)?;
+        return Ok(ReceivedEnvelope::Room { accepted });
     }
     Err(AppError::Canonical("unknown envelope payload".into()))
 }

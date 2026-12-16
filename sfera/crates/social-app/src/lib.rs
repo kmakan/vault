@@ -22,6 +22,7 @@ mod profile_receive;
 pub use profile_receive::ReceivedEnvelope;
 mod presence_publish;
 mod story_publish;
+mod room_publish;
 mod discussion;
 mod post_delivery;
 mod delivery_report;
@@ -156,6 +157,8 @@ pub struct SferaApp {
     account_kind: social_account::AccountKind,
     /// Истории 24 ч (подписанные, с истечением): все, свои и чужие.
     stories: Vec<social_model::story::SignedStory>,
+    /// Голосовые комнаты (подписанные анонсы): свои и чужие.
+    rooms: Vec<social_model::room::SignedRoom>,
     discussion: social_discussion::DiscussionBook,
     contacts: ContactBook,
     outbox: Outbox,
@@ -215,6 +218,7 @@ impl SferaApp {
             presences: BTreeMap::new(),
             account_kind: social_account::AccountKind::Person,
             stories: Vec::new(),
+            rooms: Vec::new(),
             discussion: social_discussion::DiscussionBook::new(),
             contacts: ContactBook::new(),
             outbox: Outbox::new(retry, quota),
@@ -929,6 +933,56 @@ impl SferaApp {
             .collect()
     }
 
+    /// Опубликовать свою голосовую комнату (правила mesh/sfu — в модели).
+    pub fn publish_my_room(
+        &mut self,
+        ts: u64,
+        room_id: &str,
+        title: &str,
+        mode: social_model::room::RoomMode,
+        max_peers: u16,
+    ) -> Result<social_model::room::SignedRoom, AppError> {
+        let seed = self.identity().signing_seed();
+        let signed = social_model::room::compose_room(seed, ts, room_id, title, mode, max_peers)
+            .map_err(AppError::Canonical)?;
+        self.rooms.push(signed.clone());
+        Ok(signed)
+    }
+
+    /// Принять чужой анонс комнаты: подпись, открытость на now_ms, дедуп по
+    /// (комната, автор, ts).
+    pub fn receive_room(
+        &mut self,
+        signed: social_model::room::SignedRoom,
+        now_ms: u64,
+    ) -> Result<bool, AppError> {
+        if !social_model::room::verify_room(&signed) {
+            return Err(AppError::Canonical("room signature invalid".into()));
+        }
+        if !social_model::room::is_room_open(&signed, now_ms) {
+            return Ok(false);
+        }
+        let r = &signed.room;
+        if self.rooms.iter().any(|x| {
+            x.room.room_id == r.room_id
+                && x.room.author.fp.as_str() == r.author.fp.as_str()
+                && x.room.ts == r.ts
+        }) {
+            return Ok(false);
+        }
+        self.rooms.push(signed);
+        Ok(true)
+    }
+
+    /// Открытые комнаты (свои и чужие) на момент now_ms.
+    pub fn open_rooms(&self, now_ms: u64) -> Vec<social_model::room::SignedRoom> {
+        self.rooms
+            .iter()
+            .filter(|r| social_model::room::is_room_open(r, now_ms))
+            .cloned()
+            .collect()
+    }
+
     /// Все живые истории (свои и чужие) на момент now_ms — для ленты.
     pub fn all_stories(&self, now_ms: u64) -> Vec<social_model::story::SignedStory> {
         self.stories
@@ -978,6 +1032,21 @@ impl SferaApp {
     /// Сменить вид собственного аккаунта (решение человека, не автора пакета).
     pub fn set_account_kind(&mut self, kind: social_account::AccountKind) {
         self.account_kind = kind;
+    }
+
+    /// Анонсировать комнату контактам с ключами (конверт как у профиля).
+    pub fn publish_room_to_contacts(
+        &mut self,
+        ts: u64,
+        room_id: &str,
+        title: &str,
+        mode: social_model::room::RoomMode,
+        max_peers: u16,
+        now: u64,
+    ) -> Result<(social_model::room::SignedRoom, usize), AppError> {
+        let sender = self.encryption.clone();
+        let peers = self.peers.clone();
+        room_publish::publish_room(self, ts, room_id, title, mode, max_peers, now, &peers, sender.as_ref())
     }
 
     /// Опубликовать историю и разослать её контактам с ключами (конверт как
