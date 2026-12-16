@@ -1292,6 +1292,10 @@ pub struct RoomQuery {
     cap: u16,
     #[serde(default)]
     paid: u8,
+    /// Токен для браузерного WebSocket (заголовок Authorization браузер
+    /// выставить не может). Для не-браузерных клиентов работает заголовок.
+    #[serde(default)]
+    token: Option<String>,
 }
 
 /// Состояние SFU-комнат: реестр `SfuRooms` + broadcast-каналы комнат. Живёт в
@@ -1323,7 +1327,16 @@ pub async fn room_ws(
     Query(q): Query<RoomQuery>,
     ws: WebSocketUpgrade,
 ) -> Response {
-    let Some(tok) = require_read(&app, &headers) else {
+    let tok = require_read(&app, &headers).or_else(|| {
+        q.token.as_deref().and_then(|raw| {
+            let t = vault_relay::parse(&app.keys, raw)?;
+            if token_revoked(&app, &t.hash) {
+                return None;
+            }
+            (t.scope == Scope::Read || t.scope == Scope::ChannelRead).then_some(t)
+        })
+    });
+    let Some(tok) = tok else {
         return err(StatusCode::UNAUTHORIZED, "token required");
     };
     if tok.is_expired() {
