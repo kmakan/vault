@@ -202,6 +202,7 @@ export default {
 
   profile_name: '名称',
   profile_bio: '简介',
+  storage_cloud_requires_plan: '云端副本是付费选项（Pro 套餐）：请在下方激活许可证。目前内容仅在设备在线时可用。',
   profile_account_kind: '账号类型',
   profile_kind_person: '个人',
   profile_kind_organization: '商业（公开）',

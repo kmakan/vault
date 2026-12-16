@@ -203,6 +203,7 @@ export default {
 
   profile_name: 'Имя',
   profile_bio: 'О себе',
+  storage_cloud_requires_plan: 'Облачная копия — платная опция (тариф Pro): оформите лицензию в разделе ниже. Сейчас контент будет доступен только пока устройство в сети.',
   profile_account_kind: 'Тип аккаунта',
   profile_kind_person: 'Личный',
   profile_kind_organization: 'Бизнес (открытый)',

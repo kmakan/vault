@@ -117,6 +117,11 @@ async function changeAccountKind(kind) {
 
 async function saveProfile() {
   if (profileBusy.value) return;
+  // Облачная копия контента — платная опция Sfera Storage (лицензия pro/business).
+  if (storage.value !== 'device' && !props.state.licenseActive) {
+    profileStatus.value = props.api.t('storage_cloud_requires_plan');
+    return;
+  }
   profileBusy.value = true;
   profileStatus.value = '';
   try {
@@ -316,6 +321,9 @@ async function exportStorefront() {
           <option value="cloud">{{ api.t('profile_storage_cloud') }}</option>
           <option value="mixed">{{ api.t('profile_storage_mixed') }}</option>
         </select>
+        <span v-if="storage !== 'device' && !state.licenseActive" class="muted">
+          {{ api.t('storage_cloud_requires_plan') }}
+        </span>
       </label>
       <div class="links">
         <div v-for="(l, i) in links" :key="i" class="link-row">
