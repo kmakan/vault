@@ -969,6 +969,16 @@ export function createAppState({
     async stickerPacks() {
       return bridge.stickerPacks();
     },
+    // Права на платные паки: проверка/приём/выдача — в Rust (подпись продавца).
+    async issueStickerEntitlement(packId, buyerPubHex, priceKopecks) {
+      return bridge.issueStickerEntitlement(String(packId ?? ''), String(buyerPubHex ?? ''), Date.now(), Number(priceKopecks) || 0);
+    },
+    async receiveStickerEntitlement(signedJson, packId) {
+      return bridge.receiveStickerEntitlement(String(signedJson ?? ''), String(packId ?? ''));
+    },
+    async hasStickerEntitlement(packId, sellerFp) {
+      return bridge.hasStickerEntitlement(String(packId ?? ''), String(sellerFp ?? ''));
+    },
     // Голосовые комнаты: анонс (mesh≤4 бесплатно, sfu платно) и список открытых.
     async publishRoom(title, mode = 'mesh', maxPeers = 4) {
       const now = Date.now();

@@ -111,6 +111,9 @@ export const COMMANDS = Object.freeze({
   publishRoom: 'social_publish_room',
   publishStickerPack: 'social_publish_sticker_pack',
   stickerPacks: 'social_sticker_packs',
+  issueStickerEntitlement: 'social_issue_sticker_entitlement',
+  receiveStickerEntitlement: 'social_receive_sticker_entitlement',
+  hasStickerEntitlement: 'social_has_sticker_entitlement',
   rooms: 'social_rooms',
   roomSignal: 'social_room_signal',
   roomPlanJoin: 'social_room_plan_join',
@@ -588,6 +591,15 @@ export function createBridge(invoke) {
     },
     stickerPacks() {
       return invoke(COMMANDS.stickerPacks);
+    },
+    issueStickerEntitlement(packId, buyerPubHex, ts, priceKopecks) {
+      return invoke(COMMANDS.issueStickerEntitlement, { packId, buyerPubHex, ts, priceKopecks });
+    },
+    receiveStickerEntitlement(json, packId) {
+      return invoke(COMMANDS.receiveStickerEntitlement, { json, packId });
+    },
+    hasStickerEntitlement(packId, sellerFp) {
+      return invoke(COMMANDS.hasStickerEntitlement, { packId, sellerFp });
     },
     rooms(nowMs) {
       return invoke(COMMANDS.rooms, { nowMs });
