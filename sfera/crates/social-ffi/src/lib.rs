@@ -958,7 +958,8 @@ fn social_set_my_profile(state: tauri::State<'_, SferaState>, req: SetProfileReq
         || !req.languages.is_empty()
         || req.visibility.is_some()
         || req.storage.is_some();
-    state.mutate(|app| {
+    let mut pending_public: Option<social_profile::v2::SignedProfileV2> = None;
+    let dto = state.mutate(|app| {
         // v1-публикация и рассылка контактам идут всегда (dual-publish):
         // старые клиенты видят профиль как раньше.
         let publication = app.set_my_profile(
@@ -991,9 +992,24 @@ fn social_set_my_profile(state: tauri::State<'_, SferaState>, req: SetProfileReq
                 req.links.clone(),
                 fields,
             )?;
+            if let Some(v2) = app.profile_v2_of(&app.identity().fingerprint()) {
+                if v2.profile.is_public() {
+                    pending_public = Some(v2.clone());
+                }
+            }
         }
         Ok(publication.into())
-    })
+    })?;
+    // Открытый аккаунт выкладывается на локальную витрину (для релея/сайта).
+    // Закрытый и с неверной подписью `publish_account` отклонит сам.
+    if let Some(signed) = pending_public {
+        if let Ok(mut catalog) = catalog_at(&state) {
+            if let Err(e) = catalog.publish_account(&signed) {
+                eprintln!("public account not published: {e}");
+            }
+        }
+    }
+    Ok(dto)
 }
 
 #[tauri::command]
