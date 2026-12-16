@@ -877,6 +877,15 @@ impl SferaApp {
         self.account_kind
     }
 
+    /// Разрешена ли облачная копия контента (платная опция Sfera Storage):
+    /// нужна действующая лицензия тарифа pro или business.
+    pub fn storage_cloud_allowed(&self, now: u64) -> bool {
+        self.license
+            .as_ref()
+            .map(|l| l.paid_until > now && matches!(l.plan.as_str(), "pro" | "business"))
+            .unwrap_or(false)
+    }
+
     /// Имя вида аккаунта для FFI/UI: person | organization.
     pub fn account_kind_name(&self) -> &'static str {
         match self.account_kind {
@@ -1015,6 +1024,7 @@ impl SferaApp {
         avatar: Option<AvatarRef>,
         links: Vec<ProfileLink>,
         v2: social_profile::v2::ProfileV2Fields,
+        now: u64,
     ) -> Result<social_profile::v2_book::UpsertOutcomeV2, AppError> {
         let seed = self.identity().signing_seed();
         let mut signed = social_profile::v2::compose_v2(seed, ts, display_name)
@@ -1044,6 +1054,17 @@ impl SferaApp {
                 "mixed" => social_profile::v2::Storage::Mixed,
                 other => return Err(AppError::Canonical(format!("unknown storage: {other}"))),
             };
+        }
+        // Монетизация: облачная копия контента (storage cloud|mixed) — платная
+        // опция Sfera Storage; нужна активная лицензия pro/business.
+        if matches!(
+            signed.profile.storage,
+            social_profile::v2::Storage::Cloud | social_profile::v2::Storage::Mixed
+        ) && !self.storage_cloud_allowed(now)
+        {
+            return Err(AppError::Canonical(
+                "storage.cloud requires an active pro/business plan".to_string(),
+            ));
         }
         // Правило P3: организация — только открытый аккаунт и только с бизнес-карточкой.
         social_account::validate_business_visibility(

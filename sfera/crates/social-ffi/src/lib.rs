@@ -991,6 +991,7 @@ fn social_set_my_profile(state: tauri::State<'_, SferaState>, req: SetProfileReq
                 req.avatar.clone(),
                 req.links.clone(),
                 fields,
+                req.now,
             )?;
             if let Some(v2) = app.profile_v2_of(&app.identity().fingerprint()) {
                 if v2.profile.is_public() {
