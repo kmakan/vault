@@ -4844,6 +4844,7 @@ dependencies = [
  "social-model",
  "social-paid",
  "social-post",
+ "social-profile",
  "social-rights",
  "storage-api",
  "tokio",

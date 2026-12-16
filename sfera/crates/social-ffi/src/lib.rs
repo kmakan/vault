@@ -114,7 +114,14 @@ impl SferaState {
     }
 
     pub fn with_keys_dir(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
-        self.keys_dir = dir.into();
+        let dir = dir.into();
+        // Витрина должна лежать в доступном на запись каталоге приложения, а не
+        // считаться от home_dir: на Android home_dir — корень ФС (read-only),
+        // и публикация открытого аккаунта падала с «Read-only file system».
+        if std::env::var("SFERA_PUBLIC_ROOT").is_err() {
+            self.public_root = dir.join("public").join("channels");
+        }
+        self.keys_dir = dir;
         self
     }
 
