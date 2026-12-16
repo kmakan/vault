@@ -454,6 +454,32 @@ pub fn verify_profile_v2(signed: &SignedProfileV2) -> bool {
         )
 }
 
+/// Публичное представление аккаунта для витрины «все желающие посмотреть».
+/// `None` — аккаунт закрытый (`visibility: contacts`) или подпись неверна:
+/// закрытый профиль наружу не отдаётся никогда.
+pub fn public_account_view(signed: &SignedProfileV2) -> Option<serde_json::Value> {
+    if !verify_profile_v2(signed) || !signed.profile.is_public() {
+        return None;
+    }
+    let p = &signed.profile;
+    Some(serde_json::json!({
+        "fp": p.author.fp.as_str(),
+        "display_name": p.display_name,
+        "username": p.username,
+        "bio": p.bio,
+        "avatar": p.avatar,
+        "cover": p.cover,
+        "links": p.links,
+        "location": p.location,
+        "occupation": p.occupation,
+        "interests": p.interests,
+        "languages": p.languages,
+        "visibility": p.visibility,
+        "storage": p.storage,
+        "ts": p.ts,
+    }))
+}
+
 /// Профиль любой поддерживаемой версии — то, что возвращает разбор входящего
 /// профиля. Старый клиент на `V2` должен сказать «версия не поддерживается»,
 /// а не «подпись поддельная».
@@ -674,6 +700,29 @@ mod tests {
         assert_eq!(s.profile.display_name, "Анна");
         assert!(!s.profile.is_public());
         assert!(s.profile.content_is_device_only());
+    }
+
+    #[test]
+    fn public_account_view_only_for_open_accounts() {
+        let (seed, _) = author_and_seed();
+        // Закрытый (contacts) — наружу ничего.
+        let closed = sign_profile_v2(&seed, &base(&seed)).unwrap();
+        assert!(public_account_view(&closed).is_none());
+
+        // Открытый — отдаётся; подпись подменённая — ничего.
+        let mut p = base(&seed);
+        p.visibility = Visibility::Public;
+        p.username = Some("anna_dev".into());
+        let open = sign_profile_v2(&seed, &p).unwrap();
+        let v = public_account_view(&open).expect("открытый аккаунт должен отдаваться");
+        assert_eq!(v["display_name"], "Анна");
+        assert_eq!(v["username"], "anna_dev");
+        assert_eq!(v["visibility"], "public");
+        assert_eq!(v["storage"], "device");
+
+        let mut tampered = open.clone();
+        tampered.profile.bio = "подмена".into();
+        assert!(public_account_view(&tampered).is_none());
     }
 
     #[test]
