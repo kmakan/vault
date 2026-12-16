@@ -916,6 +916,37 @@ pub fn vault_miniapp_is_acceptable_update(
     ))
 }
 
+
+/// Офлайн-перевод: определить язык текста (ru/en/zh/other) в ядре.
+#[tauri::command]
+pub fn vault_translate_detect(text: String) -> &'static str {
+    use vault_client::vault::translate::{detect, Lang};
+    match detect(&text) {
+        Lang::Ru => "ru",
+        Lang::En => "en",
+        Lang::Zh => "zh",
+        Lang::Other => "other",
+    }
+}
+
+/// Офлайн-перевод по локальному глоссарию: `glossary_json` — массив
+/// `[{ "from": "...", "to": "..." }]`; неизвестные фразы остаются как есть.
+#[tauri::command]
+pub fn vault_translate_text(text: String, glossary_json: String) -> Result<String, String> {
+    let items: Vec<serde_json::Value> =
+        serde_json::from_str(&glossary_json).map_err(|e| format!("глоссарий не разбирается: {e}"))?;
+    let mut g = vault_client::vault::translate::Glossary::new();
+    for it in items {
+        if let (Some(f), Some(t)) = (
+            it.get("from").and_then(|v| v.as_str()),
+            it.get("to").and_then(|v| v.as_str()),
+        ) {
+            g.add(f, t);
+        }
+    }
+    Ok(g.translate(&text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
