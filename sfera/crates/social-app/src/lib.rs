@@ -877,6 +877,24 @@ impl SferaApp {
         self.account_kind
     }
 
+    /// Имя вида аккаунта для FFI/UI: person | organization.
+    pub fn account_kind_name(&self) -> &'static str {
+        match self.account_kind {
+            social_account::AccountKind::Person => "person",
+            social_account::AccountKind::Organization => "organization",
+        }
+    }
+
+    /// Сменить вид по имени строкой (person | organization).
+    pub fn set_account_kind_name(&mut self, name: &str) -> Result<(), String> {
+        self.account_kind = match name {
+            "person" => social_account::AccountKind::Person,
+            "organization" => social_account::AccountKind::Organization,
+            other => return Err(format!("unknown account kind: {other}")),
+        };
+        Ok(())
+    }
+
     /// Сменить вид собственного аккаунта (решение человека, не автора пакета).
     pub fn set_account_kind(&mut self, kind: social_account::AccountKind) {
         self.account_kind = kind;

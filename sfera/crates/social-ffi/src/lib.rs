@@ -1042,6 +1042,17 @@ fn social_publish_presence_contacts(
 }
 
 #[tauri::command]
+fn social_account_kind(state: tauri::State<'_, SferaState>) -> Result<&'static str, CommandError> {
+    state.call(|app| Ok(app.account_kind_name()))
+}
+
+#[tauri::command]
+fn social_set_account_kind(state: tauri::State<'_, SferaState>, kind: String) -> Result<&'static str, CommandError> {
+    state.mutate(|app| Ok(app.set_account_kind_name(&kind).map_err(CommandError::input)?))?;
+    state.call(|app| Ok(app.account_kind_name()))
+}
+
+#[tauri::command]
 fn social_profile(state: tauri::State<'_, SferaState>, fp: String) -> Result<Option<serde_json::Value>, CommandError> {
     state.call(|app| {
         let fp = social_app::Fingerprint::from_str(&fp);
@@ -4598,6 +4609,8 @@ pub fn handles(command: &str) -> bool {
             | "social_receive_presence"
             | "social_presence"
             | "social_publish_presence_contacts"
+            | "social_account_kind"
+            | "social_set_account_kind"
             | "social_receive_profile"
             | "social_profile"
             | "social_access"
@@ -4678,6 +4691,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_receive_presence,
         social_presence,
         social_publish_presence_contacts,
+        social_account_kind,
+        social_set_account_kind,
         social_receive_profile,
         social_profile,
         social_access,
