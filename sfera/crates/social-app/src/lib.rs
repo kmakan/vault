@@ -161,6 +161,8 @@ pub struct SferaApp {
     rooms: Vec<social_model::room::SignedRoom>,
     /// Стикер-паки (подписанные товары): свои и чужие.
     sticker_packs: Vec<social_model::sticker::SignedStickerPack>,
+    /// Права доступа к платным стикер-пакам, выданные мне продавцом.
+    entitlements: Vec<social_model::sticker::SignedEntitlement>,
     discussion: social_discussion::DiscussionBook,
     contacts: ContactBook,
     outbox: Outbox,
@@ -222,6 +224,7 @@ impl SferaApp {
             stories: Vec::new(),
             rooms: Vec::new(),
             sticker_packs: Vec::new(),
+            entitlements: Vec::new(),
             discussion: social_discussion::DiscussionBook::new(),
             contacts: ContactBook::new(),
             outbox: Outbox::new(retry, quota),
@@ -1022,6 +1025,50 @@ impl SferaApp {
         }
         self.sticker_packs.push(signed);
         Ok(true)
+    }
+
+    /// Выдать право доступа к своему платному паку покупателю с ключом
+    /// `buyer_pub_hex` (подпись — ключом продавца; цену фиксируем в праве).
+    pub fn issue_my_sticker_entitlement(
+        &mut self,
+        pack_id: &str,
+        buyer_pub_hex: &str,
+        ts: u64,
+        price_kopecks: u64,
+    ) -> Result<social_model::sticker::SignedEntitlement, AppError> {
+        let seed = self.identity().signing_seed();
+        social_model::sticker::issue_entitlement(seed, pack_id, buyer_pub_hex, ts, price_kopecks)
+            .map_err(AppError::Canonical)
+    }
+
+    /// Принять право доступа: оно обязано быть выдано именно мне на этот пак.
+    pub fn receive_sticker_entitlement(
+        &mut self,
+        signed: social_model::sticker::SignedEntitlement,
+        pack_id: &str,
+    ) -> Result<bool, AppError> {
+        let me = self.identity().fingerprint().as_str().to_string();
+        if !social_model::sticker::entitlement_valid(&signed, pack_id, &me) {
+            return Err(AppError::Canonical("entitlement invalid for this account/pack".into()));
+        }
+        if self.entitlements.iter().any(|e| {
+            e.entitlement.pack_id == signed.entitlement.pack_id
+                && e.entitlement.seller.fp.as_str() == signed.entitlement.seller.fp.as_str()
+                && e.entitlement.ts == signed.entitlement.ts
+        }) {
+            return Ok(false);
+        }
+        self.entitlements.push(signed);
+        Ok(true)
+    }
+
+    /// Есть ли у меня право на пак продавца `seller_fp` (подпись перепроверяется).
+    pub fn has_sticker_entitlement(&self, pack_id: &str, seller_fp: &str) -> bool {
+        let me = self.identity().fingerprint().as_str();
+        self.entitlements.iter().any(|e| {
+            e.entitlement.seller.fp.as_str() == seller_fp
+                && social_model::sticker::entitlement_valid(e, pack_id, me)
+        })
     }
 
     /// Все подписанные стикер-паки (каталог).

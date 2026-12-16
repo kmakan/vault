@@ -1168,6 +1168,41 @@ fn social_publish_sticker_pack(
 }
 
 #[tauri::command]
+fn social_issue_sticker_entitlement(
+    state: tauri::State<'_, SferaState>,
+    pack_id: String,
+    buyer_pub_hex: String,
+    ts: u64,
+    price_kopecks: u64,
+) -> Result<serde_json::Value, CommandError> {
+    state.call(|app| {
+        let signed =
+            app.issue_my_sticker_entitlement(&pack_id, &buyer_pub_hex, ts, price_kopecks)?;
+        Ok(serde_json::to_value(signed).map_err(CommandError::input)?)
+    })
+}
+
+#[tauri::command]
+fn social_receive_sticker_entitlement(
+    state: tauri::State<'_, SferaState>,
+    json: String,
+    pack_id: String,
+) -> Result<bool, CommandError> {
+    let signed: social_model::sticker::SignedEntitlement =
+        serde_json::from_str(&json).map_err(CommandError::input)?;
+    state.mutate(|app| Ok(app.receive_sticker_entitlement(signed, &pack_id)?))
+}
+
+#[tauri::command]
+fn social_has_sticker_entitlement(
+    state: tauri::State<'_, SferaState>,
+    pack_id: String,
+    seller_fp: String,
+) -> Result<bool, CommandError> {
+    state.call(|app| Ok(app.has_sticker_entitlement(&pack_id, &seller_fp)))
+}
+
+#[tauri::command]
 fn social_sticker_packs(
     state: tauri::State<'_, SferaState>,
 ) -> Result<Vec<serde_json::Value>, CommandError> {
@@ -4838,6 +4873,9 @@ pub fn handles(command: &str) -> bool {
             | "social_publish_room"
             | "social_publish_sticker_pack"
             | "social_sticker_packs"
+            | "social_issue_sticker_entitlement"
+            | "social_receive_sticker_entitlement"
+            | "social_has_sticker_entitlement"
             | "social_rooms"
             | "social_room_signal"
             | "social_room_plan_join"
@@ -4931,6 +4969,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_publish_room,
         social_publish_sticker_pack,
         social_sticker_packs,
+        social_issue_sticker_entitlement,
+        social_receive_sticker_entitlement,
+        social_has_sticker_entitlement,
         social_rooms,
         social_room_signal,
         social_room_plan_join,
