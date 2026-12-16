@@ -110,6 +110,8 @@ export const COMMANDS = Object.freeze({
   storiesAll: 'social_stories_all',
   publishRoom: 'social_publish_room',
   rooms: 'social_rooms',
+  roomSignal: 'social_room_signal',
+  roomPlanJoin: 'social_room_plan_join',
   accountKind: 'social_account_kind',
   setAccountKind: 'social_set_account_kind',
   publicAccounts: 'social_public_accounts',
@@ -580,6 +582,13 @@ export function createBridge(invoke) {
     },
     rooms(nowMs) {
       return invoke(COMMANDS.rooms, { nowMs });
+    },
+    // Решение о входе в комнату (открыта/билет/участник/транспорт) — в Rust.
+    roomSignal(text) {
+      return invoke(COMMANDS.roomSignal, { text });
+    },
+    roomPlanJoin(roomJson, ticketJson, peerFp, nowMs) {
+      return invoke(COMMANDS.roomPlanJoin, { roomJson, ticketJson, peerFp, nowMs });
     },
     // Вид аккаунта: person | organization (Organization ⇒ public + бизнес-карточка).
     accountKind() {

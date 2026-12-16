@@ -1090,6 +1090,39 @@ fn social_publish_presence_contacts(
 
 /// Разбор управляющего кадра комнаты (из /relay/room-ws) в ядре: JS-адаптер
 /// не решает сам, управляющий это кадр или медиа-данные.
+/// План входа в комнату в ядре: открыта ли комната, билет этому участнику и
+/// от хоста, не истёк → транспорт (`mesh`/`sfu`) или причина отказа.
+#[tauri::command]
+fn social_room_plan_join(
+    room_json: String,
+    ticket_json: String,
+    peer_fp: String,
+    now_ms: u64,
+) -> Result<serde_json::Value, CommandError> {
+    let room: social_model::room::SignedRoom =
+        serde_json::from_str(&room_json).map_err(CommandError::input)?;
+    let ticket: social_model::room::SignedRoomTicket =
+        serde_json::from_str(&ticket_json).map_err(CommandError::input)?;
+    match social_model::room::plan_join(&room, &ticket, &peer_fp, now_ms) {
+        Ok(t) => Ok(match t {
+            social_model::room::RoomTransport::Mesh { max_peers } => {
+                serde_json::json!({ "ok": true, "mode": "mesh", "max_peers": max_peers })
+            }
+            social_model::room::RoomTransport::Sfu { max_peers, paid } => {
+                serde_json::json!({ "ok": true, "mode": "sfu", "max_peers": max_peers, "paid": paid })
+            }
+        }),
+        Err(d) => {
+            let reason = match d {
+                social_model::room::JoinDenied::RoomClosed => "room_closed",
+                social_model::room::JoinDenied::TicketInvalid => "ticket_invalid",
+                social_model::room::JoinDenied::WrongPeer => "wrong_peer",
+            };
+            Ok(serde_json::json!({ "ok": false, "reason": reason }))
+        }
+    }
+}
+
 #[tauri::command]
 fn social_room_signal(text: String) -> Option<serde_json::Value> {
     if !social_model::room::RoomSignal::is_control(&text) {
@@ -4757,6 +4790,7 @@ pub fn handles(command: &str) -> bool {
             | "social_publish_room"
             | "social_rooms"
             | "social_room_signal"
+            | "social_room_plan_join"
             | "social_account_kind"
             | "social_set_account_kind"
             | "social_public_accounts"
@@ -4846,6 +4880,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_publish_room,
         social_rooms,
         social_room_signal,
+        social_room_plan_join,
         social_account_kind,
         social_set_account_kind,
         social_public_accounts,

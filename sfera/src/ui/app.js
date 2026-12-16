@@ -969,6 +969,14 @@ export function createAppState({
     async openRooms() {
       return bridge.rooms(Date.now());
     },
+    // Управляющий кадр комнаты (из /relay/room-ws): null — это медиа-данные.
+    async roomSignal(text) {
+      return bridge.roomSignal(String(text ?? ''));
+    },
+    // План входа: { ok, mode, max_peers } или { ok: false, reason }.
+    async roomPlanJoin(room, ticket, peerFp) {
+      return bridge.roomPlanJoin(JSON.stringify(room), JSON.stringify(ticket), String(peerFp ?? ''), Date.now());
+    },
 
     async publishPresence(ttlMs = 180000) {
       if (state.apiVersion == null || !state.identity?.fp) return null;
