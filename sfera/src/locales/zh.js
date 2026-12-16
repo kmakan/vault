@@ -202,6 +202,9 @@ export default {
 
   profile_name: '名称',
   profile_bio: '简介',
+  profile_sticker_buy: '购买',
+  profile_sticker_ordered: '订单已创建',
+  profile_sticker_order_fail: '创建订单失败',
   profile_sticker_owned: '已拥有',
   profile_sticker_title: '贴纸包',
   profile_sticker_placeholder: '贴纸包名称',

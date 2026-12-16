@@ -979,6 +979,10 @@ export function createAppState({
     async hasStickerEntitlement(packId, sellerFp) {
       return bridge.hasStickerEntitlement(String(packId ?? ''), String(sellerFp ?? ''));
     },
+    // Начать покупку платного пака: заказ-конвейер Sfera (SKU/продавец — в Rust).
+    async stickerOrderCreate(pack) {
+      return bridge.stickerOrderCreate(JSON.stringify(pack), Date.now(), null);
+    },
     // Голосовые комнаты: анонс (mesh≤4 бесплатно, sfu платно) и список открытых.
     async publishRoom(title, mode = 'mesh', maxPeers = 4) {
       const now = Date.now();

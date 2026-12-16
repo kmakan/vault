@@ -15,6 +15,9 @@
       <li v-for="(p, i) in packs" :key="i">
         <b>{{ p.pack?.title }}</b> — {{ p.pack?.price_kopecks ? api.t('profile_sticker_paid') : api.t('profile_sticker_free') }}
         <span v-if="owned[i]"> ✓ {{ api.t('profile_sticker_owned') }}</span>
+        <button v-else-if="p.pack?.price_kopecks > 0" class="ghost" @click="buy(i)">
+          {{ api.t('profile_sticker_buy') }}
+        </button>
       </li>
     </ul>
   </div>
@@ -42,6 +45,16 @@ async function loadPacks() {
     flags.push(has);
   }
   owned.value = flags;
+}
+async function buy(i) {
+  const p = packs.value[i];
+  if (!p) return;
+  try {
+    const res = await props.api.stickerOrderCreate(p);
+    status.value = props.api.t('profile_sticker_ordered') + ' ' + (res?.order_id ?? '');
+  } catch (e) {
+    status.value = props.api.t('profile_sticker_order_fail') + ': ' + (e?.message ?? e);
+  }
 }
 async function createPack() {
   if (busy.value || !title.value.trim()) return;

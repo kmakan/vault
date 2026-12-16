@@ -1173,6 +1173,36 @@ fn social_publish_sticker_pack(
     Ok(serde_json::json!({ "pack": signed }))
 }
 
+/// Начать покупку стикер-пака через общий заказ-конвейер Sfera: SKU и
+/// адресат продавца строятся в ядре из подписанного пака (цена — из пака,
+/// подменить в JS нельзя). Дальше обычный путь заказа (accept → invoice → pay).
+#[tauri::command]
+fn social_sticker_order_create(
+    state: tauri::State<'_, SferaState>,
+    pack_json: String,
+    ts: u64,
+    note: Option<String>,
+) -> Result<OrderEventDto, CommandError> {
+    let signed: social_model::sticker::SignedStickerPack =
+        serde_json::from_str(&pack_json).map_err(CommandError::input)?;
+    if !social_model::sticker::verify_pack(&signed) {
+        return Err(CommandError::input("sticker pack signature invalid"));
+    }
+    let seller_fp = signed.pack.author.fp.as_str().to_string();
+    let dto = OrderRequestDto {
+        v: API_VERSION,
+        ts,
+        items: vec![social_orders::OrderItem {
+            sku: format!("sticker:{}:{}", seller_fp, signed.pack.pack_id),
+            quantity: 1,
+        }],
+        slot: None,
+        note,
+        to: Some(seller_fp),
+    };
+    state.mutate(|app| create_order_from_dto(app, dto))
+}
+
 #[tauri::command]
 fn social_issue_sticker_entitlement(
     state: tauri::State<'_, SferaState>,
@@ -4880,6 +4910,7 @@ pub fn handles(command: &str) -> bool {
             | "social_publish_sticker_pack"
             | "social_sticker_packs"
             | "social_issue_sticker_entitlement"
+            | "social_sticker_order_create"
             | "social_receive_sticker_entitlement"
             | "social_has_sticker_entitlement"
             | "social_rooms"
@@ -4976,6 +5007,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_publish_sticker_pack,
         social_sticker_packs,
         social_issue_sticker_entitlement,
+        social_sticker_order_create,
         social_receive_sticker_entitlement,
         social_has_sticker_entitlement,
         social_rooms,

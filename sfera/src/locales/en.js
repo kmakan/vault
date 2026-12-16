@@ -202,6 +202,9 @@ export default {
 
   profile_name: 'Name',
   profile_bio: 'Bio',
+  profile_sticker_buy: 'Buy',
+  profile_sticker_ordered: 'Order created',
+  profile_sticker_order_fail: 'Failed to create order',
   profile_sticker_owned: 'owned',
   profile_sticker_title: 'Sticker packs',
   profile_sticker_placeholder: 'Pack title',

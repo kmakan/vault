@@ -203,6 +203,9 @@ export default {
 
   profile_name: 'Имя',
   profile_bio: 'О себе',
+  profile_sticker_buy: 'Купить',
+  profile_sticker_ordered: 'Заказ создан',
+  profile_sticker_order_fail: 'Не удалось создать заказ',
   profile_sticker_owned: 'куплено',
   profile_sticker_title: 'Стикер-паки',
   profile_sticker_placeholder: 'Название пака',
