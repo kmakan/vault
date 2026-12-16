@@ -3533,6 +3533,7 @@ dependencies = [
  "social-license",
  "social-link",
  "social-manifest",
+ "social-media",
  "social-media-kind",
  "social-model",
  "social-orders",

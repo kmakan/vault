@@ -1110,6 +1110,59 @@ fn social_issue_room_ticket(
     })
 }
 
+/// Подписать ключ комнаты (32 байта hex) хостом; TTL 6 ч — в ядре.
+#[tauri::command]
+fn social_issue_room_key(
+    state: tauri::State<'_, SferaState>,
+    room_id: String,
+    key_hex: String,
+    ts: u64,
+) -> Result<serde_json::Value, CommandError> {
+    state.call(|app| {
+        let seed = app.identity().signing_seed();
+        let signed = social_model::room::issue_room_key(seed, &room_id, &key_hex, ts)
+            .map_err(CommandError::input)?;
+        Ok(serde_json::to_value(signed).map_err(CommandError::input)?)
+    })
+}
+
+/// Зашифровать аудио-кадр ключом комнаты (base64 → base64 кадра). Ключ и
+/// шифр — только в Rust, релей получает непрозрачные байты.
+#[tauri::command]
+fn social_room_audio_seal(
+    key_hex: String,
+    room_id: String,
+    seq: u64,
+    data_base64: String,
+) -> Result<String, CommandError> {
+    use base64::Engine as _;
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(data_base64)
+        .map_err(CommandError::input)?;
+    let frame = social_media::seal_audio_frame(&key_hex, &room_id, seq, &data)
+        .map_err(CommandError::input)?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(frame))
+}
+
+/// Расшифровать кадр комнаты: base64 кадра → `{ seq, data_base64 }`.
+#[tauri::command]
+fn social_room_audio_open(
+    key_hex: String,
+    room_id: String,
+    frame_base64: String,
+) -> Result<serde_json::Value, CommandError> {
+    use base64::Engine as _;
+    let frame = base64::engine::general_purpose::STANDARD
+        .decode(frame_base64)
+        .map_err(CommandError::input)?;
+    let (seq, pt) =
+        social_media::open_audio_frame(&key_hex, &room_id, &frame).map_err(CommandError::input)?;
+    Ok(serde_json::json!({
+        "seq": seq,
+        "data_base64": base64::engine::general_purpose::STANDARD.encode(pt),
+    }))
+}
+
 #[tauri::command]
 fn social_room_plan_join(
     room_json: String,
@@ -4916,6 +4969,9 @@ pub fn handles(command: &str) -> bool {
             | "social_rooms"
             | "social_room_signal"
             | "social_room_plan_join"
+            | "social_issue_room_key"
+            | "social_room_audio_seal"
+            | "social_room_audio_open"
             | "social_issue_room_ticket"
             | "social_account_kind"
             | "social_set_account_kind"
@@ -5013,6 +5069,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_rooms,
         social_room_signal,
         social_room_plan_join,
+        social_issue_room_key,
+        social_room_audio_seal,
+        social_room_audio_open,
         social_issue_room_ticket,
         social_account_kind,
         social_set_account_kind,

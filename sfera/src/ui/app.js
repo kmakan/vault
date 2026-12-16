@@ -997,6 +997,16 @@ export function createAppState({
       return bridge.roomSignal(String(text ?? ''));
     },
     // План входа: { ok, mode, max_peers } или { ok: false, reason }.
+    // Ключ комнаты (32 байта hex) — подпись хоста, TTL 6 ч; шифр кадров в Rust.
+    async issueRoomKey(roomId, keyHex) {
+      return bridge.issueRoomKey(String(roomId ?? ''), String(keyHex ?? ''), Date.now());
+    },
+    async roomAudioSeal(keyHex, roomId, seq, dataBase64) {
+      return bridge.roomAudioSeal(String(keyHex ?? ''), String(roomId ?? ''), Number(seq) || 0, String(dataBase64 ?? ''));
+    },
+    async roomAudioOpen(keyHex, roomId, frameBase64) {
+      return bridge.roomAudioOpen(String(keyHex ?? ''), String(roomId ?? ''), String(frameBase64 ?? ''));
+    },
     // Билет на вход для участника (подписывает хост комнаты, TTL 5 мин).
     async issueRoomTicket(roomId, peerPubHex) {
       return bridge.issueRoomTicket(String(roomId ?? ''), String(peerPubHex ?? ''), Date.now());

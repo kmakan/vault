@@ -17,6 +17,7 @@ social-discussion = { path = "../social-discussion" }
 social-profile = { path = "../social-profile" }
 social-upload = { path = "../social-upload" }
 social-media-kind = { path = "../social-media-kind" }
+social-media = { path = "../social-media" }
 social-manifest = { path = "../social-manifest" }
 social-library = { path = "../social-library" }
 social-feed = { path = "../social-feed" }

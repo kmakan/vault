@@ -119,6 +119,9 @@ export const COMMANDS = Object.freeze({
   roomSignal: 'social_room_signal',
   roomPlanJoin: 'social_room_plan_join',
   issueRoomTicket: 'social_issue_room_ticket',
+  issueRoomKey: 'social_issue_room_key',
+  roomAudioSeal: 'social_room_audio_seal',
+  roomAudioOpen: 'social_room_audio_open',
   accountKind: 'social_account_kind',
   setAccountKind: 'social_set_account_kind',
   publicAccounts: 'social_public_accounts',
@@ -617,6 +620,15 @@ export function createBridge(invoke) {
     },
     issueRoomTicket(roomId, peerPubHex, ts) {
       return invoke(COMMANDS.issueRoomTicket, { roomId, peerPubHex, ts });
+    },
+    issueRoomKey(roomId, keyHex, ts) {
+      return invoke(COMMANDS.issueRoomKey, { roomId, keyHex, ts });
+    },
+    roomAudioSeal(keyHex, roomId, seq, dataBase64) {
+      return invoke(COMMANDS.roomAudioSeal, { keyHex, roomId, seq, dataBase64 });
+    },
+    roomAudioOpen(keyHex, roomId, frameBase64) {
+      return invoke(COMMANDS.roomAudioOpen, { keyHex, roomId, frameBase64 });
     },
     // Вид аккаунта: person | organization (Organization ⇒ public + бизнес-карточка).
     accountKind() {
