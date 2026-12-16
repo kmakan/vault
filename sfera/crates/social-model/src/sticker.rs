@@ -169,6 +169,15 @@ pub fn entitlement_valid(signed: &SignedEntitlement, pack_id: &str, buyer_fp: &s
         )
 }
 
+/// Право соответствует паку: тот же продавец, тот же pack_id и **та же цена**
+/// (продавец не может выписать право дешевле/дороже опубликованной цены пака).
+pub fn entitlement_matches_pack(pack: &SignedStickerPack, ent: &SignedEntitlement) -> bool {
+    verify_pack(pack)
+        && entitlement_valid(ent, &pack.pack.pack_id, ent.entitlement.buyer.fp.as_str())
+        && ent.entitlement.seller.fp.as_str() == pack.pack.author.fp.as_str()
+        && ent.entitlement.price_kopecks == pack.pack.price_kopecks
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,6 +206,20 @@ mod tests {
         assert!(parse_order_sku("order-service-1").is_none());
         assert!(parse_order_sku("sticker:|pack0001aa").is_none());
         assert!(parse_order_sku("sticker:aa:bb|short").is_none());
+    }
+
+    #[test]
+    fn entitlement_price_must_match_published_pack_price() {
+        let seller = seed();
+        let buyer = "44".repeat(32);
+        let buyer_pub = signing::public_key_hex(&buyer).unwrap();
+        let pack = compose_pack(&seller, 10, "pack0001aa", "Коты Pro", 19_900, &["b1"]).unwrap();
+        let ok = issue_entitlement(&seller, "pack0001aa", &buyer_pub, 100, 19_900).unwrap();
+        assert!(entitlement_matches_pack(&pack, &ok));
+        let cheap = issue_entitlement(&seller, "pack0001aa", &buyer_pub, 100, 100).unwrap();
+        assert!(!entitlement_matches_pack(&pack, &cheap), "право дешевле цены пака отклоняется");
+        let other_pack = compose_pack(&seller, 10, "pack0002bb", "Другой", 19_900, &["b1"]).unwrap();
+        assert!(!entitlement_matches_pack(&other_pack, &ok));
     }
 
     #[test]
