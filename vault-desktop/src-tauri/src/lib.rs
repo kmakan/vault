@@ -2742,6 +2742,7 @@ fn applet_guarded_ipc() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
             vault_bridge::vault_miniapp_is_acceptable_update,
             vault_bridge::vault_translate_detect,
             vault_bridge::vault_translate_text,
+            vault_bridge::vault_translate_glossary_load,
             // M3.1: мини-приложения (пакет, окно, мост сообщений).
             applets_host::applets_list,
             applets_host::set_ui_locale,

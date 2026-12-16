@@ -934,7 +934,7 @@ pub fn vault_translate_detect(text: String) -> &'static str {
 #[tauri::command]
 pub fn vault_translate_text(text: String, glossary_json: String) -> Result<String, String> {
     let items: Vec<serde_json::Value> =
-        serde_json::from_str(&glossary_json).map_err(|e| format!("глоссарий не разбирается: {e}"))?;
+        serde_json::from_str(&glossary_json).map_err(|e| format!("translate.glossary_parse|{e}"))?;
     let mut g = vault_client::vault::translate::Glossary::new();
     for it in items {
         if let (Some(f), Some(t)) = (
@@ -945,6 +945,32 @@ pub fn vault_translate_text(text: String, glossary_json: String) -> Result<Strin
         }
     }
     Ok(g.translate(&text))
+}
+
+/// Локальный глоссарий перевода: прочитать `~/.vault/translate_glossary.json`
+/// (массив `[{from,to}]`) или вернуть `[]`, если файла нет. Битый файл — ошибка,
+/// а не тихая пустота. Текст никуда не уходит — файл читается на устройстве.
+#[tauri::command]
+pub fn vault_translate_glossary_load() -> Result<String, String> {
+    // HOME (на mobile выставляется в setup до вызова команд), как у key_store.
+    let home = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .ok_or_else(|| "translate.home|HOME не определён".to_string())?;
+    let path = home.join(".vault").join("translate_glossary.json");
+    if !path.exists() {
+        return Ok("[]".to_string());
+    }
+    let raw = std::fs::read_to_string(&path).map_err(|e| format!("translate.glossary_read|{e}"))?;
+    let items: Vec<serde_json::Value> =
+        serde_json::from_str(&raw).map_err(|e| format!("translate.glossary_parse|{e}"))?;
+    if items
+        .iter()
+        .any(|it| it.get("from").and_then(|v| v.as_str()).is_none()
+            || it.get("to").and_then(|v| v.as_str()).is_none())
+    {
+        return Err("translate.glossary_pair|каждая пара должна иметь from и to".to_string());
+    }
+    serde_json::to_string(&items).map_err(|e| format!("translate.glossary_serialize|{e}"))
 }
 
 #[cfg(test)]

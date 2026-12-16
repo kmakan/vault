@@ -14,3 +14,8 @@ export async function translateText(text, glossary = []) {
     glossaryJson: JSON.stringify(glossary),
   });
 }
+
+// Локальный глоссарий ~/.vault/translate_glossary.json (или [] если нет файла).
+export async function loadGlossary() {
+  return invoke('vault_translate_glossary_load');
+}

@@ -14,6 +14,7 @@ writeFileSync(
 export async function invoke(cmd, args) {
   calls.push({ cmd, args });
   if (cmd === 'vault_translate_detect') return args.text ? 'ru' : 'other';
+  if (cmd === 'vault_translate_glossary_load') return '[{"from":"Привет","to":"Hello"}]';
   if (cmd === 'vault_translate_text') {
     const g = JSON.parse(args.glossaryJson || '[]');
     let out = args.text || '';
@@ -60,6 +61,11 @@ core.calls.length = 0;
 await T.translateText(undefined);
 check('translate: undefined-текст превращается в пустую строку', core.calls[0]?.args?.text === '', core.calls[0]?.args);
 check('translate: без глоссария уходит пустой массив', core.calls[0]?.args?.glossaryJson === '[]', core.calls[0]?.args);
+
+core.calls.length = 0;
+const gl = await T.loadGlossary();
+check('glossary: команда vault_translate_glossary_load', core.calls[0]?.cmd === 'vault_translate_glossary_load', core.calls[0]);
+check('glossary: возвращает JSON из Rust', JSON.parse(gl)[0].to === 'Hello', gl);
 
 console.log(`translate-smoke: ${pass} ok, ${fail} fail`);
 if (fail) process.exit(1);
