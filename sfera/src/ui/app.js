@@ -960,6 +960,15 @@ export function createAppState({
     async storiesFeed() {
       return bridge.storiesAll(Date.now());
     },
+    // Стикер-паки: подпись/цена/каталог — в Rust.
+    async publishStickerPack(title, priceKopecks = 0, stickers = []) {
+      const now = Date.now();
+      const packId = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      return bridge.publishStickerPack(now, packId, String(title ?? ''), Number(priceKopecks) || 0, stickers.map(String));
+    },
+    async stickerPacks() {
+      return bridge.stickerPacks();
+    },
     // Голосовые комнаты: анонс (mesh≤4 бесплатно, sfu платно) и список открытых.
     async publishRoom(title, mode = 'mesh', maxPeers = 4) {
       const now = Date.now();

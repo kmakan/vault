@@ -279,6 +279,7 @@ async function exportStorefront() {
 }
 import StoriesSection from '../components/StoriesSection.vue';
 import RoomsSection from '../components/RoomsSection.vue';
+import StickersSection from '../components/StickersSection.vue';
 </script>
 
 <template>
@@ -385,6 +386,8 @@ import RoomsSection from '../components/RoomsSection.vue';
       <StoriesSection :api="api" />
       <hr />
       <RoomsSection :api="api" />
+      <hr />
+      <StickersSection :api="api" />
       <hr />
       <h3>{{ api.t('profile_import_title') }}</h3>
       <p class="muted">{{ api.t('profile_import_hint') }}</p>

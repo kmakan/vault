@@ -109,6 +109,8 @@ export const COMMANDS = Object.freeze({
   stories: 'social_stories',
   storiesAll: 'social_stories_all',
   publishRoom: 'social_publish_room',
+  publishStickerPack: 'social_publish_sticker_pack',
+  stickerPacks: 'social_sticker_packs',
   rooms: 'social_rooms',
   roomSignal: 'social_room_signal',
   roomPlanJoin: 'social_room_plan_join',
@@ -580,6 +582,12 @@ export function createBridge(invoke) {
     // Голосовые комнаты: подпись и правила mesh/sfu — в Rust.
     publishRoom(ts, roomId, title, mode, maxPeers, now) {
       return invoke(COMMANDS.publishRoom, { ts, roomId, title, mode, maxPeers, now });
+    },
+    publishStickerPack(ts, packId, title, priceKopecks, stickers) {
+      return invoke(COMMANDS.publishStickerPack, { ts, packId, title, priceKopecks, stickers });
+    },
+    stickerPacks() {
+      return invoke(COMMANDS.stickerPacks);
     },
     rooms(nowMs) {
       return invoke(COMMANDS.rooms, { nowMs });
