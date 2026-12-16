@@ -159,6 +159,8 @@ pub struct SferaApp {
     stories: Vec<social_model::story::SignedStory>,
     /// Голосовые комнаты (подписанные анонсы): свои и чужие.
     rooms: Vec<social_model::room::SignedRoom>,
+    /// Стикер-паки (подписанные товары): свои и чужие.
+    sticker_packs: Vec<social_model::sticker::SignedStickerPack>,
     discussion: social_discussion::DiscussionBook,
     contacts: ContactBook,
     outbox: Outbox,
@@ -219,6 +221,7 @@ impl SferaApp {
             account_kind: social_account::AccountKind::Person,
             stories: Vec::new(),
             rooms: Vec::new(),
+            sticker_packs: Vec::new(),
             discussion: social_discussion::DiscussionBook::new(),
             contacts: ContactBook::new(),
             outbox: Outbox::new(retry, quota),
@@ -981,6 +984,49 @@ impl SferaApp {
             .filter(|r| social_model::room::is_room_open(r, now_ms))
             .cloned()
             .collect()
+    }
+
+    /// Опубликовать свой стикер-пак (цена в копейках, 0 = бесплатно).
+    pub fn publish_my_sticker_pack(
+        &mut self,
+        ts: u64,
+        pack_id: &str,
+        title: &str,
+        price_kopecks: u64,
+        stickers: &[&str],
+    ) -> Result<social_model::sticker::SignedStickerPack, AppError> {
+        let seed = self.identity().signing_seed();
+        let signed =
+            social_model::sticker::compose_pack(seed, ts, pack_id, title, price_kopecks, stickers)
+                .map_err(AppError::Canonical)?;
+        self.sticker_packs.push(signed.clone());
+        Ok(signed)
+    }
+
+    /// Принять чужой пак: подпись и форма обязательны, дубль (автор+pack_id+ts)
+    /// не плодится.
+    pub fn receive_sticker_pack(
+        &mut self,
+        signed: social_model::sticker::SignedStickerPack,
+    ) -> Result<bool, AppError> {
+        if !social_model::sticker::verify_pack(&signed) {
+            return Err(AppError::Canonical("sticker pack signature invalid".into()));
+        }
+        let x = &signed.pack;
+        if self.sticker_packs.iter().any(|p| {
+            p.pack.pack_id == x.pack_id
+                && p.pack.author.fp.as_str() == x.author.fp.as_str()
+                && p.pack.ts == x.ts
+        }) {
+            return Ok(false);
+        }
+        self.sticker_packs.push(signed);
+        Ok(true)
+    }
+
+    /// Все подписанные стикер-паки (каталог).
+    pub fn sticker_packs(&self) -> &[social_model::sticker::SignedStickerPack] {
+        &self.sticker_packs
     }
 
     /// Все живые истории (свои и чужие) на момент now_ms — для ленты.
