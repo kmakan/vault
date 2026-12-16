@@ -11,6 +11,7 @@ pub mod post;
 pub mod presence;
 pub mod story;
 pub mod room;
+pub mod sticker;
 
 pub use identity::Fingerprint;
 
