@@ -979,6 +979,16 @@ export function createAppState({
     async hasStickerEntitlement(packId, sellerFp) {
       return bridge.hasStickerEntitlement(String(packId ?? ''), String(sellerFp ?? ''));
     },
+    // Избранное: локальные закладки, хранение на диске в Rust.
+    async savePost(postId) {
+      return bridge.savePost(String(postId ?? ''));
+    },
+    async unsavePost(postId) {
+      return bridge.unsavePost(String(postId ?? ''));
+    },
+    async savedPosts() {
+      return bridge.savedPosts();
+    },
     // Начать покупку платного пака: заказ-конвейер Sfera (SKU/продавец — в Rust).
     async stickerOrderCreate(pack) {
       return bridge.stickerOrderCreate(JSON.stringify(pack), Date.now(), null);

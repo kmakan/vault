@@ -1,6 +1,6 @@
 <script setup>
 // Лента: только отрисовка записей, которые собрал `social-feed`.
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, onMounted } from 'vue';
 import PostDiscussion from '../components/PostDiscussion.vue';
 
 const props = defineProps({ state: Object, api: Object });
@@ -34,6 +34,24 @@ async function block(entry) {
   }
 }
 const mediaStatus = ref('');
+// Избранное (закладки): множество id, хранит и проверяет Rust.
+const saved = ref(new Set());
+onMounted(async () => {
+  try { saved.value = new Set((await props.api.savedPosts()) ?? []); } catch { saved.value = new Set(); }
+});
+async function toggleSaved(entry) {
+  const id = entry?.id;
+  if (!id) return;
+  const has = saved.value.has(id);
+  const next = new Set(saved.value);
+  try {
+    if (has) { await props.api.unsavePost(id); next.delete(id); }
+    else { await props.api.savePost(id); next.add(id); }
+    saved.value = next;
+  } catch (e) {
+    reportNote.value = props.api.t('saved_fail') + ': ' + (e?.message ?? e);
+  }
+}
 // Фильтр по сфере — локальное состояние экрана; какие сферы есть, знает Rust.
 const filter = ref('all');
 
@@ -154,6 +172,8 @@ function when(ts) {
                 @click="report(entry)">{{ api.t('report_action') }}</button>
         <button type="button" class="report-btn" :title="api.t('block_action')"
                 @click="block(entry)">{{ api.t('block_action') }}</button>
+        <button type="button" class="report-btn" :title="saved.has(entry.id) ? api.t('feed_unsave_post') : api.t('feed_save_post')"
+                @click="toggleSaved(entry)">{{ saved.has(entry.id) ? '★' : '☆' }}</button>
       </div>
       <p class="post-body">{{ entry.post?.post?.body }}</p>
       <div v-if="entry.post?.post?.media?.length" class="media-row">

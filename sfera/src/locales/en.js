@@ -202,6 +202,9 @@ export default {
 
   profile_name: 'Name',
   profile_bio: 'Bio',
+  feed_save_post: 'Save to favourites',
+  feed_unsave_post: 'Remove from favourites',
+  saved_fail: 'Failed to save',
   profile_room_join_title: 'Join a room',
   profile_room_join_url: 'Relay URL, e.g. https://vault-msg.ru',
   profile_room_join_token: 'Relay token (read)',

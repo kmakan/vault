@@ -203,6 +203,9 @@ export default {
 
   profile_name: 'Имя',
   profile_bio: 'О себе',
+  feed_save_post: 'В избранное',
+  feed_unsave_post: 'Убрать из избранного',
+  saved_fail: 'Не удалось сохранить',
   profile_room_join_title: 'Войти в комнату',
   profile_room_join_url: 'URL релея, например https://vault-msg.ru',
   profile_room_join_token: 'Токен релея (read)',

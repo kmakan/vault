@@ -28,6 +28,7 @@ mod persistence;
 mod invites;
 mod requests;
 mod blocked;
+mod saved;
 
 pub use stream::{
     media_url, parse_http_range, resolve_range, serve_range, stream_info, valid_blob_id,
@@ -84,6 +85,8 @@ pub struct SferaState {
     /// Заблокированные авторы: держим на диске, иначе блокировка живёт до рестарта,
     /// а магазины требуют, чтобы она работала постоянно (UGC).
     blocked: Mutex<std::collections::BTreeSet<String>>,
+    /// Избранные записи (ID постов): на диске, переживают перезапуск.
+    saved: Mutex<std::collections::BTreeSet<String>>,
     /// Локальные публичные витрины. Путь фиксируется при старте состояния:
     /// команды не перечитывают env на каждый вызов.
     public_root: std::path::PathBuf,
@@ -109,6 +112,7 @@ impl SferaState {
             keys_dir,
             invites: Mutex::new(social_invite::InviteBook::default()),
             blocked: Mutex::new(std::collections::BTreeSet::new()),
+            saved: Mutex::new(std::collections::BTreeSet::new()),
             public_root,
         }
     }
@@ -154,6 +158,8 @@ impl SferaState {
             }
         }
         *self.blocked.lock().map_err(|_| CommandError::backend("blocked lock"))? = blocked;
+        let saved = saved::load_at(&self.keys_dir).map_err(CommandError::backend)?;
+        *self.saved.lock().map_err(|_| CommandError::backend("saved lock"))? = saved;
         Ok(self)
     }
 
@@ -884,6 +890,39 @@ fn social_feed(state: tauri::State<'_, SferaState>) -> Result<Vec<serde_json::Va
 
 /// Заблокировать автора: его посты уходят из ленты, заявки игнорируются,
 /// и блокировка переживает перезапуск (требование магазинов к UGC).
+/// Добавить запись в «Избранное» (локально, на диске; идемпотентно).
+#[tauri::command]
+fn social_save_post(state: tauri::State<'_, SferaState>, post_id: String) -> Result<bool, CommandError> {
+    let id = post_id.trim().to_string();
+    if id.is_empty() || id.len() > 128 {
+        return Err(CommandError::input("bad post_id"));
+    }
+    let mut set = state.saved.lock().map_err(|_| CommandError::backend("saved lock"))?;
+    let inserted = set.insert(id);
+    if inserted {
+        saved::save_at(&state.keys_dir, &set).map_err(CommandError::backend)?;
+    }
+    Ok(inserted)
+}
+
+/// Убрать запись из «Избранного».
+#[tauri::command]
+fn social_unsave_post(state: tauri::State<'_, SferaState>, post_id: String) -> Result<bool, CommandError> {
+    let mut set = state.saved.lock().map_err(|_| CommandError::backend("saved lock"))?;
+    if !set.remove(post_id.trim()) {
+        return Ok(false);
+    }
+    saved::save_at(&state.keys_dir, &set).map_err(CommandError::backend)?;
+    Ok(true)
+}
+
+/// Список избранных записей (ID).
+#[tauri::command]
+fn social_saved_posts(state: tauri::State<'_, SferaState>) -> Result<Vec<String>, CommandError> {
+    let set = state.saved.lock().map_err(|_| CommandError::backend("saved lock"))?;
+    Ok(set.iter().cloned().collect())
+}
+
 #[tauri::command]
 fn social_block_author(state: tauri::State<'_, SferaState>, fp: String) -> Result<bool, CommandError> {
     let parsed = social_app::Fingerprint::from_str(&fp);
@@ -4987,6 +5026,9 @@ pub fn handles(command: &str) -> bool {
             | "social_build_contact_request"
             | "social_accept_signed_request"
             | "social_block_author"
+            | "social_save_post"
+            | "social_unsave_post"
+            | "social_saved_posts"
             | "social_unblock_author"
             | "social_upload_media"
             | "social_upload_avatar"
@@ -5087,6 +5129,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_build_contact_request,
         social_accept_signed_request,
         social_block_author,
+        social_save_post,
+        social_unsave_post,
+        social_saved_posts,
         social_unblock_author,
         social_upload_media,
         social_upload_avatar,

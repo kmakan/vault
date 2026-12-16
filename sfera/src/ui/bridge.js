@@ -115,6 +115,9 @@ export const COMMANDS = Object.freeze({
   receiveStickerEntitlement: 'social_receive_sticker_entitlement',
   hasStickerEntitlement: 'social_has_sticker_entitlement',
   stickerOrderCreate: 'social_sticker_order_create',
+  savePost: 'social_save_post',
+  unsavePost: 'social_unsave_post',
+  savedPosts: 'social_saved_posts',
   rooms: 'social_rooms',
   roomSignal: 'social_room_signal',
   roomPlanJoin: 'social_room_plan_join',
@@ -607,6 +610,15 @@ export function createBridge(invoke) {
     },
     stickerOrderCreate(packJson, ts, note) {
       return invoke(COMMANDS.stickerOrderCreate, { packJson, ts, note });
+    },
+    savePost(postId) {
+      return invoke(COMMANDS.savePost, { postId });
+    },
+    unsavePost(postId) {
+      return invoke(COMMANDS.unsavePost, { postId });
+    },
+    savedPosts() {
+      return invoke(COMMANDS.savedPosts);
     },
     rooms(nowMs) {
       return invoke(COMMANDS.rooms, { nowMs });

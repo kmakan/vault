@@ -202,6 +202,9 @@ export default {
 
   profile_name: '名称',
   profile_bio: '简介',
+  feed_save_post: '收藏',
+  feed_unsave_post: '取消收藏',
+  saved_fail: '保存失败',
   profile_room_join_title: '加入房间',
   profile_room_join_url: '中继 URL，例如 https://vault-msg.ru',
   profile_room_join_token: '中继令牌（read）',
