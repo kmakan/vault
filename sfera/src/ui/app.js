@@ -930,6 +930,12 @@ export function createAppState({
       return result;
     },
 
+    // Войти в аккаунт Vault по seed (64 hex). Rust запишет identity.json и
+    // перезапустит приложение — дальше Sfera работает под тем же отпечатком.
+    async importAccountSeed(seedHex) {
+      return bridge.importAccountSeed(String(seedHex ?? '').trim());
+    },
+
     // Вид аккаунта: person | organization. Правило «Organization ⇒ public +
     // бизнес-карточка» проверяет Rust при сохранении профиля v2.
     async setAccountKind(kind) {

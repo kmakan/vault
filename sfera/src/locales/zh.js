@@ -202,6 +202,10 @@ export default {
 
   profile_name: '名称',
   profile_bio: '简介',
+  profile_import_title: '使用 Vault 账号登录',
+  profile_import_hint: '粘贴 Vault 账号密钥（Vault 设置中的 64 位十六进制）：Sfera 将进入同一账号并重启。',
+  profile_import_btn: '登录',
+  profile_import_fail: '登录失败',
   public_accounts_title: '公开账号',
   storage_cloud_requires_plan: '云端副本是付费选项（Pro 套餐）：请在下方激活许可证。目前内容仅在设备在线时可用。',
   profile_account_kind: '账号类型',

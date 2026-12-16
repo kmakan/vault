@@ -104,11 +104,43 @@ fn social_link_accept<R: tauri::Runtime>(
     link_status_from_path(&path)
 }
 
+/// Войти в аккаунт Vault: принять seed (64 hex) из Vault (QR/строка), записать
+/// identity.json (старый — в .bak) и перезапустить Sfera, чтобы состояние
+/// поднялось уже с этим аккаунтом (один seed = один отпечаток в Vault и Sfera).
+#[tauri::command]
+fn sfera_import_account_seed<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    seed_hex: String,
+) -> Result<String, String> {
+    let seed = seed_hex.trim().to_ascii_lowercase();
+    if !is_seed_hex(&seed) {
+        return Err("seed must be 64 hex chars".to_string());
+    }
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(IDENTITY_FILE);
+    if path.exists() {
+        let _ = std::fs::copy(&path, path.with_extension("json.bak"));
+    }
+    let doc = IdentityFile { v: 1, seed };
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_vec(&doc).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    app.restart()
+}
+
 fn shell_commands_handler<R: tauri::Runtime>(
 ) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         social_link_status,
         social_link_accept,
+        sfera_import_account_seed,
         social_receive_inbox,
         crate::complaint::sfera_report_content
     ]
@@ -304,6 +336,7 @@ fn dispatch<R: tauri::Runtime>(invoke: tauri::ipc::Invoke<R>) -> bool {
         || command == "social_link_accept"
         || command == "social_receive_inbox"
         || command == "sfera_report_content"
+        || command == "sfera_import_account_seed"
     {
         shell_commands_handler()(invoke)
     } else if social_ffi_bridge::handles(&command) {

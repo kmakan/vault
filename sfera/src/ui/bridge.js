@@ -108,6 +108,7 @@ export const COMMANDS = Object.freeze({
   accountKind: 'social_account_kind',
   setAccountKind: 'social_set_account_kind',
   publicAccounts: 'social_public_accounts',
+  importAccountSeed: 'sfera_import_account_seed',
   receiveProfile: 'social_receive_profile',
   receiveInbox: 'social_receive_inbox',
   openReceivedAvatar: 'social_open_received_avatar',
@@ -568,6 +569,10 @@ export function createBridge(invoke) {
     // Список открытых аккаунтов с локальной витрины (публичные представления).
     publicAccounts() {
       return invoke(COMMANDS.publicAccounts);
+    },
+    // Войти в аккаунт Vault: seed (64 hex) → identity.json → перезапуск Sfera.
+    importAccountSeed(seedHex) {
+      return invoke(COMMANDS.importAccountSeed, { seedHex });
     },
 
     // Входной E2E-конверт и ключи разбирает только Rust.

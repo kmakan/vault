@@ -203,6 +203,10 @@ export default {
 
   profile_name: 'Имя',
   profile_bio: 'О себе',
+  profile_import_title: 'Войти в аккаунт Vault',
+  profile_import_hint: 'Вставьте ключ аккаунта Vault (64 hex из настроек Vault): Sfera войдёт в тот же аккаунт и перезапустится.',
+  profile_import_btn: 'Войти',
+  profile_import_fail: 'Не удалось войти',
   public_accounts_title: 'Открытые аккаунты',
   storage_cloud_requires_plan: 'Облачная копия — платная опция (тариф Pro): оформите лицензию в разделе ниже. Сейчас контент будет доступен только пока устройство в сети.',
   profile_account_kind: 'Тип аккаунта',

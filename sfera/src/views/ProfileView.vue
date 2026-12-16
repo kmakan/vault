@@ -105,6 +105,21 @@ function removeLink(index) {
   links.value.splice(index, 1);
 }
 
+const importSeed = ref('');
+const importBusy = ref(false);
+const importStatus = ref('');
+async function importVaultAccount() {
+  if (importBusy.value) return;
+  importBusy.value = true;
+  importStatus.value = '';
+  try {
+    await props.api.importAccountSeed(importSeed.value);
+  } catch (e) {
+    importStatus.value = props.api.t('profile_import_fail') + ': ' + (e?.message ?? e);
+    importBusy.value = false;
+  }
+}
+
 async function changeAccountKind(kind) {
   try {
     await props.api.setAccountKind(kind);
@@ -342,6 +357,16 @@ async function exportStorefront() {
         {{ profileBusy ? api.t('create_encrypting') : api.t('common_save') }}
       </button>
       <p v-if="profileStatus" class="muted">{{ profileStatus }}</p>
+      <hr />
+      <h3>{{ api.t('profile_import_title') }}</h3>
+      <p class="muted">{{ api.t('profile_import_hint') }}</p>
+      <label class="field">
+        <input v-model="importSeed" class="text-input" autocomplete="off" placeholder="seed (64 hex)" />
+      </label>
+      <button class="ghost" :disabled="importBusy || !importSeed.trim()" @click="importVaultAccount">
+        {{ importBusy ? api.t('create_encrypting') : api.t('profile_import_btn') }}
+      </button>
+      <p v-if="importStatus" class="muted">{{ importStatus }}</p>
     </div>
 
     <div class="card">
