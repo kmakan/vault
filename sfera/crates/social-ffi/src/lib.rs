@@ -1159,12 +1159,18 @@ fn social_publish_sticker_pack(
     price_kopecks: u64,
     stickers: Vec<String>,
 ) -> Result<serde_json::Value, CommandError> {
-    state.mutate(|app| {
+    let signed = state.mutate(|app| {
         let refs: Vec<&str> = stickers.iter().map(|s| s.as_str()).collect();
-        let signed =
-            app.publish_my_sticker_pack(ts, &pack_id, &title, price_kopecks, &refs)?;
-        Ok(serde_json::json!({ "pack": signed }))
-    })
+        Ok(app.publish_my_sticker_pack(ts, &pack_id, &title, price_kopecks, &refs)?)
+    })?;
+    // Подписанный пак уходит в витрину (если каталог задан); битый/подменённый
+    // publish_pack отклонит сам.
+    if let Ok(mut catalog) = catalog_at(&state) {
+        if let Err(e) = catalog.publish_pack(&signed) {
+            eprintln!("sticker pack not published: {e}");
+        }
+    }
+    Ok(serde_json::json!({ "pack": signed }))
 }
 
 #[tauri::command]
