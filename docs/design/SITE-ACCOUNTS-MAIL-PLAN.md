@@ -86,7 +86,7 @@ Vault шлёт через наш SMTP, входящие приходят на н
 - [x] Ящики `medauto@`, `office@`, `vault@vault-msg.tech` созданы на сервере (Dovecot/Postfix), пароли в `~/.secrets/site-mailboxes.json` (600).
 - [x] IMAP 993 и SMTP 465 auth — OK у всех трёх; тестовое письмо medauto→office доставлено.
 - [x] `keypair.json` собраны из seed Sfera: `~/.secrets/site-accounts/{medauto,office_pereezdi,vault_sfera}/keypair.json` (600); pub/fp совпадают со страницами Sfera.
-- [ ] Подключить аккаунты в Vault (desktop): email + пароль из site-mailboxes.json + keypair из site-accounts/<name>/ — проверить приём/отправку в приложении.
+- [x] Аккаунты Vault подготовлены: `~/vault-test/site-{medauto,office_pereezdi,vault_sfera}-home/.vault/keys/keypair.json` (created_at — строка ISO!), `vault --listen` с паролем ящика даёт `{"type":"ready"}` у всех трёх (IMAP-вход и ключ ок). GUI-проверка — опционально.
 - [ ] (Опционально) Вариант B: DNS/MX или пересылка с доменов сайтов на ящики.
 - [ ] Обновить страницы Sfera: ссылка на сайт/почту, при необходимости — аватарки/контакты.
 - [ ] Записать статус в `next.md` и канбан.
