@@ -1151,6 +1151,36 @@ fn social_room_signal(text: String) -> Option<serde_json::Value> {
 }
 
 #[tauri::command]
+fn social_publish_sticker_pack(
+    state: tauri::State<'_, SferaState>,
+    ts: u64,
+    pack_id: String,
+    title: String,
+    price_kopecks: u64,
+    stickers: Vec<String>,
+) -> Result<serde_json::Value, CommandError> {
+    state.mutate(|app| {
+        let refs: Vec<&str> = stickers.iter().map(|s| s.as_str()).collect();
+        let signed =
+            app.publish_my_sticker_pack(ts, &pack_id, &title, price_kopecks, &refs)?;
+        Ok(serde_json::json!({ "pack": signed }))
+    })
+}
+
+#[tauri::command]
+fn social_sticker_packs(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<serde_json::Value>, CommandError> {
+    state.call(|app| {
+        Ok(app
+            .sticker_packs()
+            .iter()
+            .filter_map(|p| serde_json::to_value(p).ok())
+            .collect())
+    })
+}
+
+#[tauri::command]
 fn social_publish_room(
     state: tauri::State<'_, SferaState>,
     ts: u64,
@@ -4806,6 +4836,8 @@ pub fn handles(command: &str) -> bool {
             | "social_stories"
             | "social_stories_all"
             | "social_publish_room"
+            | "social_publish_sticker_pack"
+            | "social_sticker_packs"
             | "social_rooms"
             | "social_room_signal"
             | "social_room_plan_join"
@@ -4897,6 +4929,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_stories,
         social_stories_all,
         social_publish_room,
+        social_publish_sticker_pack,
+        social_sticker_packs,
         social_rooms,
         social_room_signal,
         social_room_plan_join,
