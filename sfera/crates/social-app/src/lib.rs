@@ -21,6 +21,7 @@ mod profile_publish;
 mod profile_receive;
 pub use profile_receive::ReceivedEnvelope;
 mod presence_publish;
+mod story_publish;
 mod discussion;
 mod post_delivery;
 mod delivery_report;
@@ -970,18 +971,33 @@ impl SferaApp {
         self.account_kind = kind;
     }
 
+    /// Опубликовать историю и разослать её контактам с ключами (конверт как
+    /// у профиля/presence). Возвращает подписанную историю и число ушедших.
+    pub fn publish_story_to_contacts(
+        &mut self,
+        now_ms: u64,
+        text: &str,
+        now: u64,
+    ) -> Result<(social_model::story::SignedStory, usize), AppError> {
+        let sender = self.encryption.clone();
+        let peers = self.peers.clone();
+        story_publish::publish_story(self, now_ms, text, now, &peers, sender.as_ref())
+    }
+
     /// Принять любой адресный конверт: профиль или presence.
     pub fn receive_any_envelope(
         &mut self,
         envelope: &social_delivery::SealedEnvelope,
         recipient_x25519_private_hex: &str,
         recipient_pq_seed_hex: &str,
+        now_ms: u64,
     ) -> Result<ReceivedEnvelope, AppError> {
         profile_receive::receive_any_envelope(
             self,
             envelope,
             recipient_x25519_private_hex,
             recipient_pq_seed_hex,
+            now_ms,
         )
     }
 

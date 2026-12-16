@@ -382,11 +382,16 @@ impl SferaState {
         envelope: &social_delivery::SealedEnvelope,
     ) -> Result<OutcomeDto, CommandError> {
         let encryption = self.encryption()?;
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
         let (dto, manifest_info) = self.call(|app| {
             match app.receive_any_envelope(
                 envelope,
                 encryption.x25519_private_hex(),
                 encryption.pq_seed_hex(),
+                now_ms,
             )? {
                 social_app::ReceivedEnvelope::Profile(r) => {
                     Ok((OutcomeDto::from(r.outcome), Some((r.profile_id, r.avatar_manifest))))
@@ -396,6 +401,15 @@ impl SferaState {
                         v: API_VERSION,
                         outcome: if accepted { "updated" } else { "stale" }.into(),
                         kind: Some("presence".into()),
+                        event: None,
+                    },
+                    None,
+                )),
+                social_app::ReceivedEnvelope::Story { accepted } => Ok((
+                    OutcomeDto {
+                        v: API_VERSION,
+                        outcome: if accepted { "updated" } else { "stale" }.into(),
+                        kind: Some("story".into()),
                         event: None,
                     },
                     None,

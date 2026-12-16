@@ -35,6 +35,7 @@ pub fn receive_profile_envelope(
 pub enum ReceivedEnvelope {
     Profile(ReceivedProfile),
     Presence { accepted: bool },
+    Story { accepted: bool },
 }
 
 /// Открыть конверт и разобрать полезную нагрузку по виду: профиль — как
@@ -45,6 +46,7 @@ pub fn receive_any_envelope(
     envelope: &SealedEnvelope,
     recipient_x25519_private_hex: &str,
     recipient_pq_seed_hex: &str,
+    now_ms: u64,
 ) -> Result<ReceivedEnvelope, AppError> {
     let plaintext = open_payload(
         envelope,
@@ -65,6 +67,10 @@ pub fn receive_any_envelope(
     if let Ok(p) = serde_json::from_str::<social_model::presence::SignedPresence>(&plaintext) {
         let accepted = app.receive_presence(p)?;
         return Ok(ReceivedEnvelope::Presence { accepted });
+    }
+    if let Ok(s) = serde_json::from_str::<social_model::story::SignedStory>(&plaintext) {
+        let accepted = app.receive_story(s, now_ms)?;
+        return Ok(ReceivedEnvelope::Story { accepted });
     }
     Err(AppError::Canonical("unknown envelope payload".into()))
 }
