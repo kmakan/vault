@@ -10,6 +10,7 @@ pub mod identity;
 pub mod post;
 pub mod presence;
 pub mod story;
+pub mod room;
 
 pub use identity::Fingerprint;
 
