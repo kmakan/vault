@@ -14,6 +14,7 @@
     <ul v-if="packs.length" class="sticker-catalog">
       <li v-for="(p, i) in packs" :key="i">
         <b>{{ p.pack?.title }}</b> — {{ p.pack?.price_kopecks ? api.t('profile_sticker_paid') : api.t('profile_sticker_free') }}
+        <span v-if="owned[i]"> ✓ {{ api.t('profile_sticker_owned') }}</span>
       </li>
     </ul>
   </div>
@@ -28,8 +29,19 @@ const price = ref(0);
 const busy = ref(false);
 const status = ref('');
 const packs = ref([]);
+const owned = ref([]);
 async function loadPacks() {
   try { packs.value = (await props.api.stickerPacks()) ?? []; } catch { packs.value = []; }
+  const flags = [];
+  for (const p of packs.value) {
+    let has = false;
+    if (p.pack?.price_kopecks === 0) has = true;
+    else if (p.pack?.author?.fp) {
+      try { has = !!(await props.api.hasStickerEntitlement(p.pack.pack_id, p.pack.author.fp)); } catch { has = false; }
+    }
+    flags.push(has);
+  }
+  owned.value = flags;
 }
 async function createPack() {
   if (busy.value || !title.value.trim()) return;

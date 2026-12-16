@@ -202,6 +202,7 @@ export default {
 
   profile_name: '名称',
   profile_bio: '简介',
+  profile_sticker_owned: '已拥有',
   profile_sticker_title: '贴纸包',
   profile_sticker_placeholder: '贴纸包名称',
   profile_sticker_price: '价格（戈比，0 为免费）',

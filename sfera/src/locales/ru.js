@@ -203,6 +203,7 @@ export default {
 
   profile_name: 'Имя',
   profile_bio: 'О себе',
+  profile_sticker_owned: 'куплено',
   profile_sticker_title: 'Стикер-паки',
   profile_sticker_placeholder: 'Название пака',
   profile_sticker_price: 'Цена, копеек (0 — бесплатно)',

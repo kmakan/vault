@@ -202,6 +202,7 @@ export default {
 
   profile_name: 'Name',
   profile_bio: 'Bio',
+  profile_sticker_owned: 'owned',
   profile_sticker_title: 'Sticker packs',
   profile_sticker_placeholder: 'Pack title',
   profile_sticker_price: 'Price in kopecks (0 = free)',
