@@ -1,5 +1,6 @@
 pub mod contacts;
 pub mod telegram_export;
+pub mod translate;
 pub mod body_absence;
 pub mod backoff;
 pub mod edit;
