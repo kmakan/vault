@@ -248,6 +248,20 @@ impl PublicCatalog {
         }
     }
 
+    /// Список открытых аккаунтов витрины (для UI): fp, имя, ник.
+    pub fn accounts_summary(&self) -> Vec<serde_json::Value> {
+        self.accounts
+            .values()
+            .map(|v| {
+                serde_json::json!({
+                    "fp": v.get("fp").cloned().unwrap_or(serde_json::Value::Null),
+                    "display_name": v.get("display_name").cloned().unwrap_or(serde_json::Value::Null),
+                    "username": v.get("username").cloned().unwrap_or(serde_json::Value::Null),
+                })
+            })
+            .collect()
+    }
+
     /// Опубликовать открытый аккаунт на витрине. Закрытый профиль (contacts)
     /// или с неверной подписью — отказ (`BadId`): наружу он не уходит.
     pub fn publish_account(
