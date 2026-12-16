@@ -8,7 +8,9 @@
 //! фундамент стриминга и будущего видеохостинга.
 
 pub mod format;
+pub mod room_audio;
 pub mod thumb;
+pub use room_audio::{open_audio_frame, seal_audio_frame};
 
 pub use format::{
     cipher_range_for, decrypt_blob, decrypt_chunk, decrypt_chunk_from, decrypt_range, encrypt_blob,
