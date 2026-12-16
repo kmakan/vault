@@ -18,6 +18,10 @@ pub const ROOM_DOMAIN: &[u8] = b"sfera-room:v1\0";
 pub const TICKET_DOMAIN: &[u8] = b"sfera-room-ticket:v1\0";
 /// Срок жизни билета: 5 минут (вход в комнату — короткое действие).
 pub const TICKET_TTL_MS: u64 = 5 * 60 * 1000;
+/// Домен подписи ключа комнаты (общий секрет шифрования аудио).
+pub const ROOM_KEY_DOMAIN: &[u8] = b"sfera-room-key:v1\0";
+/// Срок жизни выданного ключа комнаты: 6 часов (перевыпускается хостом).
+pub const ROOM_KEY_TTL_MS: u64 = 6 * 60 * 60 * 1000;
 /// Потолок бесплатной mesh-комнаты.
 pub const MESH_MAX_PEERS: u16 = 4;
 /// Абсолютный потолок комнаты.
@@ -260,6 +264,68 @@ pub fn plan_join(
     })
 }
 
+/// Ключ комнаты: общий 32-байтный секрет шифрования аудио. Хост подписывает
+/// его в конверте (домен `sfera-room-key:v1`) и раздаёт участникам адресно —
+/// релей видит только шифрованные кадры и ключа не знает. Ключ живёт 6 часов,
+/// затем хост перевыпускает его (ротация).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoomKeyV1 {
+    pub host: Author,
+    pub room_id: String,
+    /// 64 hex (32 байта), не все нули.
+    pub key_hex: String,
+    pub issued_at: u64,
+    pub expires_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignedRoomKey {
+    pub key: RoomKeyV1,
+    pub sig: String,
+}
+
+fn normalize_room_key(key_hex: &str) -> Result<String, String> {
+    let k = key_hex.trim().to_ascii_lowercase();
+    if k.len() != 64 || !k.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("room key must be 32 bytes hex".to_string());
+    }
+    if k.bytes().all(|b| b == b'0') {
+        return Err("room key must not be all zeros".to_string());
+    }
+    Ok(k)
+}
+
+/// Выдать подписанный ключ комнаты (хост комнаты). `now_ms` — момент выдачи.
+pub fn issue_room_key(
+    seed_hex: &str,
+    room_id: &str,
+    key_hex: &str,
+    now_ms: u64,
+) -> Result<SignedRoomKey, String> {
+    if room_id.len() < 8 {
+        return Err("room_id too short".to_string());
+    }
+    let host = Author::from_public_key_hex(&signing::public_key_hex(seed_hex)?)?;
+    let key = RoomKeyV1 {
+        host,
+        room_id: room_id.to_string(),
+        key_hex: normalize_room_key(key_hex)?,
+        issued_at: now_ms,
+        expires_at: now_ms.saturating_add(ROOM_KEY_TTL_MS),
+    };
+    let sig = signing::sign_with_domain(ROOM_KEY_DOMAIN, seed_hex, &key)?;
+    Ok(SignedRoomKey { key, sig })
+}
+
+/// Ключ комнаты верен: подпись хоста, та же комната, не истёк.
+pub fn room_key_valid(signed: &SignedRoomKey, room_id: &str, host_fp: &str, now_ms: u64) -> bool {
+    signed.key.room_id == room_id
+        && signed.key.host.fp.as_str() == host_fp
+        && now_ms >= signed.key.issued_at
+        && now_ms < signed.key.expires_at
+        && signing::verify_with_domain(ROOM_KEY_DOMAIN, &signed.key, &signed.key.host, &signed.sig)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,6 +403,25 @@ mod tests {
         assert!(!RoomSignal::is_control("\u{0}binary-audio"));
         assert!(RoomSignal::parse(r#"{"t":"audio","data":1}"#).is_none());
         assert!(!RoomSignal::is_control(r#"{"t":"audio","data":1}"#));
+    }
+
+    #[test]
+    fn room_key_is_signed_rotates_and_rejects_bad_keys() {
+        let host_seed = seed();
+        let host_fp = Author::from_public_key_hex(&signing::public_key_hex(&host_seed).unwrap()).unwrap().fp;
+        let k = "ab".repeat(32);
+        let s = issue_room_key(&host_seed, "aabbccdd11", &k, 1_000).unwrap();
+        assert!(room_key_valid(&s, "aabbccdd11", host_fp.as_str(), 1_001));
+        assert!(room_key_valid(&s, "aabbccdd11", host_fp.as_str(), 1_000 + ROOM_KEY_TTL_MS - 1));
+        assert!(!room_key_valid(&s, "aabbccdd11", host_fp.as_str(), 1_000 + ROOM_KEY_TTL_MS), "ключ истёк — ротация");
+        assert!(!room_key_valid(&s, "другая_комната", host_fp.as_str(), 1_001));
+        assert!(!room_key_valid(&s, "aabbccdd11", "чужой_хост", 1_001));
+        let mut bad = s.clone();
+        bad.key.key_hex = "cd".repeat(32);
+        assert!(!room_key_valid(&bad, "aabbccdd11", host_fp.as_str(), 1_001), "подмена ключа ломает подпись");
+        assert!(issue_room_key(&host_seed, "aabbccdd11", &"00".repeat(32), 1).is_err());
+        assert!(issue_room_key(&host_seed, "aabbccdd11", "zz", 1).is_err());
+        assert!(issue_room_key(&host_seed, "short", &k, 1).is_err());
     }
 
     #[test]
