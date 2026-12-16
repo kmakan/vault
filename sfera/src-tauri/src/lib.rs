@@ -189,9 +189,33 @@ fn seed_at(dir: &Path) -> Result<String, Box<dyn std::error::Error>> {
         return Ok(doc.seed);
     }
 
-    let mut seed = [0u8; 32];
-    rand::rngs::OsRng.fill_bytes(&mut seed);
-    let doc = IdentityFile { v: 1, seed: hex::encode(seed) };
+    // Связанный аккаунт Vault ↔ Sfera: если у человека уже есть ключ Vault
+    // (~/.vault/keys/keypair.json, поле private_key — тот же 32-байтовый seed),
+    // Sfera входит в ТОТ ЖЕ аккаунт (тот же отпечаток), а не заводит второй.
+    // Явный путь можно задать SFERA_VAULT_KEYPAIR; отсутствие файла — обычный
+    // новый аккаунт Sfera.
+    let vault_path = std::env::var("SFERA_VAULT_KEYPAIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_default()
+                .join(".vault")
+                .join("keys")
+                .join("keypair.json")
+        });
+    let vault_seed = std::fs::read_to_string(&vault_path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("private_key").and_then(|s| s.as_str()).map(str::to_string))
+        .filter(|s| is_seed_hex(s));
+    let doc = if let Some(seed_hex) = vault_seed {
+        IdentityFile { v: 1, seed: seed_hex }
+    } else {
+        let mut seed = [0u8; 32];
+        rand::rngs::OsRng.fill_bytes(&mut seed);
+        IdentityFile { v: 1, seed: hex::encode(seed) }
+    };
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, serde_json::to_vec(&doc)?)?;
     #[cfg(unix)]
