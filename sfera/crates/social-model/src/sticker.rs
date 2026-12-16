@@ -9,6 +9,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::post as signing;
+/// Домен подписи права доступа к платному паку (подписывает автор пака).
+pub const ENTITLEMENT_DOMAIN: &[u8] = b"sfera-sticker-entitlement:v1\0";
 use crate::Author;
 
 pub const STICKER_DOMAIN: &[u8] = b"sfera-sticker:v1\0";
@@ -89,6 +91,64 @@ pub fn verify_pack(signed: &SignedStickerPack) -> bool {
         && signing::verify_with_domain(STICKER_DOMAIN, &signed.pack, &signed.pack.author, &signed.sig)
 }
 
+/// Право доступа покупателя к платному паку: автор пака подписывает
+/// «покупателю <buyer> открыт пак <pack_id> за <price_kopecks>». Сервер не
+/// участвует в проверке — магазин/приложение видит подпись; без права
+/// закрытые блобы пака не расшифровываются (ключ пака отдаёт автор).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackEntitlementV1 {
+    pub seller: Author,
+    pub pack_id: String,
+    pub buyer: Author,
+    pub ts: u64,
+    pub price_kopecks: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignedEntitlement {
+    pub entitlement: PackEntitlementV1,
+    pub sig: String,
+}
+
+/// Выдать право доступа (подпись — ключом автора пака).
+pub fn issue_entitlement(
+    seller_seed_hex: &str,
+    pack_id: &str,
+    buyer_pub_hex: &str,
+    ts: u64,
+    price_kopecks: u64,
+) -> Result<SignedEntitlement, String> {
+    let seller = Author::from_public_key_hex(&signing::public_key_hex(seller_seed_hex)?)?;
+    let buyer = Author::from_public_key_hex(buyer_pub_hex)?;
+    if pack_id.len() < 8 {
+        return Err("pack_id too short".to_string());
+    }
+    if seller.fp.as_str() == buyer.fp.as_str() {
+        return Err("cannot sell pack to self".to_string());
+    }
+    let entitlement = PackEntitlementV1 {
+        seller,
+        pack_id: pack_id.to_string(),
+        buyer,
+        ts,
+        price_kopecks,
+    };
+    let sig = signing::sign_with_domain(ENTITLEMENT_DOMAIN, seller_seed_hex, &entitlement)?;
+    Ok(SignedEntitlement { entitlement, sig })
+}
+
+/// Право верно и выдано именно `buyer_fp` на пак `pack_id`.
+pub fn entitlement_valid(signed: &SignedEntitlement, pack_id: &str, buyer_fp: &str) -> bool {
+    signed.entitlement.pack_id == pack_id
+        && signed.entitlement.buyer.fp.as_str() == buyer_fp
+        && signing::verify_with_domain(
+            ENTITLEMENT_DOMAIN,
+            &signed.entitlement,
+            &signed.entitlement.seller,
+            &signed.sig,
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,6 +164,31 @@ mod tests {
         assert!(verify_pack(&paid));
         assert!(paid.pack.is_paid());
         assert_eq!(paid.pack.price_kopecks, 19_900);
+    }
+
+    #[test]
+    fn entitlement_is_bound_to_buyer_and_pack() {
+        let seller = seed();
+        let buyer = "44".repeat(32);
+        let buyer_pub = signing::public_key_hex(&buyer).unwrap();
+        let buyer_fp = Author::from_public_key_hex(&buyer_pub).unwrap().fp;
+        let e = issue_entitlement(&seller, "pack0001aa", &buyer_pub, 100, 19_900).unwrap();
+        assert!(entitlement_valid(&e, "pack0001aa", buyer_fp.as_str()));
+        assert!(!entitlement_valid(&e, "pack0002bb", buyer_fp.as_str()), "другой пак");
+        assert!(!entitlement_valid(&e, "pack0001aa", "чужой"), "другой покупатель");
+        let mut bad = e.clone();
+        bad.entitlement.price_kopecks = 0;
+        assert!(!entitlement_valid(&bad, "pack0001aa", buyer_fp.as_str()), "подмена цены");
+    }
+
+    #[test]
+    fn entitlement_edges() {
+        let seller = seed();
+        let buyer = "44".repeat(32);
+        let buyer_pub = signing::public_key_hex(&buyer).unwrap();
+        assert!(issue_entitlement(&seller, "short", &buyer_pub, 1, 10).is_err());
+        let seller_pub = signing::public_key_hex(&seller).unwrap();
+        assert!(issue_entitlement(&seller, "pack0001aa", &seller_pub, 1, 10).is_err(), "себе продавать нельзя");
     }
 
     #[test]
