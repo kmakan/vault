@@ -37,6 +37,44 @@ pub struct PublicCatalog {
     root: PathBuf,
     feeds: BTreeMap<String, PublicFeed>,
     max_posts: usize,
+    /// Открытые аккаунты (витрина «все могут посмотреть»): fp-без-двоеточий → публичное представление.
+    accounts: BTreeMap<String, serde_json::Value>,
+}
+
+
+fn account_key(fp: &str) -> String {
+    fp.chars().filter(|c| c.is_ascii_alphanumeric()).collect()
+}
+
+fn accounts_dir(channels_root: &std::path::Path) -> PathBuf {
+    channels_root
+        .parent()
+        .map(|p| p.join("accounts"))
+        .unwrap_or_else(|| channels_root.join("accounts"))
+}
+
+fn load_accounts(dir: &std::path::Path) -> BTreeMap<String, serde_json::Value> {
+    let mut out = BTreeMap::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(key) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Ok(raw) = std::fs::read(&path) else { continue };
+        let Ok(signed) = serde_json::from_slice::<social_profile::v2::SignedProfileV2>(&raw) else {
+            continue;
+        };
+        if let Some(view) = social_profile::v2::public_account_view(&signed) {
+            out.insert(key.to_string(), view);
+        }
+    }
+    out
 }
 
 impl PublicCatalog {
@@ -53,9 +91,11 @@ impl PublicCatalog {
         let root = root.into();
         let mut feeds = BTreeMap::new();
         if !root.exists() {
-            return Ok(Self { root, feeds, max_posts });
+            let accounts = accounts_dir(&root);
+            return Ok(Self { root, feeds, max_posts, accounts: load_accounts(&accounts) });
         }
         let entries = std::fs::read_dir(&root).map_err(|e| CatalogError::Io(e.to_string()))?;
+        let accounts = load_accounts(&accounts_dir(&root));
         for entry in entries {
             let entry = entry.map_err(|e| CatalogError::Io(e.to_string()))?;
             let path = entry.path();
@@ -83,7 +123,7 @@ impl PublicCatalog {
             }
             feeds.insert(stem.to_string(), feed);
         }
-        Ok(Self { root, feeds, max_posts })
+        Ok(Self { root, feeds, max_posts, accounts })
     }
 
     pub fn get(&self, id: &str) -> Option<&PublicFeed> {
@@ -148,8 +188,20 @@ impl PublicCatalog {
         match path {
             "/health" => PublicResponse::json(
                 200,
-                serde_json::json!({"ok": true, "channels": self.len()}),
+                serde_json::json!({"ok": true, "channels": self.len(), "accounts": self.accounts.len()}),
             ),
+            "/sfera/public/accounts" => {
+                let list: Vec<serde_json::Value> = self
+                    .accounts
+                    .values()
+                    .map(|v| serde_json::json!({
+                        "fp": v.get("fp").cloned().unwrap_or(serde_json::Value::Null),
+                        "display_name": v.get("display_name").cloned().unwrap_or(serde_json::Value::Null),
+                        "username": v.get("username").cloned().unwrap_or(serde_json::Value::Null),
+                    }))
+                    .collect();
+                PublicResponse::json(200, serde_json::json!({"accounts": list}))
+            }
             PUBLIC_PREFIX => {
                 let channels: Vec<ChannelSummary<'_>> = self
                     .feeds
@@ -159,6 +211,12 @@ impl PublicCatalog {
                 PublicResponse::json(200, serde_json::json!({"channels": channels}))
             }
             _ => {
+                if let Some(key) = path.strip_prefix("/sfera/public/accounts/") {
+                    return match self.accounts.get(key) {
+                        Some(v) => PublicResponse::json(200, v.clone()),
+                        None => PublicResponse::json(404, serde_json::json!({"error": "not_found"})),
+                    };
+                }
                 let Some(id) = path.strip_prefix(&format!("{PUBLIC_PREFIX}/")) else {
                     return PublicResponse::json(404, serde_json::json!({"error": "not_found"}));
                 };
@@ -188,6 +246,26 @@ impl PublicCatalog {
                 }
             }
         }
+    }
+
+    /// Опубликовать открытый аккаунт на витрине. Закрытый профиль (contacts)
+    /// или с неверной подписью — отказ (`BadId`): наружу он не уходит.
+    pub fn publish_account(
+        &mut self,
+        signed: &social_profile::v2::SignedProfileV2,
+    ) -> Result<String, CatalogError> {
+        let view = social_profile::v2::public_account_view(signed)
+            .ok_or_else(|| CatalogError::BadId("private account".to_string()))?;
+        let key = account_key(&signed.profile.author.fp.as_str().to_string());
+        let dir = accounts_dir(&self.root);
+        std::fs::create_dir_all(&dir).map_err(|e| CatalogError::Io(e.to_string()))?;
+        // На диске лежит подписанный профиль (как есть), а наружу отдаётся
+        // только публичное представление — при перечитывании снова проверяется подпись.
+        let json = serde_json::to_vec_pretty(signed).map_err(|e| CatalogError::Io(e.to_string()))?;
+        std::fs::write(dir.join(format!("{key}.json")), json)
+            .map_err(|e| CatalogError::Io(e.to_string()))?;
+        self.accounts.insert(key.clone(), view);
+        Ok(key)
     }
 
     fn path_for(&self, id: &str) -> PathBuf {
@@ -531,5 +609,68 @@ mod tests {
         incoming.publish(post(300, "лишний")).unwrap();
         assert!(matches!(catalog.sync_feed(incoming, 2), Err(CatalogError::TooLarge(2))));
         assert_eq!(catalog.get("pub-1").unwrap().posts.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod account_tests {
+    use super::*;
+    use social_profile::v2::{sign_profile_v2, ProfileV2, Storage, Visibility};
+    use social_model::post as signing;
+    use social_model::{Author, FORMAT_VERSION};
+
+    fn signed(vis: Visibility) -> social_profile::v2::SignedProfileV2 {
+        let seed = "99".repeat(32);
+        let pub_hex = signing::public_key_hex(&seed).unwrap();
+        let author = Author::from_public_key_hex(&pub_hex).unwrap();
+        let p = ProfileV2 {
+            v: FORMAT_VERSION + 1,
+            kind: social_profile::PROFILE_KIND.to_string(),
+            author,
+            ts: 10,
+            display_name: "Кафе Маяк".into(),
+            bio: String::new(),
+            avatar: None,
+            links: vec![],
+            username: Some("mayak".into()),
+            status: None,
+            cover: None,
+            location: None,
+            birth_date: None,
+            occupation: None,
+            interests: vec![],
+            pronouns: None,
+            languages: vec![],
+            visibility: vis,
+            storage: Storage::Device,
+        };
+        sign_profile_v2(&seed, &p).unwrap()
+    }
+
+    #[test]
+    fn public_account_is_served_and_private_is_refused() {
+        let base = std::env::temp_dir().join(format!("public-acct-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("channels");
+        let mut cat = PublicCatalog::open(&root).unwrap();
+
+        // Закрытый аккаунт на витрину не пускаем.
+        assert!(cat.publish_account(&signed(Visibility::Contacts)).is_err());
+
+        let key = cat.publish_account(&signed(Visibility::Public)).unwrap();
+        let r = cat.handle("GET", &format!("/sfera/public/accounts/{key}"));
+        assert_eq!(r.status, 200);
+        let body: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
+        assert_eq!(body["display_name"], "Кафе Маяк");
+
+        let list = cat.handle("GET", "/sfera/public/accounts");
+        assert_eq!(list.status, 200);
+        let lv: serde_json::Value = serde_json::from_slice(&list.body).unwrap();
+        assert_eq!(lv["accounts"].as_array().unwrap().len(), 1);
+
+        // После переоткрытия витрины аккаунт на месте.
+        let again = PublicCatalog::open(&root).unwrap();
+        assert_eq!(again.handle("GET", &format!("/sfera/public/accounts/{key}")).status, 200);
+        std::fs::remove_dir_all(&base).ok();
     }
 }
