@@ -145,6 +145,16 @@ describe only what the current build can do.
 - Blocking and reporting work without any server: the block is local, the report is a
   letter to the operator.
 
+
+## 11.1. New features (December 2026)
+
+- **24-hour stories** — short caption (up to 300 chars) with media, signed by the author's key, expires after 24 hours (expired stories are never shown or served). Post from the profile; the feed shows live stories.
+- **Voice rooms** — announced by a signed room record; up to 4 peers in free P2P mode, larger rooms use the paid SFU relay (the server forwards encrypted frames and never decodes them). Host issues the room key (32 bytes, signed, 6 h TTL) and a join ticket (5 min). Profile has the "Voice room" block and "Join a room" form.
+- **Sticker packs** — signed sticker sets with a price in kopecks (0 = free); paid access is granted by a signed entitlement after payment; the catalog shows "✓ owned".
+- **Favourites** — local post bookmarks (☆/★ in the feed), stored on the device, survive restarts, no server.
+- **Invite links** — `https://vault-msg.tech/i/<code>` opens the "You are invited to Vault" page with an app-open button.
+- **Offline translation** (foundation) — script-based language detection and local glossary translation on the device; text never leaves it.
+
 ## 12. Current limitations
 
 - No global search for people: contacts come only by invitation.
