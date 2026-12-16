@@ -178,22 +178,9 @@ fn is_seed_hex(seed: &str) -> bool {
 
 /// Прочитать ключ устройства или создать его при первом запуске.
 /// Файл пишется атомарно (tmp → rename) и только для владельца (0600).
-fn seed_at(dir: &Path) -> Result<String, Box<dyn std::error::Error>> {
-    std::fs::create_dir_all(dir)?;
-    let path = dir.join(IDENTITY_FILE);
-    if path.exists() {
-        let doc: IdentityFile = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
-        if doc.v != 1 || !is_seed_hex(&doc.seed) {
-            return Err(invalid("identity.json: unsupported version or bad seed").into());
-        }
-        return Ok(doc.seed);
-    }
-
-    // Связанный аккаунт Vault ↔ Sfera: если у человека уже есть ключ Vault
-    // (~/.vault/keys/keypair.json, поле private_key — тот же 32-байтовый seed),
-    // Sfera входит в ТОТ ЖЕ аккаунт (тот же отпечаток), а не заводит второй.
-    // Явный путь можно задать SFERA_VAULT_KEYPAIR; отсутствие файла — обычный
-    // новый аккаунт Sfera.
+fn vault_keypair_seed() -> Option<String> {
+    // Связанный аккаунт Vault ↔ Sfera: ключ Vault (~/.vault/keys/keypair.json,
+    // поле private_key — тот же 32-байтовый seed). Явный путь — SFERA_VAULT_KEYPAIR.
     let vault_path = std::env::var("SFERA_VAULT_KEYPAIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| {
@@ -204,12 +191,47 @@ fn seed_at(dir: &Path) -> Result<String, Box<dyn std::error::Error>> {
                 .join("keys")
                 .join("keypair.json")
         });
-    let vault_seed = std::fs::read_to_string(&vault_path)
+    std::fs::read_to_string(&vault_path)
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
         .and_then(|v| v.get("private_key").and_then(|s| s.as_str()).map(str::to_string))
-        .filter(|s| is_seed_hex(s));
-    let doc = if let Some(seed_hex) = vault_seed {
+        .filter(|s| is_seed_hex(s))
+}
+
+fn seed_at(dir: &Path) -> Result<String, Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join(IDENTITY_FILE);
+    if path.exists() {
+        let doc: IdentityFile = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+        if doc.v != 1 || !is_seed_hex(&doc.seed) {
+            return Err(invalid("identity.json: unsupported version or bad seed").into());
+        }
+        // Явная миграция: SFERA_LINK_VAULT=1 переводит уже созданный аккаунт
+        // Sfera на ключ Vault (старый identity сохраняется рядом как .bak).
+        if std::env::var("SFERA_LINK_VAULT").as_deref() == Ok("1") {
+            if let Some(vault_seed) = vault_keypair_seed() {
+                if vault_seed != doc.seed {
+                    let _ = std::fs::write(
+                        path.with_extension("json.bak"),
+                        std::fs::read_to_string(&path)?,
+                    );
+                    let new_doc = IdentityFile { v: 1, seed: vault_seed };
+                    let tmp = path.with_extension("tmp");
+                    std::fs::write(&tmp, serde_json::to_vec(&new_doc)?)?;
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+                    }
+                    std::fs::rename(&tmp, &path)?;
+                    return Ok(new_doc.seed);
+                }
+            }
+        }
+        return Ok(doc.seed);
+    }
+
+    let doc = if let Some(seed_hex) = vault_keypair_seed() {
         IdentityFile { v: 1, seed: seed_hex }
     } else {
         let mut seed = [0u8; 32];
