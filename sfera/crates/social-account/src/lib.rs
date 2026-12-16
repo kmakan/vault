@@ -146,6 +146,47 @@ impl Account {
     }
 }
 
+
+/// Правило бизнес-аккаунта (P3 дизайна): `Organization` обязан быть открытым
+/// (`visibility: public`) и иметь бизнес-карточку (`BusinessCardV1`). Личный
+/// аккаунт правилом не ограничен. Чистая функция — крейты не связываются:
+/// вызывающий сам передаёт факты (`is_public`, `has_business_card`).
+pub fn validate_business_visibility(
+    is_organization: bool,
+    is_public: bool,
+    has_business_card: bool,
+) -> Result<(), String> {
+    if !is_organization {
+        return Ok(());
+    }
+    if !is_public {
+        return Err("organization must be public (visibility: public)".to_string());
+    }
+    if !has_business_card {
+        return Err("organization requires a business card".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod business_visibility_tests {
+    use super::*;
+
+    #[test]
+    fn personal_account_is_not_restricted() {
+        assert!(validate_business_visibility(false, false, false).is_ok());
+        assert!(validate_business_visibility(false, true, false).is_ok());
+    }
+
+    #[test]
+    fn organization_must_be_public_and_have_card() {
+        assert!(validate_business_visibility(true, true, true).is_ok());
+        assert!(validate_business_visibility(true, false, true).is_err());
+        assert!(validate_business_visibility(true, true, false).is_err());
+        assert!(validate_business_visibility(true, false, false).is_err());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
