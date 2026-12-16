@@ -65,6 +65,31 @@ const server = http.createServer(async (req, res) => {
       res.end('Method Not Allowed')
       return
     }
+    // Приглашение по ссылке /i/<код>: страница «Вас приглашают в Vault» с кодом
+    // и кнопками открытия приложений (сам код учитывает ядро приложения).
+    if (url.pathname.startsWith('/i/') && url.pathname.length > 3) {
+      const code = decodeURIComponent(url.pathname.slice(3)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+      const host = String(req.headers['x-site-host'] || req.headers.host || process.env.SITE_HOST || 'vault-msg.ru');
+      const en = host.includes('vault-msg.tech');
+      if (!code) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found');
+        return;
+      }
+      const title = en ? 'You are invited to Vault' : 'Вас приглашают в Vault';
+      const scheme = `vault://open?invite=${encodeURIComponent(code)}`;
+      const html = `<!doctype html><html lang="${en ? 'en' : 'ru'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f1020;color:#e8eaf6;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+.card{max-width:420px;width:calc(100% - 40px);background:#181a33;border:1px solid #2c2f5a;border-radius:18px;padding:32px 28px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+h1{font-size:24px;margin:16px 0 8px}p{color:#aeb3d6;font-size:14px;line-height:1.5;margin:0 0 18px}
+.code{font-family:ui-monospace,Menlo,monospace;background:#0f1020;border:1px dashed #4a4f8a;border-radius:10px;padding:10px;margin:0 0 18px;word-break:break-all;color:#fde68a;font-size:15px}
+.btn{display:block;background:linear-gradient(135deg,#f59e0b,#8b5cf6);color:#fff;text-decoration:none;font-weight:600;padding:14px 20px;border-radius:12px;font-size:16px;margin-bottom:10px}
+.btn.alt{background:#2c2f5a}.link{display:inline-block;margin-top:8px;color:#9aa0d0;font-size:13px;text-decoration:none;border-bottom:1px dashed #4a4f8a}
+</style></head><body><div class="card"><svg viewBox="0 0 128 128" width="72" height="72" aria-hidden="true"><path fill="#f59e0b" d="M64 8c-19 0-36 8-48 20 6-4 12-6 20-6 24 0 44 20 44 44 0 6-1 12-4 17 8-6 15-15 18-25 4-14 1-29-8-41C76 11 70 8 64 8z"/><path fill="#8b5cf6" d="M64 120c19 0 36-8 48-20-6 4-12 6-20 6-24 0-44-20-44-44 0-6 1-12 4-17-8 6-15 15-18 25-4 14-1 29 8 41 6 6 12 9 22 9z"/></svg><h1>${title}</h1><p>${en ? 'Invite code:' : 'Код приглашения:'}</p><div class="code">${code}</div><a class="btn" href="${scheme}" id="open">${en ? 'Open in Vault' : 'Открыть в Vault'}</a><a class="btn alt" href="https://vault-msg.ru/open/sfera">${en ? 'Open in Sfera' : 'Открыть в Sfera'}</a></div></body></html>`;
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
+      res.end(html);
+      return;
+    }
     // Страницы-мосты «Открыть в Vault?» / «Открыть в Sfera?» (как t.me для Telegram):
     // показываем вопрос и кнопку с deep-link на приложение. Работают без SSR/БД.
     if (url.pathname === '/open/vault' || url.pathname === '/open/sfera') {
