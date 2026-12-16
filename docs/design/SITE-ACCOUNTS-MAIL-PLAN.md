@@ -38,15 +38,24 @@
 
 ## 2. Создание ящиков на нашем сервере (вариант A) — по шагам
 
-1. Зайти: `ssh server`, посмотреть домен/виртуальных пользователей почты
-   (Postfix `virtual_mailbox_maps`/Dovecot `passwd-file` — найти по конфигам).
-2. Добавить записи `medauto@vault-msg.tech`, `office@vault-msg.tech`,
-   `vault@vault-msg.tech` с паролями (генерировать случайные 24+ символа, хранить в
-   `~/.secrets/site-mailboxes.json`, 600, в чат не выводить).
-3. Применить конфиг, перезапустить Postfix/Dovecot, проверить IMAP-вход
-   и приём/отправку письма (SMTP).
-4. Записать «пароль для внешнего приложения» (Vault логинится по IMAP/SMTP) в тот же
-   файл секретов.
+Уточнение (проверено 16.12): `support@vault-msg.tech` и `bot@vault-msg.tech` НЕ в Google.
+Входящие идут по MX `mail.vault-msg.tech` на наш Postfix/Dovecot (185.180.199.135,
+`/var/vmail/vault-msg.tech/<user>/`). Google используется только как **псевдоним
+отправки** (`icemaksim@gmail.com` → «Отправлять письма как support@…») и смартхост
+Postfix (`relayhost = [smtp.gmail.com]:587`) — включать это для новых ящиков не нужно:
+Vault шлёт через наш SMTP, входящие приходят на наш Dovecot. Всё окружение почты
+(Postfix, Dovecot, OpenDKIM, SPF/DKIM/DMARC, PTR) уже работает — повторять его не надо.
+
+1. Зайти: `ssh server`.
+2. Пароль: сгенерировать 24+ случайных символов, хэш положить строкой в
+   `/etc/dovecot/users` (формат `user@vault-msg.tech:{SHA512-CRYPT}$6$...`), сам пароль
+   — в `~/.secrets/site-mailboxes.json` (600, в чат не выводится).
+3. В `/etc/postfix/vmailbox` добавить `medauto@vault-msg.tech vault-msg.tech/medauto/`,
+   то же для `office@` и `vault@`, затем `postmap /etc/postfix/vmailbox`.
+4. `systemctl reload dovecot postfix`; проверить: IMAP-вход (openssl/imaplib) и
+   тестовое письмо на ящик + письмо с ящика (SMTP submission 587) — без вывода паролей.
+5. При желании — те же шаги, что для support@: добавить ящик как «Отправлять как»
+   в Gmail (необязательно).
 
 ## 3. Ключ Vault = seed Sfera (одна личность)
 
