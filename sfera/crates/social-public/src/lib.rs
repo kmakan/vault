@@ -39,6 +39,8 @@ pub struct PublicCatalog {
     max_posts: usize,
     /// Открытые аккаунты (витрина «все могут посмотреть»): fp-без-двоеточий → публичное представление.
     accounts: BTreeMap<String, serde_json::Value>,
+    /// Витрина стикер-паков: «fp_packid» → подписанный пак (проверен при загрузке).
+    packs: BTreeMap<String, serde_json::Value>,
 }
 
 
@@ -51,6 +53,33 @@ fn accounts_dir(channels_root: &std::path::Path) -> PathBuf {
         .parent()
         .map(|p| p.join("accounts"))
         .unwrap_or_else(|| channels_root.join("accounts"))
+}
+
+fn packs_dir(channels_root: &std::path::Path) -> PathBuf {
+    channels_root
+        .parent()
+        .map(|p| p.join("packs"))
+        .unwrap_or_else(|| channels_root.join("packs"))
+}
+
+fn load_packs(dir: &std::path::Path) -> BTreeMap<String, serde_json::Value> {
+    let mut out = BTreeMap::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(key) = path.file_stem().and_then(|s| s.to_str()) else { continue; };
+        let Ok(raw) = std::fs::read(&path) else { continue };
+        let Ok(signed) = serde_json::from_slice::<social_model::sticker::SignedStickerPack>(&raw) else { continue; };
+        if social_model::sticker::verify_pack(&signed) {
+            out.insert(key.to_string(), serde_json::to_value(&signed.pack).unwrap_or_default());
+        }
+    }
+    out
 }
 
 fn load_accounts(dir: &std::path::Path) -> BTreeMap<String, serde_json::Value> {
@@ -92,10 +121,12 @@ impl PublicCatalog {
         let mut feeds = BTreeMap::new();
         if !root.exists() {
             let accounts = accounts_dir(&root);
-            return Ok(Self { root, feeds, max_posts, accounts: load_accounts(&accounts) });
+            let packs = load_packs(&packs_dir(&root));
+            return Ok(Self { root, feeds, max_posts, accounts: load_accounts(&accounts), packs });
         }
         let entries = std::fs::read_dir(&root).map_err(|e| CatalogError::Io(e.to_string()))?;
         let accounts = load_accounts(&accounts_dir(&root));
+        let packs = load_packs(&packs_dir(&root));
         for entry in entries {
             let entry = entry.map_err(|e| CatalogError::Io(e.to_string()))?;
             let path = entry.path();
@@ -123,7 +154,7 @@ impl PublicCatalog {
             }
             feeds.insert(stem.to_string(), feed);
         }
-        Ok(Self { root, feeds, max_posts, accounts })
+        Ok(Self { root, feeds, max_posts, accounts, packs })
     }
 
     pub fn get(&self, id: &str) -> Option<&PublicFeed> {
@@ -188,8 +219,12 @@ impl PublicCatalog {
         match path {
             "/health" => PublicResponse::json(
                 200,
-                serde_json::json!({"ok": true, "channels": self.len(), "accounts": self.accounts.len()}),
+                serde_json::json!({"ok": true, "channels": self.len(), "accounts": self.accounts.len(), "packs": self.packs.len()}),
             ),
+            "/sfera/public/packs" => {
+                let list: Vec<serde_json::Value> = self.packs.values().cloned().collect();
+                PublicResponse::json(200, serde_json::json!({ "packs": list }))
+            }
             "/sfera/public/accounts" => {
                 let list: Vec<serde_json::Value> = self
                     .accounts
@@ -211,6 +246,12 @@ impl PublicCatalog {
                 PublicResponse::json(200, serde_json::json!({"channels": channels}))
             }
             _ => {
+                if let Some(key) = path.strip_prefix("/sfera/public/packs/") {
+                    return match self.packs.get(key) {
+                        Some(v) => PublicResponse::json(200, v.clone()),
+                        None => PublicResponse::json(404, serde_json::json!({"error": "not_found"})),
+                    };
+                }
                 if let Some(key) = path.strip_prefix("/sfera/public/accounts/") {
                     return match self.accounts.get(key) {
                         Some(v) => PublicResponse::json(200, v.clone()),
@@ -249,6 +290,28 @@ impl PublicCatalog {
     }
 
     /// Список открытых аккаунтов витрины (для UI): fp, имя, ник.
+    /// Опубликовать подписанный стикер-пак в витрину. Неподписанный/битый
+    /// отклоняется; на диске лежит подписанный пак целиком.
+    pub fn publish_pack(&mut self, signed: &social_model::sticker::SignedStickerPack) -> Result<String, String> {
+        if !social_model::sticker::verify_pack(signed) {
+            return Err("sticker pack signature invalid".to_string());
+        }
+        let key = format!(
+            "{}_{}",
+            signed.pack.author.fp.as_str().replace(':', ""),
+            signed.pack.pack_id
+        );
+        let dir = packs_dir(&self.root);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let bytes = serde_json::to_vec(signed).map_err(|e| e.to_string())?;
+        std::fs::write(dir.join(format!("{key}.json")), bytes).map_err(|e| e.to_string())?;
+        self.packs.insert(
+            key.clone(),
+            serde_json::to_value(&signed.pack).unwrap_or_default(),
+        );
+        Ok(key)
+    }
+
     pub fn accounts_summary(&self) -> Vec<serde_json::Value> {
         self.accounts
             .values()
