@@ -7,19 +7,34 @@
 //! `<out_dir>/<file>.json` (имя файла = ключ витрины: fp без двоеточий).
 
 use social_model::{post as signing, Author};
+use sha2::{Digest, Sha256};
 use social_profile::v2::{
     canonical_profile_v2, sign_profile_v2, verify_profile_v2, ProfileV2, Storage, Visibility,
     FORMAT_VERSION_V2,
 };
-use social_profile::{ProfileLink, PROFILE_KIND};
+use social_profile::{AvatarRef, ProfileLink, PROFILE_KIND};
+use storage_api::BlobId;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let spec_path = args.next().ok_or("usage: make_project_pages <spec.json> <out_dir>")?;
     let out_dir = args.next().ok_or("usage: make_project_pages <spec.json> <out_dir>")?;
+    let blobs_dir = args.next();
     let spec: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&spec_path)?)?;
     let list = spec.as_array().ok_or("spec must be a JSON array")?;
     std::fs::create_dir_all(&out_dir)?;
+    // Картинка → AvatarRef: содержимое кладётся в блоб-хранилище по SHA-256
+    // (адресация содержимым, как у storage-local: <hex>.blob).
+    let put_image = |path: &str, mime: &str| -> Result<AvatarRef, Box<dyn std::error::Error>> {
+        let bytes = std::fs::read(path)?;
+        let digest: [u8; 32] = Sha256::digest(&bytes).into();
+        let blob_id = BlobId::from_bytes(digest);
+        if let Some(dir) = &blobs_dir {
+            std::fs::create_dir_all(dir)?;
+            std::fs::write(std::path::Path::new(dir).join(format!("{}.blob", blob_id.to_hex())), &bytes)?;
+        }
+        Ok(AvatarRef { blob_id, mime: mime.to_string(), size: bytes.len() as u64 })
+    };
     for item in list {
         let file = item["file"].as_str().ok_or("file required")?;
         let seed = item["seed"].as_str().ok_or("seed required")?;
@@ -47,11 +62,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ts: item["ts"].as_u64().unwrap_or(0),
             display_name: item["display_name"].as_str().unwrap_or("").to_string(),
             bio: item["bio"].as_str().unwrap_or("").to_string(),
-            avatar: None,
+            avatar: match item["avatar"].as_str() {
+                Some(p) => Some(put_image(p, item["avatar_mime"].as_str().unwrap_or("image/png"))?),
+                None => None,
+            },
             links,
             username: opt("username"),
             status: opt("status"),
-            cover: None,
+            cover: match item["cover"].as_str() {
+                Some(p) => Some(put_image(p, item["cover_mime"].as_str().unwrap_or("image/png"))?),
+                None => None,
+            },
             location: opt("location"),
             birth_date: None,
             occupation: opt("occupation"),
