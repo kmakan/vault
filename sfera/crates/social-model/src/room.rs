@@ -14,6 +14,10 @@ use crate::Author;
 
 /// Домен подписи анонса комнаты.
 pub const ROOM_DOMAIN: &[u8] = b"sfera-room:v1\0";
+/// Домен подписи билета на вход в комнату (выдаёт хост комнаты).
+pub const TICKET_DOMAIN: &[u8] = b"sfera-room-ticket:v1\0";
+/// Срок жизни билета: 5 минут (вход в комнату — короткое действие).
+pub const TICKET_TTL_MS: u64 = 5 * 60 * 1000;
 /// Потолок бесплатной mesh-комнаты.
 pub const MESH_MAX_PEERS: u16 = 4;
 /// Абсолютный потолок комнаты.
@@ -123,6 +127,65 @@ pub fn is_room_open(signed: &SignedRoom, now_ms: u64) -> bool {
     verify_room(signed) && signed.room.ends_at.map(|e| now_ms < e).unwrap_or(true)
 }
 
+/// Билет на вход: хост подписывает «участник <peer> может войти в комнату
+/// <room_id> до <expires_at>». Нужен, чтобы вход в SFU-комнату не был открыт
+/// всем (платная комната пускает только оплативших — билет выдаётся после
+/// оплаты; mesh — только по билету от хоста).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoomTicket {
+    pub host: Author,
+    pub room_id: String,
+    pub peer: Author,
+    pub issued_at: u64,
+    pub expires_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignedRoomTicket {
+    pub ticket: RoomTicket,
+    pub sig: String,
+}
+
+/// Выдать билет участнику. Срок — ровно TICKET_TTL_MS.
+pub fn issue_ticket(
+    seed_hex: &str,
+    room_id: &str,
+    peer_pub_hex: &str,
+    now_ms: u64,
+) -> Result<SignedRoomTicket, String> {
+    let host = Author::from_public_key_hex(&signing::public_key_hex(seed_hex)?)?;
+    let peer = Author::from_public_key_hex(peer_pub_hex)?;
+    let ticket = RoomTicket {
+        host,
+        room_id: room_id.to_string(),
+        peer,
+        issued_at: now_ms,
+        expires_at: now_ms.saturating_add(TICKET_TTL_MS),
+    };
+    let sig = signing::sign_with_domain(TICKET_DOMAIN, seed_hex, &ticket)?;
+    Ok(SignedRoomTicket { ticket, sig })
+}
+
+/// Билет верен: подпись хоста, срок не вышел, комната та же.
+pub fn ticket_valid(signed: &SignedRoomTicket, room_id: &str, now_ms: u64) -> bool {
+    signed.ticket.room_id == room_id
+        && now_ms < signed.ticket.expires_at
+        && signing::verify_with_domain(TICKET_DOMAIN, &signed.ticket, &signed.ticket.host, &signed.sig)
+}
+
+/// Можно ли пустить ещё одного участника: для mesh — жёсткий потолок 4,
+/// для SFU — общий потолок max_peers. Подпись комнаты обязательна.
+pub fn room_has_slot(signed: &SignedRoom, current_peers: u16, now_ms: u64) -> bool {
+    if !is_room_open(signed, now_ms) {
+        return false;
+    }
+    let cap = match signed.room.mode {
+        RoomMode::Mesh => MESH_MAX_PEERS.min(signed.room.max_peers),
+        RoomMode::Sfu => signed.room.max_peers,
+    };
+    current_peers < cap
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,6 +215,31 @@ mod tests {
         assert!(compose_room(&seed(), 10, "short", "x", RoomMode::Mesh, 2).is_err());
         assert!(compose_room(&seed(), 10, "aabbccdd11", "  ", RoomMode::Mesh, 2).is_err());
         assert!(compose_room(&seed(), 10, "aabbccdd11", "x", RoomMode::Mesh, 0).is_err());
+    }
+
+    #[test]
+    fn ticket_is_short_lived_and_bound_to_room() {
+        let peer_seed = "66".repeat(32);
+        let peer_pub = signing::public_key_hex(&peer_seed).unwrap();
+        let t = issue_ticket(&seed(), "aabbccdd11", &peer_pub, 1_000).unwrap();
+        assert!(ticket_valid(&t, "aabbccdd11", 1_000));
+        assert!(ticket_valid(&t, "aabbccdd11", 1_000 + TICKET_TTL_MS - 1));
+        assert!(!ticket_valid(&t, "aabbccdd11", 1_000 + TICKET_TTL_MS));
+        assert!(!ticket_valid(&t, "другая_комната", 1_000));
+        let mut bad = t.clone();
+        bad.ticket.peer = t.ticket.host.clone();
+        assert!(!ticket_valid(&bad, "aabbccdd11", 1_000));
+    }
+
+    #[test]
+    fn room_slots_follow_mode_cap() {
+        let mesh = compose_room(&seed(), 10, "aabbccdd11", "m", RoomMode::Mesh, 4).unwrap();
+        assert!(room_has_slot(&mesh, 3, 10));
+        assert!(!room_has_slot(&mesh, 4, 10), "mesh: пятый не войдёт");
+        let sfu = compose_room(&seed(), 10, "aabbccdd11", "s", RoomMode::Sfu, 200).unwrap();
+        assert!(room_has_slot(&sfu, 199, 10));
+        assert!(!room_has_slot(&sfu, 200, 10));
+        assert!(!room_has_slot(&mesh, 0, 10) == false);
     }
 
     #[test]
