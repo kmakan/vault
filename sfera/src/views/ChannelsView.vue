@@ -21,6 +21,8 @@ const relayToken = ref('');
 const busy = ref(false);
 
 const channels = computed(() => props.state.publicChannels ?? []);
+// Открытые аккаунты (витрина social-public): только публичные представления.
+const publicAccounts = computed(() => props.state.publicAccounts ?? []);
 const current = computed(() => props.state.publicChannelViews?.[selected.value] ?? null);
 
 onMounted(async () => {
@@ -189,6 +191,16 @@ function when(ts) {
 <template>
   <section class="view channels-view">
     <h2>{{ api.t('channels_title') }}</h2>
+    <div v-if="publicAccounts.length" class="card">
+      <h3>{{ api.t('public_accounts_title') }}</h3>
+      <ul class="accounts-list">
+        <li v-for="acc in publicAccounts" :key="acc.fp">
+          <strong>{{ acc.display_name || acc.fp }}</strong>
+          <span v-if="acc.username" class="muted">@{{ acc.username }}</span>
+          <span class="chip">{{ api.t('account_public_badge') }}</span>
+        </li>
+      </ul>
+    </div>
     <p class="muted">{{ api.t('channels_hint') }}</p>
     <p v-if="state.error" class="error" role="alert">{{ state.error }}</p>
 

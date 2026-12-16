@@ -202,6 +202,7 @@ export default {
 
   profile_name: 'Name',
   profile_bio: 'Bio',
+  public_accounts_title: 'Public accounts',
   storage_cloud_requires_plan: 'Cloud copy is a paid option (Pro plan): activate a license in the section below. Now content will be available only while your device is online.',
   profile_account_kind: 'Account type',
   profile_kind_person: 'Personal',

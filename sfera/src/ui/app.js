@@ -316,6 +316,7 @@ export function createAppState({
         load('license', () => bridge.license()),
         load('licenseActive', () => bridge.licenseActive(clock())),
         load('accountKind', () => bridge.accountKind()),
+        load('publicAccounts', () => bridge.publicAccounts()),
       ]);
       await loadThumbs();
       await loadSync();
