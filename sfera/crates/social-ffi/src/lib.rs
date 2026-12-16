@@ -1088,6 +1088,17 @@ fn social_publish_presence_contacts(
     state.mutate(|app| Ok(app.publish_presence_to_contacts(ts, ttl_ms, now)?.1))
 }
 
+/// Разбор управляющего кадра комнаты (из /relay/room-ws) в ядре: JS-адаптер
+/// не решает сам, управляющий это кадр или медиа-данные.
+#[tauri::command]
+fn social_room_signal(text: String) -> Option<serde_json::Value> {
+    if !social_model::room::RoomSignal::is_control(&text) {
+        return None;
+    }
+    social_model::room::RoomSignal::parse(&text)
+        .and_then(|s| serde_json::to_value(s).ok())
+}
+
 #[tauri::command]
 fn social_publish_room(
     state: tauri::State<'_, SferaState>,
@@ -4745,6 +4756,7 @@ pub fn handles(command: &str) -> bool {
             | "social_stories_all"
             | "social_publish_room"
             | "social_rooms"
+            | "social_room_signal"
             | "social_account_kind"
             | "social_set_account_kind"
             | "social_public_accounts"
@@ -4833,6 +4845,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_stories_all,
         social_publish_room,
         social_rooms,
+        social_room_signal,
         social_account_kind,
         social_set_account_kind,
         social_public_accounts,
