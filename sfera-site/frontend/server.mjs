@@ -65,6 +65,31 @@ const server = http.createServer(async (req, res) => {
       res.end('Method Not Allowed')
       return
     }
+    // Страницы-мосты «Открыть в Vault?» / «Открыть в Sfera?» (как t.me для Telegram):
+    // показываем вопрос и кнопку с deep-link на приложение. Работают без SSR/БД.
+    if (url.pathname === '/open/vault' || url.pathname === '/open/sfera') {
+      const app = url.pathname.endsWith('/vault') ? 'vault' : 'sfera';
+      const host = String(req.headers['x-site-host'] || req.headers.host || process.env.SITE_HOST || 'vault-msg.ru');
+      const en = host.includes('vault-msg.tech');
+      const title = app === 'vault' ? (en ? 'Open in Vault?' : 'Открыть в Vault?') : (en ? 'Open in Sfera?' : 'Открыть в Sfera?');
+      const btn = app === 'vault' ? (en ? 'Open in Vault' : 'Открыть в Vault') : (en ? 'Open in Sfera' : 'Открыть в Sfera');
+      const scheme = app === 'vault' ? 'vault://open' : 'sfera://open';
+      const fallback = app === 'vault' ? '/open/vault' : '/open/sfera';
+      const site = app === 'vault' ? 'https://vault-msg.ru/' : 'https://vault-msg.ru/sfera';
+      const icon = app === 'vault'
+        ? '<svg viewBox="0 0 128 128" width="72" height="72" aria-hidden="true"><path fill="#f59e0b" d="M64 8c-19 0-36 8-48 20 6-4 12-6 20-6 24 0 44 20 44 44 0 6-1 12-4 17 8-6 15-15 18-25 4-14 1-29-8-41C76 11 70 8 64 8z"/><path fill="#8b5cf6" d="M64 120c19 0 36-8 48-20-6 4-12 6-20 6-24 0-44-20-44-44 0-6 1-12 4-17-8 6-15 15-18 25-4 14-1 29 8 41 6 6 12 9 22 9z"/></svg>'
+        : '<svg viewBox="0 0 128 128" width="72" height="72" aria-hidden="true"><defs><radialGradient id="sg" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#a5b0ff"/><stop offset=".45" stop-color="#818cf8"/><stop offset="1" stop-color="#4f46e5"/></radialGradient></defs><g transform="rotate(-28 64 64)"><ellipse cx="64" cy="64" rx="58" ry="42" fill="none" stroke="#f59e0b" stroke-opacity=".55" stroke-width="7"/><circle cx="64" cy="64" r="38" fill="url(#sg)"/><path d="M6,64 a58,42 0 0,0 116,0" fill="none" stroke="#fbbf24" stroke-width="7" stroke-linecap="round"/><circle cx="20" cy="64" r="8" fill="#fbbf24"/><circle cx="108" cy="64" r="8" fill="#fde68a"/></g></svg>';
+      const html = `<!doctype html><html lang="${en ? 'en' : 'ru'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f1020;color:#e8eaf6;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+.card{max-width:420px;width:calc(100% - 40px);background:#181a33;border:1px solid #2c2f5a;border-radius:18px;padding:32px 28px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+h1{font-size:24px;margin:16px 0 8px}p{color:#aeb3d6;font-size:14px;line-height:1.5;margin:0 0 22px}
+.btn{display:block;background:linear-gradient(135deg,#f59e0b,#8b5cf6);color:#fff;text-decoration:none;font-weight:600;padding:14px 20px;border-radius:12px;font-size:16px}
+.btn:active{opacity:.85}.link{display:inline-block;margin-top:16px;color:#9aa0d0;font-size:13px;text-decoration:none;border-bottom:1px dashed #4a4f8a}
+</style></head><body><div class="card">${icon}<h1>${title}</h1><p>${en ? 'If the app is installed, it will open. If not, open the site to install it.' : 'Если приложение установлено — оно откроется. Если нет — откройте сайт и установите приложение.'}</p><a class="btn" href="${scheme}" id="open">${btn}</a><a class="link" href="${site}">${en ? 'Open the website' : 'Открыть сайт'}</a></div><script>window.setTimeout(function(){location.href='${scheme}';}, 300);</script></body></html>`;
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
+      res.end(html);
+      return;
+    }
     if (url.pathname.startsWith('/assets/') || path.extname(url.pathname)) {
       if (sendStatic(req, res, url.pathname)) return
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
