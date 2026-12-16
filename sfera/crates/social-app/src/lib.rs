@@ -153,6 +153,8 @@ pub struct SferaApp {
     presences: BTreeMap<String, social_model::presence::SignedPresence>,
     /// Вид собственного аккаунта (Person | Organization) — правило P3.
     account_kind: social_account::AccountKind,
+    /// Истории 24 ч (подписанные, с истечением): все, свои и чужие.
+    stories: Vec<social_model::story::SignedStory>,
     discussion: social_discussion::DiscussionBook,
     contacts: ContactBook,
     outbox: Outbox,
@@ -211,6 +213,7 @@ impl SferaApp {
             profiles_v2: social_profile::v2_book::ProfileBookV2::new(),
             presences: BTreeMap::new(),
             account_kind: social_account::AccountKind::Person,
+            stories: Vec::new(),
             discussion: social_discussion::DiscussionBook::new(),
             contacts: ContactBook::new(),
             outbox: Outbox::new(retry, quota),
@@ -870,6 +873,64 @@ impl SferaApp {
     /// Принять чужой профиль; «новее побеждает» решает `social-profile`.
     pub fn receive_profile(&mut self, signed: SignedProfile) -> Result<ProfileUpsertOutcome, AppError> {
         Ok(self.profiles.upsert(signed)?)
+    }
+
+    /// Опубликовать свою историю на 24 часа (текст; медиа-блоб — отдельным
+    /// путём). Подпись — в домене истории, срок жёстко 24 ч.
+    pub fn publish_my_story(
+        &mut self,
+        now_ms: u64,
+        text: &str,
+    ) -> Result<social_model::story::SignedStory, AppError> {
+        let seed = self.identity().signing_seed();
+        let signed = social_model::story::compose_story(seed, now_ms, text, None)
+            .map_err(AppError::Canonical)?;
+        self.stories.push(signed.clone());
+        Ok(signed)
+    }
+
+    /// Принять чужую историю: подпись проверяется, дубль (тот же автор и ts)
+    /// не плодится. Просроченную не храним вовсе.
+    pub fn receive_story(
+        &mut self,
+        signed: social_model::story::SignedStory,
+        now_ms: u64,
+    ) -> Result<bool, AppError> {
+        if !social_model::story::verify_story(&signed) {
+            return Err(AppError::Canonical("story signature invalid".into()));
+        }
+        if !social_model::story::is_story_alive(&signed, now_ms) {
+            return Ok(false);
+        }
+        let fp = signed.story.author.fp.as_str();
+        if self
+            .stories
+            .iter()
+            .any(|s| s.story.author.fp.as_str() == fp && s.story.ts == signed.story.ts)
+        {
+            return Ok(false);
+        }
+        self.stories.push(signed);
+        Ok(true)
+    }
+
+    /// Живые истории автора на момент now_ms (просроченные отсекаются).
+    pub fn stories_of(
+        &self,
+        fp: &Fingerprint,
+        now_ms: u64,
+    ) -> Vec<social_model::story::SignedStory> {
+        self.stories
+            .iter()
+            .filter(|s| s.story.author.fp.as_str() == fp.as_str())
+            .filter(|s| social_model::story::is_story_alive(s, now_ms))
+            .cloned()
+            .collect()
+    }
+
+    /// Убрать истёкшие истории (чистка памяти).
+    pub fn prune_stories(&mut self, now_ms: u64) {
+        self.stories.retain(|s| social_model::story::is_story_alive(s, now_ms));
     }
 
     /// Вид собственного аккаунта (Person | Organization).
