@@ -202,6 +202,11 @@ export default {
 
   profile_name: 'Name',
   profile_bio: 'Bio',
+  profile_story_title: '24-hour story',
+  profile_story_placeholder: 'Story text (up to 300 characters)',
+  profile_story_btn: 'Post story',
+  profile_story_published: 'Story posted, sent to',
+  profile_story_fail: 'Failed to post',
   profile_import_title: 'Sign in with Vault account',
   profile_import_hint: 'Paste your Vault account key (64 hex from Vault settings): Sfera will join the same account and restart.',
   profile_import_btn: 'Sign in',

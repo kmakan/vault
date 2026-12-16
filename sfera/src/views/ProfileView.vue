@@ -108,6 +108,22 @@ function removeLink(index) {
 const importSeed = ref('');
 const importBusy = ref(false);
 const importStatus = ref('');
+const storyText = ref('');
+const storyBusy = ref(false);
+const storyStatus = ref('');
+async function publishStory() {
+  if (storyBusy.value || !storyText.value.trim()) return;
+  storyBusy.value = true; storyStatus.value = '';
+  try {
+    const res = await props.api.publishStory(storyText.value);
+    storyText.value = '';
+    storyStatus.value = props.api.t('profile_story_published') + ' (' + (res?.sealed ?? 0) + ')';
+  } catch (e) {
+    storyStatus.value = props.api.t('profile_story_fail') + ': ' + (e?.message ?? e);
+  }
+  storyBusy.value = false;
+}
+
 async function importVaultAccount() {
   if (importBusy.value) return;
   importBusy.value = true;
@@ -357,6 +373,15 @@ async function exportStorefront() {
         {{ profileBusy ? api.t('create_encrypting') : api.t('common_save') }}
       </button>
       <p v-if="profileStatus" class="muted">{{ profileStatus }}</p>
+      <hr />
+      <h3>{{ api.t('profile_story_title') }}</h3>
+      <label class="field">
+        <input v-model="storyText" class="text-input" maxlength="300" :placeholder="api.t('profile_story_placeholder')" />
+      </label>
+      <button class="ghost" :disabled="storyBusy || !storyText.trim()" @click="publishStory">
+        {{ api.t('profile_story_btn') }}
+      </button>
+      <p v-if="storyStatus" class="muted">{{ storyStatus }}</p>
       <hr />
       <h3>{{ api.t('profile_import_title') }}</h3>
       <p class="muted">{{ api.t('profile_import_hint') }}</p>

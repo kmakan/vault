@@ -202,6 +202,11 @@ export default {
 
   profile_name: '名称',
   profile_bio: '简介',
+  profile_story_title: '24 小时动态',
+  profile_story_placeholder: '动态文字（最多 300 个字符）',
+  profile_story_btn: '发布动态',
+  profile_story_published: '动态已发布，已发送',
+  profile_story_fail: '发布失败',
   profile_import_title: '使用 Vault 账号登录',
   profile_import_hint: '粘贴 Vault 账号密钥（Vault 设置中的 64 位十六进制）：Sfera 将进入同一账号并重启。',
   profile_import_btn: '登录',

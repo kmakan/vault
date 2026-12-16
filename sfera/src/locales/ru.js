@@ -203,6 +203,11 @@ export default {
 
   profile_name: 'Имя',
   profile_bio: 'О себе',
+  profile_story_title: 'История на 24 часа',
+  profile_story_placeholder: 'Текст истории (до 300 символов)',
+  profile_story_btn: 'Опубликовать историю',
+  profile_story_published: 'История опубликована, разослано',
+  profile_story_fail: 'Не удалось опубликовать',
   profile_import_title: 'Войти в аккаунт Vault',
   profile_import_hint: 'Вставьте ключ аккаунта Vault (64 hex из настроек Vault): Sfera войдёт в тот же аккаунт и перезапустится.',
   profile_import_btn: 'Войти',

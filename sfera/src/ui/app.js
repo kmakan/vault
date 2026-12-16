@@ -951,6 +951,17 @@ export function createAppState({
       try {
         // presence живёт в миллисекундах Unix (clock() — секунды).
         const now = Date.now();
+    // Опубликовать историю 24ч (текст). Время в мс (как presence), now — сек.
+    async publishStory(text) {
+      const now = Date.now();
+      return bridge.publishStory(now, String(text ?? ''), Math.floor(now / 1000));
+    },
+    async myStories() {
+      const fp = state.identity?.fp;
+      if (!fp) return [];
+      return bridge.stories(fp, Date.now());
+    },
+
         const signed = await bridge.publishPresence(now, ttlMs);
         // Плюс рассылка контактам: у кого есть ключи — получат heartbeat.
         try {

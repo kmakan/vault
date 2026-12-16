@@ -105,6 +105,8 @@ export const COMMANDS = Object.freeze({
   receivePresence: 'social_receive_presence',
   presence: 'social_presence',
   publishPresenceContacts: 'social_publish_presence_contacts',
+  publishStory: 'social_publish_story',
+  stories: 'social_stories',
   accountKind: 'social_account_kind',
   setAccountKind: 'social_set_account_kind',
   publicAccounts: 'social_public_accounts',
@@ -558,6 +560,13 @@ export function createBridge(invoke) {
     // Разослать heartbeat контактам (та же упаковка конверта, что у профиля).
     publishPresenceContacts(ts, ttlMs, now) {
       return invoke(COMMANDS.publishPresenceContacts, { ts, ttlMs, now });
+    },
+    // История 24ч: подпись в Rust, текст ≤ 300, срок жёстко 24ч.
+    publishStory(ts, text, now) {
+      return invoke(COMMANDS.publishStory, { ts, text, now });
+    },
+    stories(fp, nowMs) {
+      return invoke(COMMANDS.stories, { fp, nowMs });
     },
     // Вид аккаунта: person | organization (Organization ⇒ public + бизнес-карточка).
     accountKind() {
