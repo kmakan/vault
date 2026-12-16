@@ -202,6 +202,9 @@ export default {
 
   profile_name: '名称',
   profile_bio: '简介',
+  profile_account_kind: '账号类型',
+  profile_kind_person: '个人',
+  profile_kind_organization: '商业（公开）',
   account_content_unavailable: '该账号的内容目前不可用：所有者的设备离线',
   account_public_badge: '公开',
   account_online: '在线',

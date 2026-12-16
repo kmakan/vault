@@ -315,6 +315,7 @@ export function createAppState({
         load('library', () => bridge.libraryItems()),
         load('license', () => bridge.license()),
         load('licenseActive', () => bridge.licenseActive(clock())),
+        load('accountKind', () => bridge.accountKind()),
       ]);
       await loadThumbs();
       await loadSync();
@@ -926,6 +927,14 @@ export function createAppState({
         state.avatarDraft = state.myProfile?.profile?.avatar ?? null;
       }
       return result;
+    },
+
+    // Вид аккаунта: person | organization. Правило «Organization ⇒ public +
+    // бизнес-карточка» проверяет Rust при сохранении профиля v2.
+    async setAccountKind(kind) {
+      if (state.apiVersion == null) throw new Error('bridge not initialized');
+      state.accountKind = await bridge.setAccountKind(kind);
+      return state.accountKind;
     },
 
     // Presence: подписать «я в сети» (Rust: домен sfera-presence:v1, TTL

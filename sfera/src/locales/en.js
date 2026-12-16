@@ -202,6 +202,9 @@ export default {
 
   profile_name: 'Name',
   profile_bio: 'Bio',
+  profile_account_kind: 'Account type',
+  profile_kind_person: 'Personal',
+  profile_kind_organization: 'Business (public)',
   account_content_unavailable: "This account's content is currently unavailable: the owner's device is offline",
   account_public_badge: 'Public',
   account_online: 'Online',

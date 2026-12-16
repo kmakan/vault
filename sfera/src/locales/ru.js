@@ -203,6 +203,9 @@ export default {
 
   profile_name: 'Имя',
   profile_bio: 'О себе',
+  profile_account_kind: 'Тип аккаунта',
+  profile_kind_person: 'Личный',
+  profile_kind_organization: 'Бизнес (открытый)',
   account_content_unavailable: 'Контент аккаунта в данный момент недоступен: устройство владельца не в сети',
   account_public_badge: 'Открытый',
   account_online: 'В сети',

@@ -105,6 +105,16 @@ function removeLink(index) {
   links.value.splice(index, 1);
 }
 
+async function changeAccountKind(kind) {
+  try {
+    await props.api.setAccountKind(kind);
+    // Бизнес-аккаунт обязан быть открытым (правило проверяет Rust при сохранении).
+    if (kind === 'organization') visibility.value = 'public';
+  } catch (e) {
+    profileStatus.value = props.api.t('profile_save_fail') + ': ' + (e?.message ?? e);
+  }
+}
+
 async function saveProfile() {
   if (profileBusy.value) return;
   profileBusy.value = true;
@@ -237,6 +247,14 @@ async function exportStorefront() {
 
     <div class="card">
       <h2>{{ api.t('profile_edit') }}</h2>
+      <label class="field">
+        <span class="muted">{{ api.t('profile_account_kind') }}</span>
+        <select :value="state.accountKind || 'person'" class="text-input"
+                @change="changeAccountKind($event.target.value)">
+          <option value="person">{{ api.t('profile_kind_person') }}</option>
+          <option value="organization">{{ api.t('profile_kind_organization') }}</option>
+        </select>
+      </label>
       <div class="avatar-row">
         <img v-if="avatarThumb" :src="avatarThumb" class="avatar" alt="" />
         <div v-else class="avatar placeholder" aria-hidden="true">?</div>
