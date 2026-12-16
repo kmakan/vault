@@ -218,6 +218,48 @@ impl RoomSignal {
     }
 }
 
+/// Транспорт комнаты, выбранный по подписанному анонсу: mesh — прямой P2P
+/// между участниками (≤4), sfu — через платный релей (`/relay/room-ws`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RoomTransport {
+    Mesh { max_peers: u16 },
+    Sfu { max_peers: u16, paid: bool },
+}
+
+/// Почему вход в комнату невозможен (решение принимает ядро, адаптер только
+/// показывает причину).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JoinDenied {
+    RoomClosed,
+    TicketInvalid,
+    WrongPeer,
+}
+
+/// План входа участника `peer_fp` в комнату: комната открыта, билет выдан
+/// именно этому участнику, подписан хостом и не истёк. Возвращает транспорт.
+pub fn plan_join(
+    room: &SignedRoom,
+    ticket: &SignedRoomTicket,
+    peer_fp: &str,
+    now_ms: u64,
+) -> Result<RoomTransport, JoinDenied> {
+    if !is_room_open(room, now_ms) {
+        return Err(JoinDenied::RoomClosed);
+    }
+    if !ticket_valid(ticket, &room.room.room_id, now_ms) {
+        return Err(JoinDenied::TicketInvalid);
+    }
+    if ticket.ticket.peer.fp.as_str() != peer_fp
+        || ticket.ticket.host.fp.as_str() != room.room.author.fp.as_str()
+    {
+        return Err(JoinDenied::WrongPeer);
+    }
+    Ok(match room.room.mode {
+        RoomMode::Mesh => RoomTransport::Mesh { max_peers: room.room.max_peers.min(MESH_MAX_PEERS) },
+        RoomMode::Sfu => RoomTransport::Sfu { max_peers: room.room.max_peers, paid: room.room.paid },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,6 +289,39 @@ mod tests {
         assert!(compose_room(&seed(), 10, "short", "x", RoomMode::Mesh, 2).is_err());
         assert!(compose_room(&seed(), 10, "aabbccdd11", "  ", RoomMode::Mesh, 2).is_err());
         assert!(compose_room(&seed(), 10, "aabbccdd11", "x", RoomMode::Mesh, 0).is_err());
+    }
+
+    #[test]
+    fn plan_join_checks_room_ticket_host_and_peer() {
+        let host_seed = seed();
+        let peer_seed = "66".repeat(32);
+        let peer_pub = signing::public_key_hex(&peer_seed).unwrap();
+        let peer_fp = Author::from_public_key_hex(&peer_pub).unwrap().fp;
+        let mesh = compose_room(&host_seed, 100, "aabbccdd11", "m", RoomMode::Mesh, 4).unwrap();
+        let t = issue_ticket(&host_seed, "aabbccdd11", &peer_pub, 1_000).unwrap();
+        assert_eq!(
+            plan_join(&mesh, &t, peer_fp.as_str(), 1_001),
+            Ok(RoomTransport::Mesh { max_peers: 4 }),
+            "mesh-транспорт всегда упирается в 4"
+        );
+        // Просроченный билет и чужая комната — отказ.
+        assert_eq!(plan_join(&mesh, &t, peer_fp.as_str(), 1_000 + TICKET_TTL_MS), Err(JoinDenied::TicketInvalid));
+        let mut t2 = t.clone();
+        t2.ticket.room_id = "другая".into();
+        assert_eq!(plan_join(&mesh, &t2, peer_fp.as_str(), 1_001), Err(JoinDenied::TicketInvalid));
+        // Закрытая комната — отказ (даже с валидным билетом).
+        let mut closed = compose_room(&host_seed, 100, "aabbccdd11", "m", RoomMode::Mesh, 2).unwrap();
+        closed.room.ends_at = Some(1_500);
+        let csig = signing::sign_with_domain(ROOM_DOMAIN, &host_seed, &closed.room).unwrap();
+        let closed = SignedRoom { room: closed.room, sig: csig };
+        assert_eq!(plan_join(&closed, &t, peer_fp.as_str(), 1_600), Err(JoinDenied::RoomClosed));
+        // SFU: транспорт платный.
+        let sfu = compose_room(&host_seed, 100, "aabbccdd22", "s", RoomMode::Sfu, 100).unwrap();
+        let ts = issue_ticket(&host_seed, "aabbccdd22", &peer_pub, 1_000).unwrap();
+        assert_eq!(
+            plan_join(&sfu, &ts, peer_fp.as_str(), 1_001),
+            Ok(RoomTransport::Sfu { max_peers: 100, paid: true })
+        );
     }
 
     #[test]
