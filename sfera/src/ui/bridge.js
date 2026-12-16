@@ -112,6 +112,7 @@ export const COMMANDS = Object.freeze({
   rooms: 'social_rooms',
   roomSignal: 'social_room_signal',
   roomPlanJoin: 'social_room_plan_join',
+  issueRoomTicket: 'social_issue_room_ticket',
   accountKind: 'social_account_kind',
   setAccountKind: 'social_set_account_kind',
   publicAccounts: 'social_public_accounts',
@@ -589,6 +590,9 @@ export function createBridge(invoke) {
     },
     roomPlanJoin(roomJson, ticketJson, peerFp, nowMs) {
       return invoke(COMMANDS.roomPlanJoin, { roomJson, ticketJson, peerFp, nowMs });
+    },
+    issueRoomTicket(roomId, peerPubHex, ts) {
+      return invoke(COMMANDS.issueRoomTicket, { roomId, peerPubHex, ts });
     },
     // Вид аккаунта: person | organization (Organization ⇒ public + бизнес-карточка).
     accountKind() {

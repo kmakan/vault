@@ -974,6 +974,10 @@ export function createAppState({
       return bridge.roomSignal(String(text ?? ''));
     },
     // План входа: { ok, mode, max_peers } или { ok: false, reason }.
+    // Билет на вход для участника (подписывает хост комнаты, TTL 5 мин).
+    async issueRoomTicket(roomId, peerPubHex) {
+      return bridge.issueRoomTicket(String(roomId ?? ''), String(peerPubHex ?? ''), Date.now());
+    },
     async roomPlanJoin(room, ticket, peerFp) {
       return bridge.roomPlanJoin(JSON.stringify(room), JSON.stringify(ticket), String(peerFp ?? ''), Date.now());
     },

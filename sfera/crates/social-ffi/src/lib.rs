@@ -1092,6 +1092,24 @@ fn social_publish_presence_contacts(
 /// не решает сам, управляющий это кадр или медиа-данные.
 /// План входа в комнату в ядре: открыта ли комната, билет этому участнику и
 /// от хоста, не истёк → транспорт (`mesh`/`sfu`) или причина отказа.
+/// Выдать билет на вход в комнату участнику с публичным ключом `peer_pub_hex`
+/// (хост комнаты подписывает; TTL 5 мин — в ядре). Билет передаётся участнику
+/// вне ленты (QR/ссылка/адресный конверт).
+#[tauri::command]
+fn social_issue_room_ticket(
+    state: tauri::State<'_, SferaState>,
+    room_id: String,
+    peer_pub_hex: String,
+    ts: u64,
+) -> Result<serde_json::Value, CommandError> {
+    state.call(|app| {
+        let seed = app.identity().signing_seed();
+        let ticket = social_model::room::issue_ticket(seed, &room_id, &peer_pub_hex, ts)
+            .map_err(CommandError::input)?;
+        Ok(serde_json::to_value(ticket).map_err(CommandError::input)?)
+    })
+}
+
 #[tauri::command]
 fn social_room_plan_join(
     room_json: String,
@@ -4791,6 +4809,7 @@ pub fn handles(command: &str) -> bool {
             | "social_rooms"
             | "social_room_signal"
             | "social_room_plan_join"
+            | "social_issue_room_ticket"
             | "social_account_kind"
             | "social_set_account_kind"
             | "social_public_accounts"
@@ -4881,6 +4900,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_rooms,
         social_room_signal,
         social_room_plan_join,
+        social_issue_room_ticket,
         social_account_kind,
         social_set_account_kind,
         social_public_accounts,
