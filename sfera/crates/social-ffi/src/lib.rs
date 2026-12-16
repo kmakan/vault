@@ -1193,7 +1193,7 @@ fn social_sticker_order_create(
         v: API_VERSION,
         ts,
         items: vec![social_orders::OrderItem {
-            sku: format!("sticker:{}:{}", seller_fp, signed.pack.pack_id),
+            sku: social_model::sticker::order_sku(&seller_fp, &signed.pack.pack_id),
             quantity: 1,
         }],
         slot: None,

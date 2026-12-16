@@ -91,6 +91,26 @@ pub fn verify_pack(signed: &SignedStickerPack) -> bool {
         && signing::verify_with_domain(STICKER_DOMAIN, &signed.pack, &signed.pack.author, &signed.sig)
 }
 
+/// Канонический SKU заказа для покупки пака: `sticker:<fp продавца>|<pack_id>`
+/// (разделитель `|`, потому что fp сам содержит двоеточия).
+/// Одно правило и в создании заказа, и при его разборе продавцом — иначе
+/// продавец не смог бы сопоставить оплату с паком.
+pub const ORDER_SKU_PREFIX: &str = "sticker:";
+
+pub fn order_sku(seller_fp: &str, pack_id: &str) -> String {
+    format!("{ORDER_SKU_PREFIX}{seller_fp}|{pack_id}")
+}
+
+/// Разобрать SKU заказа как покупку пака: (fp продавца, pack_id).
+pub fn parse_order_sku(sku: &str) -> Option<(String, String)> {
+    let rest = sku.strip_prefix(ORDER_SKU_PREFIX)?;
+    let (fp, pack_id) = rest.split_once('|')?;
+    if fp.is_empty() || pack_id.len() < 8 {
+        return None;
+    }
+    Some((fp.to_string(), pack_id.to_string()))
+}
+
 /// Право доступа покупателя к платному паку: автор пака подписывает
 /// «покупателю <buyer> открыт пак <pack_id> за <price_kopecks>». Сервер не
 /// участвует в проверке — магазин/приложение видит подпись; без права
@@ -164,6 +184,19 @@ mod tests {
         assert!(verify_pack(&paid));
         assert!(paid.pack.is_paid());
         assert_eq!(paid.pack.price_kopecks, 19_900);
+    }
+
+    #[test]
+    fn order_sku_roundtrip_and_guards() {
+        let sku = order_sku("aa:bb:cc", "pack0001aa");
+        assert_eq!(sku, "sticker:aa:bb:cc|pack0001aa");
+        let (fp, pack_id) = parse_order_sku(&sku).unwrap();
+        assert_eq!(pack_id, "pack0001aa");
+        assert_eq!(fp, "aa:bb:cc");
+        assert_eq!(sku, format!("{}{}|{}", ORDER_SKU_PREFIX, fp, pack_id));
+        assert!(parse_order_sku("order-service-1").is_none());
+        assert!(parse_order_sku("sticker:|pack0001aa").is_none());
+        assert!(parse_order_sku("sticker:aa:bb|short").is_none());
     }
 
     #[test]
