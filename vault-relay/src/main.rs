@@ -1281,6 +1281,137 @@ pub async fn relay_poll(
     }
 }
 
+/// Параметры входа в SFU-комнату: `room`, `cap` (потолок, для новой комнаты),
+/// `paid` (1 — платная). Подпись анонса проверяет клиентское ядро; релей
+/// отвечает только за слоты и непрозрачную пересылку, а доступ отсекается
+/// действующим read-токеном (релей платный).
+#[derive(serde::Deserialize)]
+pub struct RoomQuery {
+    room: String,
+    #[serde(default)]
+    cap: u16,
+    #[serde(default)]
+    paid: u8,
+}
+
+/// Состояние SFU-комнат: реестр `SfuRooms` + broadcast-каналы комнат. Живёт в
+/// отдельном OnceLock, чтобы не менять конструктор AppState и не затрагивать
+/// остальные маршруты релея (аддитивность фичи).
+struct RoomHub {
+    rooms: vault_relay::room_sfu::SfuRooms,
+    tx: HashMap<String, tokio::sync::broadcast::Sender<(u64, Vec<u8>)>>,
+    next: u64,
+}
+
+static ROOM_HUB: std::sync::OnceLock<tokio::sync::Mutex<RoomHub>> = std::sync::OnceLock::new();
+
+fn room_hub() -> &'static tokio::sync::Mutex<RoomHub> {
+    ROOM_HUB.get_or_init(|| {
+        tokio::sync::Mutex::new(RoomHub {
+            rooms: vault_relay::room_sfu::SfuRooms::new(),
+            tx: HashMap::new(),
+            next: 1,
+        })
+    })
+}
+
+/// GET /relay/room-ws — голосовая комната через релей: вход по read-токену,
+/// кадры пересылаются другим участникам без разбора (шифр — ключом комнаты).
+pub async fn room_ws(
+    State(app): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<RoomQuery>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let Some(tok) = require_read(&app, &headers) else {
+        return err(StatusCode::UNAUTHORIZED, "token required");
+    };
+    if tok.is_expired() {
+        return err(StatusCode::PAYMENT_REQUIRED, "subscription expired");
+    }
+    if q.room.is_empty() || q.room.len() > 64 {
+        return err(StatusCode::BAD_REQUEST, "room required");
+    }
+    let room = q.room;
+    let cap = q.cap;
+    let paid = q.paid != 0;
+    ws.on_upgrade(move |socket| async move { room_serve(socket, room, cap, paid).await })
+}
+
+async fn room_serve(socket: axum::extract::ws::WebSocket, room: String, cap: u16, paid: bool) {
+    use futures_util::{SinkExt, StreamExt};
+    let (mut tx, mut rx) = socket.split();
+    let (conn_id, mut sub) = {
+        let mut hub = room_hub().lock().await;
+        let fresh = hub.rooms.peers_in(&room) == 0 && !hub.tx.contains_key(&room);
+        if fresh {
+            hub.rooms.create_room(&room, if cap == 0 { 8 } else { cap.min(512) }, paid);
+        }
+        let id = hub.next;
+        hub.next += 1;
+        if hub.rooms.join(&room, id).is_err() {
+            let _ = tx
+                .send(Message::Text(serde_json::json!({"t":"full"}).to_string()))
+                .await;
+            return;
+        }
+        let sender = hub
+            .tx
+            .entry(room.clone())
+            .or_insert_with(|| tokio::sync::broadcast::channel(64).0)
+            .clone();
+        (id, sender.subscribe())
+    };
+    let _ = tx
+        .send(
+            Message::Text(
+                serde_json::json!({"t":"joined","conn":conn_id,"room":room}).to_string(),
+            ),
+        )
+        .await;
+    let mut send_task = tokio::spawn(async move {
+        loop {
+            match sub.recv().await {
+                Ok((from, bytes)) if from != conn_id => {
+                    if tx.send(Message::Binary(bytes.into())).await.is_err() {
+                        break;
+                    }
+                }
+                Ok(_) => {}
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => break,
+            }
+        }
+    });
+    loop {
+        tokio::select! {
+            _ = &mut send_task => break,
+            msg = rx.next() => {
+                let Some(Ok(m)) = msg else { break };
+                let bytes = match m {
+                    Message::Binary(b) => b.to_vec(),
+                    Message::Text(t) => t.into_bytes(),
+                    Message::Close(_) => break,
+                    _ => continue,
+                };
+                let mut hub = room_hub().lock().await;
+                let targets = hub.rooms.route(&room, conn_id, &bytes);
+                if !targets.is_empty() {
+                    if let Some(s) = hub.tx.get(&room) {
+                        let _ = s.send((conn_id, bytes));
+                    }
+                }
+            }
+        }
+    }
+    send_task.abort();
+    let mut hub = room_hub().lock().await;
+    hub.rooms.leave(&room, conn_id);
+    if hub.rooms.peers_in(&room) == 0 {
+        hub.tx.remove(&room);
+    }
+}
+
 /// GET /relay/ws — WebSocket-приём: hello → msg-кадры → ack.
 pub async fn relay_ws(
     State(app): State<Arc<AppState>>,
@@ -4364,6 +4495,7 @@ async fn main() {
         .route("/relay/turn", get(relay_turn))
         .route("/relay/poll", get(relay_poll))
         .route("/relay/ws", get(relay_ws))
+        .route("/relay/room-ws", get(room_ws))
         .route("/metrics", get(metrics))
         .route("/health", get(health))
         // alias: клиентские baseUrl заканчиваются на /relay → зовут /relay/health
