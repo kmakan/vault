@@ -9,6 +9,7 @@ pub mod canonical;
 pub mod identity;
 pub mod post;
 pub mod presence;
+pub mod story;
 
 pub use identity::Fingerprint;
 
