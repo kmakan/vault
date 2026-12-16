@@ -186,6 +186,38 @@ pub fn room_has_slot(signed: &SignedRoom, current_peers: u16, now_ms: u64) -> bo
     current_peers < cap
 }
 
+/// Сигнальные кадры комнаты (управляющие, НЕ аудио): вход подтверждён,
+/// комната полна, микрофон выключен/включён, участник вышел. Аудио идёт
+/// отдельными непрозрачными кадрами (шифр — ключом комнаты), и релей их не
+/// разбирает; разбирать управляющие кадры — задача клиентского ядра.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "lowercase")]
+pub enum RoomSignal {
+    Joined { conn: u64, room: String },
+    Full,
+    Mute { conn: u64, muted: bool },
+    Left { conn: u64 },
+}
+
+impl RoomSignal {
+    /// Разобрать управляющий кадр. Неизвестное/битое — None (такой кадр
+    /// считается медиа-данными и не должен ломать разбор управляющих).
+    pub fn parse(text: &str) -> Option<RoomSignal> {
+        serde_json::from_str(text).ok()
+    }
+
+    /// Управляющий это кадр или нет — по первому полю `t` из белого списка.
+    pub fn is_control(text: &str) -> bool {
+        matches!(
+            serde_json::from_str::<serde_json::Value>(text)
+                .ok()
+                .and_then(|v| v.get("t").and_then(|t| t.as_str()).map(str::to_string))
+                .as_deref(),
+            Some("joined") | Some("full") | Some("mute") | Some("left")
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,6 +247,21 @@ mod tests {
         assert!(compose_room(&seed(), 10, "short", "x", RoomMode::Mesh, 2).is_err());
         assert!(compose_room(&seed(), 10, "aabbccdd11", "  ", RoomMode::Mesh, 2).is_err());
         assert!(compose_room(&seed(), 10, "aabbccdd11", "x", RoomMode::Mesh, 0).is_err());
+    }
+
+    #[test]
+    fn room_signals_roundtrip_and_reject_foreign_frames() {
+        let s = RoomSignal::Joined { conn: 7, room: "r1".into() };
+        let text = serde_json::to_string(&s).unwrap();
+        assert_eq!(text, r#"{"t":"joined","conn":7,"room":"r1"}"#);
+        assert_eq!(RoomSignal::parse(&text), Some(s));
+        assert!(RoomSignal::is_control(&text));
+        assert_eq!(RoomSignal::parse(r#"{"t":"full"}"#), Some(RoomSignal::Full));
+        assert!(RoomSignal::is_control(r#"{"t":"mute","conn":1,"muted":true}"#));
+        // Медиа-кадр (не JSON или чужой тег) не управляющий и не ломает разбор.
+        assert!(!RoomSignal::is_control("\u{0}binary-audio"));
+        assert!(RoomSignal::parse(r#"{"t":"audio","data":1}"#).is_none());
+        assert!(!RoomSignal::is_control(r#"{"t":"audio","data":1}"#));
     }
 
     #[test]
