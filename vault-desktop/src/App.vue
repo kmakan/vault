@@ -753,6 +753,7 @@ import * as FoldersFeature from './features/folders.js';
 // Фабрики состояния — из чистых модулей без импортов (их поднимает
 // check-template.cjs, чтобы разрезолвить спреды в data()).
 import { foldersStore } from './features/folders-store.js';
+import { profilesState } from './profiles-runtime.js';
 import { duressStateOwner } from './duress-runtime.js';
 import { pollState } from './features/poll/state.js';
 import { forwardState } from './features/forward/state.js';
@@ -1195,7 +1196,6 @@ export default {
       // Полноэкранный просмотр изображения-вложения
       // viewingImage — в uiStore (ADR-005 W3, партия 7).
       // Profile cache (имя/аватар из настроек)
-      profiles: {},
       // Emoji
       // showEmojiPickerinj в uiStore.modalFlags (J.7):
       // Reactions
@@ -1217,7 +1217,6 @@ export default {
       // Локальные переопределения имён/аватаров контактов (per-account):
       // пользователь может называть собеседника как удобно и ставить свой
       // аватар для него — это НЕ меняет реальные имя/аватар собеседника.
-      localProfiles: {},
       // showContactEdit/showContactCard/editingContact/contactCardEmail/
       // editContactName/editContactAvatar — в uiStore (formState + modalFlags),
       // ADR-005 W2 партия 8: карточка и правка контакта — UI-flow фичи, и его
@@ -1597,6 +1596,14 @@ export default {
     // Прокси во владельца идентичности (ADR-004 J.6):
     // peerKeys/peerPqKeys/peerKeyInput/peerKeysLoaded вынесены из data() в
     // identity-store. calls.js/forward.js читают через ctx.peerKeys (computed).
+    profiles: {
+      get() { return profilesState.profiles; },
+      set(v) { profilesState.profiles = v || {}; },
+    },
+    localProfiles: {
+      get() { return profilesState.localProfiles; },
+      set(v) { profilesState.localProfiles = v || {}; },
+    },
     showExportMenu: {
       get() { return !!uiStore.getModal('showExportMenu'); },
       set(v) { uiStore.setModal('showExportMenu', !!v); },
@@ -2463,13 +2470,6 @@ export default {
     // имена/аватары — состояние компонента (три узких доступа), остальное
     // состояние UI-flow лежит у uiStore, а владельцы (контакты, ключи, email)
     // модуль берёт сам.
-    profilesDeps() {
-      return {
-        getProfiles: () => this.profiles,
-        setProfiles: (v) => { this.profiles = v; },
-        getLocalProfiles: () => this.localProfiles,
-      };
-    },
     // Контракт фичи звонков (ADR-005 W2, партия 7): состояние — у
     // владельцев (identity-store/chatStore/call-session — модуль берёт их сам),
     // здесь только ЭФФЕКТЫ и per-app чат-владелец. Живёт в computed, а не в
@@ -3235,12 +3235,12 @@ export default {
     async onBioSave(text) { return ProfilesFeature.onBioSave({ email: this.email, showToast: (m) => uiStore.toast(m), t: uiStore.tr }, text); },
     async onProfileSave() { return ProfilesFeature.onProfileSave({ showToast: (m) => uiStore.toast(m), t: uiStore.tr, broadcastProfile: () => this.broadcastProfile() }); },
     async broadcastProfile() { return ProfilesFeature.broadcastProfile({ email: this.email, displayName: this.displayName, profiles: this.profiles, peerKeys: this.peerKeys, peerPqKeys: this.peerPqKeys }); },
-    async openContactCard(email) { return ProfilesFeature.openContactCard(this.profilesDeps, email); },
-    startEditFromCard() { return ProfilesFeature.startEditFromCard(this.profilesDeps); },
-    openContactEdit(email) { return ProfilesFeature.openContactEdit(this.profilesDeps, email); },
-    handleContactAvatarSelect(event) { return ProfilesFeature.handleContactAvatarSelect(this.profilesDeps, event); },
-    saveContactEdit() { return ProfilesFeature.saveContactEdit(this.profilesDeps); },
-    resetContactEdit() { return ProfilesFeature.resetContactEdit(this.profilesDeps); },
+    async openContactCard(email) { return ProfilesFeature.openContactCard(email); },
+    startEditFromCard() { return ProfilesFeature.startEditFromCard(); },
+    openContactEdit(email) { return ProfilesFeature.openContactEdit(email); },
+    handleContactAvatarSelect(event) { return ProfilesFeature.handleContactAvatarSelect(event); },
+    saveContactEdit() { return ProfilesFeature.saveContactEdit(); },
+    resetContactEdit() { return ProfilesFeature.resetContactEdit(); },
     async shrinkAvatar(dataUrl) { return ProfilesFeature.shrinkAvatar(dataUrl); },
     compressImage(dataUrl, maxSide, quality) { return ProfilesFeature.compressImage(dataUrl, maxSide, quality); },
     noteSeen(email, ts) { return ProfilesFeature.noteSeen(email, ts); },

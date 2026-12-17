@@ -65,6 +65,7 @@ prepareModuleCopy(
     '../api.js': 'api.js',
     '../crypto.js': 'crypto.js',
     '../identity.js': 'identity.js',
+    '../profiles-runtime.js': ROOT + '/../src/profiles-runtime.js',
   },
   MOCKS,
 );
@@ -80,6 +81,7 @@ globalThis.localStorage ||= {
   clear() { this._d = {}; },
 };
 const P = await import(MOCKS + '/features-profiles.mjs');
+const { profilesState } = await import(ROOT + '/../src/profiles-runtime.js');
 
 // ── Image/canvas-моки ──────────────────────────────────────────
 let imgDecodeFail = false;
@@ -147,6 +149,8 @@ function makeWorld(over = {}) {
     contactCardEmail: '', showContactCard: false,
     editingContact: null, editContactName: '', editContactAvatar: '', showContactEdit: false,
   }, over);
+  profilesState.profiles = w.profiles;
+  profilesState.localProfiles = w.localProfiles;
   identityStore.state.peerKeys = w.peerKeys;
   identityStore.state.peerPqKeys = w.peerPqKeys;
   contactsStore.state.contacts = w.contacts;
@@ -296,31 +300,31 @@ console.log('4. UI-flow (карточка/правка)');
   // Сначала no-op: он открывает СВОЙ стенд (makeWorld сбрасывает UI-состояние
   // владельца — синглона), иначе последующие шаги увидят пустую карточку.
   check('openContactCard: notes/пусто — no-op',
-    (await P.openContactCard(makeWorld().deps, '__notes__'),
-     await P.openContactCard(makeWorld().deps, ''), true));
-  await P.openContactCard(deps, 'a@x.ru');
+    (await P.openContactCard('__notes__'),
+     await P.openContactCard(''), true));
+  await P.openContactCard('a@x.ru');
   check('openContactCard: profiles обновлены + показ',
     uiStore.getModal('showContactCard') === true
-    && uiStore.getFormField('contactCardEmail') === 'a@x.ru' && ctx.profiles['a@x.ru']);
+    && uiStore.getFormField('contactCardEmail') === 'a@x.ru' && profilesState.profiles['a@x.ru']);
   // startEditFromCard
   ctx.localProfiles['a@x.ru'] = { name: 'Лок', avatar: 'AV' };
-  P.startEditFromCard(deps);
+  P.startEditFromCard();
   check('startEditFromCard: карточка закрыта, правка открыта с локальными',
     uiStore.getModal('showContactCard') === false && uiStore.getModal('showContactEdit') === true
     && uiStore.getFormField('editContactName') === 'Лок'
     && uiStore.getFormField('editContactAvatar') === 'AV');
   // openContactEdit без локального
   const w2 = makeWorld();
-  P.openContactEdit(w2.deps, 'b@x.ru');
+  P.openContactEdit('b@x.ru');
   check('openContactEdit: пустые поля без локального',
     uiStore.getFormField('editContactName') === '' && uiStore.getFormField('editContactAvatar') === '');
   // saveContactEdit: имя+аватар.
   // КОГО редактируем — берётся ИЗ openContactEdit (иначе смоук задавал
   // editingContact заранее и не проверял, что правка вообще помнит адрес).
   const w3 = makeWorld({ contacts: [{ email: 'a@x.ru', name: 'Wire' }], localProfiles: { 'a@x.ru': { name: 'Лок', avatar: 'AV' } } });
-  P.openContactEdit(w3.deps, 'a@x.ru');
+  P.openContactEdit('a@x.ru');
   uiStore.setFormField('editContactName', '  Моё имя  ');
-  P.saveContactEdit(w3.deps);
+  P.saveContactEdit();
   check('saveContactEdit: trim + localProfiles + контакт переименован',
     w3.w.localProfiles['a@x.ru'].name === 'Моё имя' && w3.w.contacts[0].name === 'Моё имя'
     && uiStore.getModal('showContactEdit') === false);
@@ -328,11 +332,11 @@ console.log('4. UI-flow (карточка/правка)');
   check('saveContactEdit: персист kv', JSON.parse(dbMock.kv.get('local-profiles'))['a@x.ru'].name === 'Моё имя');
   // saveContactEdit: пусто = сброс
   const w4 = makeWorld({ localProfiles: { 'a@x.ru': { name: 'X' } }, contacts: [{ email: 'a@x.ru', name: 'X' }], profiles: { 'a@x.ru': { name: 'Real' } }, editingContact: 'a@x.ru', editContactName: '', editContactAvatar: '' });
-  P.saveContactEdit(w4.deps);
+  P.saveContactEdit();
   check('saveContactEdit пусто → сброс на реальное имя', !w4.w.localProfiles['a@x.ru'] && w4.w.contacts[0].name === 'Real');
   // resetContactEdit
   const w5 = makeWorld({ localProfiles: { 'a@x.ru': { name: 'X' } }, contacts: [{ email: 'a@x.ru', name: 'X' }], profiles: { 'a@x.ru': { name: 'Real' } }, editingContact: 'a@x.ru' });
-  P.resetContactEdit(w5.deps);
+  P.resetContactEdit();
   check('resetContactEdit: удаление локального + возврат имени',
     !w5.w.localProfiles['a@x.ru'] && w5.w.contacts[0].name === 'Real'
     && uiStore.getModal('showContactEdit') === false);

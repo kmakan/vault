@@ -31,6 +31,7 @@ import crypto from '../crypto.js';
 import { uiStore, sessionStore } from './session-store.js';
 import { contactsStore } from './contacts-store.js';
 import { identityStore } from './identity-store.js';
+import { profilesState } from '../profiles-runtime.js';
 
 // ── Резолв имён/аватаров ───────────────────────────────────────
 // ADR-001: зависимости в сигнатуре (деструктуризация = жёсткая граница).
@@ -220,31 +221,31 @@ export async function broadcastProfile({ email, displayName, profiles, peerKeys,
 // компонента: в deps тремя узкими доступами.
 // Модалка редактирования контакта (локальные имя/аватар).
 // Карточка контакта: тап по аватару в шапке чата.
-export async function openContactCard(deps, email) {
+export async function openContactCard(email) {
   if (!email || email === '__notes__') return;
   // вью-данные (bio мог прийти поллингом, но profiles не обновился).
-  await loadProfiles({ setProfiles: (v) => { deps.setProfiles(v); } }).catch(() => {});
+  await loadProfiles({ setProfiles: (v) => { profilesState.profiles = v || {}; } }).catch(() => {});
   uiStore.setFormField('contactCardEmail', email);
   uiStore.setModal('showContactCard', true);
 }
 
 // Из карточки → локальная правка имени/аватара (старый попап).
-export function startEditFromCard(deps) {
+export function startEditFromCard() {
   const email = uiStore.getFormField('contactCardEmail');
   uiStore.setModal('showContactCard', false);
-  openContactEdit(deps, email);
+  openContactEdit(email);
 }
 
-export function openContactEdit(deps, email) {
+export function openContactEdit(email) {
   if (!email) return;
   uiStore.setFormField('editingContact', email);
-  const lp = localProfileOf(deps.getLocalProfiles(), email);
+  const lp = localProfileOf(profilesState.localProfiles, email);
   uiStore.setFormField('editContactName', (lp && lp.name) || '');
   uiStore.setFormField('editContactAvatar', (lp && lp.avatar) || '');
   uiStore.setModal('showContactEdit', true);
 }
 
-export function handleContactAvatarSelect(deps, event) {
+export function handleContactAvatarSelect(event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
   const reader = new FileReader();
@@ -256,33 +257,33 @@ export function handleContactAvatarSelect(deps, event) {
   event.target.value = '';
 }
 
-export function saveContactEdit(deps) {
+export function saveContactEdit() {
   const email = uiStore.getFormField('editingContact');
   if (!email) return;
   const name = String(uiStore.getFormField('editContactName') || '').trim();
   const avatar = uiStore.getFormField('editContactAvatar') || '';
   if (!name && !avatar) {
     // Пусто = сброс к реальным имени/аватару собеседника.
-    delete deps.getLocalProfiles()[email];
+    delete profilesState.localProfiles[email];
   } else {
-    deps.getLocalProfiles()[email] = { name, avatar };
+    profilesState.localProfiles[email] = { name, avatar };
   }
-  saveLocalProfiles({ email: sessionStore.getCurrentEmail(), localProfiles: deps.getLocalProfiles() });
+  saveLocalProfiles({ email: sessionStore.getCurrentEmail(), localProfiles: profilesState.localProfiles });
   // Обновляем отображение в списке контактов (contact.name берётся из
   // peer-key label — подменяем на локальное имя, если задано).
   const c = contactsStore.state.contacts.find(x => x.email === email);
-  if (c) c.name = name || nameOf({ profiles: deps.getProfiles(), localProfiles: deps.getLocalProfiles(), peerKeys: identityStore.state.peerKeys }, email);
+  if (c) c.name = name || nameOf({ profiles: profilesState.profiles, localProfiles: profilesState.localProfiles, peerKeys: identityStore.state.peerKeys }, email);
   uiStore.setModal('showContactEdit', false);
   uiStore.setFormField('editingContact', null);
 }
 
-export function resetContactEdit(deps) {
+export function resetContactEdit() {
   const editing = uiStore.getFormField('editingContact');
   if (editing) {
-    delete deps.getLocalProfiles()[editing];
-    saveLocalProfiles({ email: sessionStore.getCurrentEmail(), localProfiles: deps.getLocalProfiles() });
+    delete profilesState.localProfiles[editing];
+    saveLocalProfiles({ email: sessionStore.getCurrentEmail(), localProfiles: profilesState.localProfiles });
     const c = contactsStore.state.contacts.find(x => x.email === editing);
-    if (c) c.name = nameOf({ profiles: deps.getProfiles(), localProfiles: deps.getLocalProfiles(), peerKeys: identityStore.state.peerKeys }, editing);
+    if (c) c.name = nameOf({ profiles: profilesState.profiles, localProfiles: profilesState.localProfiles, peerKeys: identityStore.state.peerKeys }, editing);
   }
   uiStore.setModal('showContactEdit', false);
   uiStore.setFormField('editingContact', null);
