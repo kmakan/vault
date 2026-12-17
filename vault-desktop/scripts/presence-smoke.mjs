@@ -77,7 +77,8 @@ check('setEnabled(false) stops heartbeat', started === 0 && stopped === 1);
   identityStore.state.peerKeys = { 'a@x.org': 'KA', 'b@x.org': 'KB', 'c@x.org': 'KC' };
   identityStore.state.peerPqKeys = {};
   sessionStore.state.isLoggedIn = true;
-  await sendHeartbeat({ cryptoReady: () => true });
+  identityStore.state.cryptoReady = true;
+  await sendHeartbeat();
   check('heartbeat: письмо каждому пиру из карты (3)', globalThis.__hb.length === 3, globalThis.__hb);
   const payload = globalThis.__enc.length ? JSON.parse(globalThis.__enc[0]) : {};
   check('heartbeat: конверт presence:1', payload.presence === 1 && typeof payload.ts === 'number', payload);
@@ -91,17 +92,20 @@ check('setEnabled(false) stops heartbeat', started === 0 && stopped === 1);
   // всё равно (ошибка одного не должна останавливать остальных).
   let encCalls = 0;
   globalThis.__encFailFirst = true;
-  await sendHeartbeat({ cryptoReady: () => true });
+  identityStore.state.cryptoReady = true;
+  await sendHeartbeat();
   globalThis.__encFailFirst = false;
   check('heartbeat: ошибка одного адресата не мешает остальным',
     globalThis.__hb.length === 1 && globalThis.__hb[0][0] === 'b@x.org', globalThis.__hb);
   globalThis.__hb = [];
   sessionStore.state.isLoggedIn = false;
-  await sendHeartbeat({ cryptoReady: () => true });
+  identityStore.state.cryptoReady = true;
+  await sendHeartbeat();
   check('heartbeat: не залогинен → не отправляется', globalThis.__hb.length === 0, globalThis.__hb);
   sessionStore.state.isLoggedIn = true;
   globalThis.__hb = [];
-  await sendHeartbeat({ cryptoReady: () => false });
+  identityStore.state.cryptoReady = false;
+  await sendHeartbeat();
   check('heartbeat: crypto не готов → не отправляется', globalThis.__hb.length === 0, globalThis.__hb);
 }
 
@@ -114,9 +118,9 @@ console.log('9. setPresenceEnabled: запись в kv + запуск/остан
     startHeartbeats: () => { started++; },
     stopHeartbeats: () => { stopped++; },
   };
-  await mod.setPresenceEnabled(deps, true);
+  await mod.setPresenceEnabled(true, deps);
   check('включение: heartbeat запущен', started === 1 && stopped === 0, { started, stopped });
-  await mod.setPresenceEnabled(deps, false);
+  await mod.setPresenceEnabled(false, deps);
   check('выключение: heartbeat остановлен', started === 1 && stopped === 1, { started, stopped });
 }
 {
@@ -128,7 +132,7 @@ console.log('9. setPresenceEnabled: запись в kv + запуск/остан
     startHeartbeats: () => {},
     stopHeartbeats: () => { stoppedAfterOff++; },
   };
-  await mod.setPresenceEnabled(deps, false);
+  await mod.setPresenceEnabled(false, deps);
   check('выключение: heartbeat остановлен (а не продолжает писать)', stoppedAfterOff === 1, stoppedAfterOff);
 }
 {
@@ -142,7 +146,7 @@ console.log('9. setPresenceEnabled: запись в kv + запуск/остан
     stopHeartbeats: () => {},
   };
   globalThis.__pvKvFail = true;
-  try { await mod.setPresenceEnabled(deps, true); } catch (e) { threw = true; }
+  try { await mod.setPresenceEnabled(true, deps); } catch (e) { threw = true; }
   globalThis.__pvKvFail = false;
   check('сбой записи не пробрасывается наружу', threw === false, threw);
 }
@@ -156,13 +160,13 @@ console.log('9. setPresenceEnabled: запись в kv + запуск/остан
     startHeartbeats: () => { throw new Error('heartbeat start failed'); },
     stopHeartbeats: () => {},
   };
-  try { await mod.setPresenceEnabled(deps, true); } catch (e) { threw = true; }
+  try { await mod.setPresenceEnabled(true, deps); } catch (e) { threw = true; }
   check('сбой запуска heartbeat не пробрасывается наружу', threw === false, threw);
 }
 {
   let started = 0;
   const deps2 = { email: 'u@x.org', startHeartbeats: () => { started++; }, stopHeartbeats: () => {} };
-  await mod.onPresenceEnabled(deps2, true);
+  await mod.onPresenceEnabled(true, deps2);
   check('обработчик переключателя ведёт себя как setEnabled', started === 1, started);
 }
 

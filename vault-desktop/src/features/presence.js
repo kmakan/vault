@@ -54,11 +54,11 @@ export async function setEnabled(email, on, { startHeartbeats, stopHeartbeats })
 //
 // Сбой записи в kv не должен оставлять приложение в неопределённом
 // состоянии, поэтому ошибка гасится здесь, а не у вызывающего.
-export async function setPresenceEnabled(deps, on) {
+export async function setPresenceEnabled(on, hooks = {}) {
   try {
-    await setEnabled(deps.email, on, {
-      startHeartbeats: () => deps.startHeartbeats(),
-      stopHeartbeats: () => deps.stopHeartbeats(),
+    await setEnabled(sessionStore.getCurrentEmail(), on, {
+      startHeartbeats: hooks.startHeartbeats || startHeartbeats,
+      stopHeartbeats: hooks.stopHeartbeats || stopHeartbeats,
     });
   } catch (e) {
     console.warn('[presence] setEnabled failed:', e && e.message || e);
@@ -66,16 +66,16 @@ export async function setPresenceEnabled(deps, on) {
 }
 
 // Обработчик переключателя в настройках — тот же путь, что у кнопки.
-export function onPresenceEnabled(deps, on) {
-  return setPresenceEnabled(deps, on);
+export function onPresenceEnabled(on, hooks) {
+  return setPresenceEnabled(on, hooks);
 }
 
 // ── Отправка heartbeat ────────────────────────────────────────
 // Одно письмо каждому контакту с peer-ключом. Ролей у presence нет:
 // получатель просто отмечает «видел активность сейчас». Ошибки одного
 // адресата не останавливают остальных (как sendGroupReact).
-export async function sendHeartbeat(deps) {
-  if (!sessionStore.state.isLoggedIn || !deps.cryptoReady()) return;
+export async function sendHeartbeat() {
+  if (!sessionStore.state.isLoggedIn || !identityStore.state.cryptoReady) return;
   const peers = Object.keys(identityStore.state.peerKeys || {}).filter(Boolean);
   if (!peers.length) return;
   const payload = JSON.stringify({ presence: 1, ts: Date.now() });
@@ -91,21 +91,21 @@ export async function sendHeartbeat(deps) {
   HB_SENT_AT = Date.now();
 }
 
-export function startHeartbeats(deps) {
-  stopHeartbeats(deps);
+export function startHeartbeats() {
+  stopHeartbeats();
   if (!sessionStore.state.isLoggedIn) return;
   HB_TIMER = setInterval(() => {
     // Анти-наложение: пропускаем тик, если предыдущий ещё пишется
     if (presenceSending) return;
     presenceSending = true;
-    sendHeartbeat(deps).catch(() => {}).finally(() => { presenceSending = false; });
+    sendHeartbeat().catch(() => {}).finally(() => { presenceSending = false; });
   }, PRESENCE_INTERVAL_MS);
   // Первый heartbeat сразу — точка у собеседников загорается без 5-минутного
   // ожидания после включения тумблера.
-  sendHeartbeat(deps).catch(() => {});
+  sendHeartbeat().catch(() => {});
 }
 
-export function stopHeartbeats(deps) {
+export function stopHeartbeats() {
   if (HB_TIMER) { clearInterval(HB_TIMER); HB_TIMER = null; }
   presenceSending = false;
 }

@@ -1799,14 +1799,6 @@ export default {
     // Контракт presence: heartbeat (cryptoReady) и отметка «видели»
     // (lastSeenMap у contacts-store). Раньше было ДВА ключа presenceDeps —
     // второй молча затирал первый, и heartbeat падал на deps.cryptoReady().
-    presenceDeps() {
-      return {
-        cryptoReady: () => this.cryptoReady,
-        email: () => this.email,
-        lastSeenMap: () => this.lastSeenMap,
-        setLastSeenMap: (v) => { this.lastSeenMap = v; },
-      };
-    },
     groupAvatarsDeps() {
       return {
         groups: this.groupsStore,
@@ -2121,13 +2113,6 @@ export default {
     },
     // Контракт переключателя presence (ADR-005 W3): запись в kv и запуск/
     // остановка heartbeat — в фиче features/presence.js.
-    presenceToggleDeps() {
-      return {
-        email: this.email,
-        startHeartbeats: () => PresenceFeature.startHeartbeats(this.presenceDeps),
-        stopHeartbeats: () => PresenceFeature.stopHeartbeats(this.presenceDeps),
-      };
-    },
     // Контракт флагов чата (ADR-005 W3): архив и mute — в фиче
     // features/folders.js; флаги — у владельца папок.
     // Контракт управления группой (ADR-005 W3): перечитывание, аватар,
@@ -2466,7 +2451,7 @@ export default {
     logoutDeps() {
       return {
         stopPolling: () => this.stopPolling(),
-        stopHeartbeats: () => PresenceFeature.stopHeartbeats(this.presenceDeps),
+        stopHeartbeats: () => PresenceFeature.stopHeartbeats(),
         logoutApi: () => api.logout(),
         resetLogin: () => { this.isLoggedIn = false; this.email = ''; this.password = ''; },
         resetIdentity: () => { this.userId = null; },
@@ -3177,7 +3162,7 @@ export default {
           else this.idleLoop();
           // Presence (M2): heartbeat-таймер, если тумблер включён (kv,
           // per-account). Восстанавливается на входе, глушится на выходе.
-          try { if (await PresenceFeature.isEnabled(this.email)) PresenceFeature.startHeartbeats(this.presenceDeps); } catch (e) { /* kv */ }
+          try { if (await PresenceFeature.isEnabled(this.email)) PresenceFeature.startHeartbeats(); } catch (e) { /* kv */ }
           // Не блокируем вход: письма догружаются асинхронно (поллинг уже
           // запущен — он подхватит). Ошибки IMAP не роняют вход.
           EmailsFeature.loadEmails(this.emailsDeps).catch(e => {
@@ -3320,7 +3305,7 @@ export default {
     stopPolling() { return RelayFeature.stopPolling(); },
     onEcoMode(on, silent = false) { return RelayFeature.onEcoMode(on, silent); },
     onRelayEnabled(on) { return RelayFeature.onRelayEnabled(on); },
-    onPresenceEnabled(on) { return PresenceFeature.onPresenceEnabled(this.presenceToggleDeps, on); },
+    onPresenceEnabled(on) { return PresenceFeature.onPresenceEnabled(on); },
     // ── Звонки (логика в features/calls.js) ──
     // ADR-001: ниже передаются ЯВНЫЕ зависимости, а не `this`. Сигнатура
     // фичи — её контракт: она физически не может задеть поле, которого
@@ -3389,12 +3374,12 @@ export default {
     resetContactEdit() { return ProfilesFeature.resetContactEdit(this.profilesDeps); },
     async shrinkAvatar(dataUrl) { return ProfilesFeature.shrinkAvatar(dataUrl); },
     compressImage(dataUrl, maxSide, quality) { return ProfilesFeature.compressImage(dataUrl, maxSide, quality); },
-    noteSeen(email, ts) { return ProfilesFeature.noteSeen(this.presenceDeps, email, ts); },
+    noteSeen(email, ts) { return ProfilesFeature.noteSeen(email, ts); },
     isRecentlySeen(email) { return ProfilesFeature.isRecentlySeen(this.lastSeenMap, email); },
     // ── Presence (t_e858bdb9) — heartbeat-зелёная точка; логика в
     // features/presence.js. Тумблер живёт в настройках (Приватность).
     isOnline(email) { return PresenceFeature.isOnline(this.lastSeenMap, email); },
-    presenceSetEnabled(on) { return PresenceFeature.setPresenceEnabled(this.presenceToggleDeps, on); },
+    presenceSetEnabled(on) { return PresenceFeature.setPresenceEnabled(on); },
     // ── Пересылка (forward) — логика в features/forward.js; обёртки держат
     // шаблонные биндинги явными (гейт check-template резолвит имена).
     startForward(msg) { return ForwardFeature.startForward({ setForwardTo: v => this.forwardTo = v }, msg); },

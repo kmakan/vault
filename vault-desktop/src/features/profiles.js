@@ -332,14 +332,13 @@ export function compressImage(dataUrl, maxSide, quality) {
 // состояние принадлежит компоненту.
 // deps: { lastSeenMap(), setLastSeenMap(v) } — карта «видели» у владельца
 // контактов (contacts-store, ADR-004 J.5a).
-export function noteSeen(deps, email, ts) {
-  const lastSeenMap = deps.lastSeenMap();
+export function noteSeen(email, ts) {
+  const lastSeenMap = contactsStore.state.lastSeenMap || {};
   if (!email || typeof email !== 'string' || !email.includes('@')) return lastSeenMap;
   const t = Number(ts) || Date.now();
-  if (((lastSeenMap || {})[email] || 0) < t) {
-    const next = { ...lastSeenMap, [email]: t };
-    deps.setLastSeenMap(next);
-    return next;
+  if ((lastSeenMap[email] || 0) < t) {
+    contactsStore.setLastSeen(email, t);
+    return contactsStore.state.lastSeenMap;
   }
   return lastSeenMap;
 }
