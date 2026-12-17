@@ -13,7 +13,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { prepareModuleCopy } from './smoke-imports.mjs';
 import { installEnvelopeMock } from './lib/wire-envelope-mock.mjs';
-import { createChatStore } from '../src/chat-store.js';
+import { chatComposer } from '../src/chat-runtime.js';
 import { createSendingStore } from '../src/features/sending-store.js';
 import { createGroupsStore } from '../src/features/groups-store.js';
 
@@ -109,7 +109,8 @@ function resetWorld(over = {}) {
 
 // Контракт deps — ровно то, что собирает App.vue:loadGroupMessages.
 function makeDeps(over = {}) {
-  const chat = createChatStore();
+  const chat = chatComposer;
+  chat.clear();
   const sending = createSendingStore();
   const groups = createGroupsStore();
   const deps = {

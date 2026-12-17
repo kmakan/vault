@@ -16,6 +16,7 @@
 //
 // STEALTH-группы: тема писем пустая → subject-фильтрации нет; единый проход
 // классифицирует реакцию/правку/квитанцию/pin/poll/presence/meta/hav/сообщение.
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 import { expireAt } from '../ephemeral-rule.js';
 import * as WireSignalRule from '../wire-signal-rule.js';
 import api, { db } from '../api.js';
@@ -304,13 +305,13 @@ export async function loadGroupMessages(deps, groupId, forceRescan = false) {
             console.warn('[loadGroupMessages] пустой результат — чат и архив не переписываю');
             return;
           }
-          deps.chat.set(merged);
-          for (const m of deps.chat.state.messages) if (m.expiresAt) deps.scheduleEphemeral(m, chat).catch(() => {});
-          deps.saveChatCache(chat, deps.chat.state.messages);
+          chatOwner.set(merged);
+          for (const m of chatOwner.state.messages) if (m.expiresAt) deps.scheduleEphemeral(m, chat).catch(() => {});
+          deps.saveChatCache(chat, chatOwner.state.messages);
           // Локальная история (IndexedDB) — полный архив группы.
           deps.saveCurrentHistory(chat);
           // Открыли группу — шлём участникам квитанции «просмотрено» по входящим.
-          const incoming = deps.chat.state.messages.filter(m => m.from === 'them' && m.id && !m.callEvent).map(m => m.id);
+          const incoming = chatOwner.state.messages.filter(m => m.from === 'them' && m.id && !m.callEvent).map(m => m.id);
           deps.sendReadReceipts(incoming);
         } else {
           // No group key — show as-is (unencrypted)
@@ -326,11 +327,11 @@ export async function loadGroupMessages(deps, groupId, forceRescan = false) {
               attachment,
             };
           }));
-          deps.chat.set(processed.sort((a, b) => new Date(a.created_at) - new Date(b.created_at)));
+          chatOwner.set(processed.sort((a, b) => new Date(a.created_at) - new Date(b.created_at)));
         }
       } catch (error) {
         console.error('Failed to load group messages:', error);
-        if (!stale()) deps.chat.clear();
+        if (!stale()) chatOwner.clear();
       }
 }
 

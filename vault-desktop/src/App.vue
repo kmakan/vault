@@ -3780,7 +3780,6 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // chatStore/mailboxState), эффекты — явный список.
     async loadGroupMessages(groupId, forceRescan = false) {
       return GroupsFeature.loadGroupMessages({
-        chat: this.chat,
         sending: this.sendingStore,
         groups: this.groupsStore,
         getLoadSeq: () => this.loadSeq,
