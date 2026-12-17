@@ -1554,22 +1554,6 @@ export default {
       };
     },
     // Контракт удаления контакта (ADR-005 W3, партия 11).
-    contactsDeleteDeps() {
-      return {
-        confirmDelete: () => confirm(uiStore.tr('contact_delete_confirm')),
-        removePeerKey: (email) => identityStore.removePeerKey(email),
-        removalState: (email) => ContactsDelete.contactRemovalState(email, {
-          activeChat: this.activeChat, activeChatType: this.activeChatType,
-        }),
-        applyRemovalState: (st) => {
-          if (!st.closeChat) return;
-          this.activeChat = null;
-          this.activeChatType = st.activeChatType;
-        },
-        loadContacts: () => this.loadContacts(),
-        onError: (e) => { alert('Failed to delete contact: ' + e.message); },
-      };
-    },
     // Прокси во владельца идентичности (ADR-004 J.6):
     // peerKeys/peerPqKeys/peerKeyInput/peerKeysLoaded вынесены из data() в
     // identity-store. calls.js/forward.js читают через ctx.peerKeys (computed).
@@ -4395,7 +4379,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
       });
     },
     async deleteContact(email) {
-      return ContactsDelete.deleteContactFlow(email, this.contactsDeleteDeps);
+      return ContactsDelete.deleteContactFlow(email, { loadContacts: () => this.loadContacts() });
     },
     // --- Профили (имя/аватар отправителей в групповых чатах) ---
     // ── Ignore-лист в GroupSettings: с 0.1.165 «заблокированные» группы —

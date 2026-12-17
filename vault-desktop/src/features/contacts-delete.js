@@ -29,6 +29,8 @@
 
 import api from '../api.js';
 import crypto from '../crypto.js';
+import { chatStore, uiStore } from './session-store.js';
+import { identityStore } from './identity-store.js';
 
 export async function deleteContactLocally(email) {
   await crypto.removePeerKey(email);
@@ -63,11 +65,29 @@ export function contactRemovalState(email, state = {}) {
 //
 // ПОДТВЕРЖДЕНИЕ — ДО удаления. Если спросить после, то отказ диалога уже
 // удалил контакт.
-export async function deleteContactFlow(email, deps) {
+function defaultFlowDeps() {
+  return {
+    confirmDelete: async () => (typeof confirm === 'function' ? confirm(uiStore.tr('contact_delete_confirm')) : true),
+    removePeerKey: (e) => identityStore.removePeerKey(e),
+    removalState: (e) => contactRemovalState(e, {
+      activeChat: chatStore.state.activeChat,
+      activeChatType: chatStore.state.activeChatType,
+    }),
+    applyRemovalState: (st) => {
+      if (!st.closeChat) return;
+      chatStore.setActiveChat(null);
+      chatStore.setActiveChatType(st.activeChatType);
+    },
+    loadContacts: async () => {},
+    onError: (e) => { if (typeof alert === 'function') alert('Failed to delete contact: ' + e.message); },
+  };
+}
+
+export async function deleteContactFlow(email, deps = {}) {
   const {
     confirmDelete, removePeerKey, removalState, applyRemovalState,
     loadContacts, onError,
-  } = deps;
+  } = Object.assign(defaultFlowDeps(), deps || {});
   if (!(await confirmDelete())) return false;
   try {
     // Четыре шага и их порядок — в deleteContactLocally (см. шапку модуля):
