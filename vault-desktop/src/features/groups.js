@@ -23,6 +23,8 @@ import api, { db } from '../api.js';
 import crypto from '../crypto.js';
 import * as PresenceFeature from './presence.js';
 import * as PinWire from './group-pin-wire.js';
+import * as Pin from '../message-pin.js';
+export { setPinnedState, applyPinFromWire, pinGroupMessage, unpinGroupMessage, scrollPinnedToView } from '../message-pin.js';
 import * as MsgFormat from '../message-format.js';
 import { chatStore } from './session-store.js';
 import { mailboxState } from './mailbox-store.js';
@@ -40,8 +42,8 @@ export async function loadGroupMessages(deps, groupId, forceRescan = false) {
       // Закреплённое сообщение группы — баннер виден сразу (без ожидания
       // поллинга), потом pin-письма из цикла ниже обновят его по дате.
       if (!stale()) {
-        const pin = await deps.readPinned(groupId);
-        deps.setPinned((pin && pin.msg_id) || null, (pin && pin.preview) || '');
+        const pin = await Pin.readPinned(groupId);
+        Pin.setPinned((pin && pin.msg_id) || null, (pin && pin.preview) || '');
       }
       // ВАЖНО: await — история должна загрузиться ДО мержа, иначе
       // гонка с loadGroupMessages: merged=[] без истории и saveCurrentHistory
@@ -105,7 +107,7 @@ export async function loadGroupMessages(deps, groupId, forceRescan = false) {
             const obj = await WireSignalRule.envelopeObject(plaintext);
             const pinWire = PinWire.parsePinWire(obj, Date.parse(msg.created_at || 0) || 0);
             if (pinWire) {
-              await deps.applyPinFromWire(groupId, pinWire);
+              await Pin.applyPinFromWire(groupId, pinWire);
               continue;
             }
             // РОУТЕР СЕРВИСНЫХ СИГНАЛОВ — В RUST (ADR-005 R1 / W4): «что это за
@@ -335,69 +337,4 @@ export async function loadGroupMessages(deps, groupId, forceRescan = false) {
       }
 }
 
-// ── Закрепление сообщения в группе (ADR-005 W3, партия 6) ───────────────
-// Логика уехала из App.vue. Хранилище — sqlite kv ('pinned:<gid>'), форма
-// pin-письма — примитив group-pin-wire (ADR-003 партия 13).
-//
-// deps: { readPinned(gid), setPinned(msgId, preview), isGroupAdmin(),
-//         currentGroup(), groupKeys, pinnedMsgId(), pinGroupMessage(msg),
-//         getMessageListEl(), jumpToBottom() }
-
-export async function setPinnedState(deps, groupId, pin) {
-  if (pin && pin.msg_id) {
-    await db.kvSet('anon', 'pinned:' + groupId, JSON.stringify({ msg_id: pin.msg_id, preview: pin.preview || '', ts: pin.ts || Date.now() }));
-    deps.setPinned(pin.msg_id, pin.preview || '');
-  } else {
-    await db.kvDelete('anon', 'pinned:' + groupId);
-    deps.setPinned(null, '');
-  }
-}
-
-// Последний по дате pin-письмо авторитетно (unpin = пустой pin.msg_id).
-export async function applyPinFromWire(deps, groupId, pin) {
-  const cur = await deps.readPinned(groupId);
-  if (pin.ts && cur && cur.ts && Number(pin.ts) < Number(cur.ts)) return;
-  if (!pin.msg_id) {
-    await setPinnedState(deps, groupId, null);
-  } else {
-    await setPinnedState(deps, groupId, { msg_id: pin.msg_id, preview: pin.preview, ts: pin.ts });
-  }
-}
-
-export async function pinGroupMessage(deps, msg) {
-  if (!deps.isGroupAdmin() || !deps.currentGroup() || !msg || !msg.id) return;
-  const gid = deps.currentGroup().id;
-  const currentlyPinned = await deps.readPinned(gid);
-  // Форма pin-письма и её разбор — в features/group-pin-wire.js (ADR-003
-  // партия 13). Раньше отправитель писал форму здесь, а приёмник читал её
-  // в features/groups.js: две рукописные копии без общей проверки, и
-  // расхождение заменялось бы ТИХО — 'op' вместо 'action' превращал бы
-  // открепление в закрепление, без исключения и без записи в журнал.
-  const decision = PinWire.buildPinDecision(msg, currentlyPinned);
-  // Оптимистично применяем локально (SMTP-круг займёт десятки секунд).
-  await setPinnedState(deps, gid,
-    decision.action === PinWire.PIN_ACTION.PIN ? decision : null);
-  try {
-    const groupKey = deps.groupKeys[gid] || (await api.getMyGroupKey(gid))?.group_key;
-    if (!groupKey) return;
-    const content = await crypto.encryptWithGroupKey(
-      JSON.stringify(PinWire.buildPinWirePayload(decision)), groupKey);
-    await api.sendGroupMeta(gid, content);
-  } catch (e) {
-    console.error('pinGroupMessage failed:', e);
-  }
-}
-
-export function unpinGroupMessage(deps) {
-  if (!deps.isGroupAdmin() || !deps.currentGroup()) return;
-  deps.pinGroupMessage({ id: deps.pinnedMsgId(), content: '' });
-}
-
-// Прокрутка к закреплённому сообщению (UI-эффект).
-export function scrollPinnedToView(deps) {
-  const el = deps.getMessageListEl();
-  if (!el) return;
-  const t = el.querySelector('[data-msg-id="' + CSS.escape(deps.pinnedMsgId()) + '"]');
-  if (!t) { deps.jumpToBottom(); return; }
-  el.scrollTo({ top: t.offsetTop - 24, behavior: 'smooth' });
-}
+// Закрепление сообщения: правила — в root-модуле ../message-pin.js (реэкспорт выше).

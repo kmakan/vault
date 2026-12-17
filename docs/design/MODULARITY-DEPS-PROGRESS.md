@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `pinsDeps` | `src/message-pin.js` (root-модуль), `uiStore` (`pinnedMsgId/pinnedPreview`), `message-store.readPinned`, `groupsStore.groupKeys`, `groupAccessStore`; в `App.au` data-поля удалены -> computed-прокси; `groups-mut` перенесён в `message-pin-mut` |
 
 Также в `groups-store.state.groups` перенесён список групп (был `App.data.groups`),
 в `chat-store` — `loadSeq`, `processedUnreadIds`.
@@ -42,14 +43,6 @@
 
 ## Осталось (крупные/связанные)
 
-- **`pinsDeps`** — состояние `pinnedMsgId/pinnedPreview` в `App.data`; для снятия:
-  перенести в `uiStore`, вынести правила в root-модуль (`message-pin`:
-  `readPinned` из `message-store`, `db`, `api`, `crypto`, `PinWire`,
-  `chatStore.state.currentGroup`, `groupsStore.state.groupKeys`,
-  `groupAccessStore.state.access`), `scrollPinnedToView` — через DOM
-  `.messages` как в `chat-scroll.js`; обновить `groups-smoke` (сейчас моки
-  `readPinned/setPinned/applyPinFromWire` в deps и `state.pinned`) и `groups-mut`.
-  Из `App.loadGroupMessages` уйдут 3 inline-ключа.
 - **`duressDeps`** — состояние замка разворачивается спредом `...duressState()`
   в `data()` (контракт `check-template.cjs` E1-spread): нужен singleton-owner
   `duress-runtime` + правка контракта гейта; `logout/displayName/nextTick`

@@ -1097,8 +1097,6 @@ export default {
       // dragOverNoteId — в uiStore (ADR-005 W3, партия 6).
       // dragOverPos — в uiStore (ADR-005 W3, партия 6). // 'before' | 'after'
       // Закреплённое сообщение группы (админ): id + превью для баннера.
-      pinnedMsgId: null,
-      pinnedPreview: '',
       // Стрелка «вниз к последним сообщениям» в длинных чатах.
       // showJumpToBottominj в uiStore.modalFlags (J.7):
       // Сообщение, которое сейчас редактируется (только своё).
@@ -1604,6 +1602,14 @@ export default {
     // Прокси во владельца идентичности (ADR-004 J.6):
     // peerKeys/peerPqKeys/peerKeyInput/peerKeysLoaded вынесены из data() в
     // identity-store. calls.js/forward.js читают через ctx.peerKeys (computed).
+    pinnedMsgId: {
+      get() { return uiStore.getFormField('pinnedMsgId') || null; },
+      set(v) { uiStore.setFormField('pinnedMsgId', v || null); },
+    },
+    pinnedPreview: {
+      get() { return uiStore.getFormField('pinnedPreview') || ''; },
+      set(v) { uiStore.setFormField('pinnedPreview', v || ''); },
+    },
     groups: {
       get() { return groupsStoreOwner.state.groups; },
       set(v) { groupsStoreOwner.state.groups = v || []; },
@@ -2231,19 +2237,6 @@ export default {
     },
     // Контракт фичи закрепления (ADR-005 W3, партия 6): хранилище — sqlite kv,
     // состояние баннера — в компоненте (deps), DOM — тоже через deps.
-    pinsDeps() {
-      return {
-        readPinned: (id) => this.readPinned(id),
-        setPinned: (msgId, preview) => { this.pinnedMsgId = msgId; this.pinnedPreview = preview; },
-        isGroupAdmin: () => this.isGroupAdmin,
-        currentGroup: () => this.currentGroup,
-        groupKeys: this.groupKeys,
-        pinnedMsgId: () => this.pinnedMsgId,
-        pinGroupMessage: (msg) => this.pinGroupMessage(msg),
-        getMessageListEl: () => (this.$refs.messageList && this.$refs.messageList.container) || null,
-        jumpToBottom: () => this.jumpToBottom(),
-      };
-    },
     // Контракт фичи заметок (ADR-005 W3, партия 6).
     // Контракт фичи эфемерных сообщений (ADR-005 W4): правило времени жизни —
     // в Rust (features/ephemeral.js зовёт мост), здесь только состояние UI.
@@ -3536,12 +3529,12 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // meta-аватар) + бродкастится письмом {pin:1, msg_id, action, preview}
     // под групповым ключом (stealth, пустая тема — единый проход
     // loadGroupMessages классифицирует по содержимому).
-    async readPinned(groupId) { return MsgStore.readPinned(groupId); },
-    async setPinnedState(groupId, pin) { return GroupsFeature.setPinnedState(this.pinsDeps, groupId, pin); },
-    async applyPinFromWire(groupId, pin) { return GroupsFeature.applyPinFromWire(this.pinsDeps, groupId, pin); },
-    async pinGroupMessage(msg) { return GroupsFeature.pinGroupMessage(this.pinsDeps, msg); },
-    unpinGroupMessage() { return GroupsFeature.unpinGroupMessage(this.pinsDeps); },
-    scrollPinnedToView() { return GroupsFeature.scrollPinnedToView(this.pinsDeps); },
+    
+    async setPinnedState(groupId, pin) { return GroupsFeature.setPinnedState(groupId, pin); },
+    async applyPinFromWire(groupId, pin) { return GroupsFeature.applyPinFromWire(groupId, pin); },
+    async pinGroupMessage(msg) { return GroupsFeature.pinGroupMessage(msg); },
+    unpinGroupMessage() { return GroupsFeature.unpinGroupMessage(); },
+    scrollPinnedToView() { return GroupsFeature.scrollPinnedToView(); },
     async selectGroup(group) { return ChatNavigationFeature.selectGroup(this.chatNavigationDeps, group); },
     // --- Заметки для себя
     // notes-store.js — ЕДИНСТВЕННОЕ место, знающее про хранилище (vault-notes-<email>).
@@ -3641,15 +3634,12 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         groups: this.groupsStore,
         getLoadSeq: () => this.loadSeq,
         cryptoReady: this.cryptoReady,
-        readPinned: (id) => this.readPinned(id),
         // Без точек с запятой внутри: тело делегата должно остаться ОДНИМ
         // return-выражением, иначе ратчет «методов с логикой в App.vue» считает
         // делегат логикой.
-        setPinned: (msgId, preview) => Object.assign(this, { pinnedMsgId: msgId, pinnedPreview: preview }),
         showHistoryFirst: (chatKey, stale) => this.showHistoryFirst(chatKey, stale),
         isOwnSender: (id) => this.isOwnSender(id),
         isIgnored: (e) => this.isIgnored(e),
-        applyPinFromWire: (id, wire) => this.applyPinFromWire(id, wire),
         replyGroupAvatarHeal: (id) => this.replyGroupAvatarHeal(id),
         healGroupAvatarFromMessage: (id, av) => this.healGroupAvatarFromMessage(id, av),
         parsePollEnvelope: (env) => this.parsePollEnvelope(env),

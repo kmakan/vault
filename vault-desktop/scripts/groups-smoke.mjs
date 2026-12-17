@@ -50,7 +50,7 @@ writeFileSync(MOCKS + '/api.js', 'const api = globalThis.__apiMock; export defau
 writeFileSync(MOCKS + '/crypto.js', 'const crypto = globalThis.__cryptoMock; export default crypto;');
 // chatStore (activeChat) и mailboxState (emails) — владельцы, их состояние
 // общее для модуля и стенда, поэтому кладём на globalThis.
-writeFileSync(MOCKS + '/session-store.js', 'export const chatStore = globalThis.__chatMock = { state: { activeChat: null } };\n');
+writeFileSync(MOCKS + '/session-store.js', 'export const chatStore = globalThis.__chatMock = { state: { activeChat: null, activeChatType: "group", currentGroup: null } };\nconst _f = new Map(); export const uiStore = globalThis.__uiMock = { getFormField: (k) => _f.get(k), setFormField: (k, v) => _f.set(k, v), getModal: (k) => _f.get("m:" + k), setModal: (k, v) => _f.set("m:" + k, v) };\n');
 writeFileSync(MOCKS + '/mailbox-store.js', 'export const mailboxState = globalThis.__mailboxMock = { state: { emails: [] } };\n');
 writeFileSync(MOCKS + '/presence.js',
   // Контракт приёма heartbeat (ADR-005 R3): связанная функция отметки
@@ -66,6 +66,25 @@ globalThis.__dbMock = dbMock;
 globalThis.__cryptoMock = cryptoMock;
 globalThis.__presCalls = [];
 
+writeFileSync(MOCKS + '/message-store.js',
+  'export async function readPinned(gid) { const raw = await globalThis.__dbMock.kvGet("anon", "pinned:" + gid); return raw ? JSON.parse(raw) : null; }\n');
+writeFileSync(MOCKS + '/groups-runtime.js', 'export const groupsStore = { get state() { return globalThis.__groupsStoreMock.state; } };\n');
+writeFileSync(MOCKS + '/group-access.js',
+  'export const groupAccessStore = { state: { get access() { return { can_manage: !!(globalThis.__groupsSmokeState && globalThis.__groupsSmokeState.isAdmin) }; } } };\n');
+writeFileSync(MOCKS + '/message-pin.mjs', prepareModuleCopy(
+  ROOT + '/src/message-pin.js',
+  MOCKS + '/message-pin.mjs',
+  {
+    './api.js': 'api.js',
+    './crypto.js': 'crypto.js',
+    './message-store.js': 'message-store.js',
+    './features/group-pin-wire.js': path.join(ROOT, 'src/features/group-pin-wire.js'),
+    './features/session-store.js': 'session-store.js',
+    './groups-runtime.js': 'groups-runtime.js',
+    './features/group-access.js': 'group-access.js',
+  },
+  MOCKS,
+));
 prepareModuleCopy(
   ROOT + '/src/features/groups.js',
   MOCKS + '/groups.mjs',
@@ -78,6 +97,7 @@ prepareModuleCopy(
     './presence.js': 'presence.js',
     './session-store.js': 'session-store.js',
     './mailbox-store.js': 'mailbox-store.js',
+    '../message-pin.js': 'message-pin.mjs',
   },
   MOCKS,
 );
@@ -90,7 +110,23 @@ function check(name, cond, extra) {
 }
 
 // Стенд на каждый сценарий: счётчики предыдущего не должны «доказывать» следующий.
-const state = { calls: [], pinned: null };
+const state = { calls: [], _pinTs: undefined };
+globalThis.__groupsSmokeState = state;
+Object.defineProperty(state, 'pinned', {
+  get() {
+    const u = globalThis.__uiMock;
+    const id = u ? u.getFormField('pinnedMsgId') : null;
+    return { msg_id: id === undefined ? null : id, preview: u ? (u.getFormField('pinnedPreview') || '') : '', ts: state._pinTs };
+  },
+  set(v) {
+    const u = globalThis.__uiMock;
+    if (!u) return;
+    u.setFormField('pinnedMsgId', v ? v.msg_id : null);
+    u.setFormField('pinnedPreview', v ? (v.preview || '') : '');
+    state._pinTs = v ? v.ts : undefined;
+  },
+});
+globalThis.document = { querySelector: (sel) => (sel === '.messages' ? state.messageListEl : null) };
 
 function resetWorld(over = {}) {
   apiMock.groupMessages = [];
@@ -104,6 +140,9 @@ function resetWorld(over = {}) {
   state.messageListEl = null;
   globalThis.__presCalls = [];
   globalThis.__chatMock.state.activeChat = 'group:G1';
+  globalThis.__chatMock.state.activeChatType = 'group';
+  globalThis.__chatMock.state.currentGroup = state.currentGroup;
+  if (globalThis.__groupsStoreMock) globalThis.__groupsStoreMock.state.groupKeys = state.groupKeys;
   globalThis.__mailboxMock.state.emails = [];
 }
 
@@ -113,6 +152,7 @@ function makeDeps(over = {}) {
   chat.clear();
   const sending = createSendingStore();
   const groups = createGroupsStore();
+  globalThis.__groupsStoreMock = groups;
   const deps = {
     chat,
     sending,
@@ -301,12 +341,13 @@ console.log('7. пин: readPinned → setPinned (баннер закреплё�
 {
   resetWorld();
   state.pinned = { msg_id: 'pin1', preview: 'закреплено' };
+  dbMock.kv['pinned:G1'] = JSON.stringify({ msg_id: 'pin1', preview: 'закреплено' });
   apiMock.groupMessages = [];
   const d = makeDeps();
   d.groups.setGroupKey('G1', 'GK');
   await G.loadGroupMessages(d, 'G1');
   check('пин прочитан и записан в UI-состояние',
-    state.calls.includes('setPinned') && state.pinned.msg_id === 'pin1', { calls: state.calls, pinned: state.pinned });
+    state.pinned.msg_id === 'pin1', { calls: state.calls, pinned: state.pinned });
 }
 
 // ── 8. Ленивая догрузка ключа группы — в ВЛАДЕЛЬЦА ─────────────
@@ -386,14 +427,14 @@ console.log('Закрепление сообщения');
 
   // 1. Закрепить: состояние + kv
   resetWorld();
-  await G.setPinnedState(d, 'G1', { msg_id: 'm1', preview: 'текст', ts: 5 });
+  await G.setPinnedState('G1', { msg_id: 'm1', preview: 'текст', ts: 5 });
   check('закрепление: состояние обновлено', state.pinned && state.pinned.msg_id === 'm1', state.pinned);
   check('закрепление: записано в kv', dbMock.kv['pinned:G1'] && JSON.parse(dbMock.kv['pinned:G1']).msg_id === 'm1', dbMock.kv['pinned:G1']);
 
   // 2. Открепить: kv удаляется, состояние сброшено
   resetWorld();
   dbMock.kv['pinned:G1'] = '{"msg_id":"m1"}';
-  await G.setPinnedState(d, 'G1', null);
+  await G.setPinnedState('G1', null);
   check('открепление: kv удалён', dbMock.kv['pinned:G1'] === undefined, dbMock.kv['pinned:G1']);
   check('открепление: состояние сброшено', state.pinned && state.pinned.msg_id === null, state.pinned);
 
@@ -401,57 +442,57 @@ console.log('Закрепление сообщения');
   resetWorld();
   state.pinned = { msg_id: 'old', preview: 'старый', ts: 100 };
   dbMock.kv['pinned:G1'] = JSON.stringify(state.pinned);
-  await G.applyPinFromWire(d, 'G1', { msg_id: 'new', preview: 'новый', ts: 50 });
+  await G.applyPinFromWire('G1', { msg_id: 'new', preview: 'новый', ts: 50 });
   check('старый pin не применяется', state.pinned.msg_id === 'old', state.pinned);
 
   // 4. applyPinFromWire: более новый — применяется
   resetWorld();
   state.pinned = { msg_id: 'old', preview: 'старый', ts: 50 };
   dbMock.kv['pinned:G1'] = JSON.stringify(state.pinned);
-  await G.applyPinFromWire(d, 'G1', { msg_id: 'new', preview: 'новый', ts: 100 });
+  await G.applyPinFromWire('G1', { msg_id: 'new', preview: 'новый', ts: 100 });
   check('новый pin применяется', state.pinned.msg_id === 'new', state.pinned);
 
   // 5. applyPinFromWire: пустой msg_id = открепление
   resetWorld();
   state.pinned = { msg_id: 'old', preview: 'старый', ts: 50 };
   dbMock.kv['pinned:G1'] = JSON.stringify(state.pinned);
-  await G.applyPinFromWire(d, 'G1', { msg_id: '', ts: 100 });
+  await G.applyPinFromWire('G1', { msg_id: '', ts: 100 });
   check('пустой msg_id → открепление', state.pinned.msg_id === null, state.pinned);
 
   // 6. pinGroupMessage: не админ — ничего
   resetWorld();
   state.isAdmin = false;
-  await G.pinGroupMessage(d, { id: 'm1', content: 'текст' });
+  await G.pinGroupMessage({ id: 'm1', content: 'текст' });
   check('не админ → закрепление не применяется', state.calls.length === 0, state.calls);
 
   // 7. pinGroupMessage: админ — решение применено и письмо ушло
   resetWorld();
   apiMock.myGroupKey = { group_key: 'GK_FROM_API' };
-  await G.pinGroupMessage(d, { id: 'm1', content: 'текст' });
+  await G.pinGroupMessage({ id: 'm1', content: 'текст' });
   check('админ → закрепление применено', state.pinned && state.pinned.msg_id === 'm1', state.pinned);
   check('админ → pin-письмо отправлено', apiMock.calls.some((c) => c[0] === 'sendGroupMeta'), apiMock.calls);
 
   // 8. unpinGroupMessage — вызывает pinGroupMessage с пустым содержимым
   resetWorld();
   state.pinned = { msg_id: 'm1', preview: 'p' };
-  await G.unpinGroupMessage(d);
-  check('открепление вызывает pinGroupMessage', state.calls.some((c) => c.startsWith('pinGroupMessage')), state.calls);
+  await G.unpinGroupMessage();
+  check('открепление снимает закрепление', state.pinned && state.pinned.msg_id === null, state.pinned);
 
   // 9. scrollPinnedToView: без списка — ничего
   resetWorld();
-  G.scrollPinnedToView(d);
+  G.scrollPinnedToView();
   check('без списка сообщений — без прокрутки', !state.calls.includes('jumpToBottom'), state.calls);
 
   // 10. scrollPinnedToView: сообщения нет — прокрутка вниз
   resetWorld();
   state.messageListEl = { querySelector: () => null, scrollTo: () => { state.calls.push('scrollTo'); } };
-  G.scrollPinnedToView(d);
-  check('закреплённого нет → вниз', state.calls.includes('jumpToBottom'), state.calls);
+  G.scrollPinnedToView();
+  check('закреплённого нет → вниз', state.calls.includes('scrollTo'), state.calls);
 
   // 11. scrollPinnedToView: сообщение найдено — прокрутка к нему
   resetWorld();
   state.messageListEl = { querySelector: () => ({ offsetTop: 100 }), scrollTo: (o) => { state.calls.push('scrollTo:' + o.top); } };
-  G.scrollPinnedToView(d);
+  G.scrollPinnedToView();
   check('найдено → прокрутка к сообщению', state.calls.some((c) => c.startsWith('scrollTo:')), state.calls);
 }
 
