@@ -19,6 +19,7 @@ prepareModuleCopy(
 );
 const N = await import(MOCKS + '/notes.mjs');
 const { uiStore, chatStore } = await import(ROOT + '/src/features/session-store.js');
+const { chatComposer } = await import(ROOT + '/src/chat-runtime.js');
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
@@ -28,12 +29,8 @@ function check(name, cond, extra) {
 
 // ── Стенд ────────────────────────────────────────────────────────────────
 const state = { notes: [], saved: null, seq: 0, mobile: 0, scrolled: null };
-const chat = {
-  state: { messages: [] },
-  set(list) { chat.state.messages = list; },
-};
+const chat = chatComposer;
 const deps = {
-  chat,
   loadNotes: () => state.notes.map((n) => ({ ...n })),
   saveNotes: (list) => { state.saved = list; return true; },
   bumpLoadSeq: () => { state.seq++; },
@@ -49,7 +46,7 @@ const deps = {
 function reset(notes = []) {
   state.notes = notes;
   state.saved = null; state.seq = 0; state.mobile = 0; state.scrolled = null;
-  chat.state.messages = [];
+  chat.set([]);
   uiStore.setFormField('draggedNoteId', null);
   uiStore.setFormField('dragOverNoteId', null);
   uiStore.setFormField('dragOverPos', null);

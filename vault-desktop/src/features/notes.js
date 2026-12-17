@@ -4,10 +4,11 @@
 // у владельца заметок (notes-store), открытый чат — у chatStore, drag-состояние
 // — у владельца форм (uiStore).
 import { chatStore } from './session-store.js';
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 
 // Открыть чат заметок.
 export function selectNotes(deps) {
-  deps.chat.set(deps.loadNotes());
+  chatOwner.set(deps.loadNotes());
   deps.bumpLoadSeq();
   chatStore.setActiveChat('__notes__');
   chatStore.setActiveChatType('chat');
@@ -62,5 +63,5 @@ export function onNoteDrop(deps, e, msg) {
   const to = list.findIndex(n => n.id === overId);
   if (to < 0) { list.splice(from, 0, moved); return; }
   list.splice(pos === 'after' ? to + 1 : to, 0, moved);
-  if (deps.saveNotes(list)) deps.chat.set(list);
+  if (deps.saveNotes(list)) chatOwner.set(list);
 }

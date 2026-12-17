@@ -2368,7 +2368,6 @@ export default {
     // Контракт фичи заметок (ADR-005 W3, партия 6).
     notesDeps() {
       return {
-        chat: this.chat,
         loadNotes: () => this.loadNotes(),
         saveNotes: (list) => this.saveNotes(list),
         bumpLoadSeq: () => { this.loadSeq++; },
