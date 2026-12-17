@@ -25,8 +25,15 @@ writeFileSync(`${MOCKS}/history.js`, prepareModuleCopy(SRC + '/history.js', `${M
   './api.js':'api.js', './identity.js':'identity.js',
 }, MOCKS));
 
+writeFileSync(`${MOCKS}/features/mailbox-store.js`, 'export const mailboxState = globalThis.__mailboxState;\n');
+writeFileSync(`${MOCKS}/features/session-store.js`, 'export const sessionStore = globalThis.__sessionStore;\n');
+const { mailboxState } = await import(SRC + '/features/mailbox-store.js');
+const { sessionStore } = await import(SRC + '/features/session-store.js');
+globalThis.__mailboxState = mailboxState;
+globalThis.__sessionStore = sessionStore;
 writeFileSync(`${MOCKS}/features/history.js`, prepareModuleCopy(HIST, `${MOCKS}/features/history.js`, {
   '../api.js':'api.js', '../identity.js':'identity.js', '../history.js':'history.js',
+  './mailbox-store.js':'features/mailbox-store.js', './session-store.js':'features/session-store.js',
 }, MOCKS));
 const H = await import(`${MOCKS}/features/history.js`).then(m => m.default||m);
 // Настоящий владелец переписки: chat-store.js не знает ни о Vue, ни о Tauri,
@@ -167,54 +174,32 @@ check('msgTs 0 on пусто', H.msgTs({})===0);
 // ── Кэш тел писем: загрузка в состояние и отложенное сохранение ────────
 console.log('\nКэш тел писем: загрузка и отложенное сохранение');
 {
-  const cache = { 'a@x': 'body-a' };
-  const order = ['a@x'];
-  const saved = [];
-  let timer = null;
-  const deps = {
-    email: 'u@x.org',
-    emailBodyCache: () => cache,
-    setEmailBodyCache: (v) => { Object.assign(cache, v); },
-    bodyCacheOrder: () => order,
-    setBodyCacheOrder: (v) => { order.length = 0; order.push(...v); },
-    bodyCacheSaveTimer: () => timer,
-    setBodyCacheSaveTimer: (t) => { timer = t; },
-    persistBodyCache: async () => { saved.push(1); },
-  };
-  await H.loadBodyCacheInto(deps);
+  sessionStore.setCurrentEmail('u@x.org');
+  mailboxState.state.emailBodyCache = { 'a@x': 'body-a' };
+  H.setBodyCacheOrder(['a@x']);
+  await H.loadBodyCacheInto();
   // Источник — kv (мок отдаёт [['k1','b1'],['k2','b2']]), значит в состояние
   // должны попасть ИМЕННО эти тела и такой же порядок.
   check('кэш: тела из kv загружены в состояние',
-    cache['k1'] === 'b1' && cache['k2'] === 'b2', Object.keys(cache));
+    mailboxState.state.emailBodyCache['k1'] === 'b1' && mailboxState.state.emailBodyCache['k2'] === 'b2',
+    Object.keys(mailboxState.state.emailBodyCache));
   check('кэш: порядок ключей загружен',
-    JSON.stringify(order) === JSON.stringify(['k1', 'k2']), order);
+    JSON.stringify(H.getBodyCacheOrder()) === JSON.stringify(['k1', 'k2']), H.getBodyCacheOrder());
 }
 {
-  const cache = {};
-  const order = [];
-  const saved = [];
-  let timer = null;
-  const deps = {
-    email: 'u@x.org',
-    emailBodyCache: () => cache,
-    setEmailBodyCache: (v) => { Object.assign(cache, v); },
-    bodyCacheOrder: () => order,
-    setBodyCacheOrder: (v) => { order.length = 0; order.push(...v); },
-    bodyCacheSaveTimer: () => timer,
-    setBodyCacheSaveTimer: (t) => { timer = t; },
-    persistBodyCache: async () => { saved.push(1); },
-  };
-  H.cacheBodyWithPersist(deps, 'k1', 'body-1');
-  check('кэш: тело положено', cache['k1'] === 'body-1', cache);
-  check('кэш: сохранение отложено (не сразу)', saved.length === 0, saved.length);
-  check('кэш: таймер установлен', !!timer, timer);
-  // Второе тело до истечения таймера — таймер перезапускается, сохранение
-  // остаётся отложенным (debounce).
-  H.cacheBodyWithPersist(deps, 'k2', 'body-2');
-  check('кэш: второе тело тоже в кэше', cache['k2'] === 'body-2', cache);
-  check('кэш: сохранение всё ещё отложено', saved.length === 0, saved.length);
+  sessionStore.setCurrentEmail('u@x.org');
+  mailboxState.state.emailBodyCache = {};
+  H.setBodyCacheOrder([]);
+  dbCalls.length = 0;
+  H.cacheBodyWithPersist('k1', 'body-1');
+  check('кэш: тело положено', mailboxState.state.emailBodyCache['k1'] === 'body-1', mailboxState.state.emailBodyCache);
+  check('кэш: сохранение отложено (не сразу)', dbCalls.filter(c => c[0] === 'bcSet').length === 0);
+  H.cacheBodyWithPersist('k2', 'body-2');
+  check('кэш: второе тело тоже в кэше', mailboxState.state.emailBodyCache['k2'] === 'body-2', mailboxState.state.emailBodyCache);
+  check('кэш: сохранение всё ещё отложено', dbCalls.filter(c => c[0] === 'bcSet').length === 0);
   await new Promise((r) => setTimeout(r, 2200));
-  check('кэш: сохранение произошло после паузы', saved.length === 1, saved.length);
+  const setKeys = dbCalls.filter(c => c[0] === 'bcSet').map(c => c[2]).sort();
+  check('кэш: сохранение произошло после паузы', setKeys.includes('k1') && setKeys.includes('k2'), setKeys);
 }
 
 console.log('=== ИТОГО: '+passed+' pass, '+failed+' fail ===');

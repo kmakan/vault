@@ -1075,8 +1075,6 @@ export default {
       // emailBodyCache — proxy на mailboxStore.state.emailBodyCache (J.3c).
       // bodyCacheOrder/bodyCacheSaveTimer — persist-таймеры body-cache (owner B2).
       // Кэш тел писем (folder:uid -> body) — поллинг перерисовывает чат,
-      bodyCacheOrder: [],       // ключи кэша, старые первые (для trimming'а)
-      bodyCacheSaveTimer: null, // debounce записи в localStorage
       // Download-on-demand: кэш скачанных data-писем (Message-ID -> base64)
       // на время сессии. Скачанные данные персистятся в истории сообщения
       // (saveCurrentHistory в fetchDodAttachment) — после перезапуска файл
@@ -2070,18 +2068,6 @@ export default {
     // Контракт кэша тел писем (ADR-005 W3): загрузка и отложенное сохранение —
     // в фиче features/history.js; владельцы состояния — почтовый стор и
     // компонент (таймеры debounce).
-    bodyCacheDeps() {
-      return {
-        email: this.email,
-        emailBodyCache: () => this.emailBodyCache,
-        setEmailBodyCache: (v) => { this.emailBodyCache = v; },
-        bodyCacheOrder: () => this.bodyCacheOrder,
-        setBodyCacheOrder: (v) => { this.bodyCacheOrder = v; },
-        bodyCacheSaveTimer: () => this.bodyCacheSaveTimer,
-        setBodyCacheSaveTimer: (t) => { this.bodyCacheSaveTimer = t; },
-        persistBodyCache: () => this.persistBodyCache(),
-      };
-    },
     // Контракт переключателя presence (ADR-005 W3): запись в kv и запуск/
     // остановка heartbeat — в фиче features/presence.js.
     // Контракт флагов чата (ADR-005 W3): архив и mute — в фиче
@@ -2482,12 +2468,12 @@ export default {
         account: () => this.email,
         emails: () => this.emails,
         emailBodyCache: () => this.emailBodyCache,
-        bodyCacheOrder: () => this.bodyCacheOrder,
+        bodyCacheOrder: () => HistoryFeature.getBodyCacheOrder(),
         loadPeriod: () => db.kvGet('anon', 'autoclean-period'),
         applyMirrors: (applied) => {
           this.emails = applied.emails;
           this.emailBodyCache = applied.emailBodyCache;
-          this.bodyCacheOrder = applied.bodyCacheOrder;
+          HistoryFeature.setBodyCacheOrder(applied.bodyCacheOrder);
         },
         persistBodyCache: () => this.persistBodyCache(),
         logPurged: (bodies, msgs, period) => {
@@ -3210,8 +3196,8 @@ export default {
     // ADR-001: функции принимают конкретные зависимости, а не this целиком.
     bodyCacheKey() { return HistoryFeature.bodyCacheKey(this.email); },
     chatCacheKey(chat) { return HistoryFeature.chatCacheKey(this.email, chat); },
-    loadBodyCache() { return HistoryFeature.loadBodyCacheInto(this.bodyCacheDeps); },
-    cacheBody(key, body) { return HistoryFeature.cacheBodyWithPersist(this.bodyCacheDeps, key, body); },
+    loadBodyCache() { return HistoryFeature.loadBodyCacheInto(); },
+    cacheBody(key, body) { return HistoryFeature.cacheBodyWithPersist(key, body); },
     persistBodyCache() { return HistoryFeature.persistBodyCache(this.email, this.emailBodyCache); },
     loadChatCache(chat) { return HistoryFeature.loadChatCache(this.email, chat); },
     saveChatCache(chat, list) { return HistoryFeature.saveChatCache(this.email, chat, list, this.msgTs); },

@@ -5,6 +5,15 @@ import { accountNamespace } from '../identity.js';
 import { saveHistory, loadHistory } from '../history.js';
 import { normalizeHistoryList } from '../history.js';
 import * as EnvelopeId from './envelope-id.js';
+import { mailboxState } from './mailbox-store.js';
+import { sessionStore } from './session-store.js';
+
+// Порядок ключей body-cache и таймер debounce — состояние модуля (не App).
+let bodyCacheOrder = [];
+let bodyCacheSaveTimer = null;
+
+export function getBodyCacheOrder() { return bodyCacheOrder; }
+export function setBodyCacheOrder(v) { bodyCacheOrder = Array.isArray(v) ? v : []; return bodyCacheOrder; }
 
 export { msgTs as _msgTsInternal };
 
@@ -37,21 +46,24 @@ export async function loadBodyCache(email) {
 
 // Мутирует переданный кэш in-place (emailBodyCache — общий реактивный объект).
 // Загрузить кэш тел писем в состояние (владельца).
-export async function loadBodyCacheInto(deps) {
-  const { bodies, order } = await loadBodyCache(deps.email);
-  deps.setEmailBodyCache(bodies);
-  deps.setBodyCacheOrder(order);
+export async function loadBodyCacheInto() {
+  const { bodies, order } = await loadBodyCache(sessionStore.getCurrentEmail());
+  mailboxState.state.emailBodyCache = bodies;
+  bodyCacheOrder = order;
+  return { bodies, order };
 }
 
 // Положить тело в кэш и отложить сохранение на 2 секунды (debounce):
 // при загрузке пачки писем писать в хранилище на каждый — расточительно.
-export function cacheBodyWithPersist(deps, key, body) {
+export function cacheBodyWithPersist(key, body) {
   cacheBody(
-    { emailBodyCache: deps.emailBodyCache(), bodyCacheOrder: deps.bodyCacheOrder() },
+    { emailBodyCache: mailboxState.state.emailBodyCache, bodyCacheOrder },
     key, body,
   );
-  if (deps.bodyCacheSaveTimer()) clearTimeout(deps.bodyCacheSaveTimer());
-  deps.setBodyCacheSaveTimer(setTimeout(() => deps.persistBodyCache(), 2000));
+  if (bodyCacheSaveTimer) clearTimeout(bodyCacheSaveTimer);
+  bodyCacheSaveTimer = setTimeout(() => {
+    persistBodyCache(sessionStore.getCurrentEmail(), mailboxState.state.emailBodyCache);
+  }, 2000);
 }
 
 export function cacheBody({ emailBodyCache, bodyCacheOrder }, key, body) {
