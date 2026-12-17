@@ -79,3 +79,18 @@ export async function botCatalogLoad(url = DEFAULT_BOT_CATALOG_URL) {
   const text = await botCatalogDownload(url);
   return botCatalogParse(text);
 }
+
+// ── Добавление бота из каталога (вынесено из App.vue) ──
+export async function addFromCatalog(address, deps) {
+  const email = String(address || '').trim();
+  if (!email) return false;
+  try {
+    await deps.addContact(email);
+    deps.closePanel();
+    deps.toast(deps.t('bots_catalog_added', { email }), 4000);
+    return true;
+  } catch (e) {
+    deps.toast(String((e && e.message) || e || deps.t('bots_catalog_add_failed')), 5000);
+    return false;
+  }
+}

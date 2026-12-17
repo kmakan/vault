@@ -91,3 +91,41 @@ export async function closeAppletFrame() {
     console.warn('applet_close:', e);
   }
 }
+
+// ── Обвязка кадра/локали (вынесено из App.vue) ──
+export function initAppletFrame(deps) {
+  if (deps.isReady()) return false;
+  deps.setReady(true);
+  startAppletFrame().catch(() => { /* остаётся путь окна */ });
+  return true;
+}
+
+export function initAppletBridge(deps) {
+  if (deps.hasUnsub()) return false;
+  deps.subscribe((m) => deps.handler(m))
+    .then((un) => { deps.setUnsub(un); })
+    .catch(() => { /* мост недоступен — апплет просто не сможет писать в чат */ });
+  return true;
+}
+
+export async function onLocaleChanged(evt) {
+  const locale = (evt && evt.detail && evt.detail.locale) || 'en';
+  // Сначала сообщаем язык ядру, и только потом объявляем, что он применён.
+  await syncUiLocale(locale);
+  try {
+    window.dispatchEvent(new CustomEvent('vault:locale-applied', { detail: { locale } }));
+  } catch (e) {
+    /* не в браузерном окружении */
+  }
+  return locale;
+}
+
+export function syncStoredUiLocale() {
+  try {
+    const locale = (typeof localStorage !== 'undefined' && localStorage.getItem('vault-locale')) || 'en';
+    return syncUiLocale(locale);
+  } catch (e) {
+    /* язык интерфейса не критичен для работы приложения */
+    return Promise.resolve();
+  }
+}

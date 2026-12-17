@@ -100,3 +100,58 @@ export async function loadExperimentFlags(deps) {
   if (video !== null) deps.setExpVideo(video);
   return { calls: deps.expCalls(), video: deps.expVideo() };
 }
+
+// ── Обвязка окна/Pro из App.vue (вынесено из монолита; App.vue — делегаты) ──
+export function windowDeps(src) {
+  return {
+    invoke: (cmd, args) => src.invoke(cmd, args),
+    kvGet: (key) => src.kvGet(key),
+    kvSet: (key, value) => src.kvSet(key, value),
+  };
+}
+
+export function applyWindowDecorationsDetached(deps) {
+  setTimeout(() => {
+    loadWindowDecorations(deps)
+      .then((on) => { if (deps.setWindowDecorations) deps.setWindowDecorations(on); })
+      .catch(() => { /* не критично для запуска */ });
+  }, 0);
+  return true;
+}
+
+export async function onWindowDecorations(deps, on) {
+  const value = await setWindowDecorations(deps, on);
+  if (deps.setWindowDecorations) deps.setWindowDecorations(value);
+  return value;
+}
+
+export function openProOffer(deps) {
+  deps.setSettingsStartSection('privacy');
+  deps.setShowSettings(true);
+  return true;
+}
+
+export async function startTrial(deps) {
+  if (deps.isBusy()) return false;
+  deps.setBusy(true);
+  try {
+    const r = await deps.relayTrialStart(deps.email());
+    if (r && !r.error) {
+      deps.setRelayLimitReached(false);
+      deps.toast(deps.t('relay_trial_ok'));
+      try {
+        const st = await deps.proState(deps.email());
+        const info = await deps.fetchTokenInfo(deps.email());
+        deps.setProState(info ? { ...st, ...info, offline: false } : st);
+      } catch (e) { /* покажем при следующем открытии настроек */ }
+    } else {
+      const why = (r && r.error) || 'network';
+      deps.toast(why === 'trial_used'
+        ? deps.t('relay_trial_used')
+        : deps.t('relay_trial_failed', { why }));
+    }
+  } finally {
+    deps.setBusy(false);
+  }
+  return true;
+}

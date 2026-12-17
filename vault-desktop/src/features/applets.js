@@ -96,3 +96,43 @@ export async function onAppletMessage(handler) {
   const un = await listen('applet-message', (evt) => handler(evt.payload));
   return un;
 }
+
+// ── Установка/открытие по сообщению (вынесено из App.vue) ──
+export async function installMiniappFromMessage(msg, deps) {
+  try {
+    const data = msg && msg.miniapp && msg.miniapp.data;
+    if (!data) throw new Error(deps.t('applet_err_no_package_data'));
+    const trust = (msg.miniapp && msg.miniapp.trust) || 'unsigned';
+    const fp = (msg.miniapp && msg.miniapp.fingerprint) || '';
+    if (trust === 'unknown') {
+      const ok = deps.confirm(deps.t('applet_warn_unverified_author', { fp }));
+      if (!ok) return null;
+    } else if (trust === 'unsigned') {
+      const ok = deps.confirm(deps.t('applet_warn_unsigned'));
+      if (!ok) return null;
+    }
+    const manifest = await installAppletFromBase64(data);
+    deps.toast(deps.t('applet_installed_toast', { name: manifest.name, version: manifest.version }), 4000);
+    return manifest;
+  } catch (e) {
+    deps.toast(String((e && e.message) || e || deps.t('applet_err_install')), 6000);
+    return null;
+  }
+}
+
+export async function openMiniappFromMessage(msg, deps) {
+  try {
+    let meta = msg && msg.miniapp && msg.miniapp.meta;
+    if (!meta) throw new Error(deps.t('applet_err_no_meta'));
+    if (msg.miniapp.data) {
+      const manifest = await installMiniappFromMessage(msg, deps);
+      if (!manifest) return false;
+      meta = manifest;
+    }
+    await openApplet(meta.id, deps.activeChat() || 'local');
+    return true;
+  } catch (e) {
+    deps.toast(String((e && e.message) || e || deps.t('applet_err_open')), 6000);
+    return false;
+  }
+}

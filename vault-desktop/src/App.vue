@@ -4252,23 +4252,24 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async onExperimentsCalls(on) { return SettingsUiFeature.onExperimentsCalls(this.settingsUiDeps, on); },
     // Применение заголовка окна «в фоне»: ошибки только логируем.
     applyWindowDecorationsDetached() {
-      setTimeout(() => {
-        SettingsUiFeature.loadWindowDecorations(this.windowDeps())
-          .then((on) => { this.windowDecorations = on; })
-          .catch(() => { /* не критично для запуска */ });
-      }, 0);
+      return SettingsUiFeature.applyWindowDecorationsDetached({
+        ...this.windowDeps(),
+        setWindowDecorations: (v) => { this.windowDecorations = v; },
+      });
     },
     // Заголовок окна: пользователь выбирает сам, выбор переживает перезапуск.
     async onWindowDecorations(on) {
-      this.windowDecorations = await SettingsUiFeature.setWindowDecorations(this.windowDeps(), on);
-      return this.windowDecorations;
+      return SettingsUiFeature.onWindowDecorations({
+        ...this.windowDeps(),
+        setWindowDecorations: (v) => { this.windowDecorations = v; },
+      }, on);
     },
     windowDeps() {
-      return {
+      return SettingsUiFeature.windowDeps({
         invoke: (cmd, args) => invoke(cmd, args),
-        kvGet: (key) => db.kvGet('anon', key),
-        kvSet: (key, value) => db.kvSet('anon', key, value),
-      };
+        kvGet: (k) => db.kvGet('anon', k),
+        kvSet: (k, v) => db.kvSet('anon', k, v),
+      });
     },
     async onExperimentsVideo(on) { return SettingsUiFeature.onExperimentsVideo(this.settingsUiDeps, on); },
     // M2.4: тумблер релея в настройках — живое обновление кэша
@@ -4559,37 +4560,28 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Кнопка paywall-баннера: открыть настройки сразу на том разделе, где
     // живут тарифы Pro (сейчас это раздел «Приватность/релей»), а не на профиле.
     openProOffer() {
-      this.settingsStartSection = 'privacy';
-      this.showSettings = true;
+      return SettingsUiFeature.openProOffer({
+        setSettingsStartSection: (v) => { this.settingsStartSection = v; },
+        setShowSettings: (v) => { this.showSettings = v; },
+      });
     },
 
     // Пробный Pro на 7 дней: кнопка живёт там же, где человек упёрся в лимит.
     // Сервер решает сам (один триал на устройство), клиент лишь честно
     // показывает его ответ: trial_used — это отказ, а не сбой сети.
     async startTrial() {
-      if (this.trialBusy) return;
-      this.trialBusy = true;
-      try {
-        const r = await relay.relayTrialStart(this.email);
-        if (r && !r.error) {
-          relayState.setRelayLimitReached(false);
-          uiStore.toast(this.t('relay_trial_ok'));
-          // Экран Pro должен увидеть новый срок сразу, а не после перезахода:
-          // читаем состояние тем же путём, что и настройки.
-          try {
-            const st = await relay.proState(this.email);
-            const info = await relay.fetchTokenInfo(this.email);
-            relayState.setProState(info ? { ...st, ...info, offline: false } : st);
-          } catch (e) { /* покажем при следующем открытии настроек */ }
-        } else {
-          const why = (r && r.error) || 'network';
-          uiStore.toast(why === 'trial_used'
-            ? this.t('relay_trial_used')
-            : this.t('relay_trial_failed', { why }));
-        }
-      } finally {
-        this.trialBusy = false;
-      }
+      return SettingsUiFeature.startTrial({
+        isBusy: () => this.trialBusy,
+        setBusy: (v) => { this.trialBusy = v; },
+        email: () => this.email,
+        relayTrialStart: (e) => relay.relayTrialStart(e),
+        proState: (e) => relay.proState(e),
+        fetchTokenInfo: (e) => relay.fetchTokenInfo(e),
+        setRelayLimitReached: (v) => relayState.setRelayLimitReached(v),
+        setProState: (v) => relayState.setProState(v),
+        toast: (m) => uiStore.toast(m),
+        t: (k, p) => this.t(k, p),
+      });
     },
     // Ignore из меню сообщения: 1:1 — адрес чата, группа — sender_id автора
     // (msgSenderEmail). Тост объясняет, что именно произошло.
@@ -4602,77 +4594,54 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async handleFileSelect(event, options) { return AttachmentsFeature.handleFileSelect({ resolveChatKey: ChatFeature.resolveChatKey, notes: this.notes, chat: this.chat, groupKeys: this.groupKeys, cryptoReady: this.cryptoReady, buildEnvelope: (p, ttl, mt) => this.buildEnvelope(p, ttl, mt), markPending: (k, m) => this.markPending(k, m), saveCurrentHistory: (k) => this.saveCurrentHistory(k), compressImage: (d, s, q) => this.compressImage(d, s, q) }, event, options); },
     // M3.2: подписка на сообщения из апплетов (мост __vault/send → событие).
     initAppletBridge() {
-      if (this._appletUnsub) return;
-      AppletsFeature.onAppletMessage((m) => this.onAppletBridgeMessage(m))
-        .then((un) => { this._appletUnsub = un; })
-        .catch(() => { /* мост недоступен — апплет просто не сможет писать в чат */ });
+      return AppletFrameFeature.initAppletBridge({
+        hasUnsub: () => !!this._appletUnsub,
+        setUnsub: (u) => { this._appletUnsub = u; },
+        subscribe: (h) => AppletsFeature.onAppletMessage(h),
+        handler: (m) => this.onAppletBridgeMessage(m),
+      });
     },
     // Язык переключили в настройках: сообщаем Rust, чтобы имена апплетов и
     // контекст апплета поехали за интерфейсом, а не остались на прежнем языке.
     async onLocaleChanged(evt) {
-      const locale = (evt && evt.detail && evt.detail.locale) || 'en';
-      // Сначала сообщаем язык ядру, и только потом объявляем, что он применён:
-      // имена апплетов приходят из Rust, и панель, перечитавшая список раньше,
-      // показывала названия на прежнем языке (проверено на устройстве: панель на
-      // китайском с русскими именами «Голосовалка», «Проверка песочницы»).
-      await AppletFrameFeature.syncUiLocale(locale);
-      try {
-        window.dispatchEvent(new CustomEvent('vault:locale-applied', { detail: { locale } }));
-      } catch (e) {
-        /* не в браузерном окружении */
-      }
+      return AppletFrameFeature.onLocaleChanged(evt);
     },
     // Передать текущий язык интерфейса в Rust (тихо: если команда недоступна,
     // апплеты просто покажут имена из пакета).
     syncUiLocale() {
-      try {
-        const locale = (typeof localStorage !== 'undefined' && localStorage.getItem('vault-locale')) || 'en';
-        AppletFrameFeature.syncUiLocale(locale);
-      } catch (e) {
-        /* язык интерфейса не критичен для работы приложения */
-      }
+      return AppletFrameFeature.syncStoredUiLocale();
     },
     // Мобильный путь: подписка на «открыть апплет» и «доставить внутрь».
     initAppletFrame() {
-      if (this._appletFrameReady) return;
-      this._appletFrameReady = true;
-      AppletFrameFeature.startAppletFrame().catch(() => { /* остаётся путь окна */ });
+      return AppletFrameFeature.initAppletFrame({
+        isReady: () => !!this._appletFrameReady,
+        setReady: (v) => { this._appletFrameReady = v; },
+      });
     },
     // Апплет прислал состояние: отправляем его в чат конвертом miniapp_update.
     // Ревизия — монотонная метка времени: правила «новее/старее» проверяет ядро.
     async onAppletBridgeMessage(m) {
-      if (!m || !m.applet_id || !m.payload) return;
-      // Служебные сообщения самого моста (проба песочницы) в чат не шлём.
-      if (m.payload.type === 'probe') return;
-      try {
-        await MiniappFeature.sendAppletState(this.appletStateDeps(), {
-          appletId: m.applet_id,
-          rev: Date.now(),
-          state: m.payload,
-        });
-      } catch (e) {
-        uiStore.toast(String((e && e.message) || e || this.t('applet_err_send_state')), 5000);
-      }
+      return MiniappFeature.onAppletBridgeMessage(this.appletStateDeps(), m,
+        (msg, ms) => uiStore.toast(msg, ms), (k) => this.t(k));
     },
     // Зависимости отправки состояния (те же, что у обычной отправки).
     appletStateDeps() {
-      return {
+      return MiniappFeature.appletStateDeps({
         newMessageId: () => this.newMessageId(),
         displayName: () => this.displayName,
-        key: () => crypto.publicKey || '',
-        activeChat: this.activeChat,
-        activeChatType: this.activeChatType,
-        currentGroup: this.currentGroup,
-        groupKeys: this.groupKeys,
-        peerKeys: this.peerKeys,
-        peerPqKeys: this.peerPqKeys,
-        cryptoReady: this.cryptoReady,
-        // Шифрование — теми же вызовами, что и в остальных путях отправки.
+        publicKey: () => crypto.publicKey || '',
+        activeChat: () => this.activeChat,
+        activeChatType: () => this.activeChatType,
+        currentGroup: () => this.currentGroup,
+        groupKeys: () => this.groupKeys,
+        peerKeys: () => this.peerKeys,
+        peerPqKeys: () => this.peerPqKeys,
+        cryptoReady: () => this.cryptoReady,
         encryptWithGroupKey: (env, k) => crypto.encryptWithGroupKey(env, k),
         encryptVault: (env) => crypto.encryptVault(env),
         sendMessage: (chat, wire) => api.sendMessage(chat, wire),
         sendGroupMessage: (id, wire, meta) => api.sendGroupMessage(id, wire, meta),
-      };
+      });
     },
     // Пришло состояние из чата: применяем, если оно новее, и отдаём в апплет.
     async handleMiniAppState(st) {
@@ -4683,66 +4652,31 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // После добавления ключа пересчитываем вердикт у этого сообщения, чтобы
     // карточка сразу перестала пугать «автор не проверен».
     async trustMiniAppAuthor(msg) {
-      try {
-        const pub = msg && msg.miniapp && msg.miniapp.pub;
-        if (!pub) throw new Error(this.t('applet_err_no_author_key'));
-        const label = (msg.miniapp.meta && msg.miniapp.meta.name) || this.t('applet_author_label');
-        await MiniappFeature.trustAdd(pub, label);
-        if (msg.miniapp) {
-          msg.miniapp.trust = 'known';
-          msg.miniapp.fingerprint = String(pub).slice(0, 8).toLowerCase();
-        }
-        uiStore.toast(this.t('applet_author_trusted'), 4000);
-      } catch (e) {
-        uiStore.toast(String((e && e.message) || e || this.t('applet_err_trust_failed')), 6000);
-      }
+      return MiniappFeature.trustMiniAppAuthor(msg, {
+        toast: (m, ms) => uiStore.toast(m, ms),
+        t: (k) => this.t(k),
+      });
     },
     // M3.2: установка апплета из сообщения. Данные пришли в конверте, установку
     // и проверки делает Rust (тот же валидатор, что для файла из панели).
     async installMiniapp(msg) {
-      try {
-        const data = msg && msg.miniapp && msg.miniapp.data;
-        if (!data) throw new Error(this.t('applet_err_no_package_data'));
-        // Политика установки: пакет от непроверенного автора ставится только
-        // после явного подтверждения с отпечатком. Подпись без доверия —
-        // это не «наверное нормально», а «автор не подтверждён».
-        const trust = (msg.miniapp && msg.miniapp.trust) || 'unsigned';
-        const fp = (msg.miniapp && msg.miniapp.fingerprint) || '';
-        if (trust === 'unknown') {
-          const ok = window.confirm(this.t('applet_warn_unverified_author', { fp }));
-          if (!ok) return null;
-        } else if (trust === 'unsigned') {
-          const ok = window.confirm(this.t('applet_warn_unsigned'));
-          if (!ok) return null;
-        }
-        const manifest = await AppletsFeature.installAppletFromBase64(data);
-        uiStore.toast(this.t('applet_installed_toast', { name: manifest.name, version: manifest.version }), 4000);
-        return manifest;
-      } catch (e) {
-        uiStore.toast(String((e && e.message) || e || this.t('applet_err_install')), 6000);
-        return null;
-      }
+      return AppletsFeature.installMiniappFromMessage(msg, {
+        confirm: (m) => window.confirm(m),
+        toast: (m, ms) => uiStore.toast(m, ms),
+        t: (k, p) => this.t(k, p),
+      });
     },
     // B4: чаты-боты — состояние и хранение. localStorage с привязкой к
     // аккаунту: боты двух аккаунтов на одном устройстве не смешиваются.
     loadBotChats() {
-      try {
-        const raw = localStorage.getItem(BotChatsFeature.storageKey(this.email));
-        this.botChats = BotChatsFeature.parse(raw);
-      } catch (e) {
-        this.botChats = {};
-      }
+      return BotChatsFeature.loadBotChatsFromStorage(this.email, (v) => { this.botChats = v; });
     },
     saveBotChats() {
-      try {
-        localStorage.setItem(BotChatsFeature.storageKey(this.email), BotChatsFeature.serialize(this.botChats));
-      } catch (e) { /* диск недоступен — пометки живут до перезапуска */ }
+      return BotChatsFeature.saveBotChatsToStorage(this.email, this.botChats);
     },
     // Пришло сообщение от бота — отмечаем чат. Ключ бота сохраняем целиком.
     async botMarkChat(chatKey, key) {
-      if (!chatKey) return;
-      BotChatsFeature.mark(this.botChats, chatKey, key || '');
-      this.saveBotChats();
+      return BotChatsFeature.markChatAndSave(this.email, this.botChats, chatKey, key);
     },
     // Шаблоны спрашивают это у каждого чата — поэтому обычная функция, а не
     // вычисляемая карта: список чатов перерисовывается на каждое сообщение.
@@ -4756,20 +4690,11 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // B3: хранилище подсказок — localStorage с привязкой к аккаунту, чтобы
     // списки команд разных аккаунтов на одном устройстве не смешивались.
     botCommandsKv() {
-      const prefix = 'vault-botcmds:' + String(this.email || '').toLowerCase() + ':';
-      return {
-        get: async (k) => localStorage.getItem(prefix + k),
-        set: async (k, v) => { localStorage.setItem(prefix + k, v); },
-      };
+      return BotCommandsFeature.commandsKv(this.email);
     },
     // Подтянуть подсказки текущего чата (пусто — не бот или бот не объявлял).
     async loadBotCommandHints(chatKey) {
-      if (!chatKey) { this.botCmdHints = []; return; }
-      try {
-        this.botCmdHints = await BotCommandsFeature.hintsFor(chatKey, this.botCommandsKv());
-      } catch (e) {
-        this.botCmdHints = [];
-      }
+      return BotCommandsFeature.loadHintsInto(chatKey, this.botCommandsKv(), (v) => { this.botCmdHints = v; });
     },
     // Что показать над полем ввода: только когда черновик начинается со `/`.
     botCommandPalette() {
@@ -4777,90 +4702,64 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     },
     // Выбрали команду: подставляем её в поле ввода и возвращаем фокус.
     applyBotCommand(cmd) {
-      this.newMessage = BotCommandsFeature.commandDraft(cmd);
-      this.$nextTick(() => { this.$refs.messageInput && this.$refs.messageInput.focus(); });
+      return BotCommandsFeature.applyCommandTo({
+        setDraft: (v) => { this.newMessage = v; },
+        focus: () => { this.$nextTick(() => { this.$refs.messageInput && this.$refs.messageInput.focus(); }); },
+      }, cmd);
     },
     // Tab выбирает первую подсказку — быстрее, чем тянуться к мыши на телефоне.
     onComposerTab() {
-      const first = (this.botCommandPalette || [])[0];
-      if (first) { this.applyBotCommand(first.cmd); return true; }
-      return false;
+      return BotCommandsFeature.onComposerTab(this.botCommandPalette, (cmd) => this.applyBotCommand(cmd));
     },
     // B2: нажатие кнопки бота. Отправляем конверт `bot_callback` тем же путём,
     // что и управляющие сигналы (реакция/голос): в чат не пишем, историю не
     // засоряем. Пока идёт отправка, кнопки этого сообщения блокируются — иначе
     // двойной тап отправит два нажатия и бот ответит дважды.
     async onBotCallback({ msg, button }) {
-      if (!msg || !button) return;
-      if (msg.botUiBusy) return;
-      msg.botUiBusy = true;
-      try {
-        await BotUiFeature.sendBotCallback({
-          id: button.id,
-          data: button.data || '',
-          msgId: msg.mid || msg.id || '',
-          activeChat: this.activeChat,
-          activeChatType: this.activeChatType,
-          currentGroup: this.currentGroup,
-          groupKeys: this.groupKeys,
-          peerKeys: this.peerKeys,
-          peerPqKeys: this.peerPqKeys,
-        });
-      } catch (e) {
-        console.error('[bot-ui] callback failed:', e);
-        const code = (e && e.message) || '';
-        uiStore.toast(
-          code === 'bot.no_peer_key' ? this.t('bot_ui_no_key') : this.t('bot_ui_send_failed'),
-          4000,
-        );
-      } finally {
-        msg.botUiBusy = false;
-      }
+      return BotUiFeature.onBotCallback({
+        msg, button,
+        deps: {
+          activeChat: () => this.activeChat,
+          activeChatType: () => this.activeChatType,
+          currentGroup: () => this.currentGroup,
+          groupKeys: () => this.groupKeys,
+          peerKeys: () => this.peerKeys,
+          peerPqKeys: () => this.peerPqKeys,
+          toast: (m, ms) => uiStore.toast(m, ms),
+          t: (k) => this.t(k),
+        },
+      });
     },
     // M3.2: открыть апплет из сообщения (при необходимости — сначала установить).
     async openMiniapp(msg) {
-      try {
-        let meta = msg && msg.miniapp && msg.miniapp.meta;
-        if (!meta) throw new Error(this.t('applet_err_no_meta'));
-        if (msg.miniapp.data) {
-          const manifest = await this.installMiniapp(msg);
-          if (!manifest) return;
-          meta = manifest;
-        }
-        await AppletsFeature.openApplet(meta.id, this.activeChat || 'local');
-      } catch (e) {
-        uiStore.toast(String((e && e.message) || e || this.t('applet_err_open')), 6000);
-      }
+      return AppletsFeature.openMiniappFromMessage(msg, {
+        confirm: (m) => window.confirm(m),
+        toast: (m, ms) => uiStore.toast(m, ms),
+        t: (k, p) => this.t(k, p),
+        activeChat: () => this.activeChat,
+      });
     },
     // M3.2: отправка установленного апплета в текущий чат конвертом `miniapp`.
     // Архив собирает Rust (после установки он лежит распакованным), тело
     // конверта — тоже Rust: фронт не считает ни размер, ни отпечаток.
     async sendAppletToChat(applet) {
-      try {
-        const { file, meta } = await MiniappFeature.exportPackageFile(applet.id, applet.version);
-        await this.handleFileSelect({ target: { files: [file] } }, {
-          msgType: MiniappFeature.MINIAPP_TYPE,
-          payloadBuilder: MiniappFeature.packagePayloadBuilder(meta),
-          displayContent: () => `🧩 ${meta.name} ${meta.version}`,
-        });
-      } catch (e) {
-        uiStore.toast(String((e && e.message) || e || this.t('applet_err_send')), 5000);
-      }
+      return MiniappFeature.sendAppletToChat(applet, {
+        sendFile: (file, opts) => this.handleFileSelect({ target: { files: [file] } }, opts),
+        toast: (m, ms) => uiStore.toast(m, ms),
+        t: (k) => this.t(k),
+      });
     },
     // Бот из каталога (ADR-012): добавляем адрес в контакты и закрываем панель.
     // Ключ бота человек получает с первым письмом, поэтому здесь только адрес:
     // подставлять ключ из каталога нельзя — каталог не является удостоверением
     // личности бота, он лишь список.
     async addBotFromCatalog(address) {
-      const email = String(address || '').trim();
-      if (!email) return;
-      try {
-        await api.addContact(email);
-        this.showBotCatalogPanel = false;
-        uiStore.toast(this.t('bots_catalog_added', { email }), 4000);
-      } catch (e) {
-        uiStore.toast(String((e && e.message) || e || this.t('bots_catalog_add_failed')), 5000);
-      }
+      return BotCatalogFeature.addFromCatalog(address, {
+        addContact: (email) => api.addContact(email),
+        closePanel: () => { this.showBotCatalogPanel = false; },
+        toast: (m, ms) => uiStore.toast(m, ms),
+        t: (k, p) => this.t(k, p),
+      });
     },
     // Мерж сохранённых реакций + реакций из писем — features/reactions.js.
     // Отправитель письма — мы сами: sender_id это сырой заголовок From

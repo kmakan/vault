@@ -79,3 +79,34 @@ export async function sendBotCallback({
 export function isBotMessageType(msgType) {
   return msgType === BOT_UI_TYPE || msgType === BOT_CALLBACK_TYPE;
 }
+
+// ── Нажатие кнопки бота из сообщения (вынесено из App.vue) ──
+export async function onBotCallback({ msg, button, deps }) {
+  if (!msg || !button) return false;
+  if (msg.botUiBusy) return false;
+  msg.botUiBusy = true;
+  try {
+    await sendBotCallback({
+      id: button.id,
+      data: button.data || '',
+      msgId: msg.mid || msg.id || '',
+      activeChat: deps.activeChat(),
+      activeChatType: deps.activeChatType(),
+      currentGroup: deps.currentGroup(),
+      groupKeys: deps.groupKeys(),
+      peerKeys: deps.peerKeys(),
+      peerPqKeys: deps.peerPqKeys(),
+    });
+    return true;
+  } catch (e) {
+    console.error('[bot-ui] callback failed:', e);
+    const code = (e && e.message) || '';
+    deps.toast(
+      code === 'bot.no_peer_key' ? deps.t('bot_ui_no_key') : deps.t('bot_ui_send_failed'),
+      4000,
+    );
+    return false;
+  } finally {
+    msg.botUiBusy = false;
+  }
+}

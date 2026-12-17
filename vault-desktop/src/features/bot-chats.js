@@ -100,3 +100,33 @@ export function parse(raw) {
     return {};
   }
 }
+
+// ── Обвязка хранилища чатов ботов (вынесено из App.vue) ──
+export function loadBotChatsFromStorage(email, setState) {
+  let state = {};
+  try {
+    const raw = localStorage.getItem(storageKey(email));
+    state = parse(raw);
+  } catch (e) {
+    state = {};
+  }
+  if (setState) setState(state);
+  return state;
+}
+
+export function saveBotChatsToStorage(email, state) {
+  try {
+    localStorage.setItem(storageKey(email), serialize(state));
+    return true;
+  } catch (e) {
+    /* диск недоступен — пометки живут до перезапуска */
+    return false;
+  }
+}
+
+export function markChatAndSave(email, state, chatKey, key) {
+  if (!chatKey) return false;
+  mark(state, chatKey, key || '');
+  saveBotChatsToStorage(email, state);
+  return true;
+}

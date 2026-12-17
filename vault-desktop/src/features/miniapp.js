@@ -340,3 +340,72 @@ export async function isAcceptableUpdate(installedId, installedVersion, meta) {
     metaJson: JSON.stringify(meta),
   });
 }
+
+// ── Обвязка мини-приложений (вынесено из App.vue) ──
+export function appletStateDeps(src) {
+  return {
+    newMessageId: () => src.newMessageId(),
+    displayName: () => src.displayName(),
+    key: () => src.publicKey(),
+    activeChat: src.activeChat(),
+    activeChatType: src.activeChatType(),
+    currentGroup: src.currentGroup(),
+    groupKeys: src.groupKeys(),
+    peerKeys: src.peerKeys(),
+    peerPqKeys: src.peerPqKeys(),
+    cryptoReady: src.cryptoReady(),
+    encryptWithGroupKey: (env, k) => src.encryptWithGroupKey(env, k),
+    encryptVault: (env) => src.encryptVault(env),
+    sendMessage: (chat, wire) => src.sendMessage(chat, wire),
+    sendGroupMessage: (id, wire, meta) => src.sendGroupMessage(id, wire, meta),
+  };
+}
+
+export async function onAppletBridgeMessage(deps, m, toast, t) {
+  if (!m || !m.applet_id || !m.payload) return false;
+  if (m.payload.type === 'probe') return false;
+  try {
+    await sendAppletState(deps, {
+      appletId: m.applet_id,
+      rev: Date.now(),
+      state: m.payload,
+    });
+    return true;
+  } catch (e) {
+    if (toast) toast(String((e && e.message) || e || t('applet_err_send_state')), 5000);
+    return false;
+  }
+}
+
+export async function trustMiniAppAuthor(msg, deps) {
+  try {
+    const pub = msg && msg.miniapp && msg.miniapp.pub;
+    if (!pub) throw new Error(deps.t('applet_err_no_author_key'));
+    const label = (msg.miniapp.meta && msg.miniapp.meta.name) || deps.t('applet_author_label');
+    await trustAdd(pub, label);
+    if (msg.miniapp) {
+      msg.miniapp.trust = 'known';
+      msg.miniapp.fingerprint = String(pub).slice(0, 8).toLowerCase();
+    }
+    deps.toast(deps.t('applet_author_trusted'), 4000);
+    return true;
+  } catch (e) {
+    deps.toast(String((e && e.message) || e || deps.t('applet_err_trust_failed')), 6000);
+    return false;
+  }
+}
+
+export async function sendAppletToChat(applet, deps) {
+  try {
+    const { file, meta } = await exportPackageFile(applet.id, applet.version);
+    await deps.sendFile(file, {
+      msgType: MINIAPP_TYPE,
+      payloadBuilder: packagePayloadBuilder(meta),
+      displayContent: () => `🧩 ${meta.name} ${meta.version}`,
+    });
+    return true;
+  } catch (e) {
+    deps.toast(String((e && e.message) || e || deps.t('applet_err_send')), 5000);
+    return false;
+  }
+}

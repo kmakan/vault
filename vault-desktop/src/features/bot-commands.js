@@ -104,3 +104,37 @@ export function visibleHints(draft, hints) {
 export function commandDraft(cmd) {
   return '/' + String(cmd || '') + ' ';
 }
+
+// ── Обвязка команд бота из App.vue ──
+export function commandsKv(email) {
+  const prefix = 'vault-botcmds:' + String(email || '').toLowerCase() + ':';
+  return {
+    get: async (k) => localStorage.getItem(prefix + k),
+    set: async (k, v) => { localStorage.setItem(prefix + k, v); },
+  };
+}
+
+export async function loadHintsInto(chatKey, kv, setHints) {
+  let list = [];
+  if (chatKey) {
+    try {
+      list = await hintsFor(chatKey, kv);
+    } catch (e) {
+      list = [];
+    }
+  }
+  if (setHints) setHints(list);
+  return list;
+}
+
+export function applyCommandTo(deps, cmd) {
+  deps.setDraft(commandDraft(cmd));
+  deps.focus();
+  return true;
+}
+
+export function onComposerTab(palette, apply) {
+  const first = (palette || [])[0];
+  if (first) { if (apply) apply(first.cmd); return true; }
+  return false;
+}
