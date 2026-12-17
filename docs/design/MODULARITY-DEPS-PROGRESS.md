@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `clipboardExportDeps` | `src/clipboard.js`, `message-format.js`, `chatExport.js`, `chatStore` (messages/activeChat), `uiStore` (tr, modal `showExportMenu`; поле из `data()` -> computed-прокси) |
 | `settingsUiDeps` | `uiStore` (`mailProvider/imap*/smtp*/appIconId/expCalls/expVideo`), `api`/глобальные `localStorage`/`document`; App `appIconId/expCalls/expVideo` из `data()` -> computed-прокси |
 | `duressDeps` | `src/duress-runtime.js` (singleton `duressStateOwner`), состояние замка в `data()` заменено computed-прокси; эффекты (`logout/displayName/nextTick`) — необязательные hooks в вызовах App |
 | `pinsDeps` | `src/message-pin.js` (root-модуль), `uiStore` (`pinnedMsgId/pinnedPreview`), `message-store.readPinned`, `groupsStore.groupKeys`, `groupAccessStore`; в `App.au` data-поля удалены -> computed-прокси; `groups-mut` перенесён в `message-pin-mut` |

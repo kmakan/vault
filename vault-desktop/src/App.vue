@@ -1210,7 +1210,6 @@ export default {
       // Audio
       showAudioRecorder: false,
       // Export
-      showExportMenu: false,
       showAvatarUpload: false,
       // Avatar
       userAvatarUrl: '',
@@ -1598,6 +1597,10 @@ export default {
     // Прокси во владельца идентичности (ADR-004 J.6):
     // peerKeys/peerPqKeys/peerKeyInput/peerKeysLoaded вынесены из data() в
     // identity-store. calls.js/forward.js читают через ctx.peerKeys (computed).
+    showExportMenu: {
+      get() { return !!uiStore.getModal('showExportMenu'); },
+      set(v) { uiStore.setModal('showExportMenu', !!v); },
+    },
     appIconId: {
       get() { return uiStore.getFormField('appIconId') || 'letter'; },
       set(v) { uiStore.setFormField('appIconId', v || 'letter'); },
@@ -2131,20 +2134,6 @@ export default {
     // Контракт копирования и экспорта (ADR-005 W3): операции над данными — в
     // фиче features/clipboard-export.js; компонент отдаёт буфер обмена,
     // переводы, сборку выгрузки и сохранение файла.
-    clipboardExportDeps() {
-      return {
-        copyTextToClipboard: (text) => Clipboard.copyTextToClipboard(text),
-        alert: (msg) => window.alert(msg),
-        tr: (key) => uiStore.tr(key),
-        replyBody: (content) => this.replyBody(content),
-        messages: () => this.messages,
-        activeChat: () => this.activeChat,
-        exportChatJSON: (msgs, chat) => exportChatJSON(msgs, chat),
-        exportChatTXT: (msgs, chat) => exportChatTXT(msgs, chat),
-        downloadFile: (data, name, mime) => downloadFile(data, name, mime),
-        closeExportMenu: () => { this.showExportMenu = false; },
-      };
-    },
     // Контракт блокировки отправителя (ADR-005 W3): правила — в фиче
     // features/block-user.js; компонент отдаёт правила ignore-листа, что
     // открыто, и эффекты (тост, перерисовка, закрытие меню).
@@ -4322,12 +4311,12 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // недоступен без фокуса — тогда через временный textarea).
     // ADR-003 Этап 3: сама попытка копирования — в clipboard.js, алерты здесь.
     // Так фолбэк через execCommand проверяется тестом, а не подделкой UI.
-    async copyText(text) { return ClipboardExportFeature.copyText(this.clipboardExportDeps, text); },
-    async copyMessageText(msg) { return ClipboardExportFeature.copyMessageText(this.clipboardExportDeps, msg); },
-    async copyMessageAll(msg) { return ClipboardExportFeature.copyMessageAll(this.clipboardExportDeps, msg); },
+    async copyText(text) { return ClipboardExportFeature.copyText(null, text); },
+    async copyMessageText(msg) { return ClipboardExportFeature.copyMessageText(null, msg); },
+    async copyMessageAll(msg) { return ClipboardExportFeature.copyMessageAll(null, msg); },
     // Export
-    exportAsJSON() { return ClipboardExportFeature.exportAsJSON(this.clipboardExportDeps); },
-    exportAsTXT() { return ClipboardExportFeature.exportAsTXT(this.clipboardExportDeps); },
+    exportAsJSON() { return ClipboardExportFeature.exportAsJSON(); },
+    exportAsTXT() { return ClipboardExportFeature.exportAsTXT(); },
     // Group management
     // ADR-003 Этап 3: оркестрация — в features/groups-create.js, UI здесь.
     // Порядок сохранён: группа применяется ДО генерации ключа, иначе при сбое

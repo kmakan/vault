@@ -13,10 +13,20 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const MOCKS = '/tmp/clipboard-export-smoke-mocks';
 mkdirSync(MOCKS, { recursive: true });
 
+writeFileSync(MOCKS + '/clipboard.js', 'export const copyTextToClipboard = async (text) => { const st = globalThis.__ceState; st.copied.push(text); return st.copyOk; };\n');
+writeFileSync(MOCKS + '/message-format.js', 'export const replyBody = (content) => "> " + content;\n');
+writeFileSync(MOCKS + '/chat-export.js', 'export const exportChatJSON = (msgs, chat) => JSON.stringify({ chat, n: msgs.length });\nexport const exportChatTXT = (msgs, chat) => `chat=${chat};n=${msgs.length}`;\nexport const downloadFile = (data, name, mime) => { globalThis.__ceState.files.push({ data, name, mime }); };\n');
+writeFileSync(MOCKS + '/session-store.js',
+  'const modals = new Map(); export const chatStore = globalThis.__ceChat = { state: { messages: [{ id: "m1", content: "привет" }], activeChat: "peer@x.ru" } };\nexport const uiStore = { tr: (k) => k, getModal: (k) => modals.get(k), setModal: (k, v) => { modals.set(k, v); if (k === "showExportMenu" && v === false) globalThis.__ceState.closed += 1; } };\n');
 prepareModuleCopy(
   ROOT + '/src/features/clipboard-export.js',
   MOCKS + '/clipboard-export.mjs',
-  {},
+  {
+    '../clipboard.js': 'clipboard.js',
+    '../message-format.js': 'message-format.js',
+    '../chatExport.js': 'chat-export.js',
+    './session-store.js': 'session-store.js',
+  },
   MOCKS,
 );
 const C = await import(MOCKS + '/clipboard-export.mjs');
@@ -29,6 +39,8 @@ function check(name, cond, extra) {
 
 function makeDeps(over = {}) {
   const st = { copied: [], alerts: [], files: [], closed: 0, copyOk: true };
+  globalThis.__ceState = st;
+  globalThis.alert = (m) => { st.alerts.push(m); };
   const deps = {
     st,
     copyTextToClipboard: async (text) => { st.copied.push(text); return st.copyOk; },

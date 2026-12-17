@@ -5,47 +5,49 @@
 // (копировать текст, копировать с цитатой, копировать целиком, экспорт в
 // JSON, экспорт в TXT) отличаются только источником данных и форматом.
 //
-// deps (ADR-001 R3):
-//   copyTextToClipboard(text) — буфер обмена (features/clipboard.js)
-//   alert(msg) / tr(key)      — обратная связь (переводы)
-//   replyBody(content)         — текст с цитатой (features/message-format.js)
-//   messages / activeChat      — что экспортируем
-//   exportChatJSON / exportChatTXT — сборка выгрузки (src/chatExport.js)
-//   downloadFile(data, name, mime) — сохранение файла
-//   closeExportMenu()          — закрыть меню экспорта
+// Владельцы: chatStore (messages/activeChat), uiStore (меню экспорта, переводы).
+// Буфер — src/clipboard.js; сборка — src/chatExport.js; цитата — message-format.
+import * as Clipboard from '../clipboard.js';
+import * as MsgFormat from '../message-format.js';
+import { exportChatJSON, exportChatTXT, downloadFile } from '../chatExport.js';
+import { uiStore, chatStore } from './session-store.js';
+const showAlert = (m) => { if (typeof alert === 'function') alert(m); };
+const closeMenu = () => uiStore.setModal('showExportMenu', false);
 
 // Скопировать текст в буфер обмена. Возвращает true, если скопировано.
-export async function copyText(deps, text) {
-  if (await deps.copyTextToClipboard(text)) {
-    deps.alert(deps.tr('copied'));
+export async function copyText(_deps, text) {
+  if (await Clipboard.copyTextToClipboard(text)) {
+    showAlert(uiStore.tr('copied'));
     return true;
   }
-  deps.alert(deps.tr('copy_failed'));
+  showAlert(uiStore.tr('copy_failed'));
   return false;
 }
 
 // Скопировать сообщение с цитатой (как оно выглядит в чате).
-export async function copyMessageText(deps, msg) {
+export async function copyMessageText(_deps, msg) {
   if (!msg) return false;
-  return copyText(deps, deps.replyBody(msg.content || ''));
+  return copyText(null, MsgFormat.replyBody(msg.content || ''));
 }
 
 // Скопировать сообщение целиком (без цитаты).
-export async function copyMessageAll(deps, msg) {
+export async function copyMessageAll(_deps, msg) {
   if (!msg) return false;
-  return copyText(deps, msg.content || '');
+  return copyText(null, msg.content || '');
 }
 
 // Выгрузить чат в JSON.
-export function exportAsJSON(deps) {
-  const json = deps.exportChatJSON(deps.messages(), deps.activeChat());
-  deps.downloadFile(json, `vault-${deps.activeChat()}-${Date.now()}.json`, 'application/json');
-  deps.closeExportMenu();
+export function exportAsJSON(_deps) {
+  const chat = chatStore.state.activeChat;
+  const json = exportChatJSON(chatStore.state.messages, chat);
+  downloadFile(json, `vault-${chat}-${Date.now()}.json`, 'application/json');
+  closeMenu();
 }
 
 // Выгрузить чат в TXT.
-export function exportAsTXT(deps) {
-  const txt = deps.exportChatTXT(deps.messages(), deps.activeChat());
-  deps.downloadFile(txt, `vault-${deps.activeChat()}-${Date.now()}.txt`, 'text/plain');
-  deps.closeExportMenu();
+export function exportAsTXT(_deps) {
+  const chat = chatStore.state.activeChat;
+  const txt = exportChatTXT(chatStore.state.messages, chat);
+  downloadFile(txt, `vault-${chat}-${Date.now()}.txt`, 'text/plain');
+  closeMenu();
 }
