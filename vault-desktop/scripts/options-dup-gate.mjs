@@ -46,7 +46,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const SRC = path.join(ROOT, 'src');
 
 // Блоки options верхнего уровня: `  methods: {`, `  computed: {`, …
-const BLOCK_RE = /^ {2}(methods|computed|setup|data)\s*[:(]/;
+const BLOCK_RE = /^ {2}(methods|computed|setup|data|watch|props|emits|components|created|mounted|beforeUnmount|unmounted|inject|provide|mixins|filters|directives|extends)\s*[:(]/;
 // Метод: `    name(args) {` или `    async name(args) {` (4 пробела).
 const METHOD_RE = /^ {4}(?:async\s+)?([A-Za-z_$][\w$]*)\s*\([^()]*\)\s*\{/;
 // Ключ поля данных верхнего уровня: `      name: …` (6 пробелов внутри data()).
@@ -109,6 +109,7 @@ function parseBlocks(lines) {
     const start = starts[bi];
     const end = bi + 1 < starts.length ? starts[bi + 1] : lines.length;
     const kind = BLOCK_RE.exec(lines[start])[1];
+    if (!['data', 'computed', 'methods'].includes(kind)) continue;
     const keys = [];
     const methods = [];
     const spreads = [];
@@ -117,7 +118,7 @@ function parseBlocks(lines) {
       if (m && !NOT_METHODS.has(m[1]) && kind !== 'computed') { methods.push({ name: m[1], line: i + 1 }); continue; }
       if (kind === 'computed') {
         const c = COMPUTED_KEY_RE.exec(lines[i]);
-        if (c) { keys.push({ name: c[1], line: i + 1 }); continue; }
+        if (c && !NOT_METHODS.has(c[1])) { keys.push({ name: c[1], line: i + 1 }); continue; }
         continue;
       }
       const d = DATA_KEY_RE.exec(lines[i]);
@@ -145,12 +146,15 @@ for (const file of files) {
     methods += b.methods.length;
     dataKeys += b.keys.length;
 
-    // 1) дубликаты ВНУТРИ блока
+    // 1) дубликаты ВНУТРИ блока: методы, computed-ключи и поля data —
+    // всё это обычный литерал объекта, поздний ключ молча перебивает ранний.
     const seen = new Map();
-    for (const m of b.methods) {
-      if (!seen.has(m.name)) seen.set(m.name, []);
-      seen.get(m.name).push(m.line);
-    }
+    const addSeen = (name, line) => {
+      if (!seen.has(name)) seen.set(name, []);
+      seen.get(name).push(line);
+    };
+    for (const m of b.methods) addSeen(m.name, m.line);
+    for (const k of b.keys) addSeen(k.name, k.line);
     for (const [name, at] of seen) {
       if (at.length > 1) {
         problems.push(

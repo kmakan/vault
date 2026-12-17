@@ -1797,9 +1797,15 @@ export default {
         migrateOwnProfile: (oldEmail, newEmail) => this.migrateOwnProfile(oldEmail, newEmail),
       };
     },
+    // Контракт presence: heartbeat (cryptoReady) и отметка «видели»
+    // (lastSeenMap у contacts-store). Раньше было ДВА ключа presenceDeps —
+    // второй молча затирал первый, и heartbeat падал на deps.cryptoReady().
     presenceDeps() {
       return {
         cryptoReady: () => this.cryptoReady,
+        email: () => this.email,
+        lastSeenMap: () => this.lastSeenMap,
+        setLastSeenMap: (v) => { this.lastSeenMap = v; },
       };
     },
     groupAvatarsDeps() {
@@ -1808,11 +1814,28 @@ export default {
         cryptoReady: () => this.cryptoReady,
       };
     },
+    // Контракт фичи каналов (ADR-005 W3, партия 2): per-app владелец чата,
+    // DOM и ввод (confirm/prompt/clipboard) — через deps; состояние — у
+    // владельцев (mailbox-store/channels-store/uiStore/chatStore). Раньше было
+    // ДВА ключа channelsDeps — второй затирал channelById/noteChannel*, и
+    // приём конвертов канала молча падал.
     channelsDeps() {
       return {
         channelById: (id) => this.channelById(id),
         noteChannelPost: (id, ts, payload, from) => this.noteChannelPost(id, ts, payload, from),
         noteChannelHello: (id, from) => this.noteChannelHello(id, from),
+        chat: this.chat,
+        saveDraft: () => this.saveDraft(),
+        cancelReply: () => this.cancelReply(),
+        openMobileChat: () => this.openMobileChat(),
+        setShowStarredOnly: (v) => { this.showStarredOnly = v; },
+        bumpLoadSeq: () => { this.loadSeq++; },
+        fingerprint: () => this.fingerprint,
+        nextTick: () => this.$nextTick(),
+        confirm: (msg) => window.confirm(msg),
+        prompt: (msg, def) => window.prompt(msg, def),
+        writeClipboard: (text) => navigator.clipboard.writeText(text),
+        closeChatMenu: () => this.closeChatMenu(),
       };
     },
     draftsDeps() {
@@ -2404,14 +2427,6 @@ export default {
         confirm: (msg) => window.confirm(msg),
       };
     },
-    // Контракт отметки «видели» (ADR-005 W3, партия 4): карта — у владельца
-    // контактов (contacts-store).
-    presenceDeps() {
-      return {
-        lastSeenMap: () => this.lastSeenMap,
-        setLastSeenMap: (v) => { this.lastSeenMap = v; },
-      };
-    },
     // ADR-005 W3 (партия 3): ответ на сообщение и пикер реакций — у
     // владельца форм.
     replyTo: {
@@ -2432,25 +2447,6 @@ export default {
         reactionPickerMsgId: () => uiStore.getFormField('reactionPickerMsgId'),
         setReactionPickerMsgId: (v) => { uiStore.setFormField('reactionPickerMsgId', v); },
         sendReactionEmail: (m, e, a) => this.sendReactionEmail(m, e, a),
-      };
-    },
-    // Контракт фичи каналов (ADR-005 W3, партия 2): per-app владелец чата,
-    // DOM и ввод (confirm/prompt/clipboard) — через deps; состояние — у
-    // владельцев (mailbox-store/channels-store/uiStore/chatStore).
-    channelsDeps() {
-      return {
-        chat: this.chat,
-        saveDraft: () => this.saveDraft(),
-        cancelReply: () => this.cancelReply(),
-        openMobileChat: () => this.openMobileChat(),
-        setShowStarredOnly: (v) => { this.showStarredOnly = v; },
-        bumpLoadSeq: () => { this.loadSeq++; },
-        fingerprint: () => this.fingerprint,
-        nextTick: () => this.$nextTick(),
-        confirm: (msg) => window.confirm(msg),
-        prompt: (msg, def) => window.prompt(msg, def),
-        writeClipboard: (text) => navigator.clipboard.writeText(text),
-        closeChatMenu: () => this.closeChatMenu(),
       };
     },
     // Контракт фичи видео звонка (ADR-005 W3, партия 1): DOM-эффекты,
