@@ -55,6 +55,8 @@ await stub('api.js', [
 // ADR-001 Этап 2: accountNamespace живёт в identity.js, а не в api.js.
 // Мок повторяет новую форму — иначе копия calls.js не резолвится.
 await stub('identity.js', 'export const accountNamespace = async (e) => "anon:" + e;\n');
+// calls.js читает chatComposer (владелец переписки) напрямую: двойник на границе.
+await stub('chat-runtime.js', 'export const chatComposer = { state: { messages: [] }, set(){}, append(){}, sortBy(){}, clear(){}, byId(){ return null; }, patch(){ return false; } };\n');
 await stub('relay-client.js', 'export const getSettings = async () => ({ enabled: false });\nexport const publish = async () => ({});\n');
 // ADR-005: calls.js читает состояние релей-флага у его владельца (relay-idle),
 // чтобы Rust-план знал, жив ли релей. Двойник: релей включён.
