@@ -16,6 +16,7 @@
 // применит свои результаты.
 //
 // deps (ADR-001 R3) — явный контракт; состояние — у владельцев (ADR-004).
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 import crypto from '../crypto.js';
 
 export async function selectChat(deps, email) {
@@ -35,7 +36,7 @@ export async function selectChat(deps, email) {
   // Сбрасываем чат сразу — иначе при медленной загрузке нового чата
   // пользователь видит сообщения предыдущего (одни и те же во всех чатах).
   deps.saveDraft(); // черновик прошлого чата — до сброса activeChat
-  deps.chat.set([]);
+  chatOwner.set([]);
   deps.setNewMessage('');
   deps.cancelReply();
   await deps.restoreDraft(email);
@@ -44,7 +45,7 @@ export async function selectChat(deps, email) {
   const cachedChat = await deps.loadChatCache(email);
   if (cachedChat && cachedChat.length) {
     cachedChat.sort((a, b) => deps.msgTs(a) - deps.msgTs(b));
-    deps.chat.set(cachedChat);
+    chatOwner.set(cachedChat);
   }
   // Токен загрузки: незавершённый loadMessages прошлого чата увидит
   // новый seq и не применит свои результаты.
@@ -90,14 +91,14 @@ export async function openChatByKey(deps, key) {
 
 export async function selectGroup(deps, group) {
   deps.saveDraft(); // черновик прошлого чата
-  deps.chat.set([]);
+  chatOwner.set([]);
   deps.setNewMessage('');
   deps.cancelReply();
   await deps.restoreDraft('group:' + group.id);
   const cachedGroup = await deps.loadChatCache(`group:${group.id}`);
   if (cachedGroup && cachedGroup.length) {
     cachedGroup.sort((a, b) => deps.msgTs(a) - deps.msgTs(b));
-    deps.chat.set(cachedGroup);
+    chatOwner.set(cachedGroup);
   }
   deps.incLoadSeq();
   deps.setActiveChat(`group:${group.id}`);

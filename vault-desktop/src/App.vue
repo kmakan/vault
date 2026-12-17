@@ -2084,7 +2084,6 @@ export default {
         api,
         alert: (msg) => window.alert(msg),
         tr: (key) => uiStore.tr(key),
-        chat: this.chat,
         setShowQRCode: (v) => { this.showQRCode = v; },
         setShowSettings: (v) => { this.showSettings = v; },
         setShowEphemeralMenu: (v) => { this.showEphemeralMenu = v; },

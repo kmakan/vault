@@ -32,6 +32,7 @@ prepareModuleCopy(
   MOCKS,
 );
 const N = await import(MOCKS + '/chat-navigation.mjs');
+const { chatComposer } = await import(ROOT + '/src/chat-runtime.js');
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
@@ -69,6 +70,9 @@ function makeDeps(over = {}) {
     alerts: [],
     emailsLoaded: 0,
   };
+  chatComposer.set(['старое']);
+  chatComposer._origSet = chatComposer._origSet || chatComposer.set.bind(chatComposer);
+  chatComposer.set = (list) => { st.order.push('chat.set'); return chatComposer._origSet(list); };
   const deps = {
     st,
     peerKeys: () => ({ 'peer@x.ru': 'PK1' }),
@@ -80,7 +84,6 @@ function makeDeps(over = {}) {
     api: { getMyGroupKey: async () => ({ group_key: 'GK' }) },
     alert: (msg) => { st.alerts.push(msg); },
     tr: (key) => key,
-    chat: { set: (list) => { st.chat = list; st.order.push('chat.set'); } },
     setShowQRCode: (v) => { st.qr = v; },
     setShowSettings: (v) => { st.settings = v; },
     setShowEphemeralMenu: (v) => { st.ephemeralMenu = v; },
@@ -148,7 +151,7 @@ function makeDeps(over = {}) {
   check('чат: поле ввода очищено', deps.st.newMessage === '', deps.st.newMessage);
   check('чат: ответ отменён', deps.st.order.includes('cancelReply'), deps.st.order);
   check('чат: кэш показан (и отсортирован по ts)',
-    deps.st.chat.length === 2 && deps.st.chat[0].id === 'a', deps.st.chat);
+    chatComposer.state.messages.length === 2 && chatComposer.state.messages[0].id === 'a', chatComposer.state.messages);
   check('чат: активный чат установлен', deps.st.activeChat === 'peer@x.ru', deps.st.activeChat);
   check('чат: тип — 1:1', deps.st.activeChatType === 'chat', deps.st.activeChatType);
   check('чат: режим «только избранные» сброшен', deps.st.starredOnly === false, deps.st.starredOnly);

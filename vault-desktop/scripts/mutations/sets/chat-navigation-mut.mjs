@@ -11,7 +11,7 @@ export default {
       pattern: "  deps.saveDraft(); // черновик прошлого чата — до сброса activeChat",
       replacement: "  void 0; // черновик прошлого чата — до сброса activeChat" },
     { name: "кэш прошлой сессии не показывается (чат выглядит пустым)",
-      pattern: "    deps.chat.set(cachedChat);",
+      pattern: "    chatOwner.set(cachedChat);",
       replacement: "    void 0;" },
     { name: "счётчик непрочитанных не сбрасывается (открытый чат остаётся «непрочитанным»)",
       pattern: "  deps.resetUnread(email); // чат открыт — сбрасываем счётчик непрочитанных",
