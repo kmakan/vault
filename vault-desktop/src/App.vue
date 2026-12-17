@@ -1209,9 +1209,7 @@ export default {
       // Audio
       showAudioRecorder: false,
       // Export
-      showAvatarUpload: false,
       // Avatar
-      userAvatarUrl: '',
       // Локальные переопределения имён/аватаров контактов (per-account):
       // пользователь может называть собеседника как удобно и ставить свой
       // аватар для него — это НЕ меняет реальные имя/аватар собеседника.
@@ -1568,6 +1566,14 @@ export default {
     localProfiles: {
       get() { return profilesState.localProfiles; },
       set(v) { profilesState.localProfiles = v || {}; },
+    },
+    userAvatarUrl: {
+      get() { return profilesState.userAvatarUrl || ''; },
+      set(v) { profilesState.userAvatarUrl = v || ''; },
+    },
+    showAvatarUpload: {
+      get() { return !!uiStore.getModal('showAvatarUpload'); },
+      set(v) { uiStore.setModal('showAvatarUpload', !!v); },
     },
     showExportMenu: {
       get() { return !!uiStore.getModal('showExportMenu'); },
@@ -2101,18 +2107,6 @@ export default {
       };
     },
     // Контракт фичи своего профиля (ADR-005 W3, партия 8): аватар, имя, био.
-    profileDeps() {
-      return {
-        email: () => this.email,
-        displayName: () => this.displayName,
-        setDisplayName: (v) => { this.displayName = v; },
-        profiles: () => this.profiles,
-        setUserAvatarUrl: (v) => { this.userAvatarUrl = v; },
-        setShowAvatarUpload: (v) => { this.showAvatarUpload = v; },
-        setMyBio: (v) => { this.myBio = v; },
-        alert: (msg) => { alert(msg); },
-      };
-    },
     // Контракт фичи звёзд (ADR-005 W3, партия 7).
     // ADR-005 W3 (партия 6): перетаскивание заметок — у владельца форм.
     draggedNoteId: {
@@ -3111,7 +3105,7 @@ export default {
     saveLocalProfiles() { return ProfilesFeature.saveLocalProfiles({ email: this.email, localProfiles: this.localProfiles }); },
     async loadProfiles() { return ProfilesFeature.loadProfiles({ setProfiles: (v) => { this.profiles = v; } }); },
     async getBio() { return ProfilesFeature.getBio({ email: this.email }); },
-    async setBio(text) { return ProfilesFeature.setMyBio(this.profileDeps, text); },
+    async setBio(text) { return ProfilesFeature.setMyBio(null, text); },
     async onBioSave(text) { return ProfilesFeature.onBioSave({ email: this.email, showToast: (m) => uiStore.toast(m), t: uiStore.tr }, text); },
     async onProfileSave() { return ProfilesFeature.onProfileSave({ showToast: (m) => uiStore.toast(m), t: uiStore.tr, broadcastProfile: () => this.broadcastProfile() }); },
     async broadcastProfile() { return ProfilesFeature.broadcastProfile({ email: this.email, displayName: this.displayName, profiles: this.profiles, peerKeys: this.peerKeys, peerPqKeys: this.peerPqKeys }); },
@@ -3584,8 +3578,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     clearUnread(chatKey) { return this.chat.clearUnread(chatKey); },
     clearAllUnread() { return this.chat.clearAllUnread(); },
     setUnread(map) { return this.chat.setUnread(map); },
-    async onAvatarUpdate(dataUrl) { return ProfilesFeature.onAvatarUpdate(this.profileDeps, dataUrl); },
-    async onNameUpdate(name) { return ProfilesFeature.onNameUpdate(this.profileDeps, name); },
+    async onAvatarUpdate(dataUrl) { return ProfilesFeature.onAvatarUpdate(null, dataUrl); },
+    async onNameUpdate(name) { return ProfilesFeature.onNameUpdate(null, name); },
     // Профиль (имя/аватар) всем контактам с ключом: stealth-письмо
     // {vault:1, type:'profile', name, avatar}. Получатель сохраняет профиль
     // и не рендерит как сообщение (см. processIncoming).
@@ -3693,7 +3687,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async requestGroupAvatarHeal(groupId) {
       return GroupAvatarsFeature.requestHeal(groupId);
     },
-    onAvatarFileSelect(e) { return ProfilesFeature.onAvatarFileSelect(this.profileDeps, e); },
+    onAvatarFileSelect(e) { return ProfilesFeature.onAvatarFileSelect(null, e); },
     // ── Отправка 1:1 (логика в features/send.js) — тонкий делегат ──
     // W2 партия 3 (ADR-005 R3): контракт `loadMessages` собирается здесь и
     // ЖИВЬЁМ на каждый вызов — модуль не читает компонент. Состояние чата,

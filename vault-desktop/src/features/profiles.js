@@ -313,6 +313,17 @@ export function isRecentlySeen(lastSeenMap, email) {
 }
 
 // ── Свой профиль: аватар, имя, био (ADR-005 W3, партия 8) ───────────────
+// Владельцы: profilesState (displayName/userAvatarUrl/profiles), sessionStore (email/bio),
+// uiStore (showAvatarUpload). Legacy deps-хуки поддержаны для смоука.
+const pEmail = (deps) => (deps && typeof deps.email === 'function' ? deps.email() : sessionStore.getCurrentEmail());
+const pProfiles = (deps) => (deps && typeof deps.profiles === 'function' ? deps.profiles() : profilesState.profiles);
+const pDisplay = (deps) => (deps && typeof deps.displayName === 'function' ? deps.displayName() : (profilesState.displayName || ''));
+const pSetDisplay = (deps, v) => (deps && typeof deps.setDisplayName === 'function' ? deps.setDisplayName(v) : (profilesState.displayName = v || ''));
+const pSetAvatar = (deps, v) => (deps && typeof deps.setUserAvatarUrl === 'function' ? deps.setUserAvatarUrl(v) : (profilesState.userAvatarUrl = v || ''));
+const pSetBio = (deps, v) => (deps && typeof deps.setMyBio === 'function' ? deps.setMyBio(v) : sessionStore.setBio(v));
+const pShowUpload = (deps, v) => (deps && typeof deps.setShowAvatarUpload === 'function' ? deps.setShowAvatarUpload(v) : uiStore.setModal('showAvatarUpload', v));
+const pAlert = (deps, msg) => (deps && typeof deps.alert === 'function' ? deps.alert(msg) : (typeof alert === 'function' ? alert(msg) : void 0));
+
 // Логика уехала из App.vue. Профили — у владельца контактов (contacts-store:
 // localProfiles) и в profiles (загружаются фичей), тосты — у uiStore.
 //
@@ -321,25 +332,23 @@ export function isRecentlySeen(lastSeenMap, email) {
 
 // Своё био: сохраняем в kv и держим в состоянии компонента.
 export async function setMyBio(deps, text) {
-  const v = await setBio({ email: deps.email(), text });
-  deps.setMyBio(v);
+  const v = await setBio({ email: pEmail(deps), text });
+  pSetBio(deps, v);
   return v;
 }
 
 export async function onAvatarUpdate(deps, dataUrl) {
-  deps.setUserAvatarUrl(dataUrl);
-  // Локально: память + kv (переживёт перезапуск). НЕ шлём письмо —
-  // контакты узнают ТОЛЬКО по «Сохранить» (единое письмо имя+аватар+статус).
-  // ts = Date.now() — СВОЁ действие (иначе guard tsNum=0 блокирует запись
-  const profiles = deps.profiles();
-  if (!profiles[deps.email()]) profiles[deps.email()] = {};
-  profiles[deps.email()].avatar = dataUrl || '';
-  await api.saveProfile(deps.email(), deps.displayName() || deps.email(), dataUrl || '', Date.now());
+  pSetAvatar(deps, dataUrl);
+  const profiles = pProfiles(deps);
+  const email = pEmail(deps);
+  if (!profiles[email]) profiles[email] = {};
+  profiles[email].avatar = dataUrl || '';
+  await api.saveProfile(email, pDisplay(deps) || email, dataUrl || '', Date.now());
 }
 
 export async function onNameUpdate(deps, name) {
   // Только локально; контакты узнают по «Сохранить» (единое письмо).
-  deps.setDisplayName(name || deps.email() || '');
+  pSetDisplay(deps, name || pEmail(deps) || '');
 }
 
 // Файл аватара из input[type=file] → dataURL → сохранение.
@@ -347,18 +356,19 @@ export function onAvatarFileSelect(deps, e) {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   if (file.size > 2 * 1024 * 1024) {
-    deps.alert(uiStore.tr('err_file_too_big_2m'));
+    pAlert(deps, uiStore.tr('err_file_too_big_2m'));
     return;
   }
   const reader = new FileReader();
   reader.onload = (ev) => {
-    deps.setUserAvatarUrl(ev.target.result);
+    pSetAvatar(deps, ev.target.result);
     // Аватар — данные: sqlite kv_store, не localStorage.
-    api.setAvatar(deps.email(), ev.target.result).catch(() => {});
-    const profiles = deps.profiles();
-    if (!profiles[deps.email()]) profiles[deps.email()] = {};
-    profiles[deps.email()].avatar = ev.target.result;
-    deps.setShowAvatarUpload(false);
+    const email = pEmail(deps);
+    api.setAvatar(email, ev.target.result).catch(() => {});
+    const profiles = pProfiles(deps);
+    if (!profiles[email]) profiles[email] = {};
+    profiles[email].avatar = ev.target.result;
+    pShowUpload(deps, false);
   };
   reader.readAsDataURL(file);
 }
