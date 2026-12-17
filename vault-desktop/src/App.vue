@@ -1180,7 +1180,6 @@ export default {
       // Выбор транспорта (чип в рядку фич). Значение до прочтения — «авто»:
       // так же считает Rust для аккаунта без настройки, поэтому подпись чипа
       // не расходится с поведением до загрузки.
-      transportPreference: 'auto',
       ephemeralOptions: [
         { v: 0, label: 'Выкл' },
         { v: 300, label: '5 мин' },
@@ -1996,12 +1995,9 @@ export default {
     // Контракт чипа транспорта (ADR-005): правило «каким транспортом» и
     // порядок переключения — в Rust (vault-core::transport); фича
     // features/transport.js — вызов моста и оформление выбора.
-    transportDeps() {
-      return {
-        setTransportPreference: (v) => { this.transportPreference = v; },
-        showToast: (m, ms) => uiStore.toast(m, ms),
-        t: (key) => uiStore.tr(key),
-      };
+    transportPreference: {
+      get() { return uiStore.getFormField('transportPreference') || 'auto'; },
+      set(v) { uiStore.setFormField('transportPreference', v || 'auto'); },
     },
     transportChip() {
       return TransportFeature.transportView(this.transportPreference);
@@ -3453,8 +3449,8 @@ export default {
     loadExperimentFlags() { return SettingsUiFeature.loadExperimentFlags(this.settingsUiDeps); },
     // ── Чип транспорта — правило в Rust (vault-core::transport), оформление
     // и вызов моста в features/transport.js.
-    loadTransportPreference() { return TransportFeature.loadTransportPreference(this.transportDeps); },
-    cycleTransportPreference() { return TransportFeature.cycleTransportPreference(this.transportDeps); },
+    loadTransportPreference() { return TransportFeature.loadTransportPreference(); },
+    cycleTransportPreference() { return TransportFeature.cycleTransportPreference(); },
     // Мобильная навигация: открыть чат на весь экран (портрет телефона).
     openMobileChat() { return ChatUiFeature.openMobileChat(this.chatUiDeps); },
     // Вернуться к списку чатов (кнопка «назад» в шапке чата).

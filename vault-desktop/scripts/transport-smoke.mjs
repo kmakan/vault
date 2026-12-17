@@ -41,17 +41,29 @@ export const api = {
 };
 export default api;
 `);
-writeFileSync(MOCKS + '/session-store.js', `
+writeFileSync(MOCKS + '/session-store.mjs', `
 export const sessionStore = { getCurrentEmail: () => globalThis.__apiMock.account };
+const form = {};
+export const uiStore = {
+  getFormField: (k) => form[k],
+  setFormField: (k, v) => { form[k] = v; return v; },
+  toast: (m, ms) => { (globalThis.__toasts ||= []).push([m, ms]); },
+  tr: (k) => 'L:' + k,
+};
+export const resetTransportUi = () => {
+  for (const k in form) delete form[k];
+  globalThis.__toasts = [];
+};
 `);
 
 prepareModuleCopy(
   ROOT + '/src/features/transport.js',
   MOCKS + '/transport.mjs',
-  { '../api.js': 'api.js', './session-store.js': 'session-store.js' },
+  { '../api.js': 'api.js', './session-store.js': 'session-store.mjs' },
   MOCKS,
 );
 const T = await import(MOCKS + '/transport.mjs');
+const { uiStore, resetTransportUi } = await import(MOCKS + '/session-store.mjs');
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
@@ -60,14 +72,13 @@ function check(name, cond, extra) {
 }
 
 function makeDeps(over = {}) {
-  const s = { preference: 'auto', toasts: [] };
-  return {
-    s,
-    setTransportPreference: (v) => { s.preference = v; },
-    showToast: (m, ms) => { s.toasts.push([m, ms]); },
-    t: (key) => 'L:' + key,
-    ...over,
+  resetTransportUi();
+  const s = {
+    get preference() { return uiStore.getFormField('transportPreference') || 'auto'; },
+    set preference(v) { uiStore.setFormField('transportPreference', v); },
+    get toasts() { return globalThis.__toasts || []; },
   };
+  return { s, ...over };
 }
 
 // ── Оформление возврата (чистая таблица, ветвления по протоколу нет) ────
@@ -90,12 +101,12 @@ function makeDeps(over = {}) {
 {
   globalThis.__apiMock.kv = {};
   const deps = makeDeps();
-  const got = await T.loadTransportPreference(deps);
+  const got = await T.loadTransportPreference();
   check('чтение: без записи — авто', deps.s.preference === 'auto' && got === 'auto', deps.s);
 
   globalThis.__apiMock.kv = { 'transport-preference': 'mail' };
   const d2 = makeDeps();
-  await T.loadTransportPreference(d2);
+  await T.loadTransportPreference();
   check('чтение: сохранённый выбор доходит до интерфейса', d2.s.preference === 'mail', d2.s);
 
   // Ошибка моста = null: состояние остаётся, иначе включённый «только почта»
@@ -104,7 +115,7 @@ function makeDeps(over = {}) {
   const broken = makeDeps();
   broken.s.preference = 'relay';
   const before = broken.s.toasts.length;
-  const gotBroken = await T.loadTransportPreference(broken);
+  const gotBroken = await T.loadTransportPreference();
   delete globalThis.__apiMock.prefStub;
   check('чтение: null-ответ не переписывает состояние',
     broken.s.preference === 'relay' && gotBroken === null, broken.s);
@@ -119,7 +130,7 @@ function makeDeps(over = {}) {
   const seen = [];
   const shown = [];
   for (let i = 0; i < 3; i++) {
-    seen.push(await T.cycleTransportPreference(deps));
+    seen.push(await T.cycleTransportPreference());
     shown.push(deps.s.preference);
   }
   check('клик: порядок переключения идёт из Rust (auto → relay → mail → auto)',
@@ -138,7 +149,7 @@ function makeDeps(over = {}) {
   const d2 = makeDeps();
   d2.s.preference = 'mail';
   globalThis.__apiMock.nextStub = () => null;
-  const got = await T.cycleTransportPreference(d2);
+  const got = await T.cycleTransportPreference();
   delete globalThis.__apiMock.nextStub;
   check('клик: null-ответ моста не двигает выбор',
     got === null && d2.s.preference === 'mail' && d2.s.toasts.length === 0,
@@ -150,8 +161,8 @@ function makeDeps(over = {}) {
   globalThis.__apiMock.kv = {};
   const deps = makeDeps();
   globalThis.__apiMock.account = 'другой@example.com';
-  await T.loadTransportPreference(deps);
-  await T.cycleTransportPreference(deps);
+  await T.loadTransportPreference();
+  await T.cycleTransportPreference();
   check('адрес: настройка читается и пишется на текущий аккаунт',
     globalThis.__apiMock.readAccount === 'другой@example.com' &&
       globalThis.__apiMock.writeAccount === 'другой@example.com' &&

@@ -11,7 +11,7 @@
 // Текущий адрес модуль берёт у владельца сессии, как send.js и calls.js:
 // настройка хранится на аккаунт.
 import api from '../api.js';
-import { sessionStore } from './session-store.js';
+import { sessionStore, uiStore } from './session-store.js';
 
 const myEmail = () => sessionStore.getCurrentEmail();
 
@@ -30,19 +30,17 @@ export function transportView(preference) {
 // Чтение выбора при входе в аккаунт. `null` (мост не ответил) — оставляем то,
 // что уже показано: нарисовать «авто» вместо реального «только почта» хуже,
 // чем задержанная подпись.
-export async function loadTransportPreference(deps) {
+export async function loadTransportPreference() {
   const value = await api.transportPreference(myEmail());
-  if (value !== null) deps.setTransportPreference(value);
+  if (value !== null) uiStore.setFormField('transportPreference', value);
   return value;
 }
 
 // Клик по чипу: следующий выбор считает и запишет Rust, вернётся новое имя.
-export async function cycleTransportPreference(deps) {
+export async function cycleTransportPreference() {
   const value = await api.transportPreferenceNext(myEmail());
   if (value === null) return null;
-  deps.setTransportPreference(value);
-  if (deps.showToast) {
-    deps.showToast(deps.t ? deps.t(transportView(value).titleKey) : value, 2200);
-  }
+  uiStore.setFormField('transportPreference', value);
+  uiStore.toast(uiStore.tr(transportView(value).titleKey), 2200);
   return value;
 }
