@@ -92,7 +92,7 @@ export async function sendHeartbeat(deps) {
 }
 
 export function startHeartbeats(deps) {
-  stopHeartbeats(ctx);
+  stopHeartbeats(deps);
   if (!sessionStore.state.isLoggedIn) return;
   HB_TIMER = setInterval(() => {
     // Анти-наложение: пропускаем тик, если предыдущий ещё пишется
@@ -102,7 +102,7 @@ export function startHeartbeats(deps) {
   }, PRESENCE_INTERVAL_MS);
   // Первый heartbeat сразу — точка у собеседников загорается без 5-минутного
   // ожидания после включения тумблера.
-  sendHeartbeat(ctx).catch(() => {});
+  sendHeartbeat(deps).catch(() => {});
 }
 
 export function stopHeartbeats(deps) {
