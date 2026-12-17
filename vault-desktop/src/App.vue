@@ -1055,7 +1055,6 @@ export default {
       // Ширина окна — для определения мобильного режима (<768px).
       windowWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
       windowHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
-      appIconId: 'letter',
       // Смена почты: форма как при входе, ключи не трогаются.
       showChangeEmail: false,
       showChangeEmailServers: false,
@@ -1166,10 +1165,8 @@ export default {
       // lastSeenMapinj в contacts-store (J.5a).
       // Экспериментальные функции: «ещё не прочитано» — дефолт считает Rust
       // (vault-core::settings → api.settingsFlag), здесь не вторая копия правила.
-      expCalls: false,
       // Заголовок окна: показывать системные кнопки (см. features/settings-ui.js).
       windowDecorations: true,
-      expVideo: false,
       // Выбор транспорта (чип в рядку фич). Значение до прочтения — «авто»:
       // так же считает Rust для аккаунта без настройки, поэтому подпись чипа
       // не расходится с поведением до загрузки.
@@ -1601,6 +1598,18 @@ export default {
     // Прокси во владельца идентичности (ADR-004 J.6):
     // peerKeys/peerPqKeys/peerKeyInput/peerKeysLoaded вынесены из data() в
     // identity-store. calls.js/forward.js читают через ctx.peerKeys (computed).
+    appIconId: {
+      get() { return uiStore.getFormField('appIconId') || 'letter'; },
+      set(v) { uiStore.setFormField('appIconId', v || 'letter'); },
+    },
+    expCalls: {
+      get() { return !!uiStore.getFormField('expCalls'); },
+      set(v) { uiStore.setFormField('expCalls', !!v); },
+    },
+    expVideo: {
+      get() { return !!uiStore.getFormField('expVideo'); },
+      set(v) { uiStore.setFormField('expVideo', !!v); },
+    },
     duressLocked: {
       get() { return duressStateOwner.duressLocked; },
       set(v) { duressStateOwner.duressLocked = !!v; },
@@ -1945,23 +1954,6 @@ export default {
     },
     // Контракт настроек (ADR-005 W3): провайдер, иконка, эксперименты — в
     // фиче features/settings-ui.js.
-    settingsUiDeps() {
-      return {
-        mailProvider: () => this.mailProvider,
-        setMailProvider: (v) => { this.mailProvider = v; },
-        setImapServer: (v) => { this.imapServer = v; },
-        setImapPort: (v) => { this.imapPort = v; },
-        setSmtpServer: (v) => { this.smtpServer = v; },
-        setSmtpPort: (v) => { this.smtpPort = v; },
-        setAppIconId: (v) => { this.appIconId = v; },
-        setExpCalls: (v) => { this.expCalls = v; },
-        setExpVideo: (v) => { this.expVideo = v; },
-        expCalls: () => this.expCalls,
-        expVideo: () => this.expVideo,
-        storage: () => (typeof localStorage !== 'undefined' ? localStorage : null),
-        document: () => (typeof document !== 'undefined' ? document : null),
-      };
-    },
     // Контракт чипа транспорта (ADR-005): правило «каким транспортом» и
     // порядок переключения — в Rust (vault-core::transport); фича
     // features/transport.js — вызов моста и оформление выбора.
@@ -3319,7 +3311,7 @@ export default {
     // §1: пояснение индикатора доставки человеческим языком.
     relayExplainDelivery() { return RelayFeature.relayExplainDelivery({ relayDeliveryMode: () => this.relayDeliveryMode }); },
     // Тумблеры возможностей: правило дефолта в Rust, здесь только delegate.
-    loadExperimentFlags() { return SettingsUiFeature.loadExperimentFlags(this.settingsUiDeps); },
+    loadExperimentFlags() { return SettingsUiFeature.loadExperimentFlags(); },
     // ── Чип транспорта — правило в Rust (vault-core::transport), оформление
     // и вызов моста в features/transport.js.
     loadTransportPreference() { return TransportFeature.loadTransportPreference(); },
@@ -3371,7 +3363,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // уходит с устройства и потому тоже контракт, а не черновик.
     async reportMessageContent(msg) { return ReportContent.reportMessageContent(this.reportContentDeps, msg); },
     closeImageViewer() { return uiStore.setFormField('viewingImage', null); },
-    onAppIconChanged(id) { return SettingsUiFeature.onAppIconChanged(this.settingsUiDeps, id); },
+    onAppIconChanged(id) { return SettingsUiFeature.onAppIconChanged(id); },
     // Инициализация крипто-состояния. Возвращает true, если рабочий ключ
     // (загруженный ИЛИ созданный) на месте, и false, если ключа нет и создавать
     // нельзя (allowCreate:false) или инициализация упала.
@@ -3396,9 +3388,9 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     showRestoreFailure() { return RecoveryUiFeature.showRestoreFailure(this.recoveryUiDeps); },
     // Заполнить поля IMAP/SMTP из каталога провайдеров. Вызывается при выборе
     // провайдера в селекте и при автоподборе по домену email (watch: email).
-    applyMailProvider(id) { return SettingsUiFeature.applyMailProvider(this.settingsUiDeps, id); },
+    applyMailProvider(id) { return SettingsUiFeature.applyMailProvider(id); },
     // Обработчик селекта: «Другой (вручную)» очищает поля для ручного ввода.
-    onMailProviderChange() { return SettingsUiFeature.onMailProviderChange(this.settingsUiDeps); },
+    onMailProviderChange() { return SettingsUiFeature.onMailProviderChange(); },
     // Вход без согласия на обработку ПДн не выполняется (RuStore §5.2).
     // Решение «пускать или нет» — в features/pdn-notice.js; сам вход —
     // по-прежнему в features/auth-flow.js.
@@ -3757,7 +3749,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // --- Качество медиа: 'high' (по умолч.) / 'low' / 'original'
     async mediaQuality() { return MsgStore.mediaQuality(); },
     // Центр-масштаб до maxSide по большей стороне, JPEG q. Возвращает dataURL.
-    async onExperimentsCalls(on) { return SettingsUiFeature.onExperimentsCalls(this.settingsUiDeps, on); },
+    async onExperimentsCalls(on) { return SettingsUiFeature.onExperimentsCalls(on); },
     // Применение заголовка окна «в фоне»: ошибки только логируем.
     applyWindowDecorationsDetached() {
       return SettingsUiFeature.applyWindowDecorationsDetached({
@@ -3770,7 +3762,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         setWindowDecorations: (v) => { this.windowDecorations = v; },
       }, on);
     },
-    async onExperimentsVideo(on) { return SettingsUiFeature.onExperimentsVideo(this.settingsUiDeps, on); },
+    async onExperimentsVideo(on) { return SettingsUiFeature.onExperimentsVideo(on); },
     // M2.4: тумблер релея в настройках — живое обновление кэша
     // (гейты автообмена токенами env.tok смотрят на this.relayEnabled).
     // --- Исчезающие сообщения

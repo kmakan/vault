@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `settingsUiDeps` | `uiStore` (`mailProvider/imap*/smtp*/appIconId/expCalls/expVideo`), `api`/глобальные `localStorage`/`document`; App `appIconId/expCalls/expVideo` из `data()` -> computed-прокси |
 | `duressDeps` | `src/duress-runtime.js` (singleton `duressStateOwner`), состояние замка в `data()` заменено computed-прокси; эффекты (`logout/displayName/nextTick`) — необязательные hooks в вызовах App |
 | `pinsDeps` | `src/message-pin.js` (root-модуль), `uiStore` (`pinnedMsgId/pinnedPreview`), `message-store.readPinned`, `groupsStore.groupKeys`, `groupAccessStore`; в `App.au` data-поля удалены -> computed-прокси; `groups-mut` перенесён в `message-pin-mut` |
 
@@ -44,9 +45,6 @@
 
 ## Осталось (крупные/связанные)
 
-- **`settingsUiDeps`** — поля настроек (`mailProvider`, `imapServer/Port`,
-  `smtpServer/Port`, `appIconId`, `expCalls`, `expVideo`) в `App.data`:
-  перенести в владельца настроек (по образцу `groups-store`).
 - **`groupMembersDeps`**, `channelsDeps`, `authFlowDeps`, `emailsDeps` и др. —
   фабрики, где ещё смешаны состояние компонента и эффекты соседних доменов;
   снимать по одной с обновлением смоука/мутаций и зелёным `npm run build`.

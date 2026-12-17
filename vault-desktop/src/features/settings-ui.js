@@ -15,6 +15,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import api, { db } from '../api.js';
 import { findProvider, CUSTOM_PROVIDER_ID } from '../mailProviders.js';
+import { uiStore } from './session-store.js';
 
 // Имена хранимых тумблеров (один словарь на фронт; правило — в Rust).
 export const EXP_CALLS_FLAG = 'exp-calls';
@@ -50,45 +51,47 @@ export async function loadWindowDecorations(deps) {
   return !!def;
 }
 
-export function applyMailProvider(deps, id) {
-  deps.setMailProvider(id);
+export function applyMailProvider(id) {
+  uiStore.setFormField('mailProvider', id);
   const p = findProvider(id);
   if (!p) return; // 'custom' или пусто — поля остаются как есть
-  deps.setImapServer(p.imap_server);
-  deps.setImapPort(String(p.imap_port));
-  deps.setSmtpServer(p.smtp_server);
-  deps.setSmtpPort(String(p.smtp_port));
+  uiStore.setFormField('imapServer', p.imap_server);
+  uiStore.setFormField('imapPort', String(p.imap_port));
+  uiStore.setFormField('smtpServer', p.smtp_server);
+  uiStore.setFormField('smtpPort', String(p.smtp_port));
 }
 
 // Обработчик селекта: «Другой (вручную)» очищает поля для ручного ввода.
-export function onMailProviderChange(deps) {
-  if (deps.mailProvider() === CUSTOM_PROVIDER_ID) {
-    deps.setImapServer('');
-    deps.setImapPort('');
-    deps.setSmtpServer('');
-    deps.setSmtpPort('');
+export function onMailProviderChange() {
+  if ((uiStore.getFormField('mailProvider') || '') === CUSTOM_PROVIDER_ID) {
+    uiStore.setFormField('imapServer', '');
+    uiStore.setFormField('imapPort', '');
+    uiStore.setFormField('smtpServer', '');
+    uiStore.setFormField('smtpPort', '');
   } else {
-    applyMailProvider(deps, deps.mailProvider());
+    applyMailProvider(uiStore.getFormField('mailProvider'));
   }
 }
 
-export function onAppIconChanged(deps, id) {
-  deps.setAppIconId(id);
+export function onAppIconChanged(id) {
+  uiStore.setFormField('appIconId', id);
   // Persist so the chosen icon survives restarts and is reflected everywhere.
-  deps.storage().setItem('vault-icon', id);
-  const favicon = deps.document().querySelector("link[rel='icon']");
+  const storage = typeof localStorage !== 'undefined' ? localStorage : null;
+  if (storage) storage.setItem('vault-icon', id);
+  const doc = typeof document !== 'undefined' ? document : null;
+  const favicon = doc && doc.querySelector("link[rel='icon']");
   if (favicon) favicon.href = `/icons/vault-${id}.svg`;
   // Update the native window icon (waybar/dock).
   api.setAppIcon(id).catch(() => { /* ignore window icon failures */ });
 }
 
-export async function onExperimentsCalls(deps, on) {
-  deps.setExpCalls(!!on);
+export async function onExperimentsCalls(on) {
+  uiStore.setFormField('expCalls', !!on);
   await api.settingsFlagSet(EXP_CALLS_FLAG, !!on);
 }
 
-export async function onExperimentsVideo(deps, on) {
-  deps.setExpVideo(!!on);
+export async function onExperimentsVideo(on) {
+  uiStore.setFormField('expVideo', !!on);
   await api.settingsFlagSet(EXP_VIDEO_FLAG, !!on);
 }
 
@@ -96,12 +99,12 @@ export async function onExperimentsVideo(deps, on) {
 // Rust (vault-core::settings), фронт лишь перекладывает ответ в состояние:
 // раньше он был продублирован в data компонента и в перечитывании kv, и смена
 // решения (звонки — по умолчанию) обязывала помнить обе строки.
-export async function loadExperimentFlags(deps) {
+export async function loadExperimentFlags() {
   const calls = await api.settingsFlag(EXP_CALLS_FLAG);
-  if (calls !== null) deps.setExpCalls(calls);
+  if (calls !== null) uiStore.setFormField('expCalls', calls);
   const video = await api.settingsFlag(EXP_VIDEO_FLAG);
-  if (video !== null) deps.setExpVideo(video);
-  return { calls: deps.expCalls(), video: deps.expVideo() };
+  if (video !== null) uiStore.setFormField('expVideo', video);
+  return { calls: !!uiStore.getFormField('expCalls'), video: !!uiStore.getFormField('expVideo') };
 }
 
 // ── Обвязка окна/Pro из App.vue (вынесено из монолита; App.vue — делегаты) ──
