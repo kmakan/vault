@@ -15,9 +15,31 @@ import crypto from '../crypto.js';
 import * as MsgFormat from '../message-format.js';
 import { identityStore } from './identity-store.js';
 import { mailboxState } from './mailbox-store.js';
-import { sessionStore } from './session-store.js';
+import { sessionStore, chatStore } from './session-store.js';
+import { groupsStore } from '../groups-runtime.js';
+
+export function defaultReceiptsDeps() {
+  return {
+    cryptoReady: () => identityStore.state.cryptoReady,
+    activeChatType: () => chatStore.state.activeChatType,
+    currentGroup: () => chatStore.state.currentGroup,
+    activeChat: () => chatStore.state.activeChat,
+    peerKeys: () => identityStore.state.peerKeys,
+    peerPqKeys: () => identityStore.state.peerPqKeys,
+    groupKeys: () => groupsStore.state.groupKeys,
+    loadSentReads: () => ({}),
+    saveSentReads: () => {},
+    encryptWithGroupKey: (payload, key) => crypto.encryptWithGroupKey(payload, key),
+    setPeerPublicKey: (k, pq) => crypto.setPeerPublicKey(k, pq),
+    encryptVault: (payload) => crypto.encryptVault(payload),
+    sendGroupRead: (id, content) => api.sendGroupRead(id, content),
+    sendReadReceipt: (email, content) => api.sendReadReceipt(email, content),
+    onError: (e) => console.error('Failed to send read receipts:', e),
+  };
+}
 
 export async function sendDeliveredReceipts(deps, fetched) {
+      deps = Object.assign(defaultReceiptsDeps(), deps || {});
       if (!sessionStore.state.isLoggedIn || !deps.cryptoReady() || !fetched || !fetched.length) return;
       const myEmail = (sessionStore.getCurrentEmail() || '').toLowerCase();
       if (!myEmail) return;
@@ -100,6 +122,7 @@ export async function sendDeliveredReceipts(deps, fetched) {
 // одинаковыми msg_ids («письма отправляются циклично»). Если SMTP упал —
 // метка снимается, и квитанция повторится позже.
 export async function sendReadReceiptsFlow(deps, incomingIds) {
+  deps = Object.assign(defaultReceiptsDeps(), deps || {});
   const {
     activeChatType, currentGroup, activeChat, peerKeys, peerPqKeys, groupKeys,
     loadSentReads, saveSentReads,

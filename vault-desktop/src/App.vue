@@ -2154,26 +2154,6 @@ export default {
     // владельцев (identity-store/mailbox-store/session-store), разбор конверта
     // и адреса — чистые функции message-format.js. В deps остаётся одно:
     // cryptoReady (признак компонента).
-    receiptsDeps() {
-      return {
-        cryptoReady: () => this.cryptoReady,
-        // Квитанции «прочитано» (ADR-005 W3, партия 12).
-        activeChatType: () => this.activeChatType,
-        currentGroup: () => this.currentGroup,
-        activeChat: () => this.activeChat,
-        peerKeys: () => this.peerKeys,
-        peerPqKeys: () => this.peerPqKeys,
-        groupKeys: () => this.groupKeys,
-        loadSentReads: () => this.loadSentReads(),
-        saveSentReads: (v) => this.saveSentReads(v),
-        encryptWithGroupKey: (payload, key) => crypto.encryptWithGroupKey(payload, key),
-        setPeerPublicKey: (k, pq) => crypto.setPeerPublicKey(k, pq),
-        encryptVault: (payload) => crypto.encryptVault(payload),
-        sendGroupRead: (id, content) => api.sendGroupRead(id, content),
-        sendReadReceipt: (email, content) => api.sendReadReceipt(email, content),
-        onError: (e) => console.error('Failed to send read receipts:', e),
-      };
-    },
     // Контракт выхода из аккаунта (ADR-005 W3, партия 13). ШАГИ сброса
     // перечислены в features/logout.js — здесь только конкретные владельцы.
     logoutDeps() {
@@ -4092,7 +4072,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Отправить квитанцию «просмотрено» по входящим сообщениям текущего чата.
     // Вызывается после рендера сообщений (открытие чата и поллинг).
     async sendReadReceipts(incomingIds) {
-      return ReceiptsFeature.sendReadReceiptsFlow(this.receiptsDeps, incomingIds);
+      return ReceiptsFeature.sendReadReceiptsFlow({ loadSentReads: () => this.loadSentReads(), saveSentReads: (v) => this.saveSentReads(v) }, incomingIds);
     },
     // Квитанции «доставлено» по новым входящим (поллинг): как только письмо
     // получено и расшифровано как vault-сообщение — отправителю уходит
@@ -4102,7 +4082,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Групповые письма здесь не обрабатываются (шифр групповым ключом —
     // decryptVault с пир-ключом не пройдёт); для групп статусы — как прежде.
     // ── Квитанции о доставке (логика в features/receipts.js) ──
-    async sendDeliveredReceipts(fetched) { return ReceiptsFeature.sendDeliveredReceipts(this.receiptsDeps, fetched); },
+    async sendDeliveredReceipts(fetched) { return ReceiptsFeature.sendDeliveredReceipts(null, fetched); },
     // (tombstonesCache/midTombstonesCache/cursorsCache и прочие поля состояния
     //  перенесены в data() — в methods Vue 3 игнорирует не-функции.)
     // Инициализация локальной БД: загрузить tombstones и курсоры из sqlite.
