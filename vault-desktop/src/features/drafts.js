@@ -11,7 +11,8 @@
 
 import { db } from '../api.js';
 import { accountNamespace } from '../identity.js';
-import { chatStore, sessionStore } from './session-store.js';
+import { chatStore as chatUi, sessionStore } from './session-store.js';
+import { chatStore as chatOwner } from '../chat-store.js';
 
 // Сериализует операции с kv-блобом черновиков (гонка save/restore).
 let DRAFT_QUEUE = Promise.resolve();
@@ -23,12 +24,12 @@ export function draftRun(fn) {
 
 // Persist the current composer text as the draft of the active chat
 // (empty text erases the chat's draft). Async — результат не ждётся.
-export function saveDraft(deps) {
-  const chatKey = chatStore.state.activeChatType === 'group' && chatStore.state.currentGroup
-    ? 'group:' + chatStore.state.currentGroup.id
-    : chatStore.state.activeChat;
+export function saveDraft() {
+  const chatKey = chatUi.state.activeChatType === 'group' && chatUi.state.currentGroup
+    ? 'group:' + chatUi.state.currentGroup.id
+    : chatUi.state.activeChat;
   if (!chatKey) return;
-  const text = deps.chat.state.newMessage || '';
+  const text = chatOwner.state.newMessage || '';
   draftRun(async () => {
     try {
       const raw = await db.kvGet(await accountNamespace(sessionStore.getCurrentEmail()), 'drafts');
@@ -42,12 +43,12 @@ export function saveDraft(deps) {
 
 // Restore the draft of the given chat into the composer (await-able: caller
 // дожидается, чтобы restored-текст не перезаписался более поздним saveDraft).
-export async function restoreDraft(deps, chatKey) {
+export async function restoreDraft(chatKey) {
   return draftRun(async () => {
     try {
       const raw = await db.kvGet(await accountNamespace(sessionStore.getCurrentEmail()), 'drafts');
       const drafts = raw ? JSON.parse(raw) : {};
-      deps.chat.setDraft(drafts[chatKey] || '');
+      chatOwner.setDraft(drafts[chatKey] || '');
     } catch (e) { /* ignore */ }
   });
 }

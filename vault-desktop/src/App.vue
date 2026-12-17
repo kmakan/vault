@@ -646,7 +646,7 @@ import { reactive } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { listen as tauriListen } from '@tauri-apps/api/event';
 import api, { db } from './api.js';
-import { createChatStore } from './chat-store.js';
+import { chatStore as chatOwnerStore } from './chat-store.js';
 import { createGroupsStore } from './features/groups-store.js';
 import { createSendingStore } from './features/sending-store.js';
 import { createInvitesStore } from './features/invites-store.js';
@@ -901,7 +901,7 @@ export default {
     // reactive() оборачивает стор: методы мутируют this.state через прокси,
     // поэтому Vue видит изменения. Без обёртки мутации шли бы мимо прокси
     // и интерфейс не обновлялся бы — тихо.
-    const chat = reactive(createChatStore());
+    const chat = chatOwnerStore;
     // Модуль-владелец состояния групп (ADR-004, Этап A9). Аналогично чат-хранилищу:
     // groupKeys и groupAvatars больше не data()-свойства, а живут в владельце.
     //
@@ -1836,11 +1836,6 @@ export default {
         prompt: (msg, def) => window.prompt(msg, def),
         writeClipboard: (text) => navigator.clipboard.writeText(text),
         closeChatMenu: () => this.closeChatMenu(),
-      };
-    },
-    draftsDeps() {
-      return {
-        chat: this.chat,
       };
     },
     // ADR-005 W2 (партия 14): меню чата и диалог папок — у владельца форм.
@@ -3471,8 +3466,8 @@ export default {
     // ── Черновики (drafts) — логика в features/drafts.js; очередь сериализации
     // kv-блоба (гонка save/restore) — на статике модуля, не компонента.
     draftRun(fn) { return DraftsFeature.draftRun(fn); },
-    saveDraft() { return DraftsFeature.saveDraft(this.draftsDeps); },
-    restoreDraft(chatKey) { return DraftsFeature.restoreDraft(this.draftsDeps, chatKey); },
+    saveDraft() { return DraftsFeature.saveDraft(); },
+    restoreDraft(chatKey) { return DraftsFeature.restoreDraft(chatKey); },
     // ── Duress-замок — логика в features/duress.js; LockScreen-события
     // (unlock/duress/panic) приходят из шаблона в эти обёртки.
     async checkDuressLock() { return DuressFeature.checkDuressLock(this.duressDeps); },

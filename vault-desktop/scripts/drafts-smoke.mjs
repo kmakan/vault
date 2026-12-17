@@ -28,6 +28,7 @@ prepareModuleCopy(
 );
 const D = await import(MOCKS + '/drafts.mjs');
 const { chatStore, sessionStore } = await import(ROOT + '/src/features/session-store.js');
+const { chatStore: chatOwner } = await import(ROOT + '/src/chat-store.js');
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
@@ -35,8 +36,7 @@ function check(name, cond, extra) {
   else { fail++; console.log('  ✗ ' + name + (extra !== undefined ? ' — ' + JSON.stringify(extra) : '')); }
 }
 
-const chat = { state: { newMessage: '' }, setDraft(t) { this.state.newMessage = t; } };
-const deps = { chat };
+const chat = chatOwner;
 function reset(over = {}) {
   _kv.clear();
   chat.state.newMessage = '';
@@ -52,7 +52,7 @@ console.log('1. saveDraft: черновик пишется per-chat');
 {
   reset({ activeChat: 'a@x.ru' });
   chat.state.newMessage = 'черновик A';
-  D.saveDraft(deps);
+  D.saveDraft();
   await D.draftRun(() => {});          // очередь модуля: дождаться записи
   const drafts = JSON.parse(_kv.get('drafts') || '{}');
   check('черновик сохранён под чатом', drafts['a@x.ru'] === 'черновик A', drafts);
@@ -64,7 +64,7 @@ console.log('2. saveDraft: пустой текст стирает');
   reset({ activeChat: 'a@x.ru' });
   _kv.set('drafts', JSON.stringify({ 'a@x.ru': 'старый' }));
   chat.state.newMessage = '   ';
-  D.saveDraft(deps);
+  D.saveDraft();
   await D.draftRun(() => {});
   const drafts = JSON.parse(_kv.get('drafts') || '{}');
   check('черновик удалён', drafts['a@x.ru'] === undefined, drafts);
@@ -75,7 +75,7 @@ console.log('3. saveDraft: без чата — no-op');
 {
   reset({ activeChat: null });
   chat.state.newMessage = 'текст';
-  D.saveDraft(deps);
+  D.saveDraft();
   await D.draftRun(() => {});
   check('без чата kv не тронут', !_kv.has('drafts'), _kv.get('drafts'));
 }
@@ -85,7 +85,7 @@ console.log('4. saveDraft: ключ группы');
 {
   reset({ activeChat: 'group:g1', activeChatType: 'group', currentGroup: { id: 'g1' } });
   chat.state.newMessage = 'групповой черновик';
-  D.saveDraft(deps);
+  D.saveDraft();
   await D.draftRun(() => {});
   const drafts = JSON.parse(_kv.get('drafts') || '{}');
   check('черновик под ключом группы', drafts['group:g1'] === 'групповой черновик', drafts);
@@ -96,7 +96,7 @@ console.log('5. restoreDraft: восстановление');
 {
   reset({ activeChat: 'a@x.ru' });
   _kv.set('drafts', JSON.stringify({ 'a@x.ru': 'возврат' }));
-  await D.restoreDraft(deps, 'a@x.ru');
+  await D.restoreDraft('a@x.ru');
   check('текст в композере', chat.state.newMessage === 'возврат', chat.state.newMessage);
 }
 
@@ -104,7 +104,7 @@ console.log('5. restoreDraft: восстановление');
 console.log('6. restoreDraft: нет черновика');
 {
   reset({ activeChat: 'b@x.ru' });
-  await D.restoreDraft(deps, 'b@x.ru');
+  await D.restoreDraft('b@x.ru');
   check('композер пуст', chat.state.newMessage === '', chat.state.newMessage);
 }
 
@@ -113,7 +113,7 @@ console.log('7. draftRun: очередь не теряет операции');
 {
   reset({ activeChat: 'c@x.ru' });
   chat.state.newMessage = 'X';
-  D.saveDraft(deps);
+  D.saveDraft();
   await D.draftRun(() => {});
   const drafts = JSON.parse(_kv.get('drafts') || '{}');
   check('запись сохранена после очереди', drafts['c@x.ru'] === 'X', drafts);
