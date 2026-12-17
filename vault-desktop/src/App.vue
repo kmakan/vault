@@ -3787,23 +3787,14 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Применение заголовка окна «в фоне»: ошибки только логируем.
     applyWindowDecorationsDetached() {
       return SettingsUiFeature.applyWindowDecorationsDetached({
-        ...this.windowDeps(),
         setWindowDecorations: (v) => { this.windowDecorations = v; },
       });
     },
     // Заголовок окна: пользователь выбирает сам, выбор переживает перезапуск.
     async onWindowDecorations(on) {
       return SettingsUiFeature.onWindowDecorations({
-        ...this.windowDeps(),
         setWindowDecorations: (v) => { this.windowDecorations = v; },
       }, on);
-    },
-    windowDeps() {
-      return SettingsUiFeature.windowDeps({
-        invoke: (cmd, args) => invoke(cmd, args),
-        kvGet: (k) => db.kvGet('anon', k),
-        kvSet: (k, v) => db.kvSet('anon', k, v),
-      });
     },
     async onExperimentsVideo(on) { return SettingsUiFeature.onExperimentsVideo(this.settingsUiDeps, on); },
     // M2.4: тумблер релея в настройках — живое обновление кэша

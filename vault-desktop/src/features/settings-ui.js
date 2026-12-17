@@ -12,7 +12,8 @@
 // и применяется к favicon и к нативному окну (waybar/dock).
 //
 // deps (ADR-001 R3): всё, что нужно снаружи, — явными параметрами.
-import api from '../api.js';
+import { invoke } from '@tauri-apps/api/core';
+import api, { db } from '../api.js';
 import { findProvider, CUSTOM_PROVIDER_ID } from '../mailProviders.js';
 
 // Имена хранимых тумблеров (один словарь на фронт; правило — в Rust).
@@ -27,23 +28,25 @@ export const WINDOW_DECORATIONS_KEY = 'window-decorations';
 
 export async function setWindowDecorations(deps, on) {
   const enabled = !!on;
-  await deps.invoke('set_window_decorations', { enabled });
-  await deps.kvSet(WINDOW_DECORATIONS_KEY, enabled ? '1' : '0');
+  const wd = windowDeps(deps);
+  await wd.invoke('set_window_decorations', { enabled });
+  await wd.kvSet(WINDOW_DECORATIONS_KEY, enabled ? '1' : '0');
   return enabled;
 }
 
 export async function loadWindowDecorations(deps) {
+  const wd = windowDeps(deps);
   let raw = null;
-  try { raw = await deps.kvGet(WINDOW_DECORATIONS_KEY); } catch (e) { raw = null; }
+  try { raw = await wd.kvGet(WINDOW_DECORATIONS_KEY); } catch (e) { raw = null; }
   if (raw === '1' || raw === '0') {
     const enabled = raw === '1';
-    await deps.invoke('set_window_decorations', { enabled });
+    await wd.invoke('set_window_decorations', { enabled });
     return enabled;
   }
   // Первый запуск: спрашиваем среду и запоминаем ответ как выбор пользователя.
-  const def = await deps.invoke('window_decorations_default');
-  await deps.invoke('set_window_decorations', { enabled: !!def });
-  await deps.kvSet(WINDOW_DECORATIONS_KEY, def ? '1' : '0');
+  const def = await wd.invoke('window_decorations_default');
+  await wd.invoke('set_window_decorations', { enabled: !!def });
+  await wd.kvSet(WINDOW_DECORATIONS_KEY, def ? '1' : '0');
   return !!def;
 }
 
@@ -102,11 +105,11 @@ export async function loadExperimentFlags(deps) {
 }
 
 // ── Обвязка окна/Pro из App.vue (вынесено из монолита; App.vue — делегаты) ──
-export function windowDeps(src) {
+export function windowDeps(src = {}) {
   return {
-    invoke: (cmd, args) => src.invoke(cmd, args),
-    kvGet: (key) => src.kvGet(key),
-    kvSet: (key, value) => src.kvSet(key, value),
+    invoke: src.invoke || ((cmd, args) => invoke(cmd, args)),
+    kvGet: src.kvGet || ((key) => db.kvGet('anon', key)),
+    kvSet: src.kvSet || ((key, value) => db.kvSet('anon', key, value)),
   };
 }
 

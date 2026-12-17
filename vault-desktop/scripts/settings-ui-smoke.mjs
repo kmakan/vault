@@ -21,6 +21,7 @@ globalThis.__apiMock = {
   kv: {},
   setAppIcon: async (id) => { globalThis.__apiMock.iconCalls.push(id); },
 };
+writeFileSync(MOCKS + '/tauri-core.js', 'export const invoke = async (cmd, args) => globalThis.__tauriInvoke ? globalThis.__tauriInvoke(cmd, args) : null;\n');
 writeFileSync(MOCKS + '/api.js', `
 const m = globalThis.__apiMock;
 const DEFAULT_ON = { 'exp-calls': true };
@@ -38,7 +39,7 @@ export default { ...api, db };
 prepareModuleCopy(
   ROOT + '/src/features/settings-ui.js',
   MOCKS + '/settings-ui.mjs',
-  { '../api.js': 'api.js' },
+  { '../api.js': 'api.js', '@tauri-apps/api/core': 'tauri-core.js' },
   MOCKS,
 );
 const S = await import(MOCKS + '/settings-ui.mjs');
