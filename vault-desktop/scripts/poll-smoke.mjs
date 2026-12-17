@@ -10,7 +10,9 @@ writeFileSync(`${MOCKS}/api.js`,'export default globalThis.__apiMock;\n');
 writeFileSync(`${MOCKS}/crypto.js`,'export default globalThis.__cryptoMock;\n');
 globalThis.__apiMock=apiMock; globalThis.__cryptoMock=cryptoMock;
 globalThis.alert=(m)=>{alertCalls.push(m);};
-writeFileSync(`${MOCKS}/features/poll.js`,prepareModuleCopy(POLL,`${MOCKS}/features/poll.js`,{'../api.js':'api.js','../crypto.js':'crypto.js'},MOCKS));
+writeFileSync(`${MOCKS}/poll-rt.js`, 'export const sessionStore={getCurrentEmail:()=>""}; export const chatStore={state:{}}; export const uiStore={tr:k=>k,scrollToBottom:()=>{}}; export const groupsStore={state:{}}; export const identityStore={state:{}}; export const profilesState={displayName:""}; export const chatComposer={};\n');
+writeFileSync(`${MOCKS}/poll-msg.js`, 'export const newMessageId=()=>"id";\n');
+writeFileSync(`${MOCKS}/features/poll.js`,prepareModuleCopy(POLL,`${MOCKS}/features/poll.js`,{'../api.js':'api.js','../crypto.js':'crypto.js','./session-store.js':'poll-rt.js','../groups-runtime.js':'poll-rt.js','./identity-store.js':'poll-rt.js','../profiles-runtime.js':'poll-rt.js','../chat-runtime.js':'poll-rt.js','../message-format.js':'poll-msg.js'},MOCKS));
 const P=await import(`${MOCKS}/features/poll.js`).then(m=>m.default||m);
 let passed=0,failed=0;
 function check(l,c,e){if(c){passed++;console.log('  ✓ '+l)}else{failed++;console.log('  ✗ '+l+(e!==undefined?' -> '+JSON.stringify(e):''))}}

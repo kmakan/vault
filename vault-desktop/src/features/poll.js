@@ -5,6 +5,32 @@
 
 import api from '../api.js';
 import crypto from '../crypto.js';
+import { sessionStore, chatStore, uiStore } from './session-store.js';
+import { groupsStore } from '../groups-runtime.js';
+import { identityStore } from './identity-store.js';
+import { profilesState } from '../profiles-runtime.js';
+import { chatComposer } from '../chat-runtime.js';
+import * as MsgFormat from '../message-format.js';
+
+export function defaultPollDeps() {
+  return {
+    email: sessionStore.getCurrentEmail(),
+    activeChat: chatStore.state.activeChat,
+    activeChatType: chatStore.state.activeChatType,
+    currentGroup: chatStore.state.currentGroup,
+    groupKeys: groupsStore.state.groupKeys,
+    peerKeys: identityStore.state.peerKeys,
+    peerPqKeys: identityStore.state.peerPqKeys,
+    cryptoReady: identityStore.state.cryptoReady,
+    displayName: profilesState.displayName,
+    newMessageId: () => MsgFormat.newMessageId(),
+    setSending: () => {},
+    chat: chatComposer,
+    scrollToBottom: uiStore.scrollToBottom,
+    saveCurrentHistory: () => {},
+    t: uiStore.tr,
+  };
+}
 
 // Состояние фичи — в ./poll/state.js (чистый модуль без импортов: его
 // поднимает check-template.cjs для резолва спреда `...pollState()`).
@@ -59,7 +85,9 @@ export function pollLeadLabel(poll) {
 
 // Cast a vote: optimistic (myVote + счётчик сразу), signal email, rollback on failure.
 // ADR-001: зависимости в сигнатуре — email/релей/api/crypto/saveCurrentHistory явно.
-export function castPollVote({ email, activeChat, activeChatType, currentGroup, groupKeys, peerKeys, peerPqKeys, saveCurrentHistory }, msg, option) {
+export function castPollVote(deps, msg, option) {
+  deps = Object.assign(defaultPollDeps(), deps || {});
+  const { email, activeChat, activeChatType, currentGroup, groupKeys, peerKeys, peerPqKeys, saveCurrentHistory } = deps;
   const poll = msg.poll;
   if (!poll || poll.myVote !== null) return;
   const prev = poll.myVote;
@@ -97,11 +125,13 @@ export function castPollVote({ email, activeChat, activeChatType, currentGroup, 
 // Send a poll envelope (type:'poll' card for receivers).
 // ADR-001: зависимости в сигнатуре вместо ctx (newMessageId/displayName/cryptoReady/
 // groupKeys/peerKeys/{set,peerKeys}/chat.scrollToBottom/saveCurrentHistory/t).
-export async function sendPoll({
-  newMessageId, displayName, cryptoReady, peerKeys, peerPqKeys,
-  groupKeys, activeChat, activeChatType, currentGroup,
-  setSending, chat, scrollToBottom, saveCurrentHistory, t,
-}, question, options) {
+export async function sendPoll(deps, question, options) {
+  deps = Object.assign(defaultPollDeps(), deps || {});
+  const {
+    newMessageId, displayName, cryptoReady, peerKeys, peerPqKeys,
+    groupKeys, activeChat, activeChatType, currentGroup,
+    setSending, chat, scrollToBottom, saveCurrentHistory, t,
+  } = deps;
   const opts = (options || []).map(o => String(o).trim()).filter(Boolean).slice(0, 10);
   question = String(question || '').trim();
   if (!question || opts.length < 2) return;

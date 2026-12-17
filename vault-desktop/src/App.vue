@@ -2066,17 +2066,6 @@ export default {
     },
     // Контракты фич голосований и пересылки (ADR-005 W3, партия 7): перенесены
     // из methods в computed — как ВСЕ остальные контракты (один стиль).
-    pollDeps() {
-      return {
-        email: this.email, activeChat: this.activeChat,
-        activeChatType: this.activeChatType, currentGroup: this.currentGroup,
-        groupKeys: this.groupKeys, peerKeys: this.peerKeys, peerPqKeys: this.peerPqKeys,
-        cryptoReady: this.cryptoReady, displayName: this.displayName,
-        newMessageId: this.newMessageId, setSending: v => this.setSending(v),
-        chat: this.chat, scrollToBottom: uiStore.scrollToBottom,
-        saveCurrentHistory: k => this.saveCurrentHistory(k), t: uiStore.tr,
-      };
-    },
     forwardDeps() {
       return {
         forwardTo: this.forwardTo, displayName: this.displayName, email: this.email,
@@ -2886,8 +2875,8 @@ export default {
     pollOptionCount(poll, i) { return PollFeature.pollOptionCount(poll, i); },
     pollLead(poll) { return PollFeature.pollLead(poll); },
     pollLeadLabel(poll) { return PollFeature.pollLeadLabel(poll); },
-    castPollVote(msg, option) { return PollFeature.castPollVote(this.pollDeps(), msg, option); },
-    async sendPoll(question, options) { return PollFeature.sendPoll(this.pollDeps(), question, options); },
+    castPollVote(msg, option) { return PollFeature.castPollVote({ saveCurrentHistory: (k) => this.saveCurrentHistory(k) }, msg, option); },
+    async sendPoll(question, options) { return PollFeature.sendPoll({ setSending: (v) => this.setSending(v), saveCurrentHistory: (k) => this.saveCurrentHistory(k) }, question, options); },
     applyPollVotes(list, wirePollVotes) { return PollFeature.applyPollVotes(list, wirePollVotes, this.email); },
     // ADR-001: явные deps для оркестраторов poll (без this целиком).
 
