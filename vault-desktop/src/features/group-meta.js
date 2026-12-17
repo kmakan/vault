@@ -14,11 +14,15 @@ import api, { db } from '../api.js';
 import crypto from '../crypto.js';
 import { sessionStore } from './session-store.js';
 import { mailboxState } from './mailbox-store.js';
+import { groupsStore } from '../groups-runtime.js';
+import { identityStore } from './identity-store.js';
+import { healFromMessage as healAvatar, replyHeal as replyAvatar } from '../avatar-heal.js';
 
-export async function syncGroupAvatarsFromMeta(deps) {
-      if (!sessionStore.state.isLoggedIn || !deps.groups || !deps.groups.length) return;
+export async function syncGroupAvatarsFromMeta(_deps) {
+      const groups = groupsStore.state.groups;
+      if (!sessionStore.state.isLoggedIn || !groups || !groups.length) return;
       const emails = mailboxState.state.emails || [];
-      for (const g of deps.groups) {
+      for (const g of groups) {
         if (!g || !g.id) continue;
         // STEALTH: тема пустая, поэтому meta-письмо ищем по
         // отправителю — участнику группы (как getGroupMessages).
@@ -44,12 +48,12 @@ export async function syncGroupAvatarsFromMeta(deps) {
         for (const latest of memberMails) {
           const appliedSig = String(latest.uid) + '@' + (latest.folder || 'INBOX');
           if (alreadyApplied.has(appliedSig)) continue;
-          let groupKey = deps.groupStore.state.groupKeys[g.id];
-          if (!groupKey && deps.cryptoReady()) {
+          let groupKey = groupsStore.state.groupKeys[g.id];
+          if (!groupKey && identityStore.state.cryptoReady) {
             try {
               const kd = await api.getMyGroupKey(g.id);
               if (kd && kd.group_key) {
-                deps.groupStore.setGroupKey(g.id, kd.group_key);
+                groupsStore.setGroupKey(g.id, kd.group_key);
                 groupKey = kd.group_key;
               }
             } catch (e) { /* ключ не загрузился — группу пропускаем */ }
@@ -81,7 +85,7 @@ export async function syncGroupAvatarsFromMeta(deps) {
               // Ответ ТОЛЬКО если ещё не отвечали на это письмо; помечаем
               // applied-sig УСПЕШНОЙ ответ (replyHeal → true) — при ошибке
               // uid остаётся в обходе и поллинг повторит.
-              const answered = await deps.replyGroupAvatarHeal(g.id);
+              const answered = await replyAvatar(g.id);
               if (answered && !alreadyApplied.has(appliedSig)) {
                 alreadyApplied.add(appliedSig);
                 await db.kvSet('anon', appliedKey, [...alreadyApplied].join(','));
@@ -92,12 +96,12 @@ export async function syncGroupAvatarsFromMeta(deps) {
             // на непустое/изменение внутри healGroupAvatarFromMessage).
             // Сырой объект письма разбирает Rust (ADR-005 W4).
             const obj = await WireSignalRule.envelopeObject(plaintext);
-            if (obj && obj.gavatar) await deps.healGroupAvatarFromMessage(g.id, obj.gavatar);
+            if (obj && obj.gavatar) await healAvatar(g.id, obj.gavatar);
             if (sig && sig.kind === 'group_meta' && (sig.avatar || sig.name)) {
               // Аватар группы — отдельный kv.
               if (sig.avatar && (await db.kvGet('anon', 'group-avatar:' + g.id)) !== sig.avatar) {
                 await db.kvSet('anon', 'group-avatar:' + g.id, sig.avatar);
-                deps.groupStore.setGroupAvatar(g.id, sig.avatar);
+                groupsStore.setGroupAvatar(g.id, sig.avatar);
               }
               // Имя группы: применяем если пришло.
               if (sig.name && g.name !== sig.name) {

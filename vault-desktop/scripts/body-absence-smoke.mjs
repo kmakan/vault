@@ -216,6 +216,13 @@ writeFileSync(MOCKS + '/gm-wire.js', `
 export const parseSignal = async () => ({ kind: 'other' });
 export const envelopeObject = async () => ({});
 `);
+writeFileSync(MOCKS + '/gm-groups-runtime.js', 'export const groupsStore = globalThis.__GM.groupsStore;\n');
+writeFileSync(MOCKS + '/gm-identity-store.js', 'export const identityStore = { state: { cryptoReady: true } };\n');
+writeFileSync(MOCKS + '/gm-avatar-heal.js', 'export const replyHeal = async () => true;\nexport const healFromMessage = async () => {};\n');
+gmWorld.groupsStore = {
+  state: { groups: [{ id: 'grp1', name: 'G', members: [{ email: 'peer@example.invalid' }] }], groupKeys: { grp1: 'gk1' } },
+  setGroupKey() {}, setGroupAvatar() {},
+};
 globalThis.__GM = gmWorld;
 const GM_FILE = MOCKS + '/group-meta-live.mjs';
 prepareModuleCopy(
@@ -226,6 +233,9 @@ prepareModuleCopy(
     '../crypto.js': 'gm-crypto.js',
     '../wire-signal-rule.js': 'gm-wire.js',
     '@tauri-apps/api/core': 'core-none.mjs',
+    '../groups-runtime.js': 'gm-groups-runtime.js',
+    './identity-store.js': 'gm-identity-store.js',
+    '../avatar-heal.js': 'gm-avatar-heal.js',
   },
   MOCKS,
 );

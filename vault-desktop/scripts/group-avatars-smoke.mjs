@@ -35,10 +35,21 @@ writeFileSync(MOCKS + '/api-mock.mjs',
   'const api = globalThis.__apiMock; export const db = globalThis.__dbMock; export default api;\n');
 writeFileSync(MOCKS + '/crypto-mock.mjs', 'export default globalThis.__cryptoMock;\n');
 
+writeFileSync(MOCKS + '/avatar-heal.mjs', prepareModuleCopy(
+  ROOT + '/src/avatar-heal.js',
+  MOCKS + '/avatar-heal.mjs',
+  {
+    './api.js': 'api-mock.mjs',
+    './crypto.js': 'crypto-mock.mjs',
+    './groups-runtime.js': path.join(ROOT, 'src/groups-runtime.js'),
+    './features/identity-store.js': path.join(ROOT, 'src/features/identity-store.js'),
+  },
+  MOCKS,
+));
 prepareModuleCopy(
   ROOT + '/src/features/group-avatars.js',
   MOCKS + '/group-avatars.mjs',
-  { '../api.js': 'api-mock.mjs', '../crypto.js': 'crypto-mock.mjs' },
+  { '../api.js': 'api-mock.mjs', '../crypto.js': 'crypto-mock.mjs', '../avatar-heal.js': 'avatar-heal.mjs' },
   MOCKS,
 );
 const G = await import(MOCKS + '/group-avatars.mjs');

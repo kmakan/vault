@@ -2160,15 +2160,6 @@ export default {
     // остаётся у компонента (это его состояние на время сессии).
     // Контракт фичи meta-писем групп (ADR-005 W2, партия 14): список групп и
     // два эффекта (heal/reply) — deps; ключи и аватары — владелец groups-store.
-    groupMetaDeps() {
-      return {
-        groups: this.groups,
-        groupStore: this.groupsStore,
-        cryptoReady: () => this.cryptoReady,
-        healGroupAvatarFromMessage: (id, av) => this.healGroupAvatarFromMessage(id, av),
-        replyGroupAvatarHeal: (id) => this.replyGroupAvatarHeal(id),
-      };
-    },
     // ADR-005 W3 (партия 4): правка сообщения — у владельца форм.
     editingMessage: {
       get() { return uiStore.getFormField('editingMessage'); },
@@ -3696,7 +3687,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // подтягиваются по одному. Применённый uid кэшируем в localStorage,
     // чтобы не перечитывать одно и то же письмо на каждом поллинге.
     // ── Meta-сканирование групп (логика в features/group-meta.js) ──
-    async syncGroupAvatarsFromMeta() { return GroupMetaFeature.syncGroupAvatarsFromMeta(this.groupMetaDeps); },
+    async syncGroupAvatarsFromMeta() { return GroupMetaFeature.syncGroupAvatarsFromMeta(); },
     // Тонкие прокси во владельца группового состояния (ADR-004 Этап A9).
     // features/* вызывают ctx.setGroupKey — адресуем во владельца.
     setGroupKey(id, key) { return this.groupsStore.setGroupKey(id, key); },

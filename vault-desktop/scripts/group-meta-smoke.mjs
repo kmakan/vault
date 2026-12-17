@@ -33,6 +33,7 @@ const invokeMock = { calls: [], rename: async (...a) => { invokeMock.calls.push(
 writeFileSync(MOCKS + '/api.js', 'const api = globalThis.__apiMock; export default api; export const db = globalThis.__dbMock;');
 writeFileSync(MOCKS + '/crypto.js', 'const crypto = globalThis.__cryptoMock; export default crypto;');
 writeFileSync(MOCKS + '/core.js', 'export const invoke = (...a) => globalThis.__invokeMock.rename(...a);');
+writeFileSync(MOCKS + '/avatar-heal.js', 'export const replyHeal = (id) => globalThis.__replyGroupAvatarHeal(id);\nexport const healFromMessage = (id, av) => globalThis.__healGroupAvatarFromMessage(id, av);\n');
 globalThis.__apiMock = apiMock; globalThis.__cryptoMock = cryptoMock;
 globalThis.__dbMock = dbMock; globalThis.__invokeMock = invokeMock;
 
@@ -44,6 +45,7 @@ prepareModuleCopy(
     '../wire-signal-rule.js': 'wire-signal-rule.js',
     '../api.js': 'api.js',
     '../crypto.js': 'crypto.js',
+    '../avatar-heal.js': 'avatar-heal.js',
   },
   MOCKS,
 );
@@ -58,6 +60,8 @@ function check(name, cond, extra) {
 // синглтоны, что импортирует копия модуля: «залогинен» — session-store,
 // письма — mailbox-store, ключи/аватары групп — владелец groups-store.
 const { sessionStore } = await import(ROOT + '/src/features/session-store.js');
+const { groupsStore } = await import(ROOT + '/src/groups-runtime.js');
+const { identityStore } = await import(ROOT + '/src/features/identity-store.js');
 const { mailboxState } = await import(ROOT + '/src/features/mailbox-store.js');
 
 function makeDeps(over = {}) {
@@ -73,19 +77,13 @@ function makeDeps(over = {}) {
   }, over);
   sessionStore.state.isLoggedIn = w.isLoggedIn;
   mailboxState.state.emails = w.emails;
-  // Владелец групп: state + методы (ADR-004 Этап A9).
-  const groupStore = {
-    state: { groupKeys: w.groupKeys, groupAvatars: w.groupAvatars },
-    setGroupKey(id, key) { this.state.groupKeys[id] = key; return key; },
-    setGroupAvatar(id, avatar) { this.state.groupAvatars[id] = avatar; return avatar; },
-  };
-  const deps = {
-    groups: w.groups,
-    groupStore,
-    cryptoReady: () => w.cryptoReady,
-    replyGroupAvatarHeal: (id) => w.replyGroupAvatarHeal(id),
-    healGroupAvatarFromMessage: (id, av) => w.healGroupAvatarFromMessage(id, av),
-  };
+  identityStore.state.cryptoReady = w.cryptoReady;
+  groupsStore.state.groups = w.groups;
+  groupsStore.state.groupKeys = w.groupKeys;
+  groupsStore.state.groupAvatars = w.groupAvatars;
+  globalThis.__replyGroupAvatarHeal = (id) => w.replyGroupAvatarHeal(id);
+  globalThis.__healGroupAvatarFromMessage = (id, av) => w.healGroupAvatarFromMessage(id, av);
+  const deps = { groups: w.groups, groupStore: groupsStore };
   return { w, deps };
 }
 

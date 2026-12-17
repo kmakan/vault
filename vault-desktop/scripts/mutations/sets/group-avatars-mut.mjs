@@ -13,7 +13,7 @@
 
 export default {
   id: 'group-avatars-mut',
-  file: 'src/features/group-avatars.js',
+  file: 'src/avatar-heal.js',
   smoke: 'group-avatars-smoke.mjs',
   mutations: [
     { name: "ответ: внутренний вызов остался на ctx (баг 20.10)",
