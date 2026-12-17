@@ -29,6 +29,7 @@
 // Инвариант: ошибки канала НЕ роняют state machine — релей-копия уходит
 // первой (~1с), SMTP-письмо — фоновый дублирующий канал с ретраями.
 
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 import api, { db } from '../api.js';
 import { accountNamespace } from '../identity.js';
 import * as relay from '../relay-client.js';
@@ -990,12 +991,12 @@ export async function recordCallEvent(deps, peer, kind, ts, durationSec, callId)
     callEvent: { kind, duration: Number(durationSec) || 0, call_id: callId },
   };
   // Дедуп: один call_id — одна пилюля (повторный фетч/ретрансляция).
-  const exists = deps.chat.state.messages.some(m => m && m.id === msg.id);
+  const exists = chatOwner.state.messages.some(m => m && m.id === msg.id);
   if (!exists && chatStore.state.activeChat === chatKey && chatStore.state.activeChatType === 'chat') {
-    deps.chat.append(msg);
-    deps.chat.sortBy((a, b) => deps.msgTs(a) - deps.msgTs(b));
+    chatOwner.append(msg);
+    chatOwner.sortBy((a, b) => deps.msgTs(a) - deps.msgTs(b));
     deps.saveCurrentHistory(chatKey);
-    deps.saveChatCache(chatKey, deps.chat.state.messages);
+    deps.saveChatCache(chatKey, chatOwner.state.messages);
     uiStore.scrollToBottom(true);
   } else if (!exists) {
     // Чат не открыт — дописываем пилюлю в сохранённую историю напрямую,

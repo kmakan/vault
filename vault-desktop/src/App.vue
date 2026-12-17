@@ -2647,7 +2647,6 @@ export default {
     // в App.vue считает ратчет.
     callsDeps() {
       return {
-        chat: this.chat,
         // Переключатели звонка (W3 п.1): состояние — у владельца
         // call-session, а «переключатель» сам пишет в него.
         callMuted: () => this.callMuted,

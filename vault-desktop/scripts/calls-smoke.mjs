@@ -5,7 +5,7 @@ import { prepareModuleCopy } from './smoke-imports.mjs';
 import { installEnvelopeMock } from './lib/wire-envelope-mock.mjs';
 import { transportPlanHandler } from './lib/transport-plan-mock.mjs';
 import { relayState } from '../src/features/relay-idle.js';
-import { createChatStore } from '../src/chat-store.js';
+import { chatComposer } from '../src/chat-runtime.js';
 import { createCallSession, callSession } from '../src/features/call-session.js';
 import { createCallResender, callResender, callRequestResender } from '../src/features/call-resend.js';
 import { createUiStore, uiStore, chatStore } from '../src/features/session-store.js';
@@ -217,6 +217,7 @@ function makeCtx(over = {}) {
   uiStore.setT((k) => 'T:' + k);
   uiStore.setShowToast((m, ms) => toasts.push(m));
   uiStore.setScrollToBottom(() => {});
+  chatComposer.clear();
   const ctx = Object.assign({
     email: 'me@x.ru',
     isAndroid: false,
@@ -235,7 +236,7 @@ function makeCtx(over = {}) {
     peerPqKeys: {},
     // Модуль-владелец переписки (ADR-004, Этап A1). calls.js пишет через
     // ctx.chat.set/append/sortBy/clear, а читает через ctx.chat.state.messages.
-    chat: createChatStore(),
+    chat: chatComposer,
     unreadCounts: {},
     savedHistory: [],
     expCalls: true,
