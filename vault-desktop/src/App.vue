@@ -1833,20 +1833,6 @@ export default {
     // uiStore, закрытие меню — эффект.
     // Контракт ignore-листа (ADR-005 W3): хранение и правило — в фиче
     // features/ignored-users.js; компонент отдаёт владельцев и ключи.
-    ignoredUsersDeps() {
-      return {
-        email: this.email,
-        peerKeys: this.peerKeys,
-        contactsStore,
-        db,
-        accountNamespace,
-        // Чистые правила карты — из features/contacts.js: фича не знает про
-        // фичу (ADR-004), поэтому зависимость идёт через контракт.
-        isIgnored: ContactsFeature.isIgnored,
-        addIgnored: ContactsFeature.addIgnored,
-        removeIgnored: ContactsFeature.removeIgnored,
-      };
-    },
     // Контракт мелких правил чата (ADR-005 W3): множественное число и эмодзи.
     // Контракт жалобы на контент (ADR-005 W3): тип, сборка письма, отправка.
     reportContentDeps() {
@@ -3325,8 +3311,8 @@ export default {
     // email→ts) связан с тремя путями доставки (почта/релей/история).
     // Загрузка из sqlite kv 'ignored-users' (вызывается при входе рядом с
     // loadChatFlags). Повреждённый блоб — тихо пустой список.
-    async loadIgnoredUsers() { return IgnoredUsersFeature.loadIgnoredUsers(this.ignoredUsersDeps); },
-    async saveIgnoredUsers() { return IgnoredUsersFeature.saveIgnoredUsers(this.ignoredUsersDeps); },
+    async loadIgnoredUsers() { return IgnoredUsersFeature.loadIgnoredUsers(); },
+    async saveIgnoredUsers() { return IgnoredUsersFeature.saveIgnoredUsers(); },
     // Заблокирован ли отправитель для НАС (смена почты не помогает:
     // проверяем и сам email, и все алиасы того же peer-ключа).
     // ADR-001: контактовые утилиты вынесены в features/contacts.js (чистые fn).
@@ -3336,11 +3322,11 @@ export default {
     // Заблокировать отправителя: с этого момента его новые сообщения,
     // звонки и уведомления скрыты у получателя. Возвращает false, если
     // email пустой или это наш собственный адрес.
-    async ignoreUser(email) { return IgnoredUsersFeature.ignoreUser(this.ignoredUsersDeps, email); },
+    async ignoreUser(email) { return IgnoredUsersFeature.ignoreUser(email); },
     // Снять блокировку: новые сообщения снова показываются. Прошлое (то,
     // что скрылось, пока блок был активен) не возвращается — его не было
     // в истории. Снимаем и сам адрес, и алиасы того же ключа.
-    async unignoreUser(email) { return IgnoredUsersFeature.unignoreUser(this.ignoredUsersDeps, email); },
+    async unignoreUser(email) { return IgnoredUsersFeature.unignoreUser(email); },
     // ── Черновики (drafts) — логика в features/drafts.js; очередь сериализации
     // kv-блоба (гонка save/restore) — на статике модуля, не компонента.
     draftRun(fn) { return DraftsFeature.draftRun(fn); },

@@ -6,49 +6,8 @@
 // state contactsStore.state.ignored / .ignoredUsers — владелец (ContactsFeature
 // только вычисляет, не мутирует). persist ignoredUsers — owner (App.vue data).
 
-// Заблокирован ли отправитель для НАС (смена почты не помогает: проверяем
-// и сам email, и все алиасы того же peer-ключа).
-export function isIgnored(ignoredUsers, peerKeys, email) {
-  const key = String(email || '').toLowerCase();
-  if (!key || !ignoredUsers) return false;
-  if (ignoredUsers[key]) return true;
-  const pk = peerKeys && (peerKeys[key] || peerKeys[email]);
-  if (!pk) return false;
-  for (const k of Object.keys(ignoredUsers)) {
-    if (peerKeys[k] === pk) return true;
-  }
-  return false;
-}
-
-// Добавить блокировку отправителя: НОВАЯ карта (вход не мутируется).
-//
-// Чистая функция, а не две строки в App.vue, по двум причинам. Первая: в
-// App.vue эти строки уже были написаны с ошибкой — `map[key]` в ignoreUser
-// ссылался на переменную из СОСЕДНЕГО метода (unignoreUser), то есть блокировка
-// падала с ReferenceError и не работала вовсе, а сборка этого не видела. Вторая:
-// без смоука такое не ловится — а компонент смоуком не покрыть.
-export function addIgnored(ignoredUsers, key, ts) {
-  const k = String(key || '').toLowerCase().trim();
-  const out = { ...(ignoredUsers || {}) };
-  if (!k) return out;
-  out[k] = ts;
-  return out;
-}
-
-// Снять блокировку: сам адрес + все алиасы того же peer-ключа (смена почты
-// не должна оставлять блок на старом адресе). Возвращает новую карту.
-export function removeIgnored(ignoredUsers, email, peerKeys) {
-  const key = String(email || '').toLowerCase().trim();
-  const src = ignoredUsers || {};
-  if (!key) return { ...src };
-  const pk = peerKeys && (peerKeys[key] || peerKeys[email]);
-  const out = {};
-  for (const k of Object.keys(src)) {
-    if (k === key || (pk && peerKeys[k] === pk)) continue;
-    out[k] = src[k];
-  }
-  return out;
-}
+// Правила ignore-листа — в root-примитиве ../ignore-rules.js (feature-import-gate).
+export { isIgnored, addIgnored, removeIgnored } from '../ignore-rules.js';
 
 // Отправитель письма — мы сами: sender_id = сырой заголовок From, userId null.
 // Свои письма могли придти со СТАРОГО адреса (смена почты) — проверяем все

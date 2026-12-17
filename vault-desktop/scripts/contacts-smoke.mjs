@@ -1,8 +1,9 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
 import { prepareModuleCopy } from './smoke-imports.mjs';
 const SRC='/home/maksim/whisper/vault-desktop/src/features/contacts.js';
 const MOCKS='/tmp/contacts-smoke-mocks'; mkdirSync(`${MOCKS}/features`,{recursive:true});
-writeFileSync(`${MOCKS}/features/contacts.js`, prepareModuleCopy(SRC,`${MOCKS}/features/contacts.js`,{},MOCKS));
+writeFileSync(`${MOCKS}/features/contacts.js`, prepareModuleCopy(SRC,`${MOCKS}/features/contacts.js`,{'../ignore-rules.js': path.join(path.resolve(import.meta.dirname,'..'),'src/ignore-rules.js')},MOCKS));
 const C = await import(`${MOCKS}/features/contacts.js`).then(m=>m.default||m);
 let p=0,f=0; function check(l,c){if(c){p++;console.log('  ✓ '+l)}else{f++;console.log('  ✗ '+l)}}
 

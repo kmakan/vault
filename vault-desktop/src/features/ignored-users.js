@@ -22,21 +22,31 @@
 //   isIgnored / addIgnored / removeIgnored — чистые правила карты
 //     (features/contacts.js, приходят через deps)
 
-export async function loadIgnoredUsers(deps) {
+import { db } from '../api.js';
+import { accountNamespace } from '../identity.js';
+import { contactsStore } from './contacts-store.js';
+import { sessionStore } from './session-store.js';
+import { identityStore } from './identity-store.js';
+import { isIgnored, addIgnored, removeIgnored } from '../ignore-rules.js';
+
+const email = () => sessionStore.getCurrentEmail();
+const peerKeys = () => identityStore.state.peerKeys;
+
+export async function loadIgnoredUsers() {
   try {
-    const raw = await deps.db.kvGet(await deps.accountNamespace(deps.email), 'ignored-users');
-    deps.contactsStore.setIgnored(raw ? (JSON.parse(raw) || {}) : {});
+    const raw = await db.kvGet(await accountNamespace(email()), 'ignored-users');
+    contactsStore.setIgnored(raw ? (JSON.parse(raw) || {}) : {});
   } catch (e) {
-    deps.contactsStore.clearIgnored();
+    contactsStore.clearIgnored();
   }
 }
 
-export async function saveIgnoredUsers(deps) {
+export async function saveIgnoredUsers() {
   try {
-    await deps.db.kvSet(
-      await deps.accountNamespace(deps.email),
+    await db.kvSet(
+      await accountNamespace(email()),
       'ignored-users',
-      JSON.stringify(deps.contactsStore.state.ignoredUsers),
+      JSON.stringify(contactsStore.state.ignoredUsers),
     );
   } catch (e) { /* kv недоступен — список живёт в памяти до перезапуска */ }
 }
@@ -44,14 +54,14 @@ export async function saveIgnoredUsers(deps) {
 // Заблокировать отправителя: с этого момента его новые сообщения, звонки и
 // уведомления скрыты у получателя. Возвращает false, если email пустой или
 // это наш собственный адрес.
-export async function ignoreUser(deps, email) {
-  const key = String(email || '').toLowerCase().trim();
-  if (!key || key === (deps.email || '').toLowerCase()) return false;
-  if (!deps.isIgnored(deps.contactsStore.state.ignoredUsers, deps.peerKeys, key)) {
-    deps.contactsStore.setIgnored(
-      deps.addIgnored(deps.contactsStore.state.ignoredUsers, key, Date.now()),
+export async function ignoreUser(address) {
+  const key = String(address || '').toLowerCase().trim();
+  if (!key || key === (email() || '').toLowerCase()) return false;
+  if (!isIgnored(contactsStore.state.ignoredUsers, peerKeys(), key)) {
+    contactsStore.setIgnored(
+      addIgnored(contactsStore.state.ignoredUsers, key, Date.now()),
     );
-    await saveIgnoredUsers(deps);
+    await saveIgnoredUsers();
   }
   return true;
 }
@@ -59,10 +69,10 @@ export async function ignoreUser(deps, email) {
 // Снять блокировку: новые сообщения снова показываются. Прошлое (то, что
 // скрылось, пока блок был активен) не возвращается — его не было в истории.
 // Снимаем и сам адрес, и алиасы того же ключа.
-export async function unignoreUser(deps, email) {
-  if (!String(email || '').trim()) return;
-  deps.contactsStore.setIgnored(
-    deps.removeIgnored(deps.contactsStore.state.ignoredUsers, email, deps.peerKeys),
+export async function unignoreUser(address) {
+  if (!String(address || '').trim()) return;
+  contactsStore.setIgnored(
+    removeIgnored(contactsStore.state.ignoredUsers, address, peerKeys()),
   );
-  await saveIgnoredUsers(deps);
+  await saveIgnoredUsers();
 }
