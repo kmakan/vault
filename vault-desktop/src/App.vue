@@ -2063,23 +2063,6 @@ export default {
     // Контракт управления участниками группы (ADR-005 W3): правила состава и
     // ролей — в фиче features/group-members.js; компонент отдаёт что открыто,
     // поля формы (uiStore) и эффекты (алерт, тост, перечитывание состава).
-    groupMembersDeps() {
-      return {
-        group: () => this.currentGroup,
-        isGroupAdmin: () => this.isGroupAdmin,
-        api,
-        refreshGroupMembers: () => this.refreshGroupMembers(),
-        refreshGroupAccess: () => this.refreshGroupAccess(),
-        getFormField: (name) => uiStore.getFormField(name),
-        setFormField: (name, v) => uiStore.setFormField(name, v),
-        setModal: (name, v) => uiStore.setModal(name, v),
-        openAddMemberPopup: () => this.openAddMemberPopup(),
-        alert: (msg) => window.alert(msg),
-        toast: (msg) => uiStore.toast(msg),
-        tr: (key) => uiStore.tr(key),
-        createGroup: () => this.createGroup(),
-      };
-    },
     // Контракт копирования и экспорта (ADR-005 W3): операции над данными — в
     // фиче features/clipboard-export.js; компонент отдаёт буфер обмена,
     // переводы, сборку выгрузки и сохранение файла.
@@ -4240,7 +4223,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         name: this.newGroupName, avatar: this.newGroupAvatar,
       });
     },
-    createGroupAndClose() { return GroupMembersFeature.createGroupAndClose(this.groupMembersDeps); },
+    createGroupAndClose() { return GroupMembersFeature.createGroupAndClose({ createGroup: () => this.createGroup() }); },
     // клон группы — новый чат с тем же
     // составом участников, но пустой историей (например, «Работа» →
     // «Работа — проект X»). Инвайты уходят автоматически: ключ новой
@@ -4254,12 +4237,12 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async cloneGroup() {
       return GroupsClone.cloneGroupFlow(this.groupDeps, { src: this.currentGroup });
     },
-    async removeMember(email) { return GroupMembersFeature.removeMember(this.groupMembersDeps, email); },
-    async changeMemberRole(email, role) { return GroupMembersFeature.changeMemberRole(this.groupMembersDeps, email, role); },
-    async addMember(email) { return GroupMembersFeature.addMember(this.groupMembersDeps, email); },
-    openAddMemberPopup() { return GroupMembersFeature.openAddMemberPopup(this.groupMembersDeps); },
-    toggleAddMember(email) { return GroupMembersFeature.toggleAddMember(this.groupMembersDeps, email); },
-    addManualEmail() { return GroupMembersFeature.addManualEmail(this.groupMembersDeps); },
+    async removeMember(email) { return GroupMembersFeature.removeMember({ refreshGroupMembers: () => this.refreshGroupMembers() }, email); },
+    async changeMemberRole(email, role) { return GroupMembersFeature.changeMemberRole({ refreshGroupAccess: () => this.refreshGroupAccess() }, email, role); },
+    async addMember(email) { return GroupMembersFeature.addMember(null, email); },
+    openAddMemberPopup() { return GroupMembersFeature.openAddMemberPopup(null); },
+    toggleAddMember(email) { return GroupMembersFeature.toggleAddMember(null, email); },
+    addManualEmail() { return GroupMembersFeature.addManualEmail(null); },
     // Один fingerprint у двух адресов? (смена почты: старый/новый в peer_keys
     // ссылаются на один публичный ключ — см. aliasesOf)
     emailSharesFingerprint(emailA, emailB) { return GroupManagementFeature.emailSharesFingerprint(this.groupManagementDeps, emailA, emailB); },

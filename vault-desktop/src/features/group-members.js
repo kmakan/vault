@@ -25,63 +25,77 @@
 //   alert(msg) / toast(msg) / tr(key) — обратная связь;
 //   createGroup() / closeCreateGroup() — создание группы (для «создать и закрыть»).
 
+import api from '../api.js';
+import { uiStore } from './session-store.js';
+import { isGroupAdmin, currentGroup } from '../group-admin.js';
+
+const getForm = (deps, k) => (deps && typeof deps.getFormField === 'function' ? deps.getFormField(k) : uiStore.getFormField(k));
+const setForm = (deps, k, v) => (deps && typeof deps.setFormField === 'function' ? deps.setFormField(k, v) : uiStore.setFormField(k, v));
+const setModal = (deps, k, v) => (deps && typeof deps.setModal === 'function' ? deps.setModal(k, v) : uiStore.setModal(k, v));
+const alertFn = (deps, msg) => (deps && typeof deps.alert === 'function' ? deps.alert(msg) : (typeof alert === 'function' ? alert(msg) : void 0));
+const trFn = (deps, k) => (deps && typeof deps.tr === 'function' ? deps.tr(k) : uiStore.tr(k));
+const groupOf = (deps) => (deps && typeof deps.group === 'function' ? deps.group() : currentGroup());
+const adminOf = (deps) => (deps && typeof deps.isGroupAdmin === 'function' ? deps.isGroupAdmin() : isGroupAdmin());
+const apiOf = (deps) => (deps && deps.api ? deps.api : api);
+
 // Открыть попап выбора участников.
 export function openAddMemberPopup(deps) {
-  deps.setFormField('addMemberQuery', '');
-  deps.setFormField('addMemberSelected', []);
-  deps.setModal('showAddMemberPopup', true);
+  setForm(deps, 'addMemberQuery', '');
+  setForm(deps, 'addMemberSelected', []);
+  setModal(deps, 'showAddMemberPopup', true);
 }
 
 // Отметить/снять отметку участника в выбранных.
 export function toggleAddMember(deps, email) {
-  const selected = deps.getFormField('addMemberSelected') || [];
+  const selected = getForm(deps, 'addMemberSelected') || [];
   const next = selected.slice();
   const i = next.indexOf(email);
   if (i >= 0) next.splice(i, 1);
   else next.push(email);
-  deps.setFormField('addMemberSelected', next);
+  setForm(deps, 'addMemberSelected', next);
 }
 
 // Ввести email вручную: добавляем в выборку, отправка — кнопкой «Пригласить».
 export async function addManualEmail(deps) {
-  const email = (deps.getFormField('addMemberQuery') || '').trim();
+  const email = (getForm(deps, 'addMemberQuery') || '').trim();
   if (!email || !email.includes('@')) return false;
-  const group = deps.group();
+  const group = groupOf(deps);
   // «Уже в группе» — вопрос формы адреса, и решает его мост: сравнение в JS
   // не срезает обрамление и не складывает регистр кириллицы, поэтому
   // «Боб@X» и «боб@x» проходили как два разных человека.
-  if (group && await deps.api.groupHasMember(group.id, email)) {
-    deps.alert(deps.tr('already_in_group'));
+  if (group && await apiOf(deps).groupHasMember(group.id, email)) {
+    alertFn(deps, trFn(deps, 'already_in_group'));
     return false;
   }
-  const selected = deps.getFormField('addMemberSelected') || [];
-  if (!selected.includes(email)) deps.setFormField('addMemberSelected', selected.concat([email]));
-  deps.setFormField('addMemberQuery', '');
+  const selected = getForm(deps, 'addMemberSelected') || [];
+  if (!selected.includes(email)) setForm(deps, 'addMemberSelected', selected.concat([email]));
+  setForm(deps, 'addMemberQuery', '');
   return true;
 }
 
 // Основной UX добавления участника — попап выбора контактов.
 export function addMember(deps, email) {
-  deps.openAddMemberPopup();
+  if (deps && typeof deps.openAddMemberPopup === 'function') deps.openAddMemberPopup();
+  else openAddMemberPopup(deps);
 }
 
 // Удалить участника. Только админ, и не создателя.
 export async function removeMember(deps, email) {
-  const group = deps.group();
+  const group = groupOf(deps);
   if (!group) return false;
-  if (!deps.isGroupAdmin()) return false;
+  if (!adminOf(deps)) return false;
   try {
-    await deps.api.removeGroupMember(group.id, email);
+    await apiOf(deps).removeGroupMember(group.id, email);
     // refreshGroupMembers перечитывает и состав, и права (ответ моста).
-    await deps.refreshGroupMembers();
+    if (deps && typeof deps.refreshGroupMembers === 'function') await deps.refreshGroupMembers();
     return true;
   } catch (e) {
     // Отказ «создателя удалить нельзя» приходит из моста: там единственный
     // носитель правила, и он сравнивает адрес по форме ядра. Здесь — перевод
     // этого отказа; остальные ошибки показываем как есть.
     const msg = String((e && e.message) || e);
-    deps.alert(msg.includes('creator')
-      ? (deps.tr('cannot_remove_creator'))
+    alertFn(deps, msg.includes('creator')
+      ? trFn(deps, 'cannot_remove_creator')
       : msg);
     return false;
   }
@@ -90,25 +104,25 @@ export async function removeMember(deps, email) {
 // Сменить роль участника. Только админ: участники пользуются чатом, но
 // ролями и составом не управляют.
 export async function changeMemberRole(deps, email, role) {
-  const group = deps.group();
+  const group = groupOf(deps);
   if (!group) return false;
-  if (!deps.isGroupAdmin()) return false;
+  if (!adminOf(deps)) return false;
   try {
-    await deps.api.setGroupMemberRole(group.id, email, role);
+    await apiOf(deps).setGroupMemberRole(group.id, email, role);
     const m = (group.members || []).find((x) => x.email === email);
     if (m) m.role = role;
     // Роль могла измениться и у МЕНЯ (понижение назначенного админа) —
     // ответ моста о правах больше не верен, перечитываем его.
-    await deps.refreshGroupAccess();
+    if (deps && typeof deps.refreshGroupAccess === 'function') await deps.refreshGroupAccess();
     return true;
   } catch (e) {
-    deps.alert('Failed to set role: ' + e.message);
+    alertFn(deps, 'Failed to set role: ' + e.message);
     return false;
   }
 }
 
 // Создать группу и закрыть окно создания.
-export function createGroupAndClose(deps) {
-  deps.createGroup();
-  deps.setModal('showCreateGroup', false);
+export function createGroupAndClose(deps = {}) {
+  if (typeof deps.createGroup === 'function') deps.createGroup();
+  setModal(deps, 'showCreateGroup', false);
 }

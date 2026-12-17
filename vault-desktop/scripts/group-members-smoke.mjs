@@ -14,10 +14,13 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const MOCKS = '/tmp/group-members-smoke-mocks';
 mkdirSync(MOCKS, { recursive: true });
 
+writeFileSync(MOCKS + '/api.js', 'export default { removeGroupMember: async () => {}, setGroupMemberRole: async () => {}, groupHasMember: async () => false };\n');
+writeFileSync(MOCKS + '/session-store.js', 'export const uiStore = { getFormField: () => undefined, setFormField: () => {}, setModal: () => {}, tr: (k) => k };\n');
+writeFileSync(MOCKS + '/group-admin.js', 'export const isGroupAdmin = () => true;\nexport const currentGroup = () => null;\n');
 prepareModuleCopy(
   ROOT + '/src/features/group-members.js',
   MOCKS + '/group-members.mjs',
-  {},
+  { '../api.js': 'api.js', './session-store.js': 'session-store.js', '../group-admin.js': 'group-admin.js' },
   MOCKS,
 );
 const G = await import(MOCKS + '/group-members.mjs');

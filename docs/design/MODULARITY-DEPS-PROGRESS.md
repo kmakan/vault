@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `groupMembersDeps` | `src/group-admin.js` (isGroupAdmin/currentGroup), `api`, `uiStore` (поля/модалки/tr); эффекты refreshGroupMembers/refreshGroupAccess/createGroup — хуками в вызовах App; legacy-формы deps сохранены для смоуков |
 | `keysDeps` | state owners (`identityStore` publicKey/cryptoReady/fingerprint/peerKeys, `chatStore` activeChat, `contactsStore` contacts, `uiStore` mobileChatOpen/showQRCode, `sessionStore` email); эффекты `openChatByKey/loadContacts` — хуками в вызовах App; legacy-совместимость deps-сеттеров сохранена для recovery-session-smoke |
 | `envelopeBuildDeps` | `sessionStore`/`chatStore`/`profilesState` (displayName переехал в `profiles-runtime`), root `image-tools.js` (shrinkAvatar/compressImage вынесены из profiles), `message-format.newMessageId`, `envelope-rule.buildEnvelope` |
 | `recoveryUiDeps` | `sessionStore` (email/loginError), `uiStore` (поля/модалка/тосты/tr), `api`; `restore-failure` и `recovery-escrow` вынесены в root-модули (`src/restore-failure.js`, `src/recovery-escrow.js`), фичи реэкспортируют |
