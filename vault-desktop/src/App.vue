@@ -1833,11 +1833,6 @@ export default {
     },
     // Контракты мелких фич (ADR-005 W2, партия 13): состояние у владельцев,
     // эффекты — явным списком. Модули больше не получают компонент.
-    migrateDeps() {
-      return {
-        migrateOwnProfile: (oldEmail, newEmail) => this.migrateOwnProfile(oldEmail, newEmail),
-      };
-    },
     // Контракт presence: heartbeat (cryptoReady) и отметка «видели»
     // (lastSeenMap у contacts-store). Раньше было ДВА ключа presenceDeps —
     // второй молча затирал первый, и heartbeat падал на deps.cryptoReady().
@@ -3439,7 +3434,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Отсутствие источника — норма (не ошибка). Каждый префикс в своём
     // try/catch: повреждённый JSON одного хранилища не блокирует остальные;
     // битый JSON источника — просто удаляем источник, цель не трогаем.
-    async migrateLocalStores(oldEmail, newEmail) { return MigrateFeature.migrateLocalStores(this.migrateDeps, oldEmail, newEmail); },
+    async migrateLocalStores(oldEmail, newEmail) { return MigrateFeature.migrateLocalStores({ migrateOwnProfile: (o, n) => this.migrateOwnProfile(o, n) }, oldEmail, newEmail); },
     // Смена СВОЕЙ почты: копируем свой профиль {name, avatar, bio, _ts,
     // local_name} в kv-профили (namespace 'anon', ключ 'profiles', ключи
     // lowercase — см. api.js saveProfile/getProfilesAll). Старый ключ НЕ
