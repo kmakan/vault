@@ -46,7 +46,7 @@ export function chatFlagOf(key) {
 // email — владелец session-store; состояние меню и диалога папок (chatMenu,
 // chatFolderNewName, folderDialogOpen) — владелец форм/модалок uiStore; закрыть
 // меню — эффект в deps.
-export async function loadChatFlags(deps) {
+export async function loadChatFlags() {
   try {
     const raw = await db.kvGet(await accountNamespace(sessionStore.getCurrentEmail()), 'chat-flags');
     const flags = raw ? JSON.parse(raw) : {};
@@ -60,7 +60,7 @@ export async function loadChatFlags(deps) {
 }
 
 // Persist chat flags to sqlite kv (folder/archive/mute of all chats).
-export async function saveChatFlags(deps) {
+export async function saveChatFlags() {
   try {
     await db.kvSet(await accountNamespace(sessionStore.getCurrentEmail()), 'chat-flags',
       JSON.stringify(foldersStore.state.chatFlags));
@@ -70,26 +70,26 @@ export async function saveChatFlags(deps) {
 // Assign the chat from the open chat-menu to a folder ('' removes it).
 // В архив / из архива (чат-меню). Флаг — в общем блобе флагов, поэтому
 // после переключения его надо сохранить (saveChatFlags).
-export async function toggleArchive(deps, target) {
+export async function toggleArchive(target) {
   const key = flagKey(target);
   const f = { ...foldersStore.flagOf(key) };
   f.archived = !f.archived;
   foldersStore.setFlag(key, f);
-  deps.closeChatMenu();
-  await deps.saveChatFlags();
+  uiStore.setFormField('chatMenu', { show: false, target: null });
+  await saveChatFlags();
 }
 
 // Без звука / со звуком (чат-меню).
-export async function toggleMute(deps, target) {
+export async function toggleMute(target) {
   const key = flagKey(target);
   const f = { ...foldersStore.flagOf(key) };
   f.muted = !f.muted;
   foldersStore.setFlag(key, f);
-  deps.closeChatMenu();
-  await deps.saveChatFlags();
+  uiStore.setFormField('chatMenu', { show: false, target: null });
+  await saveChatFlags();
 }
 
-export async function setChatFolder(deps, name) {
+export async function setChatFolder(name) {
   // Guard: меню могло быть уже закрыто (двойной вызов из шаблона/таймера) —
   // бесшумный no-op вместо падения на target=null.
   const menu = uiStore.getFormField('chatMenu');
@@ -99,18 +99,18 @@ export async function setChatFolder(deps, name) {
   if (name) f.folder = name.slice(0, 24);
   else delete f.folder;
   foldersStore.setFlag(key, f);
-  deps.closeChatMenu();
-  await saveChatFlags(deps);
+  uiStore.setFormField('chatMenu', { show: false, target: null });
+  await saveChatFlags();
 }
 
 // Create a folder from the dialog input and assign the chat to it.
-export async function createChatFolder(deps) {
+export async function createChatFolder() {
   const name = String(uiStore.getFormField('chatFolderNewName') || '').trim().slice(0, 24);
   if (!name) return;
   foldersStore.addFolderName(name);
   await db.kvSet(await accountNamespace(sessionStore.getCurrentEmail()), 'chat-folders',
     JSON.stringify(foldersStore.state.chatFoldersNames));
-  await setChatFolder(deps, name);
+  await setChatFolder(name);
   uiStore.setModal('folderDialogOpen', false);
   uiStore.setFormField('chatFolderNewName', '');
 }

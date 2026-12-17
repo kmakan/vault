@@ -28,12 +28,12 @@ export default {
     { name: "mute не попадает в стор флага (звук возвращается после перезапуска)",
       pattern: "  f.muted = !f.muted;\n  foldersStore.setFlag(key, f);",
       replacement: "  f.muted = !f.muted;\n  void 0;" },
-    // Паттерн должен быть УНИКАЛЬНЫМ: `deps.closeChatMenu();` встречается и в
+    // Паттерн должен быть УНИКАЛЬНЫМ: `uiStore.setFormField('chatMenu', { show: false, target: null });` встречается и в
     // toggleArchive/toggleMute — иначе мутация била бы не ту строку, а
     // проверка папки проходила бы на сломанном коде.
     { name: "меню не закрывается после назначения папки",
-      pattern: "  foldersStore.setFlag(key, f);\n  deps.closeChatMenu();\n  await saveChatFlags(deps);",
-      replacement: "  foldersStore.setFlag(key, f);\n  void 0;\n  await saveChatFlags(deps);" },
+      pattern: "  else delete f.folder;\n  foldersStore.setFlag(key, f);\n  uiStore.setFormField('chatMenu', { show: false, target: null });\n  await saveChatFlags();",
+      replacement: "  else delete f.folder;\n  foldersStore.setFlag(key, f);\n  void 0;\n  await saveChatFlags();" },
     { name: "без цели назначаем папку (порча состояния)",
       pattern: "  if (!menu || !menu.target) return;",
       replacement: "  if (false) return;" },
@@ -53,13 +53,13 @@ export default {
       pattern: "  f.archived = !f.archived;",
       replacement: "  f.archived = false;" },
     { name: "флаг архива не сохраняется (после перезапуска архив слетает)",
-      pattern: "  await deps.saveChatFlags();\n}\n\n// Без звука / со звуком (чат-меню).",
+      pattern: "  await saveChatFlags();\n}\n\n// Без звука / со звуком (чат-меню).",
       replacement: "  void 0;\n}\n\n// Без звука / со звуком (чат-меню)." },
     { name: "mute не переключается (звук не возвращается)",
       pattern: "  f.muted = !f.muted;",
       replacement: "  f.muted = false;" },
     { name: "после mute чат-меню не закрывается (меню висит поверх чата)",
-      pattern: "  f.muted = !f.muted;\n  foldersStore.setFlag(key, f);\n  deps.closeChatMenu();",
+      pattern: "  f.muted = !f.muted;\n  foldersStore.setFlag(key, f);\n  uiStore.setFormField('chatMenu', { show: false, target: null });",
       replacement: "  f.muted = !f.muted;\n  foldersStore.setFlag(key, f);\n  void 0;" },
   ],
 };

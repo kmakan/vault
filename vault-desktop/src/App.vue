@@ -1843,11 +1843,6 @@ export default {
     folderDialogOpen: { get() { return uiStore.getModal('folderDialogOpen'); }, set(v) { uiStore.setModal('folderDialogOpen', v); } },
     // Контракт фичи папок (ADR-005 W2, партия 14): состояние меню/формы — у
     // uiStore, закрытие меню — эффект.
-    foldersDeps() {
-      return {
-        closeChatMenu: () => this.closeChatMenu(),
-      };
-    },
     // Контракт ignore-листа (ADR-005 W3): хранение и правило — в фиче
     // features/ignored-users.js; компонент отдаёт владельцев и ключи.
     ignoredUsersDeps() {
@@ -2139,12 +2134,6 @@ export default {
     },
     // Контракт флагов чата (ADR-005 W3): архив и mute — в фиче
     // features/folders.js; флаги — у владельца папок.
-    foldersToggleDeps() {
-      return {
-        closeChatMenu: () => this.closeChatMenu(),
-        saveChatFlags: () => this.saveChatFlags(),
-      };
-    },
     // Контракт управления группой (ADR-005 W3): перечитывание, аватар,
     // отпечатки участников, выход и удаление — в фиче
     // features/group-management.js; компонент отдаёт владельцев состояния,
@@ -3419,12 +3408,12 @@ export default {
     // ── Папки чатов (folders) — логика в features/folders.js; loadChatFlags
     // грузит единый kv-блоб (flags + folder names), архив/mute меняются
     // toggleArchive/toggleMute ниже (чат-меню) через общий saveChatFlags.
-    async loadChatFlags() { return FoldersFeature.loadChatFlags(this.foldersDeps); },
-    async saveChatFlags() { return FoldersFeature.saveChatFlags(this.foldersDeps); },
+    async loadChatFlags() { return FoldersFeature.loadChatFlags(); },
+    async saveChatFlags() { return FoldersFeature.saveChatFlags(); },
     flagKey(target) { return FoldersFeature.flagKey(target); },
     chatFlagOf(key) { return FoldersFeature.chatFlagOf(key); },
-    async setChatFolder(name) { return FoldersFeature.setChatFolder(this.foldersDeps, name); },
-    async createChatFolder() { return FoldersFeature.createChatFolder(this.foldersDeps); },
+    async setChatFolder(name) { return FoldersFeature.setChatFolder(name); },
+    async createChatFolder() { return FoldersFeature.createChatFolder(); },
     // ── Ignore-лист (E2E-честная блокировка отправителя). Логика — здесь,
     // не в features/: точек интеграции мало, а data-инвариант (объект
     // email→ts) связан с тремя путями доставки (почта/релей/история).
@@ -4199,8 +4188,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     },
     openChatMenu(target, e) { return ChatUiFeature.openChatMenu(this.chatUiDeps, target, e); },
     closeChatMenu() { return ChatUiFeature.closeChatMenu(this.chatUiDeps); },
-    async toggleArchive() { return FoldersFeature.toggleArchive(this.foldersToggleDeps, this.chatMenu.target); },
-    async toggleMute() { return FoldersFeature.toggleMute(this.foldersToggleDeps, this.chatMenu.target); },
+    async toggleArchive() { return FoldersFeature.toggleArchive(this.chatMenu.target); },
+    async toggleMute() { return FoldersFeature.toggleMute(this.chatMenu.target); },
     // Ignore-лист из chat-меню (1:1-чат): блокировка E2E-честная — скрывает
     // новые сообщения/звонки у получателя, серверу невидим. После разблока
     // прошлое НЕ возвращается (его не было в истории).
