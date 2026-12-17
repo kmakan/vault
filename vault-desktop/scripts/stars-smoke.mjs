@@ -27,7 +27,7 @@ prepareModuleCopy(
   MOCKS,
 );
 const S = await import(MOCKS + '/stars.mjs');
-const { uiStore } = await import(ROOT + '/src/features/session-store.js');
+const { uiStore, chatStore, sessionStore } = await import(ROOT + '/src/features/session-store.js');
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
@@ -36,17 +36,17 @@ function check(name, cond, extra) {
 }
 
 // ── Стенд ────────────────────────────────────────────────────────────────
-const state = { chatKey: 'peer@x.ru' };
-const deps = {
-  email: () => 'me@x.ru',
-  currentChatKey: () => state.chatKey,
-  starredMap: () => uiStore.getFormField('starredMap'),
-  setStarredMap: (v) => { uiStore.setFormField('starredMap', v); },
-  starredSet: () => new Set(uiStore.getFormField('starredMap')[state.chatKey] || []),
-};
+function setChatKey(k) {
+  const notes = k === '__notes__';
+  const group = k.startsWith('group:');
+  chatStore.setActiveChat(k && !notes ? (group ? k : k) : (k || null));
+  chatStore.setActiveChatType(group ? 'group' : 'chat');
+  chatStore.setCurrentGroup(group ? { id: k.slice(6) } : null);
+}
 function reset() {
   _kv.clear();
-  state.chatKey = 'peer@x.ru';
+  sessionStore.setCurrentEmail('me@x.ru');
+  setChatKey('peer@x.ru');
   uiStore.setFormField('starredMap', {});
 }
 
@@ -62,20 +62,20 @@ console.log('1. isStarred');
 {
   reset();
   uiStore.setFormField('starredMap', { 'peer@x.ru': ['m1', 'm2'] });
-  check('отмеченная — true', S.isStarred(deps, { id: 'm1' }) === true);
-  check('не отмеченная — false', S.isStarred(deps, { id: 'm9' }) === false);
-  check('без id — false', S.isStarred(deps, {}) === false);
-  check('null — false', S.isStarred(deps, null) === false);
+  check('отмеченная — true', S.isStarred({ id: 'm1' }) === true);
+  check('не отмеченная — false', S.isStarred({ id: 'm9' }) === false);
+  check('без id — false', S.isStarred({}) === false);
+  check('null — false', S.isStarred(null) === false);
 }
 
 // 2. toggleStar: поставить и снять
 console.log('2. toggleStar: поставить/снять');
 {
   reset();
-  await S.toggleStar(deps, { id: 'm1' });
+  await S.toggleStar({ id: 'm1' });
   check('звезда поставлена', uiStore.getFormField('starredMap')['peer@x.ru'].includes('m1'), uiStore.getFormField('starredMap'));
   check('записано в kv', JSON.parse(_kv.get('starred:peer@x.ru') || '[]').includes('m1'), _kv.get('starred:peer@x.ru'));
-  await S.toggleStar(deps, { id: 'm1' });
+  await S.toggleStar({ id: 'm1' });
   check('звезда снята', !(uiStore.getFormField('starredMap')['peer@x.ru'] || []).includes('m1'), uiStore.getFormField('starredMap'));
   check('kv очищен', !_kv.has('starred:peer@x.ru'), _kv.get('starred:peer@x.ru'));
 }
@@ -84,14 +84,14 @@ console.log('2. toggleStar: поставить/снять');
 console.log('3. toggleStar: no-op');
 {
   reset();
-  await S.toggleStar(deps, null);
-  await S.toggleStar(deps, { id: '' });
+  await S.toggleStar(null);
+  await S.toggleStar({ id: '' });
   check('без сообщения — карта пуста', Object.keys(uiStore.getFormField('starredMap')).length === 0);
-  state.chatKey = '';
-  await S.toggleStar(deps, { id: 'm1' });
+  setChatKey('');
+  await S.toggleStar({ id: 'm1' });
   check('без чата — no-op', Object.keys(uiStore.getFormField('starredMap')).length === 0);
-  state.chatKey = '__notes__';
-  await S.toggleStar(deps, { id: 'm1' });
+  setChatKey('__notes__');
+  await S.toggleStar({ id: 'm1' });
   check('чат заметок — no-op', Object.keys(uiStore.getFormField('starredMap')).length === 0);
 }
 
@@ -101,7 +101,7 @@ console.log('4. toggleStar: новый объект карты');
   reset();
   uiStore.setFormField('starredMap', { 'peer@x.ru': ['m0'] });
   const before = uiStore.getFormField('starredMap');
-  await S.toggleStar(deps, { id: 'm1' });
+  await S.toggleStar({ id: 'm1' });
   const after = uiStore.getFormField('starredMap');
   check('объект карты новый (иначе Vue не увидит)', before !== after);
   check('старая запись не мутирована', before['peer@x.ru'].join(',') === 'm0', before['peer@x.ru']);
@@ -112,7 +112,7 @@ console.log('5. loadStarredFor');
 {
   reset();
   _kv.set('starred:g2@x.ru', JSON.stringify(['a', 'b']));
-  await S.loadStarredFor(deps, 'g2@x.ru');
+  await S.loadStarredFor('g2@x.ru');
   check('звёзды загружены', (uiStore.getFormField('starredMap')['g2@x.ru'] || []).join(',') === 'a,b', uiStore.getFormField('starredMap'));
 }
 
@@ -120,11 +120,11 @@ console.log('5. loadStarredFor');
 console.log('6. loadStarredFor: крайние случаи');
 {
   reset();
-  await S.loadStarredFor(deps, '');
-  await S.loadStarredFor(deps, '__notes__');
+  await S.loadStarredFor('');
+  await S.loadStarredFor('__notes__');
   check('пустой и служебный чат — карта не меняется', Object.keys(uiStore.getFormField('starredMap')).length === 0, uiStore.getFormField('starredMap'));
   _kv.set('starred:bad@x.ru', '{ не json');
-  await S.loadStarredFor(deps, 'bad@x.ru');
+  await S.loadStarredFor('bad@x.ru');
   check('битый kv — тихо, без исключения', true);
 }
 

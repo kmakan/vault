@@ -2326,15 +2326,6 @@ export default {
       };
     },
     // Контракт фичи звёзд (ADR-005 W3, партия 7).
-    starsDeps() {
-      return {
-        email: () => this.email,
-        currentChatKey: () => this.currentChatKey,
-        starredMap: () => this.starredMap,
-        setStarredMap: (v) => { this.starredMap = v; },
-        starredSet: () => this.starredSet,
-      };
-    },
     // ADR-005 W3 (партия 6): перетаскивание заметок — у владельца форм.
     draggedNoteId: {
       get() { return uiStore.getFormField('draggedNoteId'); },
@@ -3761,9 +3752,9 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // не видно, по почте не синхронизируется. Персист в sqlite kv_store под
     // ключом 'starred:<chatKey>' — переживает перезапуск и рескан из писем,
     // т.к. фильтр идёт по msg.id при рендере (звёздочка + режим избранного).
-    isStarred(msg) { return StarsFeature.isStarred(this.starsDeps, msg); },
-    async toggleStar(msg) { return StarsFeature.toggleStar(this.starsDeps, msg); },
-    async loadStarredFor(chatKey) { return StarsFeature.loadStarredFor(this.starsDeps, chatKey); },
+    isStarred(msg) { return StarsFeature.isStarred(msg); },
+    async toggleStar(msg) { return StarsFeature.toggleStar(msg); },
+    async loadStarredFor(chatKey) { return StarsFeature.loadStarredFor(chatKey); },
     // ── Сообщения 1:1 (логика в features/messages.js) — тонкий делегат ──
     // ADR-005 W2 партия 3: вызов идёт через делегатор this.loadMessages(email)
     // (контракт модуля собирается там, модуль компонент не читает).
