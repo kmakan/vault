@@ -42,6 +42,9 @@ prepareModuleCopy(
   MOCKS,
 );
 const G = await import(MOCKS + '/group-avatars.mjs');
+const { groupsStore } = await import(ROOT + '/src/groups-runtime.js');
+const { identityStore } = await import(ROOT + '/src/features/identity-store.js');
+identityStore.state.cryptoReady = true;
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
@@ -50,12 +53,7 @@ function check(name, cond, extra) {
 }
 
 // ── Стенд ────────────────────────────────────────────────────────────────
-const groups = {
-  state: { groupKeys: {}, groupAvatars: {} },
-  setGroupKey(id, key) { this.state.groupKeys[id] = key; },
-  setGroupAvatar(id, av) { this.state.groupAvatars[id] = av; },
-};
-const deps = { groups, cryptoReady: () => true };
+const groups = groupsStore;
 function reset(over = {}) {
   _kv.clear();
   globalThis.__apiMock.calls.length = 0;
@@ -70,7 +68,7 @@ const sent = () => globalThis.__apiMock.calls.filter((c) => c[0] === 'sendGroupM
 console.log('1. healFromMessage: аватар из письма');
 {
   reset();
-  await G.healFromMessage(deps, 'g1', 'data:image/png;base64,AAA');
+  await G.healFromMessage('g1', 'data:image/png;base64,AAA');
   check('аватар в kv', _kv.get('group-avatar:g1') === 'data:image/png;base64,AAA', _kv.get('group-avatar:g1'));
   check('аватар в owner', groups.state.groupAvatars.g1 === 'data:image/png;base64,AAA', groups.state.groupAvatars);
 }
@@ -80,8 +78,8 @@ console.log('2. healFromMessage: пустое значение игнориру�
 {
   reset();
   _kv.set('group-avatar:g1', 'KEEP');
-  await G.healFromMessage(deps, 'g1', '');
-  await G.healFromMessage(deps, 'g1', null);
+  await G.healFromMessage('g1', '');
+  await G.healFromMessage('g1', null);
   check('аватар не затёрт', _kv.get('group-avatar:g1') === 'KEEP', _kv.get('group-avatar:g1'));
 }
 
@@ -90,7 +88,7 @@ console.log('3. replyHeal: ответ с аватаром');
 {
   reset();
   _kv.set('group-avatar:g1', 'MY_AVATAR');
-  const ok = await G.replyHeal(deps, 'g1');
+  const ok = await G.replyHeal('g1');
   check('ответ отправлен', sent().length === 1, sent());
   check('в ответе meta+аватар', sent()[0] && /"meta":1/.test(sent()[0][2]) && /MY_AVATAR/.test(sent()[0][2]), sent()[0] && sent()[0][2]);
   check('ключ группы догружен', groups.state.groupKeys.g1 === 'GK_FROM_API', groups.state.groupKeys);
@@ -102,7 +100,7 @@ console.log('3. replyHeal: ответ с аватаром');
 console.log('4. replyHeal: без своего аватара — молчим');
 {
   reset();
-  const ok = await G.replyHeal(deps, 'g1');
+  const ok = await G.replyHeal('g1');
   check('ответа нет', sent().length === 0, sent());
   check('успех не возвращён', ok === undefined || ok === false, ok);
 }
@@ -113,7 +111,7 @@ console.log('5. replyHeal: rate-limit');
   reset();
   _kv.set('group-avatar:g1', 'MY_AVATAR');
   _kv.set('avatar-heal-replied:g1', String(Date.now()));   // только что отвечали
-  await G.replyHeal(deps, 'g1');
+  await G.replyHeal('g1');
   check('второй ответ подавлен (24ч)', sent().length === 0, sent());
 }
 
@@ -121,7 +119,7 @@ console.log('5. replyHeal: rate-limit');
 console.log('6. requestHeal: запрос аватара');
 {
   reset();
-  await G.requestHeal(deps, 'g1');
+  await G.requestHeal('g1');
   check('запрос отправлен', sent().length === 1, sent());
   check('в запросе hav:1', sent()[0] && /"hav":1/.test(sent()[0][2]), sent()[0] && sent()[0][2]);
   check('отметка «просили» поставлена', !!_kv.get('avatar-heal-sent:g1'));
@@ -132,7 +130,7 @@ console.log('7. requestHeal: rate-limit');
 {
   reset();
   _kv.set('avatar-heal-sent:g1', String(Date.now()));
-  await G.requestHeal(deps, 'g1');
+  await G.requestHeal('g1');
   check('повторный запрос подавлен', sent().length === 0, sent());
 }
 
@@ -141,10 +139,10 @@ console.log('8. Нет ключа группы — тихий пропуск');
 {
   reset();
   globalThis.__apiMock.myGroupKey = null;
-  await G.requestHeal(deps, 'g1');
+  await G.requestHeal('g1');
   check('без ключа запрос не уходит', sent().length === 0, sent());
   _kv.set('group-avatar:g1', 'MY_AVATAR');
-  const ok = await G.replyHeal(deps, 'g1');
+  const ok = await G.replyHeal('g1');
   check('без ключа ответ не уходит', sent().length === 0, sent());
   check('и успеха нет', ok !== true, ok);
 }

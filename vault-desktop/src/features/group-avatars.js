@@ -26,6 +26,8 @@
 //  3) rename-meta несёт текущий непустой avatar (App.onGroupRename).
 import api, { db } from '../api.js';
 import crypto from '../crypto.js';
+import { groupsStore } from '../groups-runtime.js';
+import { identityStore } from './identity-store.js';
 
 const AVATAR_P = 'group-avatar:';
 const SENT_P = 'avatar-heal-sent:';
@@ -37,12 +39,12 @@ async function rateLimitExpired(flagKey) {
   return !last || Date.now() - last >= DAY_MS;
 }
 
-async function groupKeyOf(deps, groupId) {
-  let groupKey = deps.groups.state.groupKeys[groupId];
-  if (!groupKey && deps.cryptoReady()) {
+async function groupKeyOf(groupId) {
+  let groupKey = groupsStore.state.groupKeys[groupId];
+  if (!groupKey && identityStore.state.cryptoReady) {
     try {
       const kd = await api.getMyGroupKey(groupId);
-      if (kd && kd.group_key) { deps.groups.setGroupKey(groupId, kd.group_key); groupKey = kd.group_key; }
+      if (kd && kd.group_key) { groupsStore.setGroupKey(groupId, kd.group_key); groupKey = kd.group_key; }
     } catch (e) { console.log('[group] avatar-heal keyload failed:', groupId, String(e)); }
   }
   return groupKey || null;
@@ -50,25 +52,25 @@ async function groupKeyOf(deps, groupId) {
 
 // Приём gavatar из конверта: пусто/не-строка НИКОГДА не пишется (guard —
 // пустое значение не может затереть существующий аватар).
-export async function healFromMessage(deps, groupId, gavatar) {
+export async function healFromMessage(groupId, gavatar) {
   if (!gavatar || typeof gavatar !== 'string') return;
   const cur = await db.kvGet('anon', AVATAR_P + groupId);
   if (cur !== gavatar) {
     await db.kvSet('anon', AVATAR_P + groupId, gavatar);
-    deps.groups.setGroupAvatar(groupId, gavatar);
+    groupsStore.setGroupAvatar(groupId, gavatar);
     console.log('[group] avatar healed from message:', groupId);
   }
 }
 
 // Ответ на {hav:1}: у меня есть аватар группы → шлю meta{1,avatar}
 // всем участникам (rate-limit 24ч на группу).
-export async function replyHeal(deps, groupId) {
+export async function replyHeal(groupId) {
   try {
     const my = await db.kvGet('anon', AVATAR_P + groupId);
     if (!my) return; // у меня пусто — не отвечаем (защита от петли)
     const flagKey = REPLIED_P + groupId;
     if (!(await rateLimitExpired(flagKey))) return; // 24ч rate-limit
-    const groupKey = await groupKeyOf(deps, groupId);
+    const groupKey = await groupKeyOf(groupId);
     if (!groupKey) { console.log('[group] avatar-heal reply skip: no group key', groupId); return; }
     const content = await crypto.encryptWithGroupKey(JSON.stringify({ meta: 1, avatar: my }), groupKey);
     await api.sendGroupMeta(groupId, content);
@@ -82,11 +84,11 @@ export async function replyHeal(deps, groupId) {
 
 // Запрос {hav:1}: мой kv этой группы пуст → прошу участников прислать
 // аватар. Вызывается fire-and-forget из loadGroups (guard'ы внутри).
-export async function requestHeal(deps, groupId) {
+export async function requestHeal(groupId) {
   try {
     const flagKey = SENT_P + groupId;
     if (!(await rateLimitExpired(flagKey))) return; // 24ч rate-limit
-    const groupKey = await groupKeyOf(deps, groupId);
+    const groupKey = await groupKeyOf(groupId);
     if (!groupKey) return; // нечем шифровать — группу пропускаем тихо
     const content = await crypto.encryptWithGroupKey(JSON.stringify({ hav: 1 }), groupKey);
     await api.sendGroupMeta(groupId, content);

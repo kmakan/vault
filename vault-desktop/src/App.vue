@@ -647,7 +647,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen as tauriListen } from '@tauri-apps/api/event';
 import api, { db } from './api.js';
 import { chatComposer as chatOwnerStore } from './chat-runtime.js';
-import { createGroupsStore } from './features/groups-store.js';
+import { groupsStore as groupsStoreOwner } from './groups-runtime.js';
 import { createSendingStore } from './features/sending-store.js';
 import { createInvitesStore } from './features/invites-store.js';
 import { sessionStore as sessionState, chatStore as chatState, uiStore, defaultUiState } from './features/session-store.js';
@@ -911,7 +911,7 @@ export default {
     // же `this.groups = r.groups` в loadGroups() затирало владельца массивом —
     // после этого this.groups.state и this.groups.mergeGroupKeys() падали
     // (TypeError) прямо в ветке авто-входа: вход не доходил до чатов (18.10).
-    const groupsStore = reactive(createGroupsStore());
+    const groupsStore = groupsStoreOwner;
     // Модуль-владелец состояния отправки (ADR-004, Этап A10). Аналогично
     // чат- и групповым хранилищам: sending и pendingOutgoing больше не
     // data()-свойства, а живут во владельце. 14 писатц → ctx.setSending/
@@ -1798,12 +1798,6 @@ export default {
     // Контракт presence: heartbeat (cryptoReady) и отметка «видели»
     // (lastSeenMap у contacts-store). Раньше было ДВА ключа presenceDeps —
     // второй молча затирал первый, и heartbeat падал на deps.cryptoReady().
-    groupAvatarsDeps() {
-      return {
-        groups: this.groupsStore,
-        cryptoReady: () => this.cryptoReady,
-      };
-    },
     // Контракт фичи каналов (ADR-005 W3, партия 2): per-app владелец чата,
     // DOM и ввод (confirm/prompt/clipboard) — через deps; состояние — у
     // владельцев (mailbox-store/channels-store/uiStore/chatStore). Раньше было
@@ -3931,13 +3925,13 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // (изоляция фичи, правило t_7c3929d2: новые фичи не размазывать по
     // App.vue — здесь только обёртки-делегаты, зависимости через this=ctx).
     async healGroupAvatarFromMessage(groupId, gavatar) {
-      return GroupAvatarsFeature.healFromMessage(this.groupAvatarsDeps, groupId, gavatar);
+      return GroupAvatarsFeature.healFromMessage(groupId, gavatar);
     },
     async replyGroupAvatarHeal(groupId) {
-      return GroupAvatarsFeature.replyHeal(this.groupAvatarsDeps, groupId);
+      return GroupAvatarsFeature.replyHeal(groupId);
     },
     async requestGroupAvatarHeal(groupId) {
-      return GroupAvatarsFeature.requestHeal(this.groupAvatarsDeps, groupId);
+      return GroupAvatarsFeature.requestHeal(groupId);
     },
     onAvatarFileSelect(e) { return ProfilesFeature.onAvatarFileSelect(this.profileDeps, e); },
     // ── Отправка 1:1 (логика в features/send.js) — тонкий делегат ──
