@@ -51,7 +51,25 @@ export function buildReportLines({ type, msg, sender }, t) {
 // С 14.12.2026 это ящик на домене проекта: у домена есть MX и работающая
 // исходящая почта (Gmail-псевдоним + DKIM домена), поэтому личный ящик
 // оператора больше не нужен.
+import api from '../api.js';
+import { uiStore, chatStore } from './session-store.js';
+import { msgSenderEmail as rootMsgSenderEmail } from '../sender-email.js';
+import * as ExtLinks from '../external-links.js';
+
 export const OPERATOR_EMAIL = 'support@vault-msg.tech';
+
+export function defaultReportDeps() {
+  return {
+    tr: (k) => uiStore.tr(k),
+    prompt: (msg, def) => (typeof window !== 'undefined' && window.prompt ? window.prompt(msg, def) : null),
+    activeChat: () => chatStore.state.activeChat,
+    activeChatType: () => chatStore.state.activeChatType,
+    msgSenderEmail: (msg) => rootMsgSenderEmail(msg),
+    sendReport: (subject, body) => api.sendEmail('local', { to: OPERATOR_EMAIL, subject, body }),
+    notify: (text) => uiStore.toast(text),
+    openExternalUrl: (url) => ExtLinks.openExternalUrl(url),
+  };
+}
 
 // mailto со собранным текстом — ЗАПАСНОЙ путь, когда письмо из приложения
 // отправить не удалось (нет соединения с SMTP). Адрес здесь тот же самый.
@@ -70,6 +88,7 @@ export function buildReportMailto(subject, lines) {
 // разорвана), письмо всё равно можно отправить вручную — лучше, чем потерять
 // жалобу. Отмена пользователя (null из prompt) — не ошибка.
 export async function reportMessageContent(deps, msg) {
+  deps = Object.assign(defaultReportDeps(), deps || {});
   const type = await deps.prompt(
     deps.tr('report_content_prompt'),
     deps.tr('report_type_spam_default'));

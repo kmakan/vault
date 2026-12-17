@@ -1840,22 +1840,6 @@ export default {
     // features/ignored-users.js; компонент отдаёт владельцев и ключи.
     // Контракт мелких правил чата (ADR-005 W3): множественное число и эмодзи.
     // Контракт жалобы на контент (ADR-005 W3): тип, сборка письма, отправка.
-    reportContentDeps() {
-      return {
-        tr: (key) => uiStore.tr(key),
-        prompt: (msg, def) => window.prompt(msg, def),
-        activeChat: () => this.activeChat,
-        activeChatType: () => this.activeChatType,
-        msgSenderEmail: (msg) => this.msgSenderEmail(msg),
-        // §3.5: жалоба уходит письмом из приложения, а не через почтовый
-        // клиент устройства (mailto на чистом Android ничего не открывает).
-        // Логика адреса и текста — в features/report-content.js.
-        sendReport: (subject, body) =>
-          api.sendEmail('local', { to: ReportContent.OPERATOR_EMAIL, subject, body }),
-        notify: (text) => uiStore.toast(text),
-        openExternalUrl: (url) => this.openExternalUrl(url),
-      };
-    },
     // Контракт загрузки данных аккаунта (ADR-005 W3): контакты, группы,
     // профиль, локальные кэши.
     // Бейдж Pro в шапке чата — правило фичи (ADR-001: логика вне
@@ -3202,7 +3186,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // ADR-003 Этап 3, партия 12: сборка текста жалобы — в features/report-content.js.
     // Диалог ввода и открытие ссылки остаются здесь: это UI, а текст письма
     // уходит с устройства и потому тоже контракт, а не черновик.
-    async reportMessageContent(msg) { return ReportContent.reportMessageContent(this.reportContentDeps, msg); },
+    async reportMessageContent(msg) { return ReportContent.reportMessageContent(null, msg); },
     closeImageViewer() { return uiStore.setFormField('viewingImage', null); },
     onAppIconChanged(id) { return SettingsUiFeature.onAppIconChanged(id); },
     // Инициализация крипто-состояния. Возвращает true, если рабочий ключ
