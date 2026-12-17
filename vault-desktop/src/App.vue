@@ -1032,7 +1032,6 @@ export default {
       showStarredOnly: false,
       // Идемпотентность счётчиков: uid|folder уже обработанных писем
       // (персист в kv 'unread-seen') — каждое письмо считается один раз.
-      processedUnreadIds: new Set(),
       // ── Звонки (M3, feature/calls): состояние вынесено в callSession (ADR-004 C).
       // calls.js и шаблон пишут this.X, а запись идёт через session.setX() → Vue Proxy.
       // callVideoOn/callStartedAt — proxy на call-session (J.4).
@@ -1424,6 +1423,10 @@ export default {
     // Прокси во владельца непрочитанных (ADR-004 Этап A11).
     // unreadCounts больше не data()-свойство, а proxy на chat-store.state.
     // bulk-load (set) и reset (set) идут через proxy setter → chat.setUnread.
+    processedUnreadIds: {
+      get() { return this.chat.state.processedUnreadIds; },
+      set(v) { this.chat.setProcessedUnreadIds(v); },
+    },
     unreadCounts: {
       get() { return this.chat.state.unreadCounts; },
       set(v) { this.chat.setUnread(v); },
@@ -2195,17 +2198,6 @@ export default {
     },
     // Контракт фичи непрочитанных (ADR-005 W3, партия 5): счётчики — у
     // владельца чата, дедуп-отметки — в состоянии компонента.
-    unreadDeps() {
-      return {
-        email: () => this.email,
-        unreadCounts: () => this.unreadCounts,
-        setUnreadCounts: (v) => { this.unreadCounts = v; },
-        processedUnreadIds: () => this.processedUnreadIds,
-        setProcessedUnreadIds: (v) => { this.processedUnreadIds = v; },
-        unreadOf: (k) => this.unreadOf(k),
-        clearUnread: (k) => this.clearUnread(k),
-      };
-    },
     // ADR-005 W3 (партия 7): звёзды и просмотр картинки — у владельца форм.
     starredMap: {
       get() { return uiStore.getFormField('starredMap') || {}; },
@@ -4105,10 +4097,10 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     unreadOf(chatKey) {
       return this.chat.unreadOf(chatKey);
     },
-    async loadUnreadCounts() { return UnreadFeature.loadUnreadCounts(this.unreadDeps); },
-    async saveUnreadSeen() { return UnreadFeature.saveUnreadSeen(this.unreadDeps); },
-    async saveUnreadCounts() { return UnreadFeature.saveUnreadCounts(this.unreadDeps); },
-    async resetUnread(chatKey) { return UnreadFeature.resetUnread(this.unreadDeps, chatKey); },
+    async loadUnreadCounts() { return UnreadFeature.loadUnreadCounts(); },
+    async saveUnreadSeen() { return UnreadFeature.saveUnreadSeen(); },
+    async saveUnreadCounts() { return UnreadFeature.saveUnreadCounts(); },
+    async resetUnread(chatKey) { return UnreadFeature.resetUnread(chatKey); },
     // архив + mute per-chat ─────────────────────
     // (загрузка/сохранение kv-блобов и папки — features/folders.js;
     //  обёртки см. в блоке feature-обёрток выше)

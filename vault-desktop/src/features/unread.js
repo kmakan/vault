@@ -6,42 +6,46 @@
 import { db } from '../api.js';
 import { accountNamespace } from '../identity.js';
 import { foldersStore } from './folders-store.js';
+import { chatComposer } from '../chat-runtime.js';
+import { sessionStore } from './session-store.js';
+
+const email = () => sessionStore.getCurrentEmail();
 
 // Счётчики + отметки «уже обработано» из kv.
-export async function loadUnreadCounts(deps) {
+export async function loadUnreadCounts() {
   try {
-    const ns = await accountNamespace(deps.email());
+    const ns = await accountNamespace(email());
     const raw = await db.kvGet(ns, 'unread-counts');
-    deps.setUnreadCounts(raw ? JSON.parse(raw) : {});
+    chatComposer.setUnread(raw ? JSON.parse(raw) : {});
     const seenRaw = await db.kvGet(ns, 'unread-seen');
-    deps.setProcessedUnreadIds(new Set(seenRaw ? JSON.parse(seenRaw) : []));
+    chatComposer.setProcessedUnreadIds(new Set(seenRaw ? JSON.parse(seenRaw) : []));
   } catch (e) {
-    deps.setUnreadCounts({});
-    deps.setProcessedUnreadIds(new Set());
+    chatComposer.setUnread({});
+    chatComposer.setProcessedUnreadIds(new Set());
   }
 }
 
 // Отметки «уже обработано» → kv.
-export async function saveUnreadSeen(deps) {
+export async function saveUnreadSeen() {
   try {
-    const ns = await accountNamespace(deps.email());
-    await db.kvSet(ns, 'unread-seen', JSON.stringify(Array.from(deps.processedUnreadIds())));
+    const ns = await accountNamespace(email());
+    await db.kvSet(ns, 'unread-seen', JSON.stringify(Array.from(chatComposer.state.processedUnreadIds)));
   } catch (e) { /* kv недоступен — дедуп живёт в памяти до перезапуска */ }
 }
 
 // Счётчики → kv.
-export async function saveUnreadCounts(deps) {
+export async function saveUnreadCounts() {
   try {
-    const ns = await accountNamespace(deps.email());
-    await db.kvSet(ns, 'unread-counts', JSON.stringify(deps.unreadCounts()));
+    const ns = await accountNamespace(email());
+    await db.kvSet(ns, 'unread-counts', JSON.stringify(chatComposer.state.unreadCounts));
   } catch (e) { /* kv недоступен — счётчики живут в памяти до перезапуска */ }
 }
 
 // Сбросить счётчик чата (и сохранить).
-export async function resetUnread(deps, chatKey) {
-  if (deps.unreadOf(chatKey) > 0) {
-    deps.clearUnread(chatKey);
-    await saveUnreadCounts(deps);
+export async function resetUnread(chatKey) {
+  if (chatComposer.unreadOf(chatKey) > 0) {
+    chatComposer.clearUnread(chatKey);
+    await saveUnreadCounts();
   }
 }
 
