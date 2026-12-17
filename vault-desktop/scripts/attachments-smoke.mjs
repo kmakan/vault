@@ -380,8 +380,10 @@ console.log('7. MessageItem: порядок ветвей вложений');
   check('ветка изображения рендерит <img> по данным вложения', !!imgBranch);
   check('просмотрщик открывается кликом по картинке (emit open-image)',
     /@click="\$emit\('open-image'/.test(itemSrc));
-  check('просмотрщик в App.vue есть (viewingImage → overlay)',
-    appSrc.includes('image-viewer-overlay') && /v-if="viewingImage"/.test(appSrc));
+  // Этап 3: разметка просмотрщика вынесена в ImageViewerModal.vue, App.vue — только использование.
+  const viewerSrc = readFileSync(path.join(ROOT, 'src/components/ImageViewerModal.vue'), 'utf8');
+  check('просмотрщик вынесен в ImageViewerModal и подключён в App.vue',
+    appSrc.includes('<ImageViewerModal') && viewerSrc.includes('image-viewer-overlay') && /v-if="viewingImage"/.test(viewerSrc));
 }
 
 // buildVoiceOptimisticMsg: чистый factory (ADR-001 вынос duplicate msg).

@@ -610,91 +610,42 @@
 
 
     <!-- Image viewer (полноэкранный просмотр вложения-изображения) -->
-    <div v-if="viewingImage" class="modal-overlay image-viewer-overlay" @click.self="closeImageViewer">
-      <div class="image-viewer">
-        <button class="modal-close-x" @click="closeImageViewer"><Icon name="x" :size="20" /></button>
-        <img :src="'data:' + viewingImage.type + ';base64,' + viewingImage.data"
-             :alt="viewingImage.name" class="image-viewer-img" />
-        <div class="image-viewer-actions">
-          <span class="image-viewer-name">{{ viewingImage.name }}</span>
-          <button class="btn btn-primary" @click="downloadAttachmentFile(viewingImage)"><Icon name="download" :size="14" /> {{ t('download') }}</button>
-        </div>
-      </div>
-    </div>
+    <ImageViewerModal
+      :closeImageViewer="closeImageViewer"
+      :downloadAttachmentFile="downloadAttachmentFile"
+      :t="t"
+      :viewingImage="viewingImage"
+    />
 
     <!-- Members list (список участников группы по клику на счётчик) -->
-    <div v-if="showMembersList && currentGroup" class="modal-overlay" @click.self="showMembersList = false">
-      <div class="modal-settings invite-popup-panel">
-        <button class="modal-close-x" @click="showMembersList = false"><Icon name="x" :size="20" /></button>
-        <h3 class="invite-popup-title">{{ (currentGroup.members || []).length }} {{ membersLabel((currentGroup.members || []).length) }}</h3>
-        <div class="member-list">
-          <div v-for="member in (currentGroup.members || [])" :key="member.email" class="member-item">
-            <UserAvatar :email="member.email" :avatarUrl="avatarOf(member.email)" :size="36" />
-            <div class="member-item__info">
-              <span class="member-item__email">{{ nameOf(member.email) }}</span>
-              <span class="member-item__role" :class="'role--' + (member.role || 'Member').toLowerCase()">{{ member.role || 'Member' }}</span>
-            </div>
-            <span v-if="member.invited" class="member-invited-badge">{{ t('invite_pending') }}</span>
-          </div>
-        </div>
-      </div>
-    </div>
+    <GroupMembersModal
+      :avatarOf="avatarOf"
+      :currentGroup="currentGroup"
+      :membersLabel="membersLabel"
+      :nameOf="nameOf"
+      :t="t"
+      v-model:showMembersList="showMembersList"
+    />
 
     <!-- Create Group Modal -->
-    <div v-if="showCreateGroup" class="modal-overlay" @click.self="showCreateGroup = false">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>{{ t('group_create_title') }}</h3>
-          <button class="modal-close-x" @click="showCreateGroup = false"><Icon name="x" :size="20" /></button>
-        </div>
-        <div class="modal-body">
-          <label>{{ t('group_name') }}</label>
-          <input
-            v-model="newGroupName"
-            :placeholder="(t('group_name')) + '...'"
-            class="modal-input"
-            @keyup.enter="createGroupAndClose"
-          />
-          <label>{{ t('group_avatar_label') }}</label>
-          <div class="new-group-avatar-row">
-            <div class="new-group-avatar" @click="$refs.groupAvatarInput.click()">
-              <img v-if="newGroupAvatar" :src="newGroupAvatar" alt="" />
-              <div v-else class="new-group-avatar__placeholder"><Icon name="camera" :size="22" /></div>
-            </div>
-            <span class="new-group-avatar__hint">{{ t('group_avatar_hint') }}</span>
-            <input ref="groupAvatarInput" type="file" accept="image/png,image/jpeg,image/webp" style="display:none" @change="onNewGroupAvatarSelected" />
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button class="btn-cancel" @click="showCreateGroup = false">{{ t('general_cancel') }}</button>
-          <button class="btn-primary" @click="createGroupAndClose" :disabled="!newGroupName.trim()">
-            {{ t('group_create') }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <CreateGroupModal
+      :$refs="$refs"
+      :createGroupAndClose="createGroupAndClose"
+      :newGroupAvatar="newGroupAvatar"
+      :onNewGroupAvatarSelected="onNewGroupAvatarSelected"
+      :t="t"
+      v-model:newGroupName="newGroupName"
+      v-model:showCreateGroup="showCreateGroup"
+    />
     <!-- CREATE CHANNEL modal (M2): имя + описание, ссылка после создания -->
-    <div v-if="showCreateChannel" class="modal-overlay" @click.self="showCreateChannel = false">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>{{ t('channel_create_title') }}</h3>
-          <button class="modal-close-x" @click="showCreateChannel = false"><Icon name="x" :size="20" /></button>
-        </div>
-        <div class="modal-body">
-          <label>{{ t('channel_name') }}</label>
-          <input v-model="newChannelName" :placeholder="(t('channel_name')) + '...'" class="modal-input" @keyup.enter="createChannelAndClose" />
-          <label>{{ t('channel_about') }}</label>
-          <input v-model="newChannelAbout" :placeholder="(t('channel_about')) + '...'" class="modal-input" />
-          <p class="channel-modal-hint">{{ t('channel_create_hint') }}</p>
-        </div>
-        <div class="modal-footer">
-          <button class="btn-cancel" @click="showCreateChannel = false">{{ t('general_cancel') }}</button>
-          <button class="btn-primary" @click="createChannelAndClose" :disabled="!newChannelName.trim() || postingChannel">
-            {{ t('channel_create') }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <CreateChannelModal
+      v-model:newChannelAbout="newChannelAbout"
+      :createChannelAndClose="createChannelAndClose"
+      :postingChannel="postingChannel"
+      :t="t"
+      v-model:newChannelName="newChannelName"
+      v-model:showCreateChannel="showCreateChannel"
+    />
     <!-- CHANNELS panel (M2): единая точка входа вместо двух кнопок в шапке
          (7 кнопок не влезали в 320px сайдбар и залезали за край). -->
     <AppletFrame />
@@ -710,96 +661,45 @@
       @add-contact="addBotFromCatalog"
     />
 
-    <div v-if="showChannelPanel" class="modal-overlay" @click.self="showChannelPanel = false">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>{{ t('nav_channels') }}</h3>
-          <button class="modal-close-x" @click="showChannelPanel = false"><Icon name="x" :size="20" /></button>
-        </div>
-        <div class="modal-body">
-          <div v-if="!channels.length" class="channels-panel-empty">{{ t('channel_panel_empty') }}</div>
-          <div v-for="ch in channels" :key="ch.id" class="channels-panel-row"
-               @click="selectChannel(ch); showChannelPanel = false">
-            <Icon name="megaphone" :size="16" />
-            <span class="channels-panel-name">{{ ch.name }}</span>
-            <span class="channels-panel-tag">{{ ch.is_owner ? (t('channel_owner_tag')) : (t('channel_sub_tag')) }}</span>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button class="btn-cancel" @click="showJoinChannel = true; showChannelPanel = false">{{ t('channel_join') }}</button>
-          <button class="btn-primary" @click="showCreateChannel = true; showChannelPanel = false">{{ t('channel_create') }}</button>
-        </div>
-      </div>
-    </div>
+    <ChannelPanelModal
+      :channels="channels"
+      :selectChannel="selectChannel"
+      :t="t"
+      v-model:showChannelPanel="showChannelPanel"
+      v-model:showCreateChannel="showCreateChannel"
+      v-model:showJoinChannel="showJoinChannel"
+    />
     <!-- JOIN CHANNEL modal (M2): вставка vault://join-channel ссылки/QR -->
-    <div v-if="showJoinChannel" class="modal-overlay" @click.self="showJoinChannel = false">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>{{ t('channel_join') }}</h3>
-          <button class="modal-close-x" @click="showJoinChannel = false"><Icon name="x" :size="20" /></button>
-        </div>
-        <div class="modal-body">
-          <label>{{ t('channel_link_label') }}</label>
-          <textarea v-model="joinChannelLink" rows="3" class="modal-input" placeholder="vault://join-channel?c=chn_…"></textarea>
-        </div>
-        <div class="modal-footer">
-          <button class="btn-cancel" @click="showJoinChannel = false">{{ t('general_cancel') }}</button>
-          <button class="btn-primary" @click="joinChannelAndClose" :disabled="!joinChannelLink.trim()">
-            {{ t('channel_subscribe') }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <JoinChannelModal
+      :joinChannelAndClose="joinChannelAndClose"
+      :t="t"
+      v-model:joinChannelLink="joinChannelLink"
+      v-model:showJoinChannel="showJoinChannel"
+    />
     <!-- контекстное меню чата (долгое нажатие / правый клик).
          мобильном скрыт при экране списка — меню открывалось «за экраном».
          -->
-    <div v-if="chatMenu.show" class="message-menu-overlay" @click="closeChatMenu" @contextmenu.prevent="closeChatMenu">
-      <div class="message-menu chat-menu" :style="{ left: chatMenu.x + 'px', top: chatMenu.y + 'px' }" @click.stop>
-        <button @click="toggleArchive()">
-          <Icon name="archive" :size="14" />
-          {{ chatFlagOf(flagKey(chatMenu.target)).archived ? (t('chat_unarchive')) : (t('chat_archive')) }}
-        </button>
-        <button @click="toggleMute()">
-          <Icon :name="isMuted(flagKey(chatMenu.target)) ? 'bell' : 'bell-off'" :size="14" />
-          {{ isMuted(flagKey(chatMenu.target)) ? (t('chat_unmute')) : (t('chat_mute')) }}
-        </button>
-        <!-- Ignore-лист (E2E-блокировка): только для 1:1-чатов. Группа —
-             общий контент, блокировать там отдельного участника можно из
-             меню его сообщения. -->
-        <button v-if="chatMenu.target.type === 'contact'" @click="toggleIgnoreContact()">
-          <Icon name="ban" :size="14" />
-          {{ isIgnored(chatMenu.target.email) ? (t('chat_unblock')) : (t('chat_block')) }}
-        </button>
-        <!-- Канал (M2): ссылка подписки (владелец) + удаление подписки -->
-        <button v-if="chatMenu.target.type === 'channel' && channelById(chatMenu.target.id)?.is_owner" @click="renameChannel(chatMenu.target.id)">
-          <Icon name="pencil" :size="14" /> {{ t('group_rename') }}
-        </button>
-        <button v-if="chatMenu.target.type === 'channel' && channelById(chatMenu.target.id)?.is_owner" @click="copyChannelLinkById(chatMenu.target.id)">
-          <Icon name="link" :size="14" /> {{ t('channel_copy_link') }}
-        </button>
-        <button v-if="chatMenu.target.type === 'channel'" @click="deleteChannelConfirmed()">
-          <Icon name="trash" :size="14" /> {{ t('channel_delete') }}
-        </button>
-        <div class="message-menu-sep"></div>
-        <div class="chat-menu-folder-label">{{ t('chat_folder') }}</div>
-        <button @click="setChatFolder('')">
-          <Icon name="x" :size="14" /> {{ t('chat_folder_none') }}
-        </button>
-        <button v-for="f in chatFoldersList" :key="f" @click="setChatFolder(f)">
-          <Icon name="folder" :size="14" /> {{ f }}
-        </button>
-        <button v-if="!folderDialogOpen" @click="folderDialogOpen = true; chatFolderNewName = ''">
-          <Icon name="plus" :size="14" /> {{ t('chat_folder_new') }}
-        </button>
-        <template v-else>
-          <input v-model="chatFolderNewName" class="duress-input" style="margin:4px 6px;width:calc(100% - 12px)"
-                 :placeholder="t('chat_folder_name_ph')" @keyup.enter="createChatFolder()" />
-          <button @click="createChatFolder()">
-            <Icon name="check" :size="14" /> {{ t('chat_folder_add') }}
-          </button>
-        </template>
-      </div>
-    </div>
+    <ChatMenuOverlay
+      :chatFoldersList="chatFoldersList"
+      :channelById="channelById"
+      :chatFlagOf="chatFlagOf"
+      :chatMenu="chatMenu"
+      :closeChatMenu="closeChatMenu"
+      :copyChannelLinkById="copyChannelLinkById"
+      :createChatFolder="createChatFolder"
+      :deleteChannelConfirmed="deleteChannelConfirmed"
+      :flagKey="flagKey"
+      :isIgnored="isIgnored"
+      :isMuted="isMuted"
+      :renameChannel="renameChannel"
+      :setChatFolder="setChatFolder"
+      :t="t"
+      :toggleArchive="toggleArchive"
+      :toggleIgnoreContact="toggleIgnoreContact"
+      :toggleMute="toggleMute"
+      v-model:chatFolderNewName="chatFolderNewName"
+      v-model:folderDialogOpen="folderDialogOpen"
+    />
     <!-- Тост-уведомление (Key Recovery и пр.) -->
     <transition name="fade">
       <div v-if="toastMessage" class="app-toast">{{ toastMessage }}</div>
@@ -873,6 +773,13 @@ import MessageList from './components/MessageList.vue';
 import MessageItem from './components/MessageItem.vue';
 import Sidebar from './components/Sidebar.vue';
 import ChatArea from './components/ChatArea.vue';
+import ImageViewerModal from './components/ImageViewerModal.vue';
+import GroupMembersModal from './components/GroupMembersModal.vue';
+import CreateGroupModal from './components/CreateGroupModal.vue';
+import CreateChannelModal from './components/CreateChannelModal.vue';
+import ChannelPanelModal from './components/ChannelPanelModal.vue';
+import JoinChannelModal from './components/JoinChannelModal.vue';
+import ChatMenuOverlay from './components/ChatMenuOverlay.vue';
 import * as relay from './relay-client.js';
 import * as PollFeature from './features/poll.js';
 // ADR-003 Этап 3: чистые функции формата/разбора сообщений и настройки чата
@@ -1013,7 +920,14 @@ export default {
     MessageList,
     MessageItem,
     Sidebar,
-    ChatArea
+    ChatArea,
+    ImageViewerModal,
+    GroupMembersModal,
+    CreateGroupModal,
+    CreateChannelModal,
+    ChannelPanelModal,
+    JoinChannelModal,
+    ChatMenuOverlay,
   },
   setup() {
     const { t, setLocale, availableLocales, currentLocale } = useI18n();
