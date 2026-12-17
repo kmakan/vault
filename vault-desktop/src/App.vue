@@ -1850,13 +1850,6 @@ export default {
       };
     },
     // Контракт мелких правил чата (ADR-005 W3): множественное число и эмодзи.
-    chatUiRulesDeps() {
-      return {
-        newMessage: () => this.newMessage,
-        setNewMessage: (v) => { this.newMessage = v; },
-        setShowEmojiPicker: (v) => { this.showEmojiPicker = v; },
-      };
-    },
     // Контракт жалобы на контент (ADR-005 W3): тип, сборка письма, отправка.
     reportContentDeps() {
       return {
@@ -4199,7 +4192,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async blockSenderOfMessage(msg) { return BlockUserFeature.blockSenderOfMessage(this.blockUserDeps, msg); },
     // (логика в features/folders.js; обёртки см. в блоке feature-обёрток выше)
     // Emoji
-    insertEmoji(emoji) { return ChatUiRulesFeature.insertEmoji(this.chatUiRulesDeps, emoji); },
+    insertEmoji(emoji) { return ChatUiRulesFeature.insertEmoji(emoji); },
     // ── Аудио/файлы-вложения (логика в features/attachments.js) ──
     async sendAudioMessage(audioData) { return AttachmentsFeature.sendAudioMessage({ resolveChatKey: ChatFeature.resolveChatKey, notes: this.notes, groupKeys: this.groupKeys, cryptoReady: this.cryptoReady, buildEnvelope: (p) => this.buildEnvelope(p), markPending: (k, m) => this.markPending(k, m), saveCurrentHistory: (k) => this.saveCurrentHistory(k), hideAudioRecorder: () => (this.showAudioRecorder = false) }, audioData); },
     async handleFileSelect(event, options) { return AttachmentsFeature.handleFileSelect({ resolveChatKey: ChatFeature.resolveChatKey, notes: this.notes, groupKeys: this.groupKeys, cryptoReady: this.cryptoReady, buildEnvelope: (p, ttl, mt) => this.buildEnvelope(p, ttl, mt), markPending: (k, m) => this.markPending(k, m), saveCurrentHistory: (k) => this.saveCurrentHistory(k), compressImage: (d, s, q) => this.compressImage(d, s, q) }, event, options); },

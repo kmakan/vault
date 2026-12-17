@@ -18,6 +18,8 @@ prepareModuleCopy(
   MOCKS,
 );
 const C = await import(MOCKS + '/chat-ui-rules.mjs');
+const { chatComposer } = await import(ROOT + '/src/chat-runtime.js');
+const { uiStore } = await import(ROOT + '/src/features/session-store.js');
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
@@ -48,17 +50,13 @@ function check(name, cond, extra) {
 
 // ── Эмодзи ─────────────────────────────────────────────────────────────
 {
-  const s = { text: 'привет', picker: true };
-  const deps = {
-    newMessage: () => s.text,
-    setNewMessage: (v) => { s.text = v; },
-    setShowEmojiPicker: (v) => { s.picker = v; },
-  };
-  C.insertEmoji(deps, '🙂');
-  check('эмодзи: добавлен в поле', s.text === 'привет🙂', s.text);
-  check('эмодзи: выбор закрыт', s.picker === false, s.picker);
-  C.insertEmoji(deps, '🎉');
-  check('эмодзи: второй добавляется следом', s.text === 'привет🙂🎉', s.text);
+  chatComposer.setDraft('привет');
+  uiStore.setModal('showEmojiPicker', true);
+  C.insertEmoji('🙂');
+  check('эмодзи: добавлен в поле', chatComposer.state.newMessage === 'привет🙂', chatComposer.state.newMessage);
+  check('эмодзи: выбор закрыт', uiStore.getModal('showEmojiPicker') === false, uiStore.getModal('showEmojiPicker'));
+  C.insertEmoji('🎉');
+  check('эмодзи: второй добавляется следом', chatComposer.state.newMessage === 'привет🙂🎉', chatComposer.state.newMessage);
 }
 
 console.log('\n=== ИТОГ: ' + pass + ' pass, ' + fail + ' fail ===');

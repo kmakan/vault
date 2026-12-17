@@ -17,6 +17,8 @@
 // deps (ADR-001 R3): всё, что нужно снаружи, — явными параметрами.
 
 import { useI18n } from '../i18n.js';
+import { chatComposer } from '../chat-runtime.js';
+import { uiStore } from './session-store.js';
 
 // Правило множественного числа для подписи участников.
 //
@@ -32,7 +34,7 @@ export function membersLabel(locale, n) {
 }
 
 // Вставить эмодзи в поле ввода и закрыть выбор.
-export function insertEmoji(deps, emoji) {
-  deps.setNewMessage(deps.newMessage() + emoji);
-  deps.setShowEmojiPicker(false);
+export function insertEmoji(emoji) {
+  chatComposer.setDraft((chatComposer.state.newMessage || '') + emoji);
+  uiStore.setModal('showEmojiPicker', false);
 }
