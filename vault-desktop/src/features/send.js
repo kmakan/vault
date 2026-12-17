@@ -16,6 +16,7 @@
 //   · markPending / saveCurrentHistory / recordLocalEdit / sendEditEmail /
 //     saveDraft / scheduleEphemeral / sendChannelPost / isIgnored — эффекты
 //     других доменов, вызываемые через компонент.
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 import { expireAt } from '../ephemeral-rule.js';
 import { uiStore } from "./session-store.js";
 import { invoke } from '@tauri-apps/api/core';
@@ -42,7 +43,7 @@ export async function sendMessage(deps) {
           buildSendingMessage, isPeerEncrypted, encryptPeerVaultEnvelope } = deps;
   // Черновик — состояние chat-store (per-app владелец): читаем ЖИВЫМ, как
   // читал computed newMessage в компоненте.
-  const draft = () => deps.chat.state.newMessage;
+  const draft = () => chatOwner.state.newMessage;
       if (!draft().trim()) return;
       // Канал (M2): отдельный путь — пост-конверт с broadcast-ключом,
       // composer только владельца (UI-гейт + проверка в sendChannelPost).
@@ -105,7 +106,7 @@ export async function sendMessage(deps) {
         });
         // Очищаем поле и ответ СРАЗУ — SMTP медленный (30–60 с), UI не должен
         // ждать завершения отправки, чтобы поле опустело.
-        deps.chat.clearDraft();
+        chatOwner.clearDraft();
         deps.cancelReply();
         deps.saveDraft(); // поле пусто — черновик этого чата стираем
 
@@ -118,11 +119,11 @@ export async function sendMessage(deps) {
           // Запись ТОЛЬКО через владельца notes-store (ADR-004 A15).
           // add() сама load→push→save с защитой от дубля; при ошибке откатывает.
           if (!deps.notes.add(myEmail(), note)) {
-            deps.chat.set(deps.notes.load(myEmail()));
+            chatOwner.set(deps.notes.load(myEmail()));
             alert(uiStore.tr('err_notes_full'));
             return;
           }
-          deps.chat.set(deps.notes.load(myEmail()));
+          chatOwner.set(deps.notes.load(myEmail()));
           uiStore.scrollToBottom(true);
           return;
         }
@@ -169,7 +170,7 @@ export async function sendMessage(deps) {
             pendingIdOf: EnvelopeId.pendingIdOf,
           });
           pendingMsg.sender_id = myEmail();
-          deps.chat.append(pendingMsg);
+          chatOwner.append(pendingMsg);
           deps.markPending('group:' + chatUi.currentGroup.id, pendingMsg);
           // Своё исходящее ПЕРСИСТИМ сразу (как почтовый мессенджер пишет в msgs при
           // отправке): отображение НЕ зависит от Sent-копии в ящике, которую
@@ -225,7 +226,7 @@ export async function sendMessage(deps) {
             timeStr: MsgFormat.formatTimeLabel(sNow),
             pendingIdOf: EnvelopeId.pendingIdOf,
           });
-          deps.chat.append(pendingMsg);
+          chatOwner.append(pendingMsg);
           deps.markPending(chatUi.activeChat, pendingMsg);
           if (ttl) deps.scheduleEphemeral(pendingMsg, chatUi.activeChat).catch(() => {});
           // Своё исходящее ПЕРСИСТИМ сразу (как почтовый мессенджер пишет в msgs при

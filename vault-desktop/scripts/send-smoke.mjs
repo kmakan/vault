@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { prepareModuleCopy } from './smoke-imports.mjs';
 import { installEnvelopeMock } from './lib/wire-envelope-mock.mjs';
 import { transportPlanHandler } from './lib/transport-plan-mock.mjs';
-import { createChatStore } from '../src/chat-store.js';
+import { chatComposer } from '../src/chat-runtime.js';
 import { createNotesStore } from '../src/features/notes-store.js';
 import { createSendingStore } from '../src/features/sending-store.js';
 // Владельцы состояния (ADR-004): модуль читает их напрямую, поэтому стенд
@@ -128,12 +128,14 @@ function resetWorld({ activeChat = 'peer@x.ru', activeChatType = 'peer', current
 // Эффекты и состояние, принадлежащие компоненту, — явным контрактом.
 // Счётчики вызовов: проверяем ИМЕННО эффекты, а не «что-то произошло».
 function makeDeps(over = {}) {
+  chatComposer.clear();
+  chatComposer.state.newMessage = '';
   const deps = {
     ...SEND_DEPS,
     // sending-store — владелец pendingOutgoing/sending (per-app экземпляр).
     sending: createSendingStore(),
     notes: createNotesStore(),
-    chat: createChatStore(),
+    chat: chatComposer,
     groupKeys: {},
     setGroupKey: (id, k) => (deps.groupKeys[id] = k),
     cryptoReady: true,

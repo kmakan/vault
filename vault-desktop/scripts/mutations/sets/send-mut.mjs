@@ -10,13 +10,13 @@ export default {
     { name: "пустой черновик отправляется",
       pattern: "      if (!draft().trim()) return;",
       replacement: "      void 0;" },
-    // deps.chat.append(pendingMsg) стоит в двух ветках (группа и 1:1) с
+    // chatOwner.append(pendingMsg) стоит в двух ветках (группа и 1:1) с
     // одинаковым отступом: без якоря мутировалась только одна.
     { name: "группа: оптимистичное сообщение не показывается",
-      pattern: "          deps.chat.append(pendingMsg);\n          deps.markPending('group:' + chatUi.currentGroup.id, pendingMsg);",
+      pattern: "          chatOwner.append(pendingMsg);\n          deps.markPending('group:' + chatUi.currentGroup.id, pendingMsg);",
       replacement: "          deps.markPending('group:' + chatUi.currentGroup.id, pendingMsg);" },
     { name: "1:1: оптимистичное сообщение не показывается",
-      pattern: "          deps.chat.append(pendingMsg);\n          deps.markPending(chatUi.activeChat, pendingMsg);",
+      pattern: "          chatOwner.append(pendingMsg);\n          deps.markPending(chatUi.activeChat, pendingMsg);",
       replacement: "          deps.markPending(chatUi.activeChat, pendingMsg);" },
     { name: "исходящее не помечается pending (потеряется при перезагрузке)",
       pattern: "          deps.markPending(chatUi.activeChat, pendingMsg);",
@@ -28,7 +28,7 @@ export default {
       pattern: "          if (ttl) deps.scheduleEphemeral(pendingMsg, chatUi.activeChat).catch(() => {});",
       replacement: "          void 0;" },
     { name: "черновик не очищается после отправки",
-      pattern: "        deps.chat.clearDraft();",
+      pattern: "        chatOwner.clearDraft();",
       replacement: "        void 0;" },
     // ── Проводка плана транспорта (правило — Rust, здесь исполнение) ──
     { name: "выбор пользователя игнорируется: всегда «авто» (чип не влияет на отправку)",
