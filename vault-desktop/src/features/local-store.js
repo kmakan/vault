@@ -1,63 +1,60 @@
 // Локальное хранилище состояния — ADR-005 W3 (App.vue → только вызовы).
 //
-// Три маленьких вещи, которые App.vue держал у себя:
 //   * cursors — курсоры синхронизации (кэш в памяти + sqlite kv);
 //   * sent reads — «прочитано»-отметки, которые мы ОТПРАВИЛИ (localStorage,
 //     отдельный ключ на аккаунт).
 //
-// Почему модуль, а не методы компонента: это хранилище и его формат, а не
-// поведение интерфейса. Правило: значение, которое переживает перезапуск, не
-// живёт в компоненте.
-//
-// СМЫСЛ РАЗДЕЛЕНИЯ КУРСОРОВ И ОТМЕТОК «ПРОЧИТАНО»: разные хранилища и разные
-// сроки жизни. Курсоры — sqlite kv (переживают переустановку профиля), отметки
-// «прочитано» — localStorage (живут только в этом профиле браузера, и это
-// осознанно: отметка «я это прочитал» не должна переезжать на другое
-// устройство).
-//
-// deps (ADR-001 R3): явный контракт вместо доступа к this.
-//   email       — наш адрес (ключ localStorage и пространство kv)
-//   getCursors / setCursors — владелец кэша курсоров (в App.vue — data-поле)
-//   db          — sqlite-обёртка (cursorsSave)
-//   storage     — localStorage (в тестах — подделка; в Node — null)
-const CURSORS_KEY = 'cursors';
+// Владельцы: email — session-store, db — api.js, localStorage — глобальный
+// (в Node может отсутствовать). Кэш курсоров — состояние этого модуля:
+// его наполняет initLocalDb (setCursorsCache) и потом читает loadCursors.
+import { db } from '../api.js';
+import { sessionStore } from './session-store.js';
 
-export function loadCursors(deps, accountId) {
-  return deps.getCursors() || {};
+let cursorsCache = {};
+
+export function setCursorsCache(v) {
+  cursorsCache = v || {};
+  return cursorsCache;
 }
 
-export function saveCursors(deps, accountId, cursors) {
+export function loadCursors(accountId) {
+  return cursorsCache || {};
+}
+
+export function saveCursors(accountId, cursors) {
   try {
     if (cursors && Object.keys(cursors).length) {
-      deps.setCursors(cursors);
-      deps.db.cursorsSave(accountId, JSON.stringify(cursors));
+      setCursorsCache(cursors);
+      db.cursorsSave(accountId, JSON.stringify(cursors));
     }
   } catch (e) {
     console.error('saveCursors failed:', e);
   }
 }
 
-// Ключ хранения отметок «прочитано», которые мы отправили. На аккаунт:
-// у разных адресов свой набор.
-export function readsSentStorageKey(deps) {
-  return 'vault-reads-sent-' + (deps.email || 'anon');
+const currentEmail = () => sessionStore.getCurrentEmail() || 'anon';
+const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null);
+
+// Ключ хранения отметок «прочитано», которые мы отправили. На аккаунт.
+export function readsSentStorageKey() {
+  return 'vault-reads-sent-' + currentEmail();
 }
 
-export function loadSentReads(deps) {
-  const storage = deps.storage;
-  if (!storage) return {};
+export function loadSentReads() {
+  const st = storage();
+  if (!st) return {};
   try {
-    return JSON.parse(storage.getItem(readsSentStorageKey(deps)) || '{}');
+    return JSON.parse(st.getItem(readsSentStorageKey()) || '{}');
   } catch (e) {
     return {};
   }
 }
 
-export function saveSentReads(deps, data) {
-  const storage = deps.storage;
-  if (!storage) return;
+export function saveSentReads(data) {
+  const st = storage();
+  if (!st) return;
   try {
-    storage.setItem(readsSentStorageKey(deps), JSON.stringify(data));
+    st.setItem(readsSentStorageKey(), JSON.stringify(data));
   } catch (e) {
     console.error('Failed to save read receipts:', e);
   }

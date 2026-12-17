@@ -1265,7 +1265,6 @@ export default {
       activeFolder: '',
       midTombstonesCache: [],
       // IMAP-курсоры: in-memory кэш + sqlite персист.
-      cursorsCache: {},
     }
   },
   computed: {
@@ -1909,7 +1908,7 @@ export default {
         setUserAvatarUrl: (v) => { this.userAvatarUrl = v; },
         setTombstonesCache: (v) => { this.tombstonesCache = v; },
         setMidTombstonesCache: (v) => { this.midTombstonesCache = v; },
-        setCursorsCache: (v) => { this.cursorsCache = v; },
+        setCursorsCache: (v) => LocalStoreFeature.setCursorsCache(v),
         loadGroupsData: (opts) => GroupsLoad.loadGroups(opts),
         requestGroupAvatarHeal: (id) => this.requestGroupAvatarHeal(id),
         migrateOwnProfileData: (a, b) => Migrations.migrateOwnProfile(a, b),
@@ -2209,15 +2208,6 @@ export default {
     // Контракт локального хранилища (ADR-005 W3): курсоры и отметки
     // «прочитано» — в фиче features/local-store.js; владелец кэша курсоров
     // остаётся у компонента (это его состояние на время сессии).
-    localStoreDeps() {
-      return {
-        email: this.email,
-        getCursors: () => this.cursorsCache,
-        setCursors: (c) => { this.cursorsCache = c; },
-        db,
-        storage: (typeof localStorage !== 'undefined') ? localStorage : null,
-      };
-    },
     // Контракт фичи meta-писем групп (ADR-005 W2, партия 14): список групп и
     // два эффекта (heal/reply) — deps; ключи и аватары — владелец groups-store.
     groupMetaDeps() {
@@ -4055,8 +4045,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Per-folder UID-курсоры для инкрементального фетча. Хранятся в sqlite
     // (initLocalDb загружает их в cursorsCache при входе) — localStorage
     imapCursorsKey(accountId) { return MsgFormat.imapCursorsKey(accountId); },
-    loadCursors(accountId) { return LocalStoreFeature.loadCursors(this.localStoreDeps, accountId); },
-    saveCursors(accountId, cursors) { return LocalStoreFeature.saveCursors(this.localStoreDeps, accountId, cursors); },
+    loadCursors(accountId) { return LocalStoreFeature.loadCursors(accountId); },
+    saveCursors(accountId, cursors) { return LocalStoreFeature.saveCursors(accountId, cursors); },
     // ── Загрузка писем (логика в features/emails.js) — тонкий делегат. ──
     // ADR-001 Etap 2: call-site direct -> EmailsFeature.loadEmails(this, silent). Delegate removed.
     // ── Непрочитанные + PUSH-уведомления ─────────
@@ -4406,9 +4396,9 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // msg_ids:[...]} (1-на-1: encryptVault с пустой темой; группа:
     // encryptWithGroupKey письмами VaultGroupRead: <id>). Храним уже отосланные
     // msg_id по каждому чату, чтобы не слать повторно при каждом поллинге.
-    readsSentStorageKey() { return LocalStoreFeature.readsSentStorageKey(this.localStoreDeps); },
-    loadSentReads() { return LocalStoreFeature.loadSentReads(this.localStoreDeps); },
-    saveSentReads(data) { return LocalStoreFeature.saveSentReads(this.localStoreDeps, data); },
+    readsSentStorageKey() { return LocalStoreFeature.readsSentStorageKey(); },
+    loadSentReads() { return LocalStoreFeature.loadSentReads(); },
+    saveSentReads(data) { return LocalStoreFeature.saveSentReads(data); },
     // Отправить квитанцию «просмотрено» по входящим сообщениям текущего чата.
     // Вызывается после рендера сообщений (открытие чата и поллинг).
     async sendReadReceipts(incomingIds) {

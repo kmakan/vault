@@ -1,15 +1,6 @@
 // Node-смоук features/local-store.js — курсоры и отметки «прочитано».
-//
-// Две вещи, которые App.vue держал у себя и которые легко сломать тихо:
-//   * курсоры синхронизации — если они не сохранились, письма с начала
-//     перечитываются заново (и приходят дважды), а если сохранились не те —
-//     синхронизация встаёт;
-//   * отметки «прочитано», которые мы ОТПРАВИЛИ (localStorage) — если ключ
-//     не разделён по аккаунтам, отметки одного адреса уезжают другому и
-//     собеседник получает «прочитано» за чужое письмо.
-//
-// Проверяем формат хранения, разделение по аккаунтам и устойчивость к битым
-// данным (битый JSON в localStorage не должен ронять чтение).
+// Владельцы: email — session-store (мок), db — api.js (мок), localStorage —
+// глобальный (подделка в тесте). Курсоры-кэш — состояние модуля.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { prepareModuleCopy } from './smoke-imports.mjs';
@@ -18,10 +9,14 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const MOCKS = '/tmp/local-store-smoke-mocks';
 mkdirSync(MOCKS, { recursive: true });
 
+writeFileSync(MOCKS + '/api.js',
+  'export const db = { cursorsSave: (acc, data) => { if (globalThis.__lsThrow) throw new Error("sqlite недоступен"); globalThis.__cursorsSaved = [acc, data]; } };\nexport default { db };\n');
+writeFileSync(MOCKS + '/session-store.js',
+  'export const sessionStore = { getCurrentEmail: () => globalThis.__lsEmail || "" };\n');
 prepareModuleCopy(
   ROOT + '/src/features/local-store.js',
   MOCKS + '/local-store.mjs',
-  {},
+  { '../api.js': 'api.js', './session-store.js': 'session-store.js' },
   MOCKS,
 );
 const L = await import(MOCKS + '/local-store.mjs');
@@ -31,105 +26,85 @@ function check(name, cond, extra) {
   if (cond) { pass++; console.log('  ✓ ' + name); }
   else { fail++; console.log('  ✗ ' + name + (extra !== undefined ? ' — ' + JSON.stringify(extra) : '')); }
 }
-
-// Подделка localStorage: пишет в Map, помнит ключи.
 function makeStorage() {
   const m = new Map();
-  return {
-    m,
-    getItem: (k) => (m.has(k) ? m.get(k) : null),
-    setItem: (k, v) => { m.set(k, String(v)); },
-  };
+  return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); } };
 }
-
-function makeDeps(over = {}) {
-  const storage = makeStorage();
-  let cache = null;
-  return {
-    email: 'me@x.ru',
-    getCursors: () => cache,
-    setCursors: (c) => { cache = c; },
-    db: { cursorsSave: (...a) => { globalThis.__cursorsSaved = a; } },
-    storage,
-    ...over,
-  };
+function reset() {
+  globalThis.__lsEmail = 'me@x.ru';
+  globalThis.__cursorsSaved = null;
+  globalThis.__lsThrow = false;
+  globalThis.localStorage = makeStorage();
+  L.setCursorsCache({});
 }
-
-globalThis.__cursorsSaved = null;
 
 // ── Ключ отметок «прочитано» ───────────────────────────────────────────
 {
-  const deps = makeDeps();
-  check('ключ отметок — на аккаунт',
-    L.readsSentStorageKey(deps) === 'vault-reads-sent-me@x.ru', L.readsSentStorageKey(deps));
-  const anon = makeDeps({ email: '' });
-  check('без адреса ключ не ломается', anon && L.readsSentStorageKey(anon) === 'vault-reads-sent-anon');
+  reset();
+  check('ключ отметок — на аккаунт', L.readsSentStorageKey() === 'vault-reads-sent-me@x.ru', L.readsSentStorageKey());
+  globalThis.__lsEmail = '';
+  check('без адреса ключ не ломается', L.readsSentStorageKey() === 'vault-reads-sent-anon');
 }
 
 // ── Курсоры ────────────────────────────────────────────────────────────
 {
-  const deps = makeDeps();
-  check('без кэша курсоры — пустой объект', JSON.stringify(L.loadCursors(deps, 'acc')) === '{}');
+  reset();
+  check('без кэша курсоры — пустой объект', JSON.stringify(L.loadCursors('acc')) === '{}');
 }
 {
-  const deps = makeDeps();
-  L.saveCursors(deps, 'acc', { inbox: 'uid-1' });
-  const cursors = deps.getCursors() || {};
-  check('курсоры сохранены в кэш', cursors.inbox === 'uid-1', deps.getCursors());
+  reset();
+  L.saveCursors('acc', { inbox: 'uid-1' });
+  check('курсоры сохранены в кэш', L.loadCursors('acc').inbox === 'uid-1', L.loadCursors('acc'));
   check('курсоры записаны в sqlite',
     globalThis.__cursorsSaved && globalThis.__cursorsSaved[0] === 'acc' && globalThis.__cursorsSaved[1] === '{"inbox":"uid-1"}',
     globalThis.__cursorsSaved);
-  check('прочитанные курсоры = сохранённые', L.loadCursors(deps, 'acc').inbox === 'uid-1');
+  check('прочитанные курсоры = сохранённые', L.loadCursors('acc').inbox === 'uid-1');
 }
 {
-  const deps = makeDeps();
-  globalThis.__cursorsSaved = null;
-  L.saveCursors(deps, 'acc', {});
+  reset();
+  L.saveCursors('acc', {});
   check('пустые курсоры не пишутся (и не затирают сохранённые)',
-    globalThis.__cursorsSaved === null && deps.getCursors() === null, globalThis.__cursorsSaved);
+    globalThis.__cursorsSaved === null && JSON.stringify(L.loadCursors('acc')) === '{}', globalThis.__cursorsSaved);
 }
 {
-  const deps = makeDeps();
-  deps.db = { cursorsSave: () => { throw new Error('sqlite недоступен'); } };
+  reset();
+  globalThis.__lsThrow = true;
   let threw = false;
-  try { L.saveCursors(deps, 'acc', { a: 1 }); } catch (e) { threw = true; }
-  check('ошибка sqlite не пробрасывается наружу (молчаливый отказ лучше падения)',
-    threw === false, threw);
+  try { L.saveCursors('acc', { a: 1 }); } catch (e) { threw = true; }
+  check('ошибка sqlite не пробрасывается наружу', threw === false, threw);
 }
 
 // ── Отметки «прочитано» ────────────────────────────────────────────────
 {
-  const deps = makeDeps();
-  check('без записанных отметок — пустой объект',
-    JSON.stringify(L.loadSentReads(deps)) === '{}');
-  L.saveSentReads(deps, { 'msg-1': 1700000000 });
+  reset();
+  check('без записанных отметок — пустой объект', JSON.stringify(L.loadSentReads()) === '{}');
+  L.saveSentReads({ 'msg-1': 1700000000 });
   check('отметки записаны в localStorage',
-    deps.storage.getItem('vault-reads-sent-me@x.ru') === '{"msg-1":1700000000}',
-    deps.storage.getItem('vault-reads-sent-me@x.ru'));
-  check('отметки прочитаны обратно', L.loadSentReads(deps)['msg-1'] === 1700000000);
+    globalThis.localStorage.getItem('vault-reads-sent-me@x.ru') === '{"msg-1":1700000000}',
+    globalThis.localStorage.getItem('vault-reads-sent-me@x.ru'));
+  check('отметки прочитаны обратно', L.loadSentReads()['msg-1'] === 1700000000);
 }
 {
-  const deps = makeDeps();
-  deps.storage.setItem('vault-reads-sent-me@x.ru', '{бито');
-  let brokenReads = null;
-  let brokenThrew = null;
-  try { brokenReads = L.loadSentReads(deps); } catch (e) { brokenThrew = e; }
+  reset();
+  globalThis.localStorage.setItem('vault-reads-sent-me@x.ru', '{бито');
+  let brokenReads = null, brokenThrew = null;
+  try { brokenReads = L.loadSentReads(); } catch (e) { brokenThrew = e; }
   check('битые отметки → пустой объект, без исключения',
     brokenThrew === null && JSON.stringify(brokenReads) === '{}',
     brokenThrew ? String(brokenThrew.message) : brokenReads);
 }
 {
-  const deps = makeDeps();
-  L.saveSentReads(deps, { x: 1 });
-  const other = makeDeps({ email: 'other@x.ru' });
-  check('у другого аккаунта — свои отметки (не чужие)',
-    JSON.stringify(L.loadSentReads(other)) === '{}', L.loadSentReads(other));
+  reset();
+  L.saveSentReads({ x: 1 });
+  globalThis.__lsEmail = 'other@x.ru';
+  check('у другого аккаунта — свои отметки (не чужие)', JSON.stringify(L.loadSentReads()) === '{}', L.loadSentReads());
 }
 {
-  const deps = makeDeps({ storage: null });
-  check('без localStorage чтение → пустой объект', JSON.stringify(L.loadSentReads(deps)) === '{}');
+  reset();
+  delete globalThis.localStorage;
+  check('без localStorage чтение → пустой объект', JSON.stringify(L.loadSentReads()) === '{}');
   let threw = false;
-  try { L.saveSentReads(deps, { x: 1 }); } catch (e) { threw = true; }
+  try { L.saveSentReads({ x: 1 }); } catch (e) { threw = true; }
   check('без localStorage запись — тихий no-op', threw === false, threw);
 }
 
