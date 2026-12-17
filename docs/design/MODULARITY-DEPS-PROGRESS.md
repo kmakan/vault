@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `reactionsDeps` | email/activeChat/picker из `sessionStore/chatStore/uiStore`, контекст сигнала реакции — `chatStore/groupsStore/identityStore`; legacy deps-формы сохранены для reactions-smoke |
 | `callVideoDeps` | expVideo из `uiStore`, nextTick из `vue`, canvas — DOM-селектор `.call-overlay canvas.call-video-remote`; legacy deps-хуки сохранены для call-video-smoke |
 | `profileDeps` | `profilesState` (displayName/userAvatarUrl/profiles), `sessionStore` (email/bio), `uiStore` (showAvatarUpload — поле из data() -> computed-прокси); `userAvatarUrl` в data() -> computed-прокси; legacy deps-хуки сохранены для profiles-smoke |
 | `contactsDeleteDeps` | дефолты в `features/contacts-delete.js` (`identityStore.removePeerKey`, `chatStore` activeChat/type, `uiStore.tr`, глобальные `confirm/alert`); хук `loadContacts` передаётся явно в вызове App |

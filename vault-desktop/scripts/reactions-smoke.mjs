@@ -13,7 +13,10 @@ globalThis.window={ getSelection:()=>null };
 writeFileSync(`${MOCKS}/api.js`, 'export default globalThis.__apiMock;\n');
 writeFileSync(`${MOCKS}/crypto.js`, 'export default globalThis.__cryptoMock;\n');
 globalThis.__apiMock=api; globalThis.__cryptoMock=cryptoMock;
-writeFileSync(`${MOCKS}/features/reactions.js`, prepareModuleCopy(RX,`${MOCKS}/features/reactions.js`,{ '../api.js':'api.js','../crypto.js':'crypto.js' },MOCKS));
+writeFileSync(`${MOCKS}/session-store.js`, 'export const sessionStore = { getCurrentEmail: () => "a@b.c" };\nexport const chatStore = { state: { activeChat: null, activeChatType: "1:1", currentGroup: null } };\nexport const uiStore = { getFormField: () => null, setFormField: () => {}, tr: (k) => k };\n');
+writeFileSync(`${MOCKS}/groups-runtime.js`, 'export const groupsStore = { state: { groupKeys: {} } };\n');
+writeFileSync(`${MOCKS}/identity-store.js`, 'export const identityStore = { state: { peerKeys: {}, peerPqKeys: {} } };\n');
+writeFileSync(`${MOCKS}/features/reactions.js`, prepareModuleCopy(RX,`${MOCKS}/features/reactions.js`,{ '../api.js':'api.js','../crypto.js':'crypto.js','./session-store.js':'session-store.js','../groups-runtime.js':'groups-runtime.js','./identity-store.js':'identity-store.js' },MOCKS));
 const R = await import(`${MOCKS}/features/reactions.js`).then(m=>m.default||m);
 const { chatComposer } = await import(path.resolve(import.meta.dirname, '..', 'src', 'chat-runtime.js'));
 let p=0,f=0; function check(l,c){if(c){p++;console.log('  ✓ '+l)}else{f++;console.log('  ✗ '+l)}}

@@ -2174,15 +2174,6 @@ export default {
     },
     // Контракт фичи реакций (ADR-005 W3, партия 3): состояние пикера — у
     // владельца форм, per-app чат — владелец, письмо-сигнал — эффект.
-    reactionsDeps() {
-      return {
-        email: () => this.email,
-        activeChat: () => this.activeChat,
-        reactionPickerMsgId: () => uiStore.getFormField('reactionPickerMsgId'),
-        setReactionPickerMsgId: (v) => { uiStore.setFormField('reactionPickerMsgId', v); },
-        sendReactionEmail: (m, e, a) => this.sendReactionEmail(m, e, a),
-      };
-    },
     // Контракт фичи видео звонка (ADR-005 W3, партия 1): DOM-эффекты,
     // которых не знает модуль, — через deps.
     // Контракт фичи участников (ADR-005 W2, партия 12): текущая группа —
@@ -2962,13 +2953,10 @@ export default {
         activeChat: this.activeChat,
       }, msgId, emoji, action);
     },
-    toggleReactionPicker(msgId) { return ReactionsFeature.toggleReactionPicker(this.reactionsDeps, msgId); },
-    addReaction(msgId, emoji) { return ReactionsFeature.addReaction(this.reactionsDeps, msgId, emoji); },
+    toggleReactionPicker(msgId) { return ReactionsFeature.toggleReactionPicker(null, msgId); },
+    addReaction(msgId, emoji) { return ReactionsFeature.addReaction(null, msgId, emoji); },
     toggleReaction(msgId, emoji) {
-      return ReactionsFeature.toggleReaction({
-        email: this.email, chat: this.chat, activeChat: this.activeChat,
-        sendReactionEmail: (m,e,a) => this.sendReactionEmail(m,e,a),
-      }, msgId, emoji);
+      return ReactionsFeature.toggleReaction(null, msgId, emoji);
     },
     // ── Правки/удаления + tombstones (логика в features/edits.js) ──
     // ADR-001: функции принимают конкретные зависимости, а не this целиком.

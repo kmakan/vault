@@ -14,6 +14,27 @@
 import { chatComposer as chatOwner } from '../chat-runtime.js';
 import api from '../api.js';
 import crypto from '../crypto.js';
+import { sessionStore, chatStore, uiStore } from './session-store.js';
+import { groupsStore } from '../groups-runtime.js';
+import { identityStore } from './identity-store.js';
+
+const rEmail = (deps) => (deps && typeof deps.email === 'function' ? deps.email() : (deps && typeof deps.email === 'string' ? deps.email : sessionStore.getCurrentEmail()));
+const rActiveChat = (deps) => (deps && typeof deps.activeChat === 'function' ? deps.activeChat() : (deps && typeof deps.activeChat === 'string' ? deps.activeChat : chatStore.state.activeChat));
+const rPicker = (deps) => (deps && typeof deps.reactionPickerMsgId === 'function' ? deps.reactionPickerMsgId() : uiStore.getFormField('reactionPickerMsgId'));
+const rSetPicker = (deps, v) => (deps && typeof deps.setReactionPickerMsgId === 'function' ? deps.setReactionPickerMsgId(v) : uiStore.setFormField('reactionPickerMsgId', v));
+const defaultCtx = () => ({
+  activeChatType: chatStore.state.activeChatType || '1:1',
+  currentGroup: chatStore.state.currentGroup,
+  groupKeys: groupsStore.state.groupKeys || {},
+  peerKeys: identityStore.state.peerKeys || {},
+  peerPqKeys: identityStore.state.peerPqKeys || {},
+  activeChat: chatStore.state.activeChat,
+});
+const rSend = (deps, msgId, emoji, action) => (
+  deps && typeof deps.sendReactionEmail === 'function'
+    ? deps.sendReactionEmail(msgId, emoji, action)
+    : sendReactionEmail(defaultCtx(), msgId, emoji, action)
+);
 
 export function reactionsStorageKey(email) {
   return 'vault-reactions-' + (email || 'anon');
@@ -64,7 +85,8 @@ export function applyReactions({ email }, list, chatKey, wireReactions) {
 }
 
 // Отправить реакцию письмом (транспорт E2E). Ошибки — не критичны.
-export function sendReactionEmail({ activeChatType, currentGroup, groupKeys, peerKeys, peerPqKeys, activeChat }, msgId, emoji, action) {
+export function sendReactionEmail(context, msgId, emoji, action) {
+  const { activeChatType, currentGroup, groupKeys, peerKeys, peerPqKeys, activeChat } = Object.assign({}, defaultCtx(), context || {});
   const payload = JSON.stringify({ react: 1, msg_id: msgId, emoji, action });
   (async () => {
     try {
@@ -91,9 +113,9 @@ export function sendReactionEmail({ activeChatType, currentGroup, groupKeys, pee
 // рефакторинга 49861f5).
 export function toggleReactionPicker(deps, msgId) {
   const chat = chatOwner;
-  const current = deps.reactionPickerMsgId();
+  const current = rPicker(deps);
   const set = (v) => {
-    if (typeof deps.setReactionPickerMsgId === 'function') deps.setReactionPickerMsgId(v);
+    rSetPicker(deps, v);
     return v;
   };
   // Пилюли звонков — не сообщения: реакции на них не нужны.
@@ -110,10 +132,11 @@ export function toggleReactionPicker(deps, msgId) {
 
 // deps: { email(), chat, activeChat(), sendReactionEmail, setReactionPickerMsgId(v) }
 export function addReaction(deps, msgId, emoji) {
-  const email = deps.email();
+  const email = rEmail(deps);
   const chat = chatOwner;
-  const activeChat = deps.activeChat();
-  const { sendReactionEmail, setReactionPickerMsgId } = deps;
+  const activeChat = rActiveChat(deps);
+  const sendReactionEmail = (m, e, a) => rSend(deps, m, e, a);
+  const setReactionPickerMsgId = (v) => rSetPicker(deps, v);
   if (chat && typeof chat.patch === 'function') {
     chat.patch(msgId, (msg) => {
       if (!msg.reactions) msg.reactions = [];
@@ -134,7 +157,10 @@ export function addReaction(deps, msgId, emoji) {
   if (typeof setReactionPickerMsgId === 'function') setReactionPickerMsgId(null);
 }
 
-export function toggleReaction({ email, activeChat, sendReactionEmail }, msgId, emoji) {
+export function toggleReaction(deps, msgId, emoji) {
+  const email = rEmail(deps);
+  const activeChat = rActiveChat(deps);
+  const sendReactionEmail = (m, e, a) => rSend(deps, m, e, a);
   const chat = chatOwner;
   if (chat && typeof chat.patch === 'function') {
     chat.patch(msgId, (msg) => {
