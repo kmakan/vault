@@ -14,6 +14,9 @@
 // больше — в письме выглядит как координаты, выдуманные с точностью до
 // сантиметра.
 
+import { chatComposer } from './chat-runtime.js';
+import { uiStore } from './features/session-store.js';
+
 export const GEO_TIMEOUT_MS = 8000;
 // Сколько живёт позиция, прежде чем считать её устаревшей: 300 секунд —
 // перемещение за это время не меняет того, где человек «сейчас».
@@ -86,12 +89,18 @@ export function resolveCurrentCoords({
 
 // Отправить своё местоположение: подставляем в поле ввода готовое сообщение.
 // Если геолокация недоступна — честно говорим об этом, а не молчим.
-export async function sendGeoMessage(deps) {
-  const coords = await resolveCurrentCoords(deps.geoDeps());
+export async function sendGeoMessage() {
+  const coords = await resolveCurrentCoords();
   if (!coords) {
-    deps.toast(deps.tr('geo_err'), 3000);
-    return;
+    uiStore.toast(uiStore.tr('geo_err'), 3000);
+    return null;
   }
-  deps.setNewMessage(buildGeoMessage(deps.tr('geo_im_here'), coords));
-  deps.focusMessageInput();
+  chatComposer.setDraft(buildGeoMessage(uiStore.tr('geo_im_here'), coords));
+  try {
+    if (typeof document !== 'undefined') {
+      const el = document.querySelector('.message-field');
+      if (el && typeof el.focus === 'function') el.focus();
+    }
+  } catch (e) { /* фокус — не критично */ }
+  return coords;
 }

@@ -17,7 +17,10 @@ import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MOCKS = '/tmp/geo-smoke-mocks';
-mkdirSync(MOCKS, { recursive: true });
+mkdirSync(MOCKS + '/features', { recursive: true });
+// geo.js читает chatComposer/uiStore напрямую — двойники на границе копии.
+writeFileSync(MOCKS + '/chat-runtime.js', 'export const chatComposer = { state: { newMessage: "" }, setDraft(v) { this.state.newMessage = v; return v; } };\n');
+writeFileSync(MOCKS + '/features/session-store.js', 'export const uiStore = { tr: (k) => k, toast: () => {} };\n');
 writeFileSync(MOCKS + '/geo.mjs', readFileSync(path.join(ROOT, 'src', 'geo.js'), 'utf8'));
 const G = await import(MOCKS + '/geo.mjs');
 

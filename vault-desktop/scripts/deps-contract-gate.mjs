@@ -37,8 +37,8 @@ function stripComments(src) {
 
 const appSrc = readFileSync(APP, 'utf8');
 const alias = new Map();
-for (const m of appSrc.matchAll(/import \* as (\w+) from '\.\/features\/([\w/.-]+\.js)';/g)) {
-  alias.set(m[1], m[2]);
+for (const m of appSrc.matchAll(/import \* as (\w+) from '\.\/(?:features\/)?([\w/.-]+\.js)';/g)) {
+  alias.set(m[1], m[0].includes('/features/') ? 'features/' + m[2] : m[2]);
 }
 
 // 1) Фабрики *Deps в computed App.vue: имя → множество ключей объекта.
@@ -67,7 +67,7 @@ for (let i = cs + 1; i >= 0 && i < ws;) {
 
 // 2) Экспортированные функции фич: params + прямые обращения param.X.
 function featureFunctions(relFile) {
-  const file = path.join(ROOT, 'src', 'features', relFile);
+  const file = path.join(ROOT, 'src', relFile);
   if (!existsSync(file)) return new Map();
   const src = stripComments(readFileSync(file, 'utf8'));
   const ls = src.split('\n');
@@ -125,7 +125,7 @@ for (const m of appSrc.matchAll(callRe)) {
   const missing = [...used].filter((k) => !keys.has(k)).sort();
   checked++;
   if (missing.length) {
-    problems.push(`src/features/${rel}:${info.line} ${fn}() читает ${param}.${missing.join(`, ${param}.`)} — нет в App.vue ${depsName}()`);
+    problems.push(`src/${rel}:${info.line} ${fn}() читает ${param}.${missing.join(`, ${param}.`)} — нет в App.vue ${depsName}()`);
   }
 }
 

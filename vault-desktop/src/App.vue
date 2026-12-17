@@ -1917,16 +1917,6 @@ export default {
       };
     },
     // Контракт гео-сообщения (ADR-005 W3): координаты и вставка в поле.
-    geoMessageDeps() {
-      return {
-        tr: (key) => uiStore.tr(key),
-        toast: (msg, ms) => uiStore.toast(msg, ms),
-        setNewMessage: (v) => { this.newMessage = v; },
-        focusMessageInput: () => {
-          this.$nextTick(() => this.$refs.messageInput && this.$refs.messageInput.focus());
-        },
-      };
-    },
     // Контракт экрана восстановления (ADR-005 W3): выбор файла, разбор
     // причины отказа, отправка эскроу — в фиче features/recovery-ui.js.
     recoveryUiDeps() {
@@ -3664,7 +3654,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // ADR-003 Этап 3, партия 13: получение координат и сборка текста — в geo.js.
     // Там же таймаут с защитой от двойного разрешения: без него поздний ответ
     // геолокации записал бы поле ввода ПОСЛЕ того, как показано «недоступна».
-    async sendGeoMessage() { return Geo.sendGeoMessage(this.geoMessageDeps); },
+    async sendGeoMessage() { return Geo.sendGeoMessage(); },
     // ── Пересылка (forward) ────────────────────────────────────────
     // Переслать: пере-шифровка текста для выбранного чата с пометкой.
     // (логика в features/forward.js; обёртки см. в блоке poll-обёрток выше)
