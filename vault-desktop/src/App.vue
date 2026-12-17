@@ -112,65 +112,55 @@
       </div>
     </div>
     <!-- MAIN APP -->
-    <div v-else class="sidebar" :class="{ 'mobile-hidden': isMobile && mobileChatOpen }">
-      <div class="sidebar-header">
-        <div class="app-logo" :title="t('app_name')" @click="openAppSite">
-          <img :src="appIconUrl" alt="Vault" class="app-logo-img" />
-        </div>
-        <div class="header-actions">
-          <button class="group-create-btn" :title="t('group_create')" @click="showCreateGroup = true">
-            <Icon name="user-plus" :size="22" gradient cls="group-create-icon" />
-          </button>
-          <button :title="t('nav_channels')" @click="showChannelPanel = true"><Icon name="megaphone" :size="20" /></button>
-          <button :title="t('applets_title')" @click="showAppletsPanel = true"><Icon name="square" :size="20" /></button>
-          <!-- ADR-012: каталог ботов — подписанный список, показ по правилу ядра. -->
-          <button :title="t('bots_catalog_title')" @click="showBotCatalogPanel = true"><Icon name="bot" :size="20" /></button>
-          <button :title="t('nav_add_contact')" @click="showQRCode = true"><Icon name="link" :size="20" /></button>
-          <button :title="t('nav_keys')" @click="showKeyManager = true"><Icon name="key" :size="20" /></button>
-          <button :title="t('cipher_title')" @click="showCipher = true"><Icon name="shield" :size="20" /></button>
-          <button @click="showSettings = true" :title="t('nav_settings')"><Icon name="settings" :size="20" /></button>
-        </div>
-      </div>
-      
-      <ContactList
-        :search="searchQuery"
-        :contacts="filteredContacts"
-        :groups="filteredGroups"
-        :channels="channels"
-        :channelAvatars="channelAvatars"
-        :avatars="groupAvatars"
-        :groupIconMap="groupIconMap"
-        :folders="chatFoldersList"
-        :activeFolder="activeFolder"
-        :active="activeChat"
-        :error="emailError"
-        :empty="contacts.length === 0 && Object.keys(peerKeys).length === 0"
-        :showArchived="showArchived"
-        :hasArchived="hasArchivedChats"
-        :peerKeys="peerKeys"
-        :nameOf="nameOf"
-        :avatarOf="avatarOf"
-        :unreadOf="unreadOf"
-        :isMuted="isMuted"
-        :isRecentlySeen="isRecentlySeen"
-        :isOnline="isOnline"
-        :membersLabel="membersLabel"
-        :channelUnread="id => channelUnread[id] || 0"
-        :botChats="botChats"
-        @search="v => searchQuery = v"
-        @select-chat="selectChat"
-        @select-group="selectGroup"
-        @select-channel="selectChannel"
-        @select-notes="selectNotes"
-        @menu="openChatMenu"
-        @delete="deleteContact"
-        @open-keys="showKeyManager = true"
-        @open-qr="showQRCode = true"
-        @archive-toggle="showArchived = !showArchived"
-        @folder="f => activeFolder = f"
-      />
-    </div>
-    
+    <Sidebar
+      v-else
+      :isMobile="isMobile"
+      :mobileChatOpen="mobileChatOpen"
+      :appIconUrl="appIconUrl"
+      :t="t"
+      :searchQuery="searchQuery"
+      :filteredContacts="filteredContacts"
+      :filteredGroups="filteredGroups"
+      :channels="channels"
+      :channelAvatars="channelAvatars"
+      :groupAvatars="groupAvatars"
+      :groupIconMap="groupIconMap"
+      :chatFoldersList="chatFoldersList"
+      :activeFolder="activeFolder"
+      :activeChat="activeChat"
+      :emailError="emailError"
+      :empty="contacts.length === 0 && Object.keys(peerKeys).length === 0"
+      :showArchived="showArchived"
+      :hasArchivedChats="hasArchivedChats"
+      :peerKeys="peerKeys"
+      :nameOf="nameOf"
+      :avatarOf="avatarOf"
+      :unreadOf="unreadOf"
+      :isMuted="isMuted"
+      :isRecentlySeen="isRecentlySeen"
+      :isOnline="isOnline"
+      :membersLabel="membersLabel"
+      :channelUnread="id => channelUnread[id] || 0"
+      :botChats="botChats"
+      @open-site="openAppSite"
+      @create-group="showCreateGroup = true"
+      @open-channels="showChannelPanel = true"
+      @open-applets="showAppletsPanel = true"
+      @open-bot-catalog="showBotCatalogPanel = true"
+      @open-qr="showQRCode = true"
+      @open-keys="showKeyManager = true"
+      @open-cipher="showCipher = true"
+      @open-settings="showSettings = true"
+      @search="v => searchQuery = v"
+      @select-chat="selectChat"
+      @select-group="selectGroup"
+      @select-channel="selectChannel"
+      @select-notes="selectNotes"
+      @menu="openChatMenu"
+      @delete="deleteContact"
+      @archive-toggle="showArchived = !showArchived"
+      @folder="f => activeFolder = f"
+    />
     <div class="main-area" :class="{ 'mobile-hidden': isMobile && !mobileChatOpen }">
       <!-- CHAT VIEW -->
       <div v-if="currentView !== 'email'" class="chat-area">
@@ -1040,6 +1030,7 @@ import ContactList from './components/ContactList.vue';
 import ChatHeader from './components/ChatHeader.vue';
 import MessageList from './components/MessageList.vue';
 import MessageItem from './components/MessageItem.vue';
+import Sidebar from './components/Sidebar.vue';
 import * as relay from './relay-client.js';
 import * as PollFeature from './features/poll.js';
 // ADR-003 Этап 3: чистые функции формата/разбора сообщений и настройки чата
@@ -1178,7 +1169,8 @@ export default {
     ContactList,
     ChatHeader,
     MessageList,
-    MessageItem
+    MessageItem,
+    Sidebar
   },
   setup() {
     const { t, setLocale, availableLocales, currentLocale } = useI18n();
