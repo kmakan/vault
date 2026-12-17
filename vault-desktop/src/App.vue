@@ -753,7 +753,7 @@ import * as FoldersFeature from './features/folders.js';
 // Фабрики состояния — из чистых модулей без импортов (их поднимает
 // check-template.cjs, чтобы разрезолвить спреды в data()).
 import { foldersStore } from './features/folders-store.js';
-import { duressState } from './features/duress/state.js';
+import { duressStateOwner } from './duress-runtime.js';
 import { pollState } from './features/poll/state.js';
 import { forwardState } from './features/forward/state.js';
 import * as DraftsFeature from './features/drafts.js';
@@ -1237,7 +1237,6 @@ export default {
       //  поля становились нерактивными: кнопка «Опрос» и duress-замок не работали)
       tombstonesCache: [],
       // Duress-замок: состояние живёт в features/duress/state.js (ADR-001 Этап 1)
-      ...duressState(),
       // Голосования: состояние (диалог создания + таймер) — features/poll/state.js,
       // агрегация голосов — методы poll*; форма внутри PollDialog.vue
       ...pollState(),
@@ -1602,6 +1601,18 @@ export default {
     // Прокси во владельца идентичности (ADR-004 J.6):
     // peerKeys/peerPqKeys/peerKeyInput/peerKeysLoaded вынесены из data() в
     // identity-store. calls.js/forward.js читают через ctx.peerKeys (computed).
+    duressLocked: {
+      get() { return duressStateOwner.duressLocked; },
+      set(v) { duressStateOwner.duressLocked = !!v; },
+    },
+    duressPending: {
+      get() { return duressStateOwner.duressPending; },
+      set(v) { duressStateOwner.duressPending = !!v; },
+    },
+    duressUnlockedThisSession: {
+      get() { return duressStateOwner.duressUnlockedThisSession; },
+      set(v) { duressStateOwner.duressUnlockedThisSession = !!v; },
+    },
     pinnedMsgId: {
       get() { return uiStore.getFormField('pinnedMsgId') || null; },
       set(v) { uiStore.setFormField('pinnedMsgId', v || null); },
@@ -2465,21 +2476,8 @@ export default {
       };
     },
     // Контракт фичи duress (ADR-005 W2, партия 9): состояние замка — узкие
-    // доступы (спред ...duressState() копирует значения в data(), поэтому
     // модулю нужен геттер/сеттер, а не сам объект), ключи пиров и email модуль
     // берёт у владельцев сам.
-    duressDeps() {
-      return {
-        isLocked: () => this.duressLocked,
-        setLocked: (v) => { this.duressLocked = v; },
-        isUnlockedThisSession: () => this.duressUnlockedThisSession,
-        setUnlockedThisSession: (v) => { this.duressUnlockedThisSession = v; },
-        setPending: (v) => { this.duressPending = v; },
-        logout: () => this.logout(),
-        displayName: () => this.displayName,
-        nextTick: (cb) => this.$nextTick(cb),
-      };
-    },
     // Контракт фичи профилей (ADR-005 W2, партия 8): карта профилей и локальные
     // имена/аватары — состояние компонента (три узких доступа), остальное
     // состояние UI-flow лежит у uiStore, а владельцы (контакты, ключи, email)
@@ -3313,11 +3311,11 @@ export default {
     restoreDraft(chatKey) { return DraftsFeature.restoreDraft(chatKey); },
     // ── Duress-замок — логика в features/duress.js; LockScreen-события
     // (unlock/duress/panic) приходят из шаблона в эти обёртки.
-    async checkDuressLock() { return DuressFeature.checkDuressLock(this.duressDeps); },
-    onLockUnlock() { return DuressFeature.onLockUnlock(this.duressDeps); },
-    onLockDuress() { return DuressFeature.onLockDuress(this.duressDeps); },
-    async onLockPanic() { return DuressFeature.onLockPanic(this.duressDeps); },
-    async sendDuressSos() { return DuressFeature.sendDuressSos(this.duressDeps); },
+    async checkDuressLock() { return DuressFeature.checkDuressLock(); },
+    onLockUnlock() { return DuressFeature.onLockUnlock(); },
+    onLockDuress() { return DuressFeature.onLockDuress({ displayName: () => this.displayName, nextTick: (cb) => this.$nextTick(cb) }); },
+    async onLockPanic() { return DuressFeature.onLockPanic({ logout: () => this.logout() }); },
+    async sendDuressSos() { return DuressFeature.sendDuressSos({ displayName: () => this.displayName, nextTick: (cb) => this.$nextTick(cb) }); },
     // §1: пояснение индикатора доставки человеческим языком.
     relayExplainDelivery() { return RelayFeature.relayExplainDelivery({ relayDeliveryMode: () => this.relayDeliveryMode }); },
     // Тумблеры возможностей: правило дефолта в Rust, здесь только delegate.

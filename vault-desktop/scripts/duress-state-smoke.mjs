@@ -50,11 +50,14 @@ check('изменение прошлого вызова не влияет на �
 const fsrc = readFileSync(path.join(ROOT, 'src/features/duress.js'), 'utf8');
 check('duress.js реэкспортирует duressState', /export\s*\{\s*duressState\s*\}/.test(fsrc));
 
-// 5. App.vue разворачивает спред (иначе состояние не попадёт в data()).
+// 5. Состояние замка — singleton-владелец duress-runtime (ADR-004): App.vue
+// читает его через computed-прокси, а не копирует спредом в data().
 const app = readFileSync(path.join(ROOT, 'src/App.vue'), 'utf8');
-check('App.vue разворачивает ...duressState()', /\.\.\.duressState\(\)/.test(app));
-check('в App.vue не осталось ручного объявления duressLocked:',
-  !/^\s+duressLocked:\s/m.test(app));
+check('App.vue читает состояние замка из duress-runtime (duressStateOwner)',
+  /import \{ duressStateOwner \} from '\.\/duress-runtime\.js'/.test(app)
+  && /duressStateOwner\.duressLocked/.test(app));
+check('App.vue больше не разворачивает ...duressState()', !/\.\.\.duressState\(\)/.test(app));
+check('duress.js читает duressStateOwner напрямую', /duressStateOwner\.duressLocked/.test(fsrc));
 
 console.log('\n=== ИТОГ: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

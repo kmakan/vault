@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `duressDeps` | `src/duress-runtime.js` (singleton `duressStateOwner`), состояние замка в `data()` заменено computed-прокси; эффекты (`logout/displayName/nextTick`) — необязательные hooks в вызовах App |
 | `pinsDeps` | `src/message-pin.js` (root-модуль), `uiStore` (`pinnedMsgId/pinnedPreview`), `message-store.readPinned`, `groupsStore.groupKeys`, `groupAccessStore`; в `App.au` data-поля удалены -> computed-прокси; `groups-mut` перенесён в `message-pin-mut` |
 
 Также в `groups-store.state.groups` перенесён список групп (был `App.data.groups`),
@@ -43,10 +44,6 @@
 
 ## Осталось (крупные/связанные)
 
-- **`duressDeps`** — состояние замка разворачивается спредом `...duressState()`
-  в `data()` (контракт `check-template.cjs` E1-spread): нужен singleton-owner
-  `duress-runtime` + правка контракта гейта; `logout/displayName/nextTick`
-  остаются эффектами App.
 - **`settingsUiDeps`** — поля настроек (`mailProvider`, `imapServer/Port`,
   `smtpServer/Port`, `appIconId`, `expCalls`, `expVideo`) в `App.data`:
   перенести в владельца настроек (по образцу `groups-store`).

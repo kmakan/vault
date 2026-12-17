@@ -103,6 +103,7 @@ prepareModuleCopy(
     '../crypto.js': 'crypto.js',
     '../envelope-rule.js': 'envelope-rule.js',
     '@tauri-apps/api/core': 'tauri-core.js',
+    '../duress-runtime.js': path.join(ROOT, 'src/duress-runtime.js'),
   },
   MOCKS,
   [["import('@tauri-apps/api/event')", "import('" + MOCKS + "/event-stub.js')"]],
@@ -123,6 +124,7 @@ globalThis.document = {
   visibilityState: 'visible',
   addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
   removeEventListener: () => {},
+  createElement: () => ({}),
 };
 globalThis.window = {
   addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
@@ -139,6 +141,7 @@ const { checkDuressLock, onLockUnlock, onLockDuress, onLockPanic, sendDuressSos 
 
 const { sessionStore } = await import(ROOT + '/src/features/session-store.js');
 const { identityStore } = await import(ROOT + '/src/features/identity-store.js');
+const { duressStateOwner } = await import(ROOT + '/src/duress-runtime.js');
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
@@ -161,7 +164,12 @@ for (const level of ['log', 'warn', 'error']) {
 const duressLogged = (re) => logs.some((l) => re.test(l));
 
 // ── Стенд ──────────────────────────────────────────────────────────────────
-const state = { locked: false, unlockedThisSession: false, pending: false, loggedOut: 0 };
+const state = { loggedOut: 0 };
+Object.defineProperties(state, {
+  locked: { get: () => duressStateOwner.duressLocked, set: (v) => { duressStateOwner.duressLocked = v; } },
+  unlockedThisSession: { get: () => duressStateOwner.duressUnlockedThisSession, set: (v) => { duressStateOwner.duressUnlockedThisSession = v; } },
+  pending: { get: () => duressStateOwner.duressPending, set: (v) => { duressStateOwner.duressPending = v; } },
+});
 function makeDeps(over = {}) {
   const deps = {
     isLocked: () => state.locked,

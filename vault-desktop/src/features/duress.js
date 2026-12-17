@@ -18,6 +18,7 @@ import crypto from '../crypto.js';
 // (ctx исключаем — независимость от фрагментов). identity-store чистый
 // (без vue), поэтому смоуки его поднимают без моков.
 import { identityStore } from './identity-store.js';
+import { duressStateOwner } from '../duress-runtime.js';
 
 // Состояние фичи — в ./duress/state.js (чистый модуль без импортов: его
 // поднимает check-template.cjs для резолва спреда `...duressState()`).
@@ -47,17 +48,17 @@ async function lockEnabled() {
 }
 
 // При старте: если замок включён — показываем LockScreen вместо UI.
-export async function checkDuressLock(deps) {
+export async function checkDuressLock(_hooks = {}) {
   // Android: не показываем — двойной запрос кода, нативный LockActivity.
   if (/android/i.test(navigator.userAgent)) {
-    deps.setLocked(false);
+    duressStateOwner.duressLocked = false;
     console.log('[duress] android branch: native LockActivity handles the lock');
     return;
   }
   try {
     const cfg = await invoke('duress_get_config');
     const enabled = !!(cfg && cfg.lock_enabled && cfg.lock_hash);
-    deps.setLocked(enabled);
+    duressStateOwner.duressLocked = enabled;
     console.log('[duress] lock check: enabled=', cfg && cfg.lock_enabled,
       ', hash=', !!(cfg && cfg.lock_hash), '→ locked=', enabled);
   } catch (e) {
@@ -70,10 +71,10 @@ export async function checkDuressLock(deps) {
   if (!visibilityBound) {
     visibilityBound = true;
     const relock = async () => {
-      if (deps.isUnlockedThisSession()) return;
+      if (duressStateOwner.duressUnlockedThisSession) return;
       const enabled = await lockEnabled();
       if (enabled) {
-        deps.setLocked(true);
+        duressStateOwner.duressLocked = true;
         console.log('[duress] relock on resume → locked=true');
       }
     };
@@ -82,7 +83,7 @@ export async function checkDuressLock(deps) {
       // снимаем, чтобы relock при возврате ПОКАЗАЛ замок (банковский
       // паттерн: замок после КАЖДОГО ухода, не только смерти процесса).
       if (document.visibilityState === 'hidden') {
-        deps.setUnlockedThisSession(false);
+        duressStateOwner.duressUnlockedThisSession = false;
       } else {
         relock();
       }
@@ -95,10 +96,10 @@ export async function checkDuressLock(deps) {
     (async () => {
       const { listen } = await import('@tauri-apps/api/event');
       await listen('vault://window-hidden', () => {
-        deps.setUnlockedThisSession(false);
+        duressStateOwner.duressUnlockedThisSession = false;
         lockEnabled().then((enabled) => {
           if (enabled) {
-            deps.setLocked(true);
+            duressStateOwner.duressLocked = true;
             console.log('[duress] tray-hide → armed lock for next show');
           }
         });
@@ -110,32 +111,32 @@ export async function checkDuressLock(deps) {
   setTimeout(async () => {
     const enabled = await lockEnabled();
     if (enabled) {
-      deps.setLocked(true);
+      duressStateOwner.duressLocked = true;
       console.log('[duress] lock re-check → locked=true');
     }
   }, 1200);
 }
 
-export function onLockUnlock(deps) {
-  deps.setLocked(false);
-  deps.setUnlockedThisSession(true); // до ухода в фон замок не ре-армить
+export function onLockUnlock(_hooks = {}) {
+  duressStateOwner.duressLocked = false;
+  duressStateOwner.duressUnlockedThisSession = true; // до ухода в фон замок не ре-армить
 }
 
 // Duress-PIN: открываем приложение КАК ОБЫЧНО (не выдаём), но после
 // монтирования тихо отправляем SOS-письмо выбранным контактам.
-export function onLockDuress(deps) {
-  deps.setLocked(false);
-  deps.setPending(true);
-  deps.nextTick(() => sendDuressSos(deps));
+export function onLockDuress(hooks = {}) {
+  duressStateOwner.duressLocked = false;
+  duressStateOwner.duressPending = true;
+  (hooks.nextTick || ((cb) => setTimeout(cb, 0)))(() => sendDuressSos(hooks));
 }
 
 // Panic-PIN: Rust уже стёр данные — выходим на login (локально пусто).
-export async function onLockPanic(deps) {
-  deps.setLocked(false);
+export async function onLockPanic(hooks = {}) {
+  duressStateOwner.duressLocked = false;
   try {
     await api.logout();
   } catch (e) { /* ignore */ }
-  deps.logout();
+  if (typeof hooks.logout === 'function') hooks.logout();
   sessionStore.setCurrentEmail(null);
   uiStore.toast(uiStore.tr('panic_done'), 4000);
 }
@@ -148,7 +149,7 @@ export async function onLockPanic(deps) {
 // должно: «SOS не ушёл» обязан отличаться от «SOS ушёл» хотя бы в логе
 // (25.10, диагностика на устройстве: раньше здесь писалось «sent to N» даже
 // когда не ушло ни одного).
-export async function sendDuressSos(deps) {
+export async function sendDuressSos(hooks = {}) {
   try {
     const cfg = await invoke('duress_get_config');
     const rcpts = (cfg.sos_recipients || []).filter(Boolean);
@@ -237,7 +238,7 @@ export async function sendDuressSos(deps) {
         const envelope = await EnvelopeRule.buildEnvelope({
           id: 'sos-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
           text,
-          name: (deps.displayName() || ''),
+          name: (hooks.displayName ? hooks.displayName() : '' ) || '',
           msgType: 'sos',
           tsMs: Date.now(),
         });
@@ -263,6 +264,6 @@ export async function sendDuressSos(deps) {
   } catch (e) {
     console.warn('[duress] sendSos failed:', e);
   } finally {
-    deps.setPending(false);
+    duressStateOwner.duressPending = false;
   }
 }
