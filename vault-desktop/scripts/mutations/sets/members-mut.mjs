@@ -8,7 +8,7 @@ export default {
   smoke: 'members-smoke.mjs',
   mutations: [
     { name: "приглашение не отправляется",
-      pattern: "          await api.inviteGroupMember(group.id, email, enc, deps.publicKey());",
+      pattern: "          await api.inviteGroupMember(group.id, email, enc, identityStore.state.publicKey);",
       replacement: "          void 0;" },
     { name: "уже участник НЕ скипается (повторный инвайт)",
       pattern: "          if (already) {",
@@ -28,9 +28,6 @@ export default {
     { name: "выбранные участники не очищаются (повторная отправка)",
       pattern: "  uiStore.setFormField('addMemberSelected', []);",
       replacement: "  void 0;" },
-    { name: "состав группы не перечитывается с диска",
-      pattern: "      try { await deps.loadGroups();",
-      replacement: "      try { void 0;" },
     { name: "инвайт шифруется не тем ключом группы",
       pattern: "          const enc = await crypto.encryptGroupKeyForUser(groupKeys[0], peerPub);",
       replacement: "          const enc = 'PLAINTEXT';" },
@@ -38,7 +35,7 @@ export default {
       pattern: "          try {\n            await invoke('groups_mark_invited', { groupId: group.id, email });\n          } catch (e) {",
       replacement: "          try {\n            void 0;\n          } catch (e) {" },
     { name: "отложенное приглашение не помечается в ядре",
-      pattern: "            await api.sendContactInvite(email, deps.publicKey());\n            await invoke('groups_mark_invited', { groupId: group.id, email });",
-      replacement: "            await api.sendContactInvite(email, deps.publicKey());\n            void 0;" },
+      pattern: "            await api.sendContactInvite(email, identityStore.state.publicKey);\n            await invoke('groups_mark_invited', { groupId: group.id, email });",
+      replacement: "            await api.sendContactInvite(email, identityStore.state.publicKey);\n            void 0;" },
   ],
 };

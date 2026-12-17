@@ -14,8 +14,9 @@ import { invoke } from '@tauri-apps/api/core';
 import api from '../api.js';
 import crypto from '../crypto.js';
 import { identityStore } from './identity-store.js';
+import { emailsShareFingerprint } from '../fingerprint-rule.js';
 
-export async function inviteSelectedMembers(deps) {
+export async function inviteSelectedMembers(_deps) {
       // Попап закрываем СРАЗУ — отправка идёт в фоне, итог сообщаем alert'ом.
       // отправлено приглашение или нет.
       const emails = [...(uiStore.getFormField('addMemberSelected') || [])];
@@ -45,7 +46,7 @@ export async function inviteSelectedMembers(deps) {
           // мигрируем адрес в составе группы и шлём инвайт на новый адрес —
           // а повторный инвайт тихо скипался.
           const stale = (group.members || []).find(
-            m => m.email !== email && deps.emailSharesFingerprint(m.email, email));
+            m => m.email !== email && emailsShareFingerprint(identityStore.state.peerKeys, m.email, email));
           if (stale) {
             await invoke('groups_rename_member', {
               groupId: group.id, oldEmail: stale.email, newEmail: email,
@@ -61,7 +62,7 @@ export async function inviteSelectedMembers(deps) {
           // ключ группы сам, без участия пользователя.
           const peerPub = identityStore.state.peerKeys[email] || null;
           if (!peerPub) {
-            await api.sendContactInvite(email, deps.publicKey());
+            await api.sendContactInvite(email, identityStore.state.publicKey);
             await invoke('groups_mark_invited', { groupId: group.id, email });
             pending.push(email);
             continue;
@@ -69,7 +70,7 @@ export async function inviteSelectedMembers(deps) {
           const groupKeys = await api.getGroupKeys(group.id);
           if (!groupKeys.length) throw new Error('No group key');
           const enc = await crypto.encryptGroupKeyForUser(groupKeys[0], peerPub);
-          await api.inviteGroupMember(group.id, email, enc, deps.publicKey());
+          await api.inviteGroupMember(group.id, email, enc, identityStore.state.publicKey);
           // «Приглашён» фиксируем НА ДИСКЕ (groups.json), а не только в массиве
           // в памяти: следующий loadGroups() перечитывает файл и стирал
           // добавленного в память участника — после перезапуска группа снова
@@ -86,10 +87,8 @@ export async function inviteSelectedMembers(deps) {
           failed.push(email + ' — ' + ((e && e.message) || e));
         }
       }
-      // Состав группы перечитываем с диска: groups_rename_member правил
-      // groups.json в Rust-стороне, локальный members мог разойтись.
-      try { await deps.loadGroups();
-          try { await deps.loadChannels(); } catch (e) { /* не критично */ } } catch (e) { /* не критично */ }
+      // Перечитывание групп/каналов с диска — эффект App-уровня
+      // (App.inviteSelectedMembers после возврата модуля).
       const parts = [];
       if (sent.length) parts.push((uiStore.tr('invite_sent')) + ': ' + sent.join(', '));
       if (skipped.length) parts.push((uiStore.tr('invite_skipped')) + ':\n' + skipped.join('\n'));

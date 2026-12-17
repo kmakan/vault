@@ -26,6 +26,7 @@
 //   fileToAvatarDataUrl(file, kind) / avatarTooBig(size) — обработка картинки;
 //   alert(msg) / tr(key) — обратная связь.
 import { chatComposer as chatOwner } from '../chat-runtime.js';
+import { emailsShareFingerprint } from '../fingerprint-rule.js';
 import { invoke } from '@tauri-apps/api/core';
 
 // Перечитать сообщения группы (с полным пересканированием) и прокрутить вниз.
@@ -87,10 +88,7 @@ export async function onGroupAvatarUpdate(deps, { groupId, avatar }) {
 
 // Один и тот же ли человек за двумя адресами (смена почты).
 export function emailSharesFingerprint(deps, emailA, emailB) {
-  const keys = deps.peerKeys();
-  const ka = keys[emailA || ''] || keys[String(emailA || '').toLowerCase()];
-  const kb = keys[emailB || ''] || keys[String(emailB || '').toLowerCase()];
-  return !!(ka && kb && ka === kb);
+  return emailsShareFingerprint(deps.peerKeys(), emailA, emailB);
 }
 
 // Восстановить/починить отпечатки участников по peer_keys.

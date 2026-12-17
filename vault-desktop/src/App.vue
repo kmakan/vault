@@ -2325,14 +2325,6 @@ export default {
     // Контракт фичи участников (ADR-005 W2, партия 12): текущая группа —
     // владелец chatStore, форма «добавить участника» — владелец uiStore
     // (модуль берёт их сам), остальное — эффекты.
-    membersDeps() {
-      return {
-        publicKey: () => this.publicKey,
-        loadGroups: () => this.loadGroups(),
-        loadChannels: () => this.loadChannels(),
-        emailSharesFingerprint: (a, b) => this.emailSharesFingerprint(a, b),
-      };
-    },
     // Контракт фичи квитанций (ADR-005 W2, партия 11): состояние у
     // владельцев (identity-store/mailbox-store/session-store), разбор конверта
     // и адреса — чистые функции message-format.js. В deps остаётся одно:
@@ -4426,7 +4418,14 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // офлайн-проверок и UX. Идемпотентен: сохраняет только если заполнилось.
     async backfillGroupFingerprints(group) { return GroupManagementFeature.backfillGroupFingerprints(this.groupManagementDeps, group); },
     // ── Приглашение участников (логика в features/members.js) ──
-    async inviteSelectedMembers() { return MembersFeature.inviteSelectedMembers(this.membersDeps); },
+    async inviteSelectedMembers() {
+      const r = await MembersFeature.inviteSelectedMembers();
+      try {
+        await this.loadGroups();
+        try { await this.loadChannels(); } catch (e) { /* не критично */ }
+      } catch (e) { /* не критично */ }
+      return r;
+    },
     // --- Инвайты группы + запросы контактов 1-на-1: попапы согласия ---
     // ── Приглашения в группы (логика в features/invites.js) ──
     // ADR-005 W2 партия 4: контракт модуля — состояние у владельцев

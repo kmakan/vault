@@ -27,9 +27,6 @@ export default {
     { name: "фронт «чинит» отпечатки сам, не спрашивая мост (снова пишет ключ в поле)",
       pattern: "    const updated = await invoke('groups_backfill_member_fingerprints', {\n      groupId: group.id,\n    });",
       replacement: "    const updated = { members: group.members };" },
-    { name: "отпечатки считаются одинаковыми у разных людей (чужой пройдёт за своего)",
-      pattern: "  return !!(ka && kb && ka === kb);",
-      replacement: "  return !!(ka && kb);" },
     // РАЗДЕЛКА 25.10: хвосты leaveGroup и deleteGroup байт-в-байт одинаковы
     // (`setGroups` → `setGroupSettings` → `setCurrentGroup` → закрытие чата),
     // поэтому все четыре мутанта били участок ВЫХОДА, а удаление — с той же

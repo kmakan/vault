@@ -84,6 +84,7 @@ function makeWorld(over = {}) {
   uiStore.setModal('showAddMemberPopup', w.showAddMemberPopup);
   chatStore.state.currentGroup = w.currentGroup;
   identityStore.state.peerKeys = w.peerKeys;
+  identityStore.state.publicKey = w.publicKey;
   const deps = {
     publicKey: () => w.publicKey,
     emailSharesFingerprint: (a, b) => w.emailSharesFingerprint(a, b),
@@ -141,7 +142,7 @@ const stale = { email: 'old@x.ru' };
 const { w: ctx5, deps: deps5 } = makeWorld({
   currentGroup: { id: 'G1', members: [stale], group_key: 'GK1' },
   addMemberSelected: ['new@x.ru'],
-  emailSharesFingerprint: (a, b) => a === 'old@x.ru' && b === 'new@x.ru',
+  peerKeys: { 'old@x.ru': 'PUB_NEW', 'new@x.ru': 'PUB_NEW' },
 });
 await inviteSelectedMembers(deps5);
 check('тот же fingerprint → groups_rename_member вызван',
@@ -190,19 +191,9 @@ reset();
   check('нет ключа → отчёт говорит про ожидание', alerts.length === 1, alerts);
 }
 
-// 9. Состав группы перечитывается с диска (Rust правил groups.json)
-{
-  reset();
-  let groups = 0, channels = 0;
-  const { deps } = makeWorld({
-    currentGroup: { id: 'G1', members: [] },
-    addMemberSelected: ['new@x.ru'],
-    loadGroups: async () => { groups++; },
-    loadChannels: async () => { channels++; },
-  });
-  await inviteSelectedMembers(deps);
-  check('состав перечитывается с диска (loadGroups + loadChannels)', groups === 1 && channels === 1, { groups, channels });
-}
+// 9. Перечитывание групп/каналов перенесено в App.inviteSelectedMembers
+// (фича больше не знает про эффекты App) — модуль не вызывает deps.load*.
+
 
 // 10. Приглашённый фиксируется НА ДИСКЕ (groups.json), а не только в памяти:
 // иначе следующий loadGroups() стирает его, и после перезапуска группа снова

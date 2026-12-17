@@ -35,7 +35,7 @@ writeFileSync(MOCKS + '/tauri-core.js', 'export const invoke = (...a) => globalT
 prepareModuleCopy(
   ROOT + '/src/features/group-management.js',
   MOCKS + '/group-management.mjs',
-  { '@tauri-apps/api/core': 'tauri-core.js' },
+  { '@tauri-apps/api/core': 'tauri-core.js', '../fingerprint-rule.js': path.join(ROOT, 'src/fingerprint-rule.js') },
   MOCKS,
 );
 const GM = await import(MOCKS + '/group-management.mjs');
