@@ -40,14 +40,14 @@ export default {
     { name: "счётчик канала не сбрасывается",
       pattern: "  channelsStore.setUnread(ch.id, 0); // канал открыт — сбрасываем счётчик",
       replacement: "  void 0;" },
-    // deps.chat.set(channelPostsToMessages(ch)) — в selectChannel (2 отступа)
+    // chatOwner.set(channelPostsToMessages(ch)) — в selectChannel (2 отступа)
     // и в publishChannelPost (4); короткая строка является подстрокой длинной.
     { name: "selectChannel: сообщения канала не показаны",
-      pattern: "  deps.bumpLoadSeq();\n  deps.chat.set(channelPostsToMessages(ch));",
+      pattern: "  deps.bumpLoadSeq();\n  chatOwner.set(channelPostsToMessages(ch));",
       replacement: "  deps.bumpLoadSeq();" },
     { name: "publishChannelPost: пост не появился в списке чата",
-      pattern: "    deps.chat.set(channelPostsToMessages(ch));\n    deps.chat.setDraft('');",
-      replacement: "    deps.chat.setDraft('');" },
+      pattern: "    chatOwner.set(channelPostsToMessages(ch));\n    chatOwner.setDraft('');",
+      replacement: "    chatOwner.setDraft('');" },
     { name: "черновик не сохраняется",
       pattern: "  deps.saveDraft();",
       replacement: "  void 0;" },
@@ -61,7 +61,7 @@ export default {
       pattern: "    noteChannelPost(ch.id, env.ts, env, sessionStore.getCurrentEmail());",
       replacement: "    void 0;" },
     { name: "черновик не очищается после поста",
-      pattern: "    deps.chat.setDraft('');",
+      pattern: "    chatOwner.setDraft('');",
       replacement: "    void 0;" },
     // `} finally { setModal('postingChannel', false) }` одинаков в
     // createChannelAndClose и publishChannelPost — якорь по строке тоста.

@@ -78,6 +78,7 @@ const SRC = path.resolve(import.meta.dirname, '..', 'src');
 src = src.replace("from '../crypto.js'", 'from "/tmp/channels-smoke-mocks/crypto.js"');
 src = src.replace("from '../identity.js'", 'from "/tmp/channels-smoke-mocks/identity.js"');
 src = src.replace("from '../message-format.js'", 'from "' + SRC + '/message-format.js"');
+src = src.replace("from '../chat-runtime.js'", 'from "' + SRC + '/chat-runtime.js"');
 src = src.replace("from './session-store.js'", 'from "' + SRC + '/features/session-store.js"');
 src = src.replace("from './channels-store.js'", 'from "' + SRC + '/features/channels-store.js"');
 src = src.replace("from './mailbox-store.js'", 'from "' + SRC + '/features/mailbox-store.js"');
@@ -214,12 +215,9 @@ ok('ingest meta: avatar → kv channel-avatar:', avatarKv.some(([a, k, v]) => a 
   const { channelsStore } = await import(SRC + '/features/channels-store.js');
   const { mailboxState } = await import(SRC + '/features/mailbox-store.js');
   const { uiStore, chatStore, sessionStore } = await import(SRC + '/features/session-store.js');
+  const { chatComposer } = await import(SRC + '/chat-runtime.js');
 
-  const chatStub = {
-    state: { newMessage: '' },
-    set(next) { this.state.messages = next; },
-    setDraft(t) { this.state.newMessage = t == null ? '' : String(t); },
-  };
+  const chatStub = chatComposer;
   const calls = { saved: 0, reply: 0, mobile: 0, seq: 0, starred: null, closed: 0, clip: [], confirm: true, prompt: '', toasts: [], updates: [], errors: [] };
   uiStore.setShowToast((msg) => { calls.toasts.push(msg); });
   // Ловим console.error: гвард «плохая ссылка» отличается от «исключение
@@ -228,7 +226,6 @@ ok('ingest meta: avatar → kv channel-avatar:', avatarKv.some(([a, k, v]) => a 
   const realError = console.error;
   console.error = (...a) => { calls.errors.push(a.map(String).join(' ').slice(0, 120)); };
   const deps = {
-    chat: chatStub,
     saveDraft: () => { calls.saved++; },
     cancelReply: () => { calls.reply++; },
     openMobileChat: () => { calls.mobile++; },

@@ -1824,7 +1824,6 @@ export default {
         channelById: (id) => this.channelById(id),
         noteChannelPost: (id, ts, payload, from) => this.noteChannelPost(id, ts, payload, from),
         noteChannelHello: (id, from) => this.noteChannelHello(id, from),
-        chat: this.chat,
         saveDraft: () => this.saveDraft(),
         cancelReply: () => this.cancelReply(),
         openMobileChat: () => this.openMobileChat(),

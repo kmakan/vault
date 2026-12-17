@@ -15,6 +15,7 @@
 // the channel list, channels-store: posts/counters/avatars, uiStore: forms
 // and modals, chatStore: the active chat).
 
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 import { invoke } from '@tauri-apps/api/core';
 import { db } from '../api.js';
 import crypto from '../crypto.js';
@@ -248,8 +249,8 @@ export function channelPostsToMessages(ch) {
 
 export async function selectChannel(ch, deps) {
   deps.saveDraft();
-  deps.chat.set([]);
-  deps.chat.setDraft('');
+  chatOwner.set([]);
+  chatOwner.setDraft('');
   deps.cancelReply();
   chatStore.setActiveChat('channel:' + ch.id);
   chatStore.setActiveChatType('channel');
@@ -257,7 +258,7 @@ export async function selectChannel(ch, deps) {
   chatStore.setCurrentGroup(null);
   deps.setShowStarredOnly(false);
   deps.bumpLoadSeq();
-  deps.chat.set(channelPostsToMessages(ch));
+  chatOwner.set(channelPostsToMessages(ch));
   channelsStore.setUnread(ch.id, 0); // канал открыт — сбрасываем счётчик
   // last_ts монотонный (Rust-гейт): пишем максимум visible-постов,
   // иначе последующие непрочитанные перестанут считаться.
@@ -346,7 +347,7 @@ export function copyChannelLinkById(deps, id) {
 // Публикация поста в канал (UI-часть; протокол — sendChannelPost ниже).
 export async function publishChannelPost(deps) {
   const ch = channelsStore.state.currentChannel;
-  const text = String(deps.chat.state.newMessage || '').trim();
+  const text = String(chatOwner.state.newMessage || '').trim();
   if (!ch || !ch.is_owner || !text || uiStore.getModal('postingChannel')) return;
   uiStore.setModal('postingChannel', true);
   try {
@@ -356,8 +357,8 @@ export async function publishChannelPost(deps) {
     // optimistic local (владельческое эхо-письмо может и не вернуться)
     noteChannelPost(ch.id, env.ts, env, sessionStore.getCurrentEmail());
     channelsStore.setUnread(ch.id, 0); // собственный пост — не «непрочитанное»
-    deps.chat.set(channelPostsToMessages(ch));
-    deps.chat.setDraft('');
+    chatOwner.set(channelPostsToMessages(ch));
+    chatOwner.setDraft('');
     await deps.nextTick();
     uiStore.scrollToBottom(true);
     const res = await sendChannelPost(ch, content, env, sessionStore.getCurrentEmail());
@@ -383,7 +384,7 @@ export async function deleteChannelConfirmed(deps) {
       chatStore.setActiveChat('');
       chatStore.setActiveChatType('chat');
       channelsStore.setCurrentChannel(null);
-      deps.chat.set([]);
+      chatOwner.set([]);
     }
     await syncChannels(deps);
   } catch (e) { console.error('[channels] delete:', e); }
