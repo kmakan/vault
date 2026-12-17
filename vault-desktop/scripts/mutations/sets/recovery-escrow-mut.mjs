@@ -4,7 +4,7 @@
 
 export default {
   id: 'recovery-escrow-mut',
-  file: 'src/features/recovery-escrow.js',
+  file: 'src/recovery-escrow.js',
   smoke: 'recovery-escrow-smoke.mjs',
   mutations: [
     { name: "успех признаётся при ok !== true (ключ не отправлен, а UI говорит «сохранено»)",

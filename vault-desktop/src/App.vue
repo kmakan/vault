@@ -727,7 +727,6 @@ import * as EnvelopeRule from './envelope-rule.js';
 import * as LogoutFeature from './features/logout.js';
 import * as ContactsDelete from './features/contacts-delete.js';
 import * as RecoveryEscrow from './features/recovery-escrow.js';
-import * as RestoreFailure from './features/restore-failure.js';
 import * as MsgStore from './message-store.js';
 import * as ExtLinks from './external-links.js';
 import * as Migrations from './migrations.js';
@@ -1935,28 +1934,6 @@ export default {
     // Контракт гео-сообщения (ADR-005 W3): координаты и вставка в поле.
     // Контракт экрана восстановления (ADR-005 W3): выбор файла, разбор
     // причины отказа, отправка эскроу — в фиче features/recovery-ui.js.
-    recoveryUiDeps() {
-      return {
-        email: () => this.email,
-        apiEmail: () => api.email,
-        tr: (key) => uiStore.tr(key),
-        toast: (msg, ms) => uiStore.toast(msg, ms),
-        setEmail: (v) => { this.email = v; },
-        setLoginError: (v) => { this.loginError = v; },
-        setImapServer: (v) => { this.imapServer = v; },
-        setImapPort: (v) => { this.imapPort = v; },
-        setSmtpServer: (v) => { this.smtpServer = v; },
-        setSmtpPort: (v) => { this.smtpPort = v; },
-        setShowServerSettings: (v) => { this.showServerSettings = v; },
-        setMailProvider: (v) => { this.mailProvider = v; },
-        setRecoveryFileJson: (v) => { this.recoveryFileJson = v; },
-        setRecoveryFileName: (v) => { this.recoveryFileName = v; },
-        buildRestoreFailureState: () => RestoreFailure.buildRestoreFailureState(
-          api.lastRestoreError, api.savedConfig, (k) => uiStore.tr(k)),
-        sendEscrowEmail: (email, mnemonic, key) => RecoveryEscrow.sendEscrowEmail(email, mnemonic, key),
-        locateEscrow: (json) => this.locateEscrow(json),
-      };
-    },
     // Контракт настроек (ADR-005 W3): провайдер, иконка, эксперименты — в
     // фиче features/settings-ui.js.
     // Контракт чипа транспорта (ADR-005): правило «каким транспортом» и
@@ -3340,7 +3317,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Авто-вход не удался: показываем форму входа с понятным сообщением и
     // предзаполняем email + сохранённые серверы (провайдер мог сменить
     // IMAP/SMTP — пользователь может исправить их в «Настройках сервера»).
-    showRestoreFailure() { return RecoveryUiFeature.showRestoreFailure(this.recoveryUiDeps); },
+    showRestoreFailure() { return RecoveryUiFeature.showRestoreFailure(); },
     // Заполнить поля IMAP/SMTP из каталога провайдеров. Вызывается при выборе
     // провайдера в селекте и при автоподборе по домену email (watch: email).
     applyMailProvider(id) { return SettingsUiFeature.applyMailProvider(id); },
@@ -3683,7 +3660,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // написаны вручную, совпадение держалось на удачу.
     async onNewGroupAvatarSelected(e) { return GroupManagementFeature.onNewGroupAvatarSelected(this.groupManagementDeps, e); },
     // Файл резервной копии выбран — держим его в памяти до нажатия «Восстановить».
-    async onRecoveryFilePicked(e) { return RecoveryUiFeature.onRecoveryFilePicked(this.recoveryUiDeps, e); },
+    async onRecoveryFilePicked(e) { return RecoveryUiFeature.onRecoveryFilePicked(e); },
     // Восстановление: логин обязателен (доступ к ящику для эскроу-письма),
     // слова — обязательны; файл — опционален.
     // Изоляция фичи (t_7c3929d2) + устойчивость (fix/recovery-resilience):
@@ -3743,7 +3720,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // при каждом вызове. Нашлось на живой приёмке 19.10 (t_e66389bd).
     showToast(message, ms = 5000) { return uiStore.toast(message, ms); },
     // Отправка эскроу-письма СЕБЕ после создания ключа восстановления.
-    async onRecoveryCreated(payload) { return RecoveryUiFeature.onRecoveryCreated(this.recoveryUiDeps, payload); },
+    async onRecoveryCreated(payload) { return RecoveryUiFeature.onRecoveryCreated(payload); },
     // Ищем только что отправленное эскроу-письмо (совпадение salt+nonce+wrapped)
     // и сообщаем, где оно лежит.
     async locateEscrow(wrappedJson, attempt = 0) {

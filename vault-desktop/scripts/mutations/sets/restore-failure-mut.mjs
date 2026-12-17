@@ -4,7 +4,7 @@
 
 export default {
   id: 'restore-failure-mut',
-  file: 'src/features/restore-failure.js',
+  file: 'src/restore-failure.js',
   smoke: 'restore-failure-smoke.mjs',
   mutations: [
     { name: "неизвестная причина даёт пустую строку вместо общего текста",

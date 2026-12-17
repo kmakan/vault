@@ -12,8 +12,8 @@ const MOCKS = '/tmp/restore-failure-smoke-mocks';
 mkdirSync(MOCKS, { recursive: true });
 // mailProviders.js — единственная реальная зависимость, и она чистая, поэтому
 // подменять нечего: используем как есть.
-let src = readFileSync(path.join(ROOT, 'src', 'features', 'restore-failure.js'), 'utf8');
-src = src.replace("from '../mailProviders.js'", `from "${ROOT}/src/mailProviders.js"`);
+let src = readFileSync(path.join(ROOT, 'src', 'restore-failure.js'), 'utf8');
+src = src.replace("from './mailProviders.js'", `from "${ROOT}/src/mailProviders.js"`);
 writeFileSync(MOCKS + '/rf.mjs', src, 'utf8');
 const R = await import(MOCKS + '/rf.mjs');
 

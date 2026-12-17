@@ -34,10 +34,10 @@ export default {
 
 writeFileSync(MOCKS + '/session-store.js', 'export const sessionStore = { getCurrentEmail: () => "me@bk.ru" };\nexport const uiStore = { toast: () => {}, tr: (k) => k };\n');
 writeFileSync(MOCKS + '/tauri-core.js', 'export const invoke = async () => [];\n');
-let src = readFileSync(path.join(ROOT, 'src', 'features', 'recovery-escrow.js'), 'utf8');
-src = src.replace("from '../api.js'", `from "${MOCKS}/api.js"`);
-src = src.replace("from '../crypto.js'", `from "${MOCKS}/crypto.js"`);
-src = src.replace("from './session-store.js'", `from "${MOCKS}/session-store.js"`);
+let src = readFileSync(path.join(ROOT, 'src', 'recovery-escrow.js'), 'utf8');
+src = src.replace("from './api.js'", `from "${MOCKS}/api.js"`);
+src = src.replace("from './crypto.js'", `from "${MOCKS}/crypto.js"`);
+src = src.replace("from './features/session-store.js'", `from "${MOCKS}/session-store.js"`);
 src = src.replace("from '@tauri-apps/api/core'", `from "${MOCKS}/tauri-core.js"`);
 writeFileSync(MOCKS + '/re.mjs', src, 'utf8');
 const R = await import(MOCKS + '/re.mjs');
