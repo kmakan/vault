@@ -37,19 +37,19 @@ globalThis.__contactsStore = {
   clearIgnored() { this.state.ignoredUsers = {}; },
 };
 prepareModuleCopy(
-  ROOT + '/src/features/ignored-users.js',
-  MOCKS + '/ignored-users.mjs',
+  ROOT + '/src/ignore-list.js',
+  MOCKS + '/ignored-list.mjs',
   {
-    '../api.js': 'api-mock.mjs',
-    '../identity.js': 'identity-mock.mjs',
-    './contacts-store.js': 'contacts-store-mock.mjs',
-    './session-store.js': 'session-store-mock.mjs',
-    './identity-store.js': 'identity-store-mock.mjs',
-    '../ignore-rules.js': path.join(ROOT, 'src/ignore-rules.js'),
+    './api.js': 'api-mock.mjs',
+    './identity.js': 'identity-mock.mjs',
+    './features/contacts-store.js': 'contacts-store-mock.mjs',
+    './features/session-store.js': 'session-store-mock.mjs',
+    './features/identity-store.js': 'identity-store-mock.mjs',
+    './ignore-rules.js': path.join(ROOT, 'src/ignore-rules.js'),
   },
   MOCKS,
 );
-const I = await import(MOCKS + '/ignored-users.mjs');
+const I = await import(MOCKS + '/ignored-list.mjs');
 // Чистые правила карты — как в приложении: из features/contacts.js через
 // контракт (фича не импортирует фичу).
 const Contacts = await import(ROOT + '/src/features/contacts.js');

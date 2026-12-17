@@ -4,7 +4,7 @@
 
 export default {
   id: 'ignored-users-mut',
-  file: 'src/features/ignored-users.js',
+  file: 'src/ignore-list.js',
   smoke: 'ignored-users-smoke.mjs',
   mutations: [
     { name: "чтение ignore-листа не из kv (список всегда пустой)",

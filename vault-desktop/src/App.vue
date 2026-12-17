@@ -2139,22 +2139,6 @@ export default {
     // Контракт блокировки отправителя (ADR-005 W3): правила — в фиче
     // features/block-user.js; компонент отдаёт правила ignore-листа, что
     // открыто, и эффекты (тост, перерисовка, закрытие меню).
-    blockUserDeps() {
-      return {
-        isIgnored: (email) => this.isIgnored(email),
-        ignoreUser: (email) => this.ignoreUser(email),
-        unignoreUser: (email) => this.unignoreUser(email),
-        activeChat: () => this.activeChat,
-        activeChatType: () => this.activeChatType,
-        currentGroup: () => this.currentGroup,
-        chatMenuTarget: () => (this.chatMenu.target && this.chatMenu.target.email) || '',
-        msgSenderEmail: (msg) => this.msgSenderEmail(msg),
-        loadMessages: (chat) => this.loadMessages(chat),
-        toast: (msg) => uiStore.toast(msg),
-        tr: (key) => uiStore.tr(key),
-        closeChatMenu: () => this.closeChatMenu(),
-      };
-    },
     // Контракт локального хранилища (ADR-005 W3): курсоры и отметки
     // «прочитано» — в фиче features/local-store.js; владелец кэша курсоров
     // остаётся у компонента (это его состояние на время сессии).
@@ -4026,9 +4010,9 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Ignore-лист из chat-меню (1:1-чат): блокировка E2E-честная — скрывает
     // новые сообщения/звонки у получателя, серверу невидим. После разблока
     // прошлое НЕ возвращается (его не было в истории).
-    async toggleIgnoreContact() { return BlockUserFeature.toggleIgnoreContact(this.blockUserDeps); },
+    async toggleIgnoreContact() { return BlockUserFeature.toggleIgnoreContact({ loadMessages: (chat) => this.loadMessages(chat) }); },
     // Разблок из баннера открытого чата: новые сообщения снова показываются.
-    async unblockActiveChat() { return BlockUserFeature.unblockActiveChat(this.blockUserDeps); },
+    async unblockActiveChat() { return BlockUserFeature.unblockActiveChat({ loadMessages: (chat) => this.loadMessages(chat) }); },
 
     // Кнопка paywall-баннера: открыть настройки сразу на том разделе, где
     // живут тарифы Pro (сейчас это раздел «Приватность/релей»), а не на профиле.
@@ -4058,7 +4042,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     },
     // Ignore из меню сообщения: 1:1 — адрес чата, группа — sender_id автора
     // (msgSenderEmail). Тост объясняет, что именно произошло.
-    async blockSenderOfMessage(msg) { return BlockUserFeature.blockSenderOfMessage(this.blockUserDeps, msg); },
+    async blockSenderOfMessage(msg) { return BlockUserFeature.blockSenderOfMessage({ loadMessages: (chat) => this.loadMessages(chat) }, msg); },
     // (логика в features/folders.js; обёртки см. в блоке feature-обёрток выше)
     // Emoji
     insertEmoji(emoji) { return ChatUiRulesFeature.insertEmoji(emoji); },
@@ -4500,8 +4484,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // ── Ignore-лист в GroupSettings: с 0.1.165 «заблокированные» группы —
     // это глобальный ignore-лист получателя (E2E-модель), а не декоративный
     // group.blocked (который никто не читал и который не персистился).
-    async blockUser(email) { return BlockUserFeature.blockUser(this.blockUserDeps, email); },
-    async unblockUser(email) { return BlockUserFeature.unblockUser(this.blockUserDeps, email); },
+    async blockUser(email) { return BlockUserFeature.blockUser(email); },
+    async unblockUser(email) { return BlockUserFeature.unblockUser(email); },
     async leaveGroup() { return GroupManagementFeature.leaveGroup(this.groupManagementDeps); },
     async deleteGroup() { return GroupManagementFeature.deleteGroup(this.groupManagementDeps); }
   }

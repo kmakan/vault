@@ -15,10 +15,29 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const MOCKS = '/tmp/block-user-smoke-mocks';
 mkdirSync(MOCKS, { recursive: true });
 
+writeFileSync(MOCKS + '/ignore-list.js',
+  'export const isAddressIgnored = (e) => globalThis.__blockSt.ignored.has(String(e || "").toLowerCase());\n' +
+  'export const ignoreUser = async (e) => { globalThis.__blockSt.ignoredCalls.push(e); globalThis.__blockSt.ignored.add(String(e || "").toLowerCase()); };\n' +
+  'export const unignoreUser = async (e) => { globalThis.__blockSt.unignoredCalls.push(e); globalThis.__blockSt.ignored.delete(String(e || "").toLowerCase()); };\n');
+writeFileSync(MOCKS + '/sender-email.js',
+  'export const msgSenderEmail = (msg) => globalThis.__blockWorld.msgSenderEmail(msg);\n');
+writeFileSync(MOCKS + '/session-store.js', `
+export const chatStore = { get state() { return {
+  get activeChat() { return globalThis.__blockWorld.activeChat(); },
+  get activeChatType() { return globalThis.__blockWorld.activeChatType(); },
+  get currentGroup() { return globalThis.__blockWorld.currentGroup(); },
+}; } };
+export const uiStore = {
+  getFormField: (k) => (k === 'chatMenu' ? { target: { email: globalThis.__blockWorld.chatMenuTarget() } } : undefined),
+  setFormField: (k, v) => { if (k === 'chatMenu' && v && v.show === false) globalThis.__blockSt.closed += 1; },
+  toast: (m) => globalThis.__blockSt.toasts.push(m),
+  tr: (k) => k,
+};
+`);
 prepareModuleCopy(
   ROOT + '/src/features/block-user.js',
   MOCKS + '/block-user.mjs',
-  {},
+  { '../ignore-list.js': 'ignore-list.js', '../sender-email.js': 'sender-email.js', './session-store.js': 'session-store.js' },
   MOCKS,
 );
 const B = await import(MOCKS + '/block-user.mjs');
@@ -38,22 +57,16 @@ function makeDeps(over = {}) {
     ignoredCalls: [],
     unignoredCalls: [],
   };
-  const deps = {
-    st,
-    isIgnored: (email) => st.ignored.has(String(email || '').toLowerCase()),
-    ignoreUser: async (email) => { st.ignoredCalls.push(email); st.ignored.add(String(email || '').toLowerCase()); },
-    unignoreUser: async (email) => { st.unignoredCalls.push(email); st.ignored.delete(String(email || '').toLowerCase()); },
+  const w = Object.assign({
     activeChat: () => 'peer@x.ru',
     activeChatType: () => 'chat',
     currentGroup: () => null,
     chatMenuTarget: () => 'peer@x.ru',
     msgSenderEmail: (msg) => (msg && msg.sender_id) || '',
-    loadMessages: async (chat) => { st.loaded.push(chat); },
-    toast: (msg) => { st.toasts.push(msg); },
-    tr: (key) => key,
-    closeChatMenu: () => { st.closed += 1; },
-    ...over,
-  };
+  }, over);
+  globalThis.__blockSt = st;
+  globalThis.__blockWorld = w;
+  const deps = { st, loadMessages: async (chat) => { st.loaded.push(chat); } };
   return deps;
 }
 

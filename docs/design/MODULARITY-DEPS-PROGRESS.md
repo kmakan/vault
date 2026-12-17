@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `blockUserDeps` | root `src/ignore-list.js` (хранение/применение ignore-листа, `ignored-users.js` реэкспорт), `src/sender-email.js`, `chatStore` (активный чат/группа), `uiStore` (меню, тосты, tr); хук `loadMessages(chat)` передаётся явно в вызовах App |
 | `migrateDeps` | хук `migrateOwnProfile` передаётся явно в вызове `MigrateFeature.migrateLocalStores` (эффект App-уровня, как у `members`) |
 | `profilesDeps` | новый владелец `src/profiles-runtime.js` (`profilesState`: profiles/localProfiles), App data -> computed-прокси; UI-flow карточки/правки читает владельца сам |
 | `clipboardExportDeps` | `src/clipboard.js`, `message-format.js`, `chatExport.js`, `chatStore` (messages/activeChat), `uiStore` (tr, modal `showExportMenu`; поле из `data()` -> computed-прокси) |
