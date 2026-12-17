@@ -42,6 +42,7 @@ globalThis.__videoMock = {
   stopRemoteVideo: () => { globalThis.__videoMock.calls.push(['stopRemoteVideo']); },
   decodeFrame: (p) => { globalThis.__videoMock.calls.push(['decodeFrame', p]); },
 };
+writeFileSync(MOCKS + '/vue.js', 'export const nextTick = (cb) => Promise.resolve().then(() => cb && cb());\n');
 writeFileSync(MOCKS + '/video.js',
   'export const startRemoteVideo = (...a) => globalThis.__videoMock.startRemoteVideo(...a);\n'
   + 'export const startCamera = (...a) => globalThis.__videoMock.startCamera(...a);\n'
@@ -55,6 +56,7 @@ prepareModuleCopy(
   {
     '../api.js': 'api.js',
     './video.js': 'video.js',
+    'vue': 'vue.js',
   },
   MOCKS,
 );

@@ -12,6 +12,17 @@ import api from '../api.js';
 import * as Video from './video.js';
 import { uiStore } from './session-store.js';
 import { callSession } from './call-session.js';
+import { nextTick as vueNextTick } from 'vue';
+
+const expVideoOn = (deps) => (deps && typeof deps.expVideo === 'function' ? deps.expVideo() : !!uiStore.getFormField('expVideo'));
+async function waitTick(deps) {
+  if (deps && typeof deps.nextTick === 'function') return deps.nextTick();
+  return vueNextTick();
+}
+function remoteCanvas(deps) {
+  if (deps && typeof deps.getRemoteCanvas === 'function') return deps.getRemoteCanvas();
+  return typeof document !== 'undefined' ? document.querySelector('.call-overlay canvas.call-video-remote') : null;
+}
 
 // Переключатель видео: включить/выключить. Без активного звонка или без
 // подключённого медиа — ничего (как раньше в App.vue).
@@ -31,11 +42,11 @@ export function toggleCallVideo(deps) {
 export async function startCallVideo(deps) {
   const c = callSession.state.currentCall;
   if (!c || callSession.state.callVideoOn) return;
-  if (!deps.expVideo()) return;
+  if (!expVideoOn(deps)) return;
   const cid = c.call_id;
   callSession.state.callVideoOn = true;
-  await deps.nextTick();
-  const canvasEl = deps.getRemoteCanvas();
+  await waitTick(deps);
+  const canvasEl = remoteCanvas(deps);
   try {
     const ok = await Video.startRemoteVideo(cid, canvasEl);
     if (!ok) {

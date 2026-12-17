@@ -2185,16 +2185,6 @@ export default {
     },
     // Контракт фичи видео звонка (ADR-005 W3, партия 1): DOM-эффекты,
     // которых не знает модуль, — через deps.
-    callVideoDeps() {
-      return {
-        expVideo: () => this.expVideo,
-        nextTick: () => this.$nextTick(),
-        getRemoteCanvas: () => {
-          const overlay = this.$refs.callOverlay;
-          return overlay ? overlay.getRemoteVideoEl() : null;
-        },
-      };
-    },
     // Контракт фичи участников (ADR-005 W2, партия 12): текущая группа —
     // владелец chatStore, форма «добавить участника» — владелец uiStore
     // (модуль берёт их сам), остальное — эффекты.
@@ -3078,9 +3068,9 @@ export default {
     toggleSpeaker() { return CallsFeature.toggleSpeaker(this.callsDeps); },
     // M3: видео живёт в features/call-video.js — здесь только тонкая
     // точка сборки (reactive-флаг + вызов фичи), как у mute/speaker.
-    toggleCallVideo() { return CallVideoFeature.toggleCallVideo(this.callVideoDeps); },
-    async startCallVideo() { return CallVideoFeature.startCallVideo(this.callVideoDeps); },
-    stopCallVideo() { return CallVideoFeature.stopCallVideo(this.callVideoDeps); },
+    toggleCallVideo() { return CallVideoFeature.toggleCallVideo(); },
+    async startCallVideo() { return CallVideoFeature.startCallVideo(); },
+    stopCallVideo() { return CallVideoFeature.stopCallVideo(); },
     startSignalResend(peer, payload, call_id) { return CallsFeature.startSignalResend(this.callsDeps, peer, payload, call_id); },
     stopSignalResend() { return CallsFeature.stopSignalResend(this.callsDeps); },
     sendTerminalRepeat(peer, type, call_id) { return CallsFeature.sendTerminalRepeat(this.callsDeps, peer, type, call_id); },
