@@ -11,6 +11,7 @@
 // а не `ctx` целиком. Функции мутируют переданный chat/msg-объекты
 // и localStorage; setReactionPickerMsgId — setter для UI-состояния.
 
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 import api from '../api.js';
 import crypto from '../crypto.js';
 
@@ -89,7 +90,7 @@ export function sendReactionEmail({ activeChatType, currentGroup, groupKeys, pee
 // поэтому «вернуть и надеяться» = пикер никогда не откроется (регрессия
 // рефакторинга 49861f5).
 export function toggleReactionPicker(deps, msgId) {
-  const chat = deps.chat;
+  const chat = chatOwner;
   const current = deps.reactionPickerMsgId();
   const set = (v) => {
     if (typeof deps.setReactionPickerMsgId === 'function') deps.setReactionPickerMsgId(v);
@@ -110,7 +111,7 @@ export function toggleReactionPicker(deps, msgId) {
 // deps: { email(), chat, activeChat(), sendReactionEmail, setReactionPickerMsgId(v) }
 export function addReaction(deps, msgId, emoji) {
   const email = deps.email();
-  const chat = deps.chat;
+  const chat = chatOwner;
   const activeChat = deps.activeChat();
   const { sendReactionEmail, setReactionPickerMsgId } = deps;
   if (chat && typeof chat.patch === 'function') {
@@ -133,7 +134,8 @@ export function addReaction(deps, msgId, emoji) {
   if (typeof setReactionPickerMsgId === 'function') setReactionPickerMsgId(null);
 }
 
-export function toggleReaction({ email, chat, activeChat, sendReactionEmail }, msgId, emoji) {
+export function toggleReaction({ email, activeChat, sendReactionEmail }, msgId, emoji) {
+  const chat = chatOwner;
   if (chat && typeof chat.patch === 'function') {
     chat.patch(msgId, (msg) => {
       if (!msg.reactions) return;

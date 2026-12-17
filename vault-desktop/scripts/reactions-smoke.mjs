@@ -1,5 +1,6 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { prepareModuleCopy } from './smoke-imports.mjs';
+import path from 'node:path';
 const ROOT='/home/maksim/whisper/vault-desktop/src/features';
 const RX=ROOT+'/reactions.js';
 const MOCKS='/tmp/reactions-smoke-mocks'; mkdirSync(MOCKS,{recursive:true}); mkdirSync(`${MOCKS}/features`,{recursive:true});
@@ -14,6 +15,7 @@ writeFileSync(`${MOCKS}/crypto.js`, 'export default globalThis.__cryptoMock;\n')
 globalThis.__apiMock=api; globalThis.__cryptoMock=cryptoMock;
 writeFileSync(`${MOCKS}/features/reactions.js`, prepareModuleCopy(RX,`${MOCKS}/features/reactions.js`,{ '../api.js':'api.js','../crypto.js':'crypto.js' },MOCKS));
 const R = await import(`${MOCKS}/features/reactions.js`).then(m=>m.default||m);
+const { chatComposer } = await import(path.resolve(import.meta.dirname, '..', 'src', 'chat-runtime.js'));
 let p=0,f=0; function check(l,c){if(c){p++;console.log('  ✓ '+l)}else{f++;console.log('  ✗ '+l)}}
 
 check('reactionsStorageKey(email)', R.reactionsStorageKey('a@b.c')==='vault-reactions-a@b.c');
@@ -48,7 +50,6 @@ check('loadStoredReactions пусто по умолчанию', JSON.stringify(R
 // deps: { chat, reactionPickerMsgId(), setReactionPickerMsgId(v), email(),
 //         activeChat(), sendReactionEmail }
 const rdeps = (o = {}) => ({
-  chat: o.chat,
   reactionPickerMsgId: () => (o.reactionPickerMsgId === undefined ? null : o.reactionPickerMsgId),
   setReactionPickerMsgId: o.setReactionPickerMsgId || (() => {}),
   email: () => (o.email === undefined ? 'a@b.c' : o.email),
@@ -58,9 +59,9 @@ const rdeps = (o = {}) => ({
 
 // toggleReactionPicker
 {
-  const chat={byId:(id)=>id==='call'?{callEvent:true}:null};
+  chatComposer.set([{ id: 'call', callEvent: true }]);
   let set=null, calls=0;
-  const d=(o)=>rdeps({chat,...o,setReactionPickerMsgId:v=>{set=v;calls++}});
+  const d=(o)=>rdeps({...o,setReactionPickerMsgId:v=>{set=v;calls++}});
   check('toggleReactionPicker default open', R.toggleReactionPicker(d({reactionPickerMsgId:null}),'m1')==='m1');
   check('toggleReactionPicker ПИШЕТ состояние через setter (регрессия 49861f5: Vue отбрасывает return)', calls===1 && set==='m1');
   calls=0; set='SENTINEL';
@@ -71,7 +72,7 @@ const rdeps = (o = {}) => ({
   check('toggleReactionPicker toggle-off — setter(null)', calls===1 && set===null);
   globalThis.window.getSelection=()=>({toString:()=> 'select'});
   calls=0; set='SENTINEL';
-  check('toggleReactionPicker selected text skip', R.toggleReactionPicker(d({chat:{byId:()=>null},reactionPickerMsgId:'p'}),'m1')==='p');
+  check('toggleReactionPicker selected text skip', (chatComposer.set([]), R.toggleReactionPicker(d({reactionPickerMsgId:'p'}),'m1'))==='p');
   check('toggleReactionPicker selected text — setter НЕ тронут', calls===0);
   globalThis.window.getSelection=()=>null;
 }
@@ -80,8 +81,8 @@ const rdeps = (o = {}) => ({
 {
   for(const k in ls) delete ls[k]; apiCalls.length=0; let picked='SENTINEL';
   const msgs=[{id:'m1',reactions:['👍']}];
-  const chat={patch:(id,fn)=>{fn(msgs[0])}};
-  R.addReaction(rdeps({email:'a@b.c',chat,activeChat:'b@y.z',
+  chatComposer.set(msgs);
+  R.addReaction(rdeps({email:'a@b.c',activeChat:'b@y.z',
     sendReactionEmail:(m,e,a)=>api.sendReaction('b@y.z',m,e,a,),
     setReactionPickerMsgId:v=>{picked=v}}), 'm1','❤');
   await new Promise(r=>setTimeout(r,0));
@@ -102,8 +103,8 @@ const rdeps = (o = {}) => ({
   for(const k in ls) delete ls[k];
   R.saveStoredReactions('a@b.c',{'b@y.z':{m1:[{emoji:'❤',user:'a@b.c'},{emoji:'👍',user:'x@y'}]}});
   apiCalls.length=0; const msgs=[{id:'m1',reactions:['❤','👍']}];
-  const chat={patch:(id,fn)=>{fn(msgs[0])}};
-  R.toggleReaction({email:'a@b.c',chat,activeChat:'b@y.z',
+  chatComposer.set(msgs);
+  R.toggleReaction({email:'a@b.c',activeChat:'b@y.z',
     sendReactionEmail:(m,e,a)=>api.sendReaction('b@y.z',m,e,a,)}, 'm1','❤');
   await new Promise(r=>setTimeout(r,0));
   check('toggleReaction удалил из storage', JSON.parse(ls['vault-reactions-a@b.c'])['b@y.z'].m1.every(r=>r.emoji!=='❤'));
@@ -115,7 +116,8 @@ const rdeps = (o = {}) => ({
 {
   for(const k in ls) delete ls[k];
   R.saveStoredReactions('a@b.c',{'b@y.z':{m9:[{emoji:'👍',user:'x@y'}]}}); apiCalls.length=0;
-  R.toggleReaction({email:'a@b.c',chat:{patch:()=>{}},activeChat:'b@y.z',
+  chatComposer.set([{ id: 'm9' }]);
+  R.toggleReaction({email:'a@b.c',activeChat:'b@y.z',
     sendReactionEmail:()=>{apiCalls.push(['send',undefined,undefined,'nope'])}}, 'm9','❤');
   check('toggleReaction no self — no-op', !apiCalls.some(c=>c[2]==='nope'));
 }

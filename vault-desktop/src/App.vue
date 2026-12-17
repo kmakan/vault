@@ -2434,7 +2434,6 @@ export default {
     reactionsDeps() {
       return {
         email: () => this.email,
-        chat: this.chat,
         activeChat: () => this.activeChat,
         reactionPickerMsgId: () => uiStore.getFormField('reactionPickerMsgId'),
         setReactionPickerMsgId: (v) => { uiStore.setFormField('reactionPickerMsgId', v); },
