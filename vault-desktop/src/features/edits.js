@@ -10,6 +10,7 @@
 // («Bad sender»); delete ставит tombstone навсегда (воскресление
 // из письма/истории/All Mail невозможно).
 
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 import api, { db } from '../api.js';
 import { accountNamespace } from '../identity.js';
 import crypto from '../crypto.js';
@@ -226,7 +227,7 @@ export async function deleteMessage(deps, msg) {
     const ok = await deps.confirm(uiStore.tr('delete_message_confirm'));
     if (!ok) return;
     deps.notes.removeById(email, msg.id);
-    deps.chat.set(deps.notes.load(email));
+    chatOwner.set(deps.notes.load(email));
     return;
   }
   const ok = await deps.confirm(uiStore.tr('delete_message_confirm'));
@@ -238,9 +239,9 @@ export async function deleteMessage(deps, msg) {
   msg.deleted = true;
   msg.content = '';
   // (у получателей — после доставки delete-письма).
-  const list = deps.chat.state.messages;
+  const list = chatOwner.state.messages;
   const idx = list.indexOf(msg);
-  if (idx !== -1) deps.chat.removeById(list[idx].id);
+  if (idx !== -1) chatOwner.removeById(list[idx].id);
   const chatKey = deps.activeChatType() === 'group' && deps.currentGroup()
     ? 'group:' + deps.currentGroup().id
     : deps.activeChat();
@@ -256,9 +257,9 @@ export async function deleteMessageForMe(deps, msg) {
   if (!chatKey || chatKey === '__notes__') return;
   deps.addTombstone(msg.id);
   deps.addMidTombstone(msg.mid);
-  const list = deps.chat.state.messages;
+  const list = chatOwner.state.messages;
   const idx = list.indexOf(msg);
-  if (idx !== -1) deps.chat.removeById(list[idx].id);
+  if (idx !== -1) chatOwner.removeById(list[idx].id);
   deps.saveCurrentHistory(chatKey);
   // chat-cache тоже обновляем: loadChatCache не фильтрует tombstones,
   deps.saveChatCache(chatKey, list);

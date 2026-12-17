@@ -2402,7 +2402,6 @@ export default {
         activeChat: () => this.activeChat,
         activeChatType: () => this.activeChatType,
         currentGroup: () => this.currentGroup,
-        chat: this.chat,
         notes: this.notes,
         addTombstone: (id) => this.addTombstone(id),
         addMidTombstone: (mid) => this.addMidTombstone(mid),

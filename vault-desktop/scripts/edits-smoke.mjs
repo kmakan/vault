@@ -38,6 +38,7 @@ writeFileSync(`${MOCKS}/features/edits.js`,
   }, MOCKS));
 
 const E = await import(`${MOCKS}/features/edits.js`).then(m => m.default || m);
+const { chatComposer } = await import('/home/maksim/whisper/vault-desktop/src/chat-runtime.js');
 let passed = 0, failed = 0;
 function check(label, cond, extra) {
   if (cond) { passed++; console.log('  ✓ ' + label); }
@@ -139,25 +140,13 @@ check('Регрессия: нет ctx в переведённых', clean);
   else {
     const uiStore = ui.uiStore;
     const calls = { tomb: [], mid: [], edits: [], mails: [], hist: [], cache: [], focused: 0, nextTick: 0, confirm: true };
-    const chat = {
-      state: { messages: [] },
-      set: (m) => { chat.state.messages = m; },
-      // НАСТОЯЩИЙ chat-store.splice на месте (не замена массива): от этого
-      // зависит, что в кэш уходит массив БЕЗ удалённого сообщения.
-      removeById: (id) => {
-        const i = chat.state.messages.findIndex((m) => m.id === id);
-        if (i < 0) return false;
-        chat.state.messages.splice(i, 1);
-        return true;
-      },
-    };
+    const chat = chatComposer;
     const notes = { load: () => [{ id: 'n1', content: 'заметка' }], removeById: () => { notes.removed = true; } };
     const deps = {
       email: () => 'me@x.ru',
       activeChat: () => calls.activeChat,
       activeChatType: () => calls.activeChatType || 'chat',
       currentGroup: () => calls.currentGroup || null,
-      chat,
       notes,
       addTombstone: (id) => calls.tomb.push(id),
       addMidTombstone: (mid) => calls.mid.push(mid),
