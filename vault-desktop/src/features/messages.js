@@ -20,6 +20,7 @@
 //     `migrateChatHistoryChain` — эффекты и решения соседних доменов.
 //     `noteSeen` — связанная функция отметки: её получает presence.js
 //     (ADR-005 R3), компонент модулю не виден.
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 import { expireAt } from '../ephemeral-rule.js';
 import { uiStore } from "./session-store.js";
 import api, { db } from '../api.js';
@@ -55,14 +56,14 @@ export async function loadMessages(deps, email) {
       // КАЖДОМ поллинге и затирала экран: optimistic-сообщение, которого ещё
       // нет в архиве, исчезало через 2–3 секунды после отправки («отправил —
       // сообщение пропало», 22.10). Экран — живой список, архив — дополнение.
-      if (!(deps.chat.state.messages || []).length) {
+      if (!(chatOwner.state.messages || []).length) {
         await deps.showHistoryFirst(chat, stale);
       }
       // Vault chat: only show mail FOR this contact, and only decrypt if we
       // hold their key (contact must be a Vault peer). Ключ ищем по любой форме
       // адреса пира (он мог сменить почту), а не по голой строке.
       if (!(await peerContactFor(email, identityStore.state.peerKeys, myEmail())).key) {
-        deps.chat.set([]);
+        chatOwner.set([]);
         return;
       }
       // Смена почты: контакт мог сменить адрес — ищем письма по
@@ -79,7 +80,7 @@ export async function loadMessages(deps, email) {
       // новыми после последнего курсора (правило 07.10). Реакции/квитанции/
       // правки в историю не пишутся — их mid здесь нет, они обрабатываются
       // как раньше (тела берутся из body_cache, см. fetchBodiesDbFirst).
-      const inHist = new Set((deps.chat.state.messages || []).map(m => m && m.mid).filter(Boolean));
+      const inHist = new Set((chatOwner.state.messages || []).map(m => m && m.mid).filter(Boolean));
       const relatedAll = mailboxState.state.emails
         .filter(m => {
           const f = (m.from || '').toLowerCase();
@@ -537,7 +538,7 @@ export async function loadMessages(deps, email) {
         if (!merged.length) {
           if (merged0.length) {
             // Всё содержимое удалено (томбстоуны/эфемерные) — очистка законна.
-            deps.chat.set([]);
+            chatOwner.set([]);
             deps.saveChatCache(chat, []);
             return;
           }
@@ -549,13 +550,13 @@ export async function loadMessages(deps, email) {
           console.warn('[loadMessages] пустой результат — чат и архив не переписываю');
           return;
         }
-        deps.chat.set(merged);
-        deps.saveChatCache(chat, deps.chat.state.messages);
+        chatOwner.set(merged);
+        deps.saveChatCache(chat, chatOwner.state.messages);
         // Локальная история (archive) — дополняется, но не укорачивается
         // (слияние внутри saveHistory).
         deps.saveCurrentHistory(chat);
         // Открыли чат — шлём отправителю квитанции «просмотрено» по входящим.
-        const incoming = deps.chat.state.messages.filter(m => m.from === 'them' && m.id && !m.callEvent).map(m => m.id);
+        const incoming = chatOwner.state.messages.filter(m => m.from === 'them' && m.id && !m.callEvent).map(m => m.id);
         deps.sendReadReceipts(incoming);
         return;
       }
@@ -564,7 +565,7 @@ export async function loadMessages(deps, email) {
       // а локальная история чата уже показана (showHistoryFirst) — не
       // затираем её. Иначе после перезапуска чаты «пустели», хотя кэш
       // истории на месте.
-      if (deps.chat.state.messages && deps.chat.state.messages.length) return;
+      if (chatOwner.state.messages && chatOwner.state.messages.length) return;
       try {
         const raw = await api.getMessages(email);
         if (stale()) return;
@@ -639,8 +640,8 @@ export async function loadMessages(deps, email) {
             })
           );
           if (stale()) return;
-          deps.chat.set(decrypted.sort((a, b) => new Date(a.created_at) - new Date(b.created_at)));
-          for (const m of deps.chat.state.messages) if (m.expiresAt) deps.scheduleEphemeral(m, chatUi.activeChat).catch(() => {});
+          chatOwner.set(decrypted.sort((a, b) => new Date(a.created_at) - new Date(b.created_at)));
+          for (const m of chatOwner.state.messages) if (m.expiresAt) deps.scheduleEphemeral(m, chatUi.activeChat).catch(() => {});
         } else {
           const processed = await Promise.all(raw.map(async msg => {
             const { text, attachment } = await MsgFormat.parseMessageContent(msg.content);
@@ -654,10 +655,10 @@ export async function loadMessages(deps, email) {
               attachment,
             };
           }));
-          deps.chat.set(processed.filter(Boolean).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)));
+          chatOwner.set(processed.filter(Boolean).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)));
         }
       } catch (error) {
         console.error('Failed to load messages:', error);
-        if (!stale()) deps.chat.set([]);
+        if (!stale()) chatOwner.set([]);
       }
 }

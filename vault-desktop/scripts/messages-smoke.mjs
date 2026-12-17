@@ -11,7 +11,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { prepareModuleCopy } from './smoke-imports.mjs';
 import { installEnvelopeMock } from './lib/wire-envelope-mock.mjs';
-import { createChatStore } from '../src/chat-store.js';
+import { chatComposer } from '../src/chat-runtime.js';
 import { createSendingStore } from '../src/features/sending-store.js';
 import * as ContactsFeature from '../src/features/contacts.js';
 // Владельцы состояния (ADR-004): те же синглтоны, что видит копия модуля.
@@ -129,9 +129,11 @@ function resetWorld({ activeChat = 'peer@x.ru', email = 'me@x.ru', emails = [],
 // Эффекты и per-app владельцы — явным контрактом. Счётчики: проверяем ИМЕННО
 // эффекты, а не «что-то произошло».
 function makeDeps(over = {}) {
+  chatComposer.clear();
+  chatComposer.state.newMessage = '';
   const deps = {
     ...MSGS_DEPS,
-    chat: createChatStore(),
+    chat: chatComposer,
     sending: createSendingStore(),
     loadSeq: 1,
     getLoadSeq: () => deps.loadSeq,

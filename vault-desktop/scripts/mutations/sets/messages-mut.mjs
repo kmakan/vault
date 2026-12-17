@@ -26,7 +26,7 @@ export default {
     // Снятие условия возвращает дефект: оптимистичное сообщение исчезает при
     // ближайшем поллинге.
     { name: "история подставляется на живой экран (оптимистичное исчезает)",
-      pattern: "      if (!(deps.chat.state.messages || []).length) {\n        await deps.showHistoryFirst(chat, stale);\n      }",
+      pattern: "      if (!(chatOwner.state.messages || []).length) {\n        await deps.showHistoryFirst(chat, stale);\n      }",
       replacement: "      await deps.showHistoryFirst(chat, stale);" },
     { name: "пустой результат затирает живой экран",
       pattern: "        if (!merged.length) {",

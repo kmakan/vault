@@ -4007,7 +4007,6 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Без `;` внутри литерала: тело — одно выражение (ратчет App.vue).
     async loadMessages(email) {
       return MessagesFeature.loadMessages({
-        chat: this.chat,
         sending: this.sendingStore,
         getLoadSeq: () => this.loadSeq,
         cryptoReady: this.cryptoReady,
