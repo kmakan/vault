@@ -732,7 +732,7 @@ import * as MsgStore from './message-store.js';
 import * as ExtLinks from './external-links.js';
 import * as Migrations from './migrations.js';
 // ADR-004 A15: notes-store — единственный владелец заметок для себя.
-import { createNotesStore } from './features/notes-store.js';
+import { notesStore } from './notes-runtime.js';
 // ADR-004 J.3c: mailbox-store owner для emailsLoading/emailError.
 import { contactsStore } from './features/contacts-store.js';
 import { mailboxState } from './features/mailbox-store.js';
@@ -939,7 +939,7 @@ export default {
     // ADR-004 A15: notes-store — единственный владелец заметок для себя.
     // reactive не обёрнуто: заметки читаются по запросу, не рендерятся в реальном
     // времени. Методы load/save работают напрямую с localStorage через keyFor(email).
-    const notes = createNotesStore();
+    const notes = notesStore;
     // J.3b: init uiStore (t/showToast).
     //
     // БЫЛО (регресс ADR-001, a3e82eb от 16.10): `computed(() => this?.showToast)`
@@ -1087,7 +1087,6 @@ export default {
       isAndroidClient: /Android/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : ''),
       // Токен загрузки: инкремент в selectChat/selectGroup. Медленный
       // loadMessages старого чата не должен перезаписать новый чат.
-      loadSeq: 0,
       // ADR-005 W2 партия 3: контракт MessagesFeature.loadMessages — в
       // одноимённом делегаторе (ниже в methods), собран живьём на каждый вызов.
       // Контекстное меню сообщения (копирование)
@@ -1496,6 +1495,10 @@ export default {
     },
     // ADR-005 W3 (партия 9): своя крипто-пара и отпечаток — у владельца
     // идентичности (identity-store), раньше это были поля data().
+    loadSeq: {
+      get() { return this.chat.state.loadSeq; },
+      set(v) { this.chat.setLoadSeq(v); },
+    },
     publicKey: {
       get() { return identityStore.state.publicKey; },
       set(v) { identityStore.setPublicKey(v); },
@@ -2262,21 +2265,6 @@ export default {
       };
     },
     // Контракт фичи заметок (ADR-005 W3, партия 6).
-    notesDeps() {
-      return {
-        loadNotes: () => this.loadNotes(),
-        saveNotes: (list) => this.saveNotes(list),
-        bumpLoadSeq: () => { this.loadSeq++; },
-        openMobileChat: () => this.openMobileChat(),
-        scrollToBottom: (v) => this.scrollToBottom(v),
-        draggedNoteId: () => uiStore.getFormField('draggedNoteId'),
-        setDraggedNoteId: (v) => { uiStore.setFormField('draggedNoteId', v); },
-        dragOverNoteId: () => uiStore.getFormField('dragOverNoteId'),
-        setDragOverNoteId: (v) => { uiStore.setFormField('dragOverNoteId', v); },
-        dragOverPos: () => uiStore.getFormField('dragOverPos'),
-        setDragOverPos: (v) => { uiStore.setFormField('dragOverPos', v); },
-      };
-    },
     // Контракт фичи эфемерных сообщений (ADR-005 W4): правило времени жизни —
     // в Rust (features/ephemeral.js зовёт мост), здесь только состояние UI.
     ephemeralDeps() {
@@ -3591,17 +3579,17 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
       return this.notes.keyFor(this.email);
     },
     loadNotes() {
-      return this.notes.load(this.email);
+      return NotesFeature.loadNotes();
     },
     saveNotes(list) {
-      return this.notes.save(this.email, list);
+      return NotesFeature.saveNotes(list);
     },
-    selectNotes() { return NotesFeature.selectNotes(this.notesDeps); },
+    selectNotes() { return NotesFeature.selectNotes(); },
     // --- Перетаскивание заметок (__notes__): ручной порядок ---
-    onNoteDragStart(e, msg) { return NotesFeature.onNoteDragStart(this.notesDeps, e, msg); },
-    onNoteDragOver(e, msg) { return NotesFeature.onNoteDragOver(this.notesDeps, e, msg); },
-    onNoteDragLeave(e, msg) { return NotesFeature.onNoteDragLeave(this.notesDeps, e, msg); },
-    onNoteDrop(e, msg) { return NotesFeature.onNoteDrop(this.notesDeps, e, msg); },
+    onNoteDragStart(e, msg) { return NotesFeature.onNoteDragStart(e, msg); },
+    onNoteDragOver(e, msg) { return NotesFeature.onNoteDragOver(e, msg); },
+    onNoteDragLeave(e, msg) { return NotesFeature.onNoteDragLeave(e, msg); },
+    onNoteDrop(e, msg) { return NotesFeature.onNoteDrop(e, msg); },
     // Parse message content — detect vault_attachment JSON and extract preview
     isTextMime(type, name) { return MsgFormat.isTextMime(type, name); },
     parseMessageContent(content) { return MsgFormat.parseMessageContent(content); },

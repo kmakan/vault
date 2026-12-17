@@ -47,6 +47,7 @@ export function createChatStore() {
       messages: [],
       unreadCounts: {},
       processedUnreadIds: new Set(),
+      loadSeq: 0,
       // Текущий черновик composer (ADR-004 A14). Писателей 2: drafts.js
       // (restore draft) + send.js (clear после отправки). Остальные — READ.
       newMessage: '',
@@ -98,6 +99,8 @@ export function createChatStore() {
       this.state.unreadCounts = map || {};
       return this.state.unreadCounts;
     },
+    bumpLoadSeq() { this.state.loadSeq += 1; return this.state.loadSeq; },
+    setLoadSeq(v) { this.state.loadSeq = Number(v) || 0; return this.state.loadSeq; },
     setProcessedUnreadIds(v) {
       this.state.processedUnreadIds = v instanceof Set ? v : new Set(Array.isArray(v) ? v : []);
       return this.state.processedUnreadIds;
