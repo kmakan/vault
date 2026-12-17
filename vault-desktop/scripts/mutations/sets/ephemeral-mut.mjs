@@ -35,7 +35,7 @@ export default {
       pattern: "  uiStore.setModal('showEphemeralMenu', false);",
       replacement: "  void 0;" },
     { name: "истёкшее сообщение остаётся в списке",
-      pattern: "  if (idx !== -1) deps.chat.removeById(list[idx].id);",
+      pattern: "  if (idx !== -1) chatOwner.removeById(list[idx].id);",
       replacement: "  void 0;" },
   ],
 };

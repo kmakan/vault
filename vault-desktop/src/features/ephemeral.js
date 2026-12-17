@@ -9,6 +9,7 @@
 //
 // Модель сообщения: `expiresAt` — абсолютный момент истечения (мс Unix),
 // 0 — сообщение не исчезает. Имя поля совпадает с полем Rust-моста.
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 import { db } from '../api.js';
 import { uiStore } from './session-store.js';
 import { isExpired } from '../ephemeral-rule.js';
@@ -75,8 +76,8 @@ export function expireEphemeral(deps, chatId, msgId, mid) {
   // перезапуска или поллинга.
   deps.addTombstone(msgId);
   if (mid) deps.addMidTombstone(mid);
-  const list = deps.chat.state.messages;
+  const list = chatOwner.state.messages;
   const idx = list.findIndex((m) => m.id === msgId);
-  if (idx !== -1) deps.chat.removeById(list[idx].id);
+  if (idx !== -1) chatOwner.removeById(list[idx].id);
   deps.saveCurrentHistory(chatId);
 }

@@ -2391,7 +2391,6 @@ export default {
         ephemeralOptions: () => this.ephemeralOptions,
         setCurrentEphemeralTtl: (v) => { this.currentEphemeralTtl = v; },
         messagesStore: this.messagesStore,
-        chat: this.chat,
         addTombstone: (id) => this.addTombstone(id),
         addMidTombstone: (mid) => this.addMidTombstone(mid),
         saveCurrentHistory: (k) => this.saveCurrentHistory(k),

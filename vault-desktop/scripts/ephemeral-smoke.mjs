@@ -62,6 +62,7 @@ prepareModuleCopy(
   MOCKS,
 );
 const E = await import(MOCKS + '/ephemeral.mjs');
+const { chatComposer } = await import(ROOT + '/src/chat-runtime.js');
 const Rule = await import(MOCKS + '/ephemeral-rule.mjs');
 const { uiStore } = await import(ROOT + '/src/features/session-store.js');
 
@@ -73,16 +74,7 @@ function check(name, cond, extra) {
 
 // ── Стенд ────────────────────────────────────────────────────────────────
 const calls = { tomb: [], mid: [], hist: [], tick: 0, timers: [], cleared: [] };
-const chat = {
-  state: { messages: [] },
-  set: (m) => { chat.state.messages = m; },
-  removeById: (id) => {
-    const i = chat.state.messages.findIndex((m) => m.id === id);
-    if (i < 0) return false;
-    chat.state.messages.splice(i, 1);
-    return true;
-  },
-};
+const chat = chatComposer;
 const messagesStore = {
   timers: new Map(),
   hasTimer(key) { return this.timers.has(key); },
@@ -97,7 +89,6 @@ const deps = {
   ephemeralOptions: () => [{ v: 300, label: '5 мин' }, { v: 3600, label: '1 час' }],
   setCurrentEphemeralTtl: (v) => { calls.ttl = v; },
   messagesStore,
-  chat,
   addTombstone: (id) => calls.tomb.push(id),
   addMidTombstone: (mid) => calls.mid.push(mid),
   saveCurrentHistory: (k) => calls.hist.push(k),
