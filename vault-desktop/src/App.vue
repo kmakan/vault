@@ -1931,6 +1931,7 @@ export default {
         setMidTombstonesCache: (v) => { this.midTombstonesCache = v; },
         setCursorsCache: (v) => { this.cursorsCache = v; },
         loadGroupsData: (opts) => GroupsLoad.loadGroups(opts),
+        requestGroupAvatarHeal: (id) => this.requestGroupAvatarHeal(id),
         migrateOwnProfileData: (a, b) => Migrations.migrateOwnProfile(a, b),
         loadLocalCaches: (email) => LocalDbInit.loadLocalCaches(email),
       };
