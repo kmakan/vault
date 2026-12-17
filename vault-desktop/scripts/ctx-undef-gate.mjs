@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const DIR = path.join(ROOT, 'src', 'features');
+const DIRS = [path.join(ROOT, 'src'), path.join(ROOT, 'src', 'features')];
 
 function strip(src) {
   let out = '', i = 0;
@@ -34,10 +34,10 @@ function strip(src) {
 }
 
 const problems = [];
-function walk(dir) {
+function walk(dir, recurse = true) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) { walk(p); continue; }
+    if (e.isDirectory()) { if (recurse && e.name === 'features') walk(p, false); continue; }
     if (!e.name.endsWith('.js')) continue;
     const code = strip(readFileSync(p, 'utf8'));
     code.split('\n').forEach((line, idx) => {
@@ -47,7 +47,8 @@ function walk(dir) {
     });
   }
 }
-walk(DIR);
+walk(path.join(ROOT, 'src'), false);
+walk(path.join(ROOT, 'src', 'features'), false);
 
 if (problems.length) {
   console.log('✗ ctx-undef-gate: ' + problems.length + ' проблем(ы) — голый ctx в features');
@@ -55,4 +56,4 @@ if (problems.length) {
   console.log('\n  Передай зависимость явным параметром/deps или убери вызов: try/catch глотает ReferenceError.');
   process.exit(1);
 }
-console.log('✓ ctx-undef-gate: features без голого ctx');
+console.log('✓ ctx-undef-gate: src и features без голого ctx');
