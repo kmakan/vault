@@ -66,6 +66,7 @@ prepareModuleCopy(
     '../crypto.js': 'crypto.js',
     '../identity.js': 'identity.js',
     '../profiles-runtime.js': ROOT + '/../src/profiles-runtime.js',
+    '../image-tools.js': ROOT + '/../src/image-tools.js',
   },
   MOCKS,
 );

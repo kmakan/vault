@@ -36,12 +36,26 @@ export default { ...api, db };
 globalThis.__cryptoMock = { publicKey: 'PUB', pqEk: 'PQ' };
 writeFileSync(MOCKS + '/crypto.js', 'export default globalThis.__cryptoMock;\n');
 
+writeFileSync(MOCKS + '/session-store.js', 'export const sessionStore = { getCurrentEmail: () => "me@x.ru" };\nexport const chatStore = globalThis.__ebChat = { state: { activeChatType: "chat", currentGroup: null } };\n');
+writeFileSync(MOCKS + '/image-tools.js', 'export const shrinkAvatar = async (a) => { globalThis.__ebState.shrunk.push(a); return a; };\nexport const compressImage = async () => null;\n');
+writeFileSync(MOCKS + '/message-format.js', 'export const newMessageId = () => globalThis.__ebState.nextId;\n');
+writeFileSync(MOCKS + '/envelope-rule.js', 'export const buildEnvelope = (payload) => { globalThis.__ebState.built = payload; return "ENVELOPE"; };\n');
+writeFileSync(MOCKS + '/relay-client.js', 'export const getSettings = async () => ({ relays: {}, active: 0 });\n');
 prepareModuleCopy(
   ROOT + '/src/features/envelope-build.js',
   MOCKS + '/envelope-build.mjs',
-  { '../api.js': 'api.js', '../crypto.js': 'crypto.js' },
+  {
+    '../api.js': 'api.js',
+    '../crypto.js': 'crypto.js',
+    './session-store.js': 'session-store.js',
+    '../profiles-runtime.js': path.join(ROOT, 'src/profiles-runtime.js'),
+    '../image-tools.js': 'image-tools.js',
+    '../message-format.js': 'message-format.js',
+    '../envelope-rule.js': 'envelope-rule.js',
+  },
   MOCKS,
 );
+const { profilesState } = await import(ROOT + '/src/profiles-runtime.js');
 const E = await import(MOCKS + '/envelope-build.mjs');
 
 let pass = 0, fail = 0;
@@ -51,43 +65,38 @@ function check(name, cond, extra) {
 }
 
 function makeDeps(over = {}) {
-  const s = {
-    email: 'me@x.ru', displayName: 'Аня',
-    profiles: {}, activeChatType: 'chat', currentGroup: null,
-    built: null, shrunk: [], nextId: 'id-1',
-  };
-  const deps = {
-    s,
-    email: () => s.email,
-    displayName: () => s.displayName,
-    profiles: () => s.profiles,
-    activeChatType: () => s.activeChatType,
-    currentGroup: () => s.currentGroup,
-    newMessageId: () => s.nextId,
-    shrinkAvatar: async (a) => { s.shrunk.push(a); return a; },
-    buildEnvelope: (payload) => { s.built = payload; return 'ENVELOPE'; },
-    ...over,
-  };
-  return deps;
+  const s = { built: null, shrunk: [], nextId: 'id-1', email: 'me@x.ru' };
+  profilesState.displayName = 'Аня';
+  profilesState.profiles = {};
+  globalThis.__ebChat.state.activeChatType = 'chat';
+  globalThis.__ebChat.state.currentGroup = null;
+  Object.defineProperties(s, {
+    displayName: { get: () => profilesState.displayName, set: (v) => { profilesState.displayName = v; } },
+    profiles: { get: () => profilesState.profiles, set: (v) => { profilesState.profiles = v; } },
+    activeChatType: { get: () => globalThis.__ebChat.state.activeChatType, set: (v) => { globalThis.__ebChat.state.activeChatType = v; } },
+    currentGroup: { get: () => globalThis.__ebChat.state.currentGroup, set: (v) => { globalThis.__ebChat.state.currentGroup = v; } },
+  });
+  globalThis.__ebState = s;
+  return { s };
 }
 
 // ── Имя ────────────────────────────────────────────────────────────────
 {
   const deps = makeDeps();
-  await E.buildEnvelope(deps, 'текст');
+  await E.buildEnvelope('текст');
   check('имя: наше имя уходит в конверт', deps.s.built.name === 'Аня', deps.s.built.name);
 }
 {
   const deps = makeDeps();
   deps.s.displayName = '';
   globalThis.__apiMock.displayName = '';
-  await E.buildEnvelope(deps, 'текст');
+  await E.buildEnvelope('текст');
   check('имя: без имени — пусто (не почта)', deps.s.built.name === '', deps.s.built.name);
 }
 {
   const deps = makeDeps();
   deps.s.displayName = 'me@x.ru';   // displayName == наш email
-  await E.buildEnvelope(deps, 'текст');
+  await E.buildEnvelope('текст');
   check('имя: наш email как имя НЕ отправляется (получатель счёл бы «нет имени»)',
     deps.s.built.name === '', deps.s.built.name);
 }
@@ -97,7 +106,7 @@ function makeDeps(over = {}) {
   const deps = makeDeps();
   deps.s.profiles = { 'me@x.ru': { avatar: 'OLD' } };
   globalThis.__apiMock.kv['profiles'] = JSON.stringify({ 'me@x.ru': { avatar: 'FRESH' } });
-  await E.buildEnvelope(deps, 'текст');
+  await E.buildEnvelope('текст');
   check('аватар: взят АКТУАЛЬНЫЙ из kv, а не устаревший из памяти',
     deps.s.built.avatar === 'FRESH', deps.s.built.avatar);
 }
@@ -105,13 +114,13 @@ function makeDeps(over = {}) {
   const deps = makeDeps();
   deps.s.profiles = { 'me@x.ru': { avatar: 'OLD' } };
   globalThis.__apiMock.kv['profiles'] = '{}';
-  await E.buildEnvelope(deps, 'текст');
+  await E.buildEnvelope('текст');
   check('аватар: без записи в kv — берётся из памяти', deps.s.built.avatar === 'OLD', deps.s.built.avatar);
 }
 {
   const deps = makeDeps();
   deps.s.shrunk.length = 0;
-  await E.buildEnvelope(deps, 'текст');
+  await E.buildEnvelope('текст');
   check('аватар: сжат перед отправкой', deps.s.shrunk.length === 1, deps.s.shrunk);
 }
 
@@ -121,7 +130,7 @@ function makeDeps(over = {}) {
   deps.s.activeChatType = 'group';
   deps.s.currentGroup = { id: 'g1' };
   globalThis.__apiMock.kv['group-avatar:g1'] = 'GAV';
-  await E.buildEnvelope(deps, 'текст');
+  await E.buildEnvelope('текст');
   check('группа: аватар группы приложен', deps.s.built.gavatar === 'GAV', deps.s.built.gavatar);
 }
 {
@@ -129,14 +138,14 @@ function makeDeps(over = {}) {
   deps.s.activeChatType = 'chat';
   deps.s.currentGroup = null;
   globalThis.__apiMock.kv['group-avatar:g1'] = 'GAV';
-  await E.buildEnvelope(deps, 'текст');
+  await E.buildEnvelope('текст');
   check('1:1: аватар группы НЕ приложен', deps.s.built.gavatar === null, deps.s.built.gavatar);
 }
 
 // ── Ключи, TTL, id ─────────────────────────────────────────────────────
 {
   const deps = makeDeps();
-  await E.buildEnvelope(deps, 'текст', 3600);
+  await E.buildEnvelope('текст', 3600);
   check('ключ: публичный ключ в конверте', deps.s.built.key === 'PUB', deps.s.built.key);
   check('ключ: PQ-ключ в конверте', deps.s.built.pqEk === 'PQ', deps.s.built.pqEk);
   check('ttl: передан в секундах', deps.s.built.ttlSecs === 3600, deps.s.built.ttlSecs);
@@ -145,7 +154,7 @@ function makeDeps(over = {}) {
 }
 {
   const deps = makeDeps();
-  await E.buildEnvelope(deps, 'текст');
+  await E.buildEnvelope('текст');
   check('ttl: без ttl — 0 (обычное сообщение)', deps.s.built.ttlSecs === 0, deps.s.built.ttlSecs);
 }
 

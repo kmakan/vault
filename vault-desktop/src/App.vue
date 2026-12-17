@@ -1212,7 +1212,6 @@ export default {
       showAvatarUpload: false,
       // Avatar
       userAvatarUrl: '',
-      displayName: '',
       // Локальные переопределения имён/аватаров контактов (per-account):
       // пользователь может называть собеседника как удобно и ставить свой
       // аватар для него — это НЕ меняет реальные имя/аватар собеседника.
@@ -1595,6 +1594,10 @@ export default {
     // Прокси во владельца идентичности (ADR-004 J.6):
     // peerKeys/peerPqKeys/peerKeyInput/peerKeysLoaded вынесены из data() в
     // identity-store. calls.js/forward.js читают через ctx.peerKeys (computed).
+    displayName: {
+      get() { return profilesState.displayName || ''; },
+      set(v) { profilesState.displayName = v || ''; },
+    },
     profiles: {
       get() { return profilesState.profiles; },
       set(v) { profilesState.profiles = v || {}; },
@@ -1919,18 +1922,6 @@ export default {
     },
     // Контракт сбора данных для конверта (ADR-005 W3): имя, аватар, gavatar,
     // ключи, TTL. САМА сборка — в ядре (vault::envelope::build).
-    envelopeBuildDeps() {
-      return {
-        email: () => this.email,
-        displayName: () => this.displayName,
-        profiles: () => this.profiles,
-        activeChatType: () => this.activeChatType,
-        currentGroup: () => this.currentGroup,
-        newMessageId: () => this.newMessageId(),
-        shrinkAvatar: (a) => this.shrinkAvatar(a),
-        buildEnvelope: (payload) => EnvelopeRule.buildEnvelope(payload),
-      };
-    },
     // Контракт гео-сообщения (ADR-005 W3): координаты и вставка в поле.
     // Контракт экрана восстановления (ADR-005 W3): выбор файла, разбор
     // причины отказа, отправка эскроу — в фиче features/recovery-ui.js.
@@ -3490,7 +3481,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // если сжатие не удалось/не помогло — отправляем оригинал (письмо стерпит
     // 200KB, а вот пустой аватар = собеседник никогда не увидит картинку).
     // Обернуть текст в конверт перед шифрованием.
-    async buildEnvelope(text, ttl = 0, msgType = null) { return EnvelopeBuildFeature.buildEnvelope(this.envelopeBuildDeps, text, ttl, msgType); },
+    async buildEnvelope(text, ttl = 0, msgType = null) { return EnvelopeBuildFeature.buildEnvelope(text, ttl, msgType); },
     // Распарсить расшифрованный конверт. null = старый формат (простой текст).
     async parseEnvelope(decrypted) { return MsgFormat.parseEnvelope(decrypted); },
     // ── Гео-сообщение ──────────────────────────────────────────────

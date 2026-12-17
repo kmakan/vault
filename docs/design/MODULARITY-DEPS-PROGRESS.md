@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `envelopeBuildDeps` | `sessionStore`/`chatStore`/`profilesState` (displayName переехал в `profiles-runtime`), root `image-tools.js` (shrinkAvatar/compressImage вынесены из profiles), `message-format.newMessageId`, `envelope-rule.buildEnvelope` |
 | `recoveryUiDeps` | `sessionStore` (email/loginError), `uiStore` (поля/модалка/тосты/tr), `api`; `restore-failure` и `recovery-escrow` вынесены в root-модули (`src/restore-failure.js`, `src/recovery-escrow.js`), фичи реэкспортируют |
 | `recoveryEscrowDeps` | дефолты прямо в `features/recovery-escrow.js` (`DEFAULT_ESCROW_DEPS`: api/invoke/crypto/uiStore/sessionStore); `locateEscrowFlow` принимает либо `(wrappedJson, attempt)`, либо тестовый объект deps |
 | `blockUserDeps` | root `src/ignore-list.js` (хранение/применение ignore-листа, `ignored-users.js` реэкспорт), `src/sender-email.js`, `chatStore` (активный чат/группа), `uiStore` (меню, тосты, tr); хук `loadMessages(chat)` передаётся явно в вызовах App |

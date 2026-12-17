@@ -8,7 +8,7 @@ export default {
   smoke: 'envelope-build-smoke.mjs',
   mutations: [
     { name: "наш email уходит как имя (получатель перезапишет имя почтой)",
-      pattern: "  const name = dn && dn !== deps.email() ? dn : '';",
+      pattern: "  const name = dn && dn !== email ? dn : '';",
       replacement: "  const name = dn || '';" },
     { name: "актуальный аватар из kv игнорируется (письмо уйдёт со старым аватаром)",
       pattern: "    if (kp && kp.avatar) avatar = kp.avatar;",
@@ -18,10 +18,10 @@ export default {
     // и потому не ловилась смоуком — а набор, который ничего не проверяет,
     // хуже отсутствующего.
     { name: "аватар группы не прикладывается (участники не видят аватар группы)",
-      pattern: "    try { gavatar = (await db.kvGet('anon', 'group-avatar:' + deps.currentGroup().id)) || ''; }",
+      pattern: "    try { gavatar = (await db.kvGet('anon', 'group-avatar:' + currentGroup.id)) || ''; }",
       replacement: "    try { gavatar = ''; }" },
     { name: "сжатие аватара пропускается (письмо не пройдёт по лимиту)",
-      pattern: "  avatar = await deps.shrinkAvatar(avatar);",
+      pattern: "  avatar = await shrinkAvatar(avatar);",
       replacement: "  void 0;" },
     { name: "ttl теряется (исчезающие сообщения не исчезнут)",
       pattern: "    ttlSecs: Number(ttl) || 0,",

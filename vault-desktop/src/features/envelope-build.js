@@ -21,30 +21,35 @@
 // deps (ADR-001 R3): всё, что нужно снаружи, — явными параметрами.
 import api, { db } from '../api.js';
 import crypto from '../crypto.js';
+import { sessionStore, chatStore } from './session-store.js';
+import { profilesState } from '../profiles-runtime.js';
+import { shrinkAvatar } from '../image-tools.js';
+import { newMessageId } from '../message-format.js';
+import * as EnvelopeRule from '../envelope-rule.js';
 
-export async function buildEnvelope(deps, text, ttl = 0, msgType = null) {
-  const dn = deps.displayName() || (await api.getDisplayName()) || '';
-  // Не слать email как имя: получатель считает name==email «нет имени»
-  // (см. nameOf) — иначе он перезаписывает настоящее имя почтой.
-  const name = dn && dn !== deps.email() ? dn : '';
+export async function buildEnvelope(text, ttl = 0, msgType = null) {
+  const email = sessionStore.getCurrentEmail();
+  const dn = profilesState.displayName || (await api.getDisplayName()) || '';
+  const name = dn && dn !== email ? dn : '';
   // Актуальный аватар из kv — this.profiles
   // в памяти может отставать; иначе сообщение уходит со СТАРЫМ аватаром
   // и получатель перезаписывает новый.
-  let avatar = ((deps.profiles()[deps.email()] || {}).avatar) || '';
+  let avatar = ((profilesState.profiles[email] || {}).avatar) || '';
   try {
     const kvProfiles = JSON.parse((await db.kvGet('anon', 'profiles')) || '{}');
-    const kp = kvProfiles[String(deps.email()).toLowerCase()];
+    const kp = kvProfiles[String(email).toLowerCase()];
     if (kp && kp.avatar) avatar = kp.avatar;
   } catch (e) { /* ignore */ }
-  avatar = await deps.shrinkAvatar(avatar);
+  avatar = await shrinkAvatar(avatar);
   // Самовосстановление аватарки группы: конверт несёт gavatar — аватар
   // ТЕКУЩЕЙ группы (групповое сообщение шлётся только в активной группе).
   // Только для группового чата (иначе gavatar отсутствует). Пустой kv —
   // пустая строка (на приёме пусто игнорируется, guard там). Конверт
   // группы шифруется групповым ключом — это не раскрытие членства.
   let gavatar = '';
-  if (deps.activeChatType() === 'group' && deps.currentGroup()) {
-    try { gavatar = (await db.kvGet('anon', 'group-avatar:' + deps.currentGroup().id)) || ''; }
+  const currentGroup = chatStore.state.currentGroup;
+  if (chatStore.state.activeChatType === 'group' && currentGroup) {
+    try { gavatar = (await db.kvGet('anon', 'group-avatar:' + currentGroup.id)) || ''; }
     catch (e) { gavatar = ''; }
   }
   // PQ: свой ML-KEM ek — получатель сохранит контакт и сможет
@@ -58,14 +63,14 @@ export async function buildEnvelope(deps, text, ttl = 0, msgType = null) {
   // переключателя — иначе выключенный релей у одного ломает обмен.
   let tok = null;
   try {
-    const { relays, active } = await (await import('../relay-client.js')).getSettings(deps.email());
+    const { relays, active } = await (await import('../relay-client.js')).getSettings(email);
     tok = ((relays[active] || relays[0]) || {}).myToken || null;
   } catch (e) { /* релей опционален */ }
   // Исчезающие сообщения: ttl в секундах от момента ПРОСМОТРА
   // получателем. 0 = обычное сообщение. Получатель ставит локальный
   // таймер удаления после показа (expireEphemeral).
-  return deps.buildEnvelope({
-    id: deps.newMessageId(),
+  return EnvelopeRule.buildEnvelope({
+    id: newMessageId(),
     text,
     name,
     avatar,
