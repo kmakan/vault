@@ -55,3 +55,10 @@
 - **`groupMembersDeps`**, `channelsDeps`, `authFlowDeps`, `emailsDeps` и др. —
   фабрики, где ещё смешаны состояние компонента и эффекты соседних доменов;
   снимать по одной с обновлением смоука/мутаций и зелёным `npm run build`.
+
+## Ближайшая очередь (разведка)
+
+- **`keysDeps`** (22 ключа): state уже у владельцев (`identityStore` — publicKey/cryptoReady/fingerprint/peerKeys, `chatStore` — activeChat, `contactsStore` — contacts, `uiStore` — mobileChatOpen/showQRCode, `sessionStore` — email); остаются эффекты `openChatByKey`, `loadContacts` (хуки в вызовах App) и DOM-глобалы `alert/prompt`. Смоук `keys-smoke` (296 строк) держит `state.*` как подмену владельцев — при переносе `state` поля становятся getter/setter к `identityStore`/`chatStore`/`contactsStore`/`uiStore`/`sessionStore` (как сделано в `groups-smoke`/`duress-smoke`).
+- **`groupMembersDeps`** (18): `group/isGroupAdmin/api/getFormField/setFormField/setModal/alert/toast/tr` переводимы на `chatStore`/`groupAccessStore`/`api`/`uiStore`; остаются эффекты `refreshGroupMembers`, `refreshGroupAccess`, `openAddMemberPopup`, `createGroup`, `closeCreateGroup` — передавать явными хуками в вызовах App.
+- **`channelsDeps`** (19) и **`authFlowDeps`** (56): крупные; в `channels.js` состояние уже у `channelsStore/mailboxStore/uiStore/chatStore`, но много UI-эффектов (confirm/prompt/clipboard/скролл) — идти после `keys`.
+- **`groupDeps`** (50): создание/клонирование/переименование групп; состояние у `groupsStore/chatStore/uiStore`, эффекты создания чата и мета-рассылки передавать хуками.
