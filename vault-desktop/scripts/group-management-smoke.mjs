@@ -39,6 +39,7 @@ prepareModuleCopy(
   MOCKS,
 );
 const GM = await import(MOCKS + '/group-management.mjs');
+const { chatComposer } = await import(ROOT + '/src/chat-runtime.js');
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
@@ -52,7 +53,6 @@ function makeDeps(over = {}) {
     group: { id: 'g1', members: [{ email: 'a@x.ru' }] },
     activeChat: 'group:g1',
     settingsOpen: true,
-    chatMessages: ['x'],
     loaded: [],
     scrolled: 0,
     kv: [],
@@ -61,6 +61,7 @@ function makeDeps(over = {}) {
     newAvatar: null,
     alerts: [],
   };
+  chatComposer.set(['x']);
   const deps = {
     st,
     group: () => st.group,
@@ -70,7 +71,6 @@ function makeDeps(over = {}) {
     setGroupSettings: (v) => { st.settingsOpen = v; },
     activeChat: () => st.activeChat,
     setActiveChat: (v) => { st.activeChat = v; },
-    chat: { set: (list) => { st.chatMessages = list; } },
     peerKeys: () => ({ 'peer@x.ru': 'KEY1', 'other@x.ru': 'KEY2' }),
     groupKeys: () => ({ g1: 'GKEY' }),
     cryptoReady: () => true,
@@ -216,7 +216,7 @@ for (const [name, fn, marker] of [['выход', GM.leaveGroup, 'left'], ['уд�
   check(`${name}: настройки закрыты`, deps.st.settingsOpen === false);
   check(`${name}: текущая группа сброшена`, deps.st.group === null);
   check(`${name}: открытый чат группы закрыт и очищен`,
-    deps.st.activeChat === null && deps.st.chatMessages.length === 0, deps.st);
+    deps.st.activeChat === null && chatComposer.state.messages.length === 0, deps.st);
 }
 {
   const deps = makeDeps({ activeChat: () => 'chat:peer@x.ru' });

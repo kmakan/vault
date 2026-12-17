@@ -25,6 +25,7 @@
 //   (починка отпечатков — команда моста groups_backfill_member_fingerprints);
 //   fileToAvatarDataUrl(file, kind) / avatarTooBig(size) — обработка картинки;
 //   alert(msg) / tr(key) — обратная связь.
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 import { invoke } from '@tauri-apps/api/core';
 
 // Перечитать сообщения группы (с полным пересканированием) и прокрутить вниз.
@@ -127,7 +128,7 @@ export async function leaveGroup(deps) {
   deps.setCurrentGroup(null);
   if (deps.activeChat() === `group:${gid}`) {
     deps.setActiveChat(null);
-    deps.chat.set([]);
+    chatOwner.set([]);
   }
 }
 
@@ -147,6 +148,6 @@ export async function deleteGroup(deps) {
   deps.setCurrentGroup(null);
   if (deps.activeChat() === `group:${gid}`) {
     deps.setActiveChat(null);
-    deps.chat.set([]);
+    chatOwner.set([]);
   }
 }

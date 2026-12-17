@@ -2159,7 +2159,6 @@ export default {
         setGroupSettings: (v) => { this.showGroupSettings = v; },
         activeChat: () => this.activeChat,
         setActiveChat: (v) => { this.activeChat = v; },
-        chat: this.chat,
         peerKeys: () => this.peerKeys,
         groupKeys: () => this.groupKeys,
         cryptoReady: () => this.cryptoReady,
