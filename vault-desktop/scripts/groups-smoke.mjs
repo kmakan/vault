@@ -69,6 +69,7 @@ globalThis.__presCalls = [];
 writeFileSync(MOCKS + '/message-store.js',
   'export async function readPinned(gid) { const raw = await globalThis.__dbMock.kvGet("anon", "pinned:" + gid); return raw ? JSON.parse(raw) : null; }\n');
 writeFileSync(MOCKS + '/groups-runtime.js', 'export const groupsStore = { get state() { return globalThis.__groupsStoreMock.state; } };\n');
+writeFileSync(MOCKS + '/group-admin.js', 'export const isGroupAdmin = () => !!(globalThis.__groupsSmokeState && globalThis.__groupsSmokeState.isAdmin);\nexport const currentGroup = () => globalThis.__chatMock && globalThis.__chatMock.state.currentGroup || null;\n');
 writeFileSync(MOCKS + '/group-access.js',
   'export const groupAccessStore = { state: { get access() { return { can_manage: !!(globalThis.__groupsSmokeState && globalThis.__groupsSmokeState.isAdmin) }; } } };\n');
 writeFileSync(MOCKS + '/message-pin.mjs', prepareModuleCopy(
@@ -82,6 +83,7 @@ writeFileSync(MOCKS + '/message-pin.mjs', prepareModuleCopy(
     './features/session-store.js': 'session-store.js',
     './groups-runtime.js': 'groups-runtime.js',
     './features/group-access.js': 'group-access.js',
+    './group-admin.js': 'group-admin.js',
   },
   MOCKS,
 ));

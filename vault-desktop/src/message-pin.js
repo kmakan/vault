@@ -5,9 +5,9 @@ import api, { db } from './api.js';
 import crypto from './crypto.js';
 import * as PinWire from './features/group-pin-wire.js';
 import { readPinned } from './message-store.js';
-import { uiStore, chatStore } from './features/session-store.js';
+import { uiStore } from './features/session-store.js';
 import { groupsStore } from './groups-runtime.js';
-import { groupAccessStore } from './features/group-access.js';
+import { isGroupAdmin, currentGroup } from './group-admin.js';
 
 export { readPinned };
 
@@ -17,11 +17,6 @@ export function setPinned(msgId, preview) {
   uiStore.setFormField('pinnedMsgId', msgId || null);
   uiStore.setFormField('pinnedPreview', preview || '');
 }
-function isGroupAdmin() {
-  return chatStore.state.activeChatType === 'group'
-    && !!(groupAccessStore.state.access && groupAccessStore.state.access.can_manage);
-}
-function currentGroup() { return chatStore.state.currentGroup; }
 
 export async function setPinnedState(groupId, pin) {
   if (pin && pin.msg_id) {
