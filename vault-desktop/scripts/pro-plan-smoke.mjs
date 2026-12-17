@@ -18,10 +18,21 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const MOCKS = '/tmp/pro-plan-smoke-mocks';
 mkdirSync(MOCKS, { recursive: true });
 
+// pro-plan.js по умолчанию тянет relay/relayState/sessionStore — двойники на границе копии.
+writeFileSync(MOCKS + '/relay-client-mock.mjs',
+  'export const purchaseClaim = async () => {};\nexport const fetchTokenInfo = async () => null;\nexport const proState = async () => null;\n');
+writeFileSync(MOCKS + '/relay-idle-mock.mjs',
+  'export const relayState = { state: { proState: null }, setProState(v) { this.state.proState = v; } };\n');
+writeFileSync(MOCKS + '/session-store-mock.mjs',
+  'export const sessionStore = { getCurrentEmail: () => "me@x.ru" };\n');
 prepareModuleCopy(
   ROOT + '/src/features/pro-plan.js',
   MOCKS + '/pro-plan.mjs',
-  {},
+  {
+    '../relay-client.js': 'relay-client-mock.mjs',
+    './relay-idle.js': 'relay-idle-mock.mjs',
+    './session-store.js': 'session-store-mock.mjs',
+  },
   MOCKS,
 );
 const P = await import(MOCKS + '/pro-plan.mjs');
