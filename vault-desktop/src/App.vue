@@ -2416,19 +2416,6 @@ export default {
     // Контракт поиска эскроу-письма (ADR-005 W3, партия 12). Провайдеры
     // кладут эскроу в спам, а Gmail удаляет спам через ~30 дней — поэтому
     // поиск повторяется, а найденное письмо копируется во «Входящие».
-    recoveryEscrowDeps() {
-      return {
-        email: () => this.email,
-        fetchEmails: (email) => api.fetchEmails(email),
-        fetchBodies: (uids, folder) => invoke('email_fetch_bodies', { uids, folder }).catch(() => []),
-        parseEscrowEmail: (body) => crypto.recoveryParseEscrowEmail(body),
-        copyToInbox: (uid, folder) => invoke('email_copy_to_inbox', { uid, folder }),
-        toast: (msg, ms) => uiStore.toast(msg, ms),
-        t: (key) => uiStore.tr(key),
-        warn: (...args) => console.warn(...args),
-        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-      };
-    },
     // Контракт фичи писем (ADR-005 W2, партия 10): список писем и флаги
     // загрузки — у владельца mailbox-store (модуль берёт их сам), курсоры и
     // downstream-обработчики — эффекты.
@@ -3760,7 +3747,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Ищем только что отправленное эскроу-письмо (совпадение salt+nonce+wrapped)
     // и сообщаем, где оно лежит.
     async locateEscrow(wrappedJson, attempt = 0) {
-      return RecoveryEscrow.locateEscrowFlow(this.recoveryEscrowDeps, wrappedJson, attempt);
+      return RecoveryEscrow.locateEscrowFlow(wrappedJson, attempt);
     },
     // Поиск эскроу-письма в последних письмах + восстановление по словам.
     // Вызывается ПОСЛЕ логина ДО initCrypto() — иначе создастся новая пара.

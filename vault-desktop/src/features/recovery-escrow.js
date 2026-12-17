@@ -29,8 +29,10 @@
 // тройки в locateEscrow использовались как положено — то есть правило было
 // соблюдено рядом и нарушено здесь.
 
+import { invoke } from '@tauri-apps/api/core';
 import api from '../api.js';
 import crypto from '../crypto.js';
+import { uiStore, sessionStore } from './session-store.js';
 
 // Ключ тоста берётся аргументом, а не импортируется: он принадлежит слою UI,
 // и переводчик живёт в компоненте.
@@ -62,7 +64,33 @@ export async function sendEscrowEmail(accountEmail, mnemonic, spamToastKey) {
 // предупреждаем, что письмо нельзя удалять; если копирование не вышло —
 // просим пользователя переложить его вручную. Иначе письмо, найденное в
 // спаме, было бы «найдено» и через месяц молча пропало бы.
-export async function locateEscrowFlow(deps, wrappedJson, attempt = 0) {
+export const DEFAULT_ESCROW_DEPS = {
+  email: () => sessionStore.getCurrentEmail(),
+  fetchEmails: (email) => api.fetchEmails(email),
+  fetchBodies: (uids, folder) => invoke('email_fetch_bodies', { uids, folder }).catch(() => []),
+  parseEscrowEmail: (body) => crypto.recoveryParseEscrowEmail(body),
+  copyToInbox: (uid, folder) => invoke('email_copy_to_inbox', { uid, folder }),
+  toast: (msg, ms) => uiStore.toast(msg, ms),
+  t: (key) => uiStore.tr(key),
+  warn: (...args) => console.warn(...args),
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  attempts: 4,
+  delayMs: 5000,
+};
+
+// Внутренняя форма для тестов:اول объект deps (хуки + overrides).
+// Публичная форма для App: locateEscrowFlow(wrappedJson, attempt).
+export async function locateEscrowFlow(arg1, arg2, arg3 = 0) {
+  let deps, wrappedJson, attempt;
+  if (arg1 && typeof arg1 === 'object') {
+    deps = Object.assign({}, DEFAULT_ESCROW_DEPS, arg1);
+    wrappedJson = arg2;
+    attempt = typeof arg3 === 'number' ? arg3 : 0;
+  } else {
+    deps = DEFAULT_ESCROW_DEPS;
+    wrappedJson = arg1;
+    attempt = typeof arg2 === 'number' ? arg2 : 0;
+  }
   const {
     email, fetchEmails, fetchBodies, parseEscrowEmail, copyToInbox,
     toast, t, warn, sleep, attempts = 4, delayMs = 5000,
