@@ -28,7 +28,7 @@ prepareModuleCopy(
 );
 const D = await import(MOCKS + '/drafts.mjs');
 const { chatStore, sessionStore } = await import(ROOT + '/src/features/session-store.js');
-const { chatStore: chatOwner } = await import(ROOT + '/src/chat-store.js');
+const { chatComposer: chatOwner } = await import(ROOT + '/src/chat-runtime.js');
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {

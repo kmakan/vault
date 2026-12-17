@@ -1,4 +1,3 @@
-import { reactive } from 'vue';
 // Модуль-владелец состояния переписки (ADR-004, Этап A1).
 //
 // ЗАЧЕМ ЭТОТ ФАЙЛ, КОГДА ПЕРЕПИСКА УЖЕ ЕСТЬ В App.vue.
@@ -199,5 +198,3 @@ export function createChatStore() {
     },
   };
 }
-
-export const chatStore = reactive(createChatStore());

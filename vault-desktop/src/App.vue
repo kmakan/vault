@@ -646,7 +646,7 @@ import { reactive } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { listen as tauriListen } from '@tauri-apps/api/event';
 import api, { db } from './api.js';
-import { chatStore as chatOwnerStore } from './chat-store.js';
+import { chatComposer as chatOwnerStore } from './chat-runtime.js';
 import { createGroupsStore } from './features/groups-store.js';
 import { createSendingStore } from './features/sending-store.js';
 import { createInvitesStore } from './features/invites-store.js';
