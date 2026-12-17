@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { prepareModuleCopy } from './smoke-imports.mjs';
 import { installEnvelopeMock } from './lib/wire-envelope-mock.mjs';
-import { createChatStore } from '../src/chat-store.js';
+import { chatComposer } from '../src/chat-runtime.js';
 // Владельцы состояния (ADR-004): модуль читает их напрямую, поэтому стенд
 // настраивает состояние ими же. absolutizeImports ведёт импорты копии в эти
 // же файлы → Node отдаёт тот же экземпляр модуля, то есть те же синглтоны.
@@ -116,6 +116,7 @@ function resetWorld({ activeChat = 'peer@x.ru', activeChatType = 'peer', current
 // Эффекты (то, что модуль НЕ должен делать сам) — счётчики вызовов, чтобы
 // проверять не «что-то произошло», а ИМЕННО какие эффекты и в каком порядке.
 function makeDeps(over = {}) {
+  chatComposer.clear();
   const deps = {
     resolveChatKey: ChatFeature.resolveChatKey,
     groupKeys: {},
@@ -132,7 +133,7 @@ function makeDeps(over = {}) {
     // ADR-004 A15: notes-store — mock localStorage для чтения/записи заметок.
     notes: createNotesStore(),
     // Модуль-владелец переписки (ADR-004, Этап A1).
-    chat: createChatStore(),
+    chat: chatComposer,
     buildEnvelope: async (payload) => JSON.stringify({ id: 'env1', text: payload }),
     compressImage: async () => '',
     ...over,
@@ -147,6 +148,7 @@ function check(name, cond, extra) {
   else { fail++; console.log('  ✗ ' + name + (extra !== undefined ? ' — ' + JSON.stringify(extra) : '')); }
 }
 function makeCtx(over = {}) {
+  chatComposer.clear();
   return Object.assign({
     isAndroidClient: true,
     activeChat: 'peer@x.ru',
@@ -174,7 +176,7 @@ function makeCtx(over = {}) {
     scrollToBottom: () => {},
     // Модуль-владелец переписки (ADR-004, Этап A1). attachments.js пишет через
     // ctx.chat.set/append, а не напрямую в ctx.messages.
-    chat: createChatStore(),
+    chat: chatComposer,
     mediaQuality: async () => 'original',
     compressImage: async () => '',
     isTextMime: () => false,

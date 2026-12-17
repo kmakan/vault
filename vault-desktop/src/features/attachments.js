@@ -23,6 +23,7 @@
 // Инвариант: контент шифруется как обычное сообщение (AAD="VAULT") —
 // БЕЗ шифрования получатель не расшифрует и письмо молча отбросится.
 
+import { chatComposer as chatOwner } from '../chat-runtime.js';
 import { fail } from '../lib/errors.js';
 import { noteId } from '../note-id.js';
 import { uiStore } from "./session-store.js";
@@ -318,12 +319,12 @@ export async function sendAudioMessage(deps, audioData) {
     // НЕ делаем `const list = deps.notes...` и не мутируем list — эвристика
     // поймает alias-мутацию. add() сама load→push→save с защитой от дубля.
     if (!deps.notes.add(myEmail(), msg)) {
-      deps.chat.set(deps.notes.load(myEmail()));
+      chatOwner.set(deps.notes.load(myEmail()));
       alert(uiStore.tr('err_notes_full_voice'));
       deps.hideAudioRecorder();
       return;
     }
-    deps.chat.set(deps.notes.load(myEmail()));
+    chatOwner.set(deps.notes.load(myEmail()));
     deps.hideAudioRecorder();
     uiStore.scrollToBottom(true);
     return;
@@ -355,7 +356,7 @@ export async function sendAudioMessage(deps, audioData) {
     timeStr, name, status: 'sending', encrypted: deps.cryptoReady, _pendingAt: now,
   });
   msg.ts = now;
-  deps.chat.append(msg);
+  chatOwner.append(msg);
   const chatKey = deps.resolveChatKey({
     activeChat: chatUi.activeChat, activeChatType: chatUi.activeChatType, currentGroup: chatUi.currentGroup,
   });
@@ -516,11 +517,11 @@ export async function handleFileSelect(deps, event, options = {}) {
           // Запись ТОЛЬКО через владельца notes-store (ADR-004 A15).
           // add() сама load→push→save с защитой от дубля; при ошибке откатывает.
           if (!deps.notes.add(myEmail(), noteMsg)) {
-            deps.chat.set(deps.notes.load(myEmail()));
+            chatOwner.set(deps.notes.load(myEmail()));
             alert(uiStore.tr('err_notes_full_file'));
             return;
           }
-          deps.chat.set(deps.notes.load(myEmail()));
+          chatOwner.set(deps.notes.load(myEmail()));
           uiStore.scrollToBottom(true);
           return;
         }
@@ -558,7 +559,7 @@ export async function handleFileSelect(deps, event, options = {}) {
             textContent: textContent,
           },
         };
-        deps.chat.append(msg);
+        chatOwner.append(msg);
         const chatKey = deps.resolveChatKey({
           activeChat: chatUi.activeChat, activeChatType: chatUi.activeChatType, currentGroup: chatUi.currentGroup,
         });
