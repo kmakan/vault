@@ -58,6 +58,9 @@ prepareModuleCopy(
   {
     '../api.js': 'api.js',
     '../ephemeral-rule.js': 'ephemeral-rule.mjs',
+    './session-store.js': path.join(ROOT, 'src/features/session-store.js'),
+    './messages-store.js': path.join(ROOT, 'src/features/messages-store.js'),
+    '../ephemeral-options.js': path.join(ROOT, 'src/ephemeral-options.js'),
   },
   MOCKS,
 );

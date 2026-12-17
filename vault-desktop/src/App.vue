@@ -753,6 +753,7 @@ import * as FoldersFeature from './features/folders.js';
 // check-template.cjs, чтобы разрезолвить спреды в data()).
 import { foldersStore } from './features/folders-store.js';
 import { profilesState } from './profiles-runtime.js';
+import { EPHEMERAL_OPTIONS } from './ephemeral-options.js';
 import { duressStateOwner } from './duress-runtime.js';
 import { pollState } from './features/poll/state.js';
 import { forwardState } from './features/forward/state.js';
@@ -1170,13 +1171,7 @@ export default {
       // Выбор транспорта (чип в рядку фич). Значение до прочтения — «авто»:
       // так же считает Rust для аккаунта без настройки, поэтому подпись чипа
       // не расходится с поведением до загрузки.
-      ephemeralOptions: [
-        { v: 0, label: 'Выкл' },
-        { v: 300, label: '5 мин' },
-        { v: 3600, label: '1 час' },
-        { v: 86400, label: '1 день' },
-        { v: 604800, label: '1 неделя' },
-      ],
+      ephemeralOptions: EPHEMERAL_OPTIONS,
       // Восстановление аккаунта на экране входа (Key Recovery)
       // showRecoveryinj в uiStore.modalFlags (J.7):
       // recovery-form fields inj в uiStore.formState (J.5b).
@@ -2110,19 +2105,6 @@ export default {
     // Контракт фичи заметок (ADR-005 W3, партия 6).
     // Контракт фичи эфемерных сообщений (ADR-005 W4): правило времени жизни —
     // в Rust (features/ephemeral.js зовёт мост), здесь только состояние UI.
-    ephemeralDeps() {
-      return {
-        activeChat: () => this.activeChat,
-        activeChatType: () => this.activeChatType,
-        currentGroup: () => this.currentGroup,
-        ephemeralOptions: () => this.ephemeralOptions,
-        setCurrentEphemeralTtl: (v) => { this.currentEphemeralTtl = v; },
-        messagesStore: this.messagesStore,
-        addTombstone: (id) => this.addTombstone(id),
-        addMidTombstone: (mid) => this.addMidTombstone(mid),
-        saveCurrentHistory: (k) => this.saveCurrentHistory(k),
-      };
-    },
     // Контракт фичи правок/удаления (ADR-005 W3, партия 4).
     editsDeps() {
       return {
@@ -3594,12 +3576,12 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // TTL хранится per-chat в kv_store ('ephemeral:<chatId>'), уходит в
     // конверте (env.ttl, секунды). У получателя таймер стартует при ПОКАЗЕ
     // сообщения; у отправителя — сразу после отправки.
-    ephemeralLabel(sec) { return EphemeralFeature.ephemeralLabel(this.ephemeralDeps, sec); },
-    async applyEphemeral(seconds) { return EphemeralFeature.applyEphemeral(this.ephemeralDeps, seconds); },
+    ephemeralLabel(sec) { return EphemeralFeature.ephemeralLabel(null, sec); },
+    async applyEphemeral(seconds) { return EphemeralFeature.applyEphemeral(null, seconds); },
     async ephemeralTtlOf(chatId) { return MsgStore.ephemeralTtlOf(chatId); },
-    async setEphemeralTtl(chatId, seconds) { return EphemeralFeature.setEphemeralTtl(this.ephemeralDeps, chatId, seconds); },
-    scheduleEphemeral(msg, chatId) { return EphemeralFeature.scheduleEphemeral(this.ephemeralDeps, msg, chatId); },
-    expireEphemeral(chatId, msgId, mid) { return EphemeralFeature.expireEphemeral(this.ephemeralDeps, chatId, msgId, mid); },
+    async setEphemeralTtl(chatId, seconds) { return EphemeralFeature.setEphemeralTtl(null, chatId, seconds); },
+    scheduleEphemeral(msg, chatId) { return EphemeralFeature.scheduleEphemeral({ addTombstone: (id) => this.addTombstone(id), addMidTombstone: (mid) => this.addMidTombstone(mid), saveCurrentHistory: (k) => this.saveCurrentHistory(k) }, msg, chatId); },
+    expireEphemeral(chatId, msgId, mid) { return EphemeralFeature.expireEphemeral({ addTombstone: (id) => this.addTombstone(id), addMidTombstone: (mid) => this.addMidTombstone(mid), saveCurrentHistory: (k) => this.saveCurrentHistory(k) }, chatId, msgId, mid); },
 
     // --- Key Recovery
     // Минимальный тост: сообщение внизу, автоскрытие (по умолчанию 5с).

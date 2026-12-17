@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `ephemeralDeps` | `defaultEphemeralDeps()`: chatStore (activeChat/type/group), `messagesStore` (TTL/таймеры), `EPHEMERAL_OPTIONS` (root, один источник и для UI); addTombstone/addMidTombstone/saveCurrentHistory — явные хуки в вызовах App |
 | `reportContentDeps` | `defaultReportDeps()` в `features/report-content.js`: uiStore (tr/toast), chatStore (activeChat/type), root sender-email, api.sendEmail, external-links; `reportMessageContent(msg)` — без deps |
 | `reactionsDeps` | email/activeChat/picker из `sessionStore/chatStore/uiStore`, контекст сигнала реакции — `chatStore/groupsStore/identityStore`; legacy deps-формы сохранены для reactions-smoke |
 | `callVideoDeps` | expVideo из `uiStore`, nextTick из `vue`, canvas — DOM-селектор `.call-overlay canvas.call-video-remote`; legacy deps-хуки сохранены для call-video-smoke |

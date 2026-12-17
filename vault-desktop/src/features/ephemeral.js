@@ -11,17 +11,35 @@
 // 0 — сообщение не исчезает. Имя поля совпадает с полем Rust-моста.
 import { chatComposer as chatOwner } from '../chat-runtime.js';
 import { db } from '../api.js';
-import { uiStore } from './session-store.js';
+import { uiStore, chatStore } from './session-store.js';
+import { messagesStore } from './messages-store.js';
 import { isExpired } from '../ephemeral-rule.js';
+import { EPHEMERAL_OPTIONS } from '../ephemeral-options.js';
+
+export function defaultEphemeralDeps() {
+  return {
+    activeChat: () => chatStore.state.activeChat,
+    activeChatType: () => chatStore.state.activeChatType,
+    currentGroup: () => chatStore.state.currentGroup,
+    ephemeralOptions: () => EPHEMERAL_OPTIONS,
+    setCurrentEphemeralTtl: (v) => messagesStore.setCurrentTtl(v),
+    messagesStore,
+    addTombstone: () => {},
+    addMidTombstone: () => {},
+    saveCurrentHistory: () => {},
+  };
+}
 
 
 export function ephemeralLabel(deps, sec) {
+  deps = Object.assign(defaultEphemeralDeps(), deps || {});
   const opt = deps.ephemeralOptions().find((o) => o.v === Number(sec));
   return opt ? opt.label : sec + ' c';
 }
 
 // Включить/выключить исчезающие сообщения в текущем чате.
 export async function applyEphemeral(deps, seconds) {
+  deps = Object.assign(defaultEphemeralDeps(), deps || {});
   uiStore.setModal('showEphemeralMenu', false);
   const chatId = deps.activeChatType() === 'group' && deps.currentGroup()
     ? 'group:' + deps.currentGroup().id
@@ -43,6 +61,7 @@ export async function applyEphemeral(deps, seconds) {
 
 // TTL в kv + перерисовка индикатора в шапке.
 export async function setEphemeralTtl(deps, chatId, seconds) {
+  deps = Object.assign(defaultEphemeralDeps(), deps || {});
   await db.kvSet('anon', 'ephemeral:' + chatId, String(seconds || 0));
   deps.messagesStore.tick(); // перерисовать индикатор в шапке
 }
@@ -51,6 +70,7 @@ export async function setEphemeralTtl(deps, chatId, seconds) {
 //
 // Решение «истекло ли» — из Rust (isExpired): JS только исполняет.
 export async function scheduleEphemeral(deps, msg, chatId) {
+  deps = Object.assign(defaultEphemeralDeps(), deps || {});
   if (!msg || !msg.expiresAt) return;
   const key = chatId + ':' + msg.id;
   if (deps.messagesStore.hasTimer(key)) return;
@@ -71,6 +91,7 @@ export async function scheduleEphemeral(deps, msg, chatId) {
 // Сообщение истекло: tombstone (персистентен → не воскреснет) + убрать из
 // списка + сохранить историю.
 export function expireEphemeral(deps, chatId, msgId, mid) {
+  deps = Object.assign(defaultEphemeralDeps(), deps || {});
   // Тот же механизм, что «Удалить у всех» (deleteMessage): tombstone
   // персистентен → сообщение не воскреснет из истории/письма после
   // перезапуска или поллинга.
