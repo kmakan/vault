@@ -72,6 +72,9 @@ writeFileSync(MOCKS + '/identity-mock.mjs',
 // Фича ключей (ADR-005 W3, партия 9) — поднимаем один раз на весь смоук:
 // политика allowCreate проверяется НА НЕЙ, а не на методе App.vue (делегате).
 const KEYS_FILE = MOCKS + '/features-keys.mjs';
+writeFileSync(MOCKS + '/session-store-mock.mjs',
+  'export const sessionStore = { getCurrentEmail: () => "me@x.invalid" };\nexport const chatStore = { state: { activeChat: null } };\nexport const uiStore = { tr: (k) => k, setModal: () => {} };\n');
+writeFileSync(MOCKS + '/contacts-store-mock.mjs', 'export const contactsStore = { state: { contacts: [] } };\n');
 prepareModuleCopy(
   ROOT + '/src/features/keys.js',
   KEYS_FILE,
@@ -80,6 +83,8 @@ prepareModuleCopy(
     '../api.js': 'api-mock.mjs',
     '../crypto.js': 'crypto-mock.mjs',
     '../identity.js': 'identity-mock.mjs',
+    './session-store.js': 'session-store-mock.mjs',
+    './contacts-store.js': 'contacts-store-mock.mjs',
   },
   MOCKS,
 );
@@ -1086,7 +1091,7 @@ console.log('\nApp.initCrypto — политика генерации (живо�
   // Тело метода — делегат: проверяем по ИСХОДНИКУ App.vue (скомпилированный
   // SFC переставляет/переименовывает методы, извлекать тело оттуда — хрупко).
   const appSrc = readFileSync(ROOT + '/src/App.vue', 'utf8');
-  const isDelegate = /initCrypto\(opts\)\s*\{\s*return\s+KeysFeature\.initCrypto\(this\.keysDeps,\s*opts\);\s*\},/.test(appSrc);
+  const isDelegate = /initCrypto\(opts\)\s*\{\s*return\s+KeysFeature\.initCrypto\(\{[\s\S]*?\},\s*opts\);\s*\},/.test(appSrc);
   check('App.initCrypto: тело метода — делегат', isDelegate);
 
   // Собираем исполняемый метод. Заглушки модульных зависимостей, которые

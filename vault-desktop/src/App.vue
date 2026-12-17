@@ -1501,27 +1501,6 @@ export default {
       set(v) { identityStore.setFingerprint(v); },
     },
     // Контракт фичи ключей (ADR-005 W3, партия 9).
-    keysDeps() {
-      return {
-        email: () => this.email,
-        activeChat: () => this.activeChat,
-        publicKey: () => this.publicKey,
-        cryptoReady: () => this.cryptoReady,
-        fingerprint: () => this.fingerprint,
-        setPublicKey: (v) => { this.publicKey = v; },
-        setCryptoReady: (v) => { this.cryptoReady = v; },
-        setFingerprint: (v) => { this.fingerprint = v; },
-        loadStoredPeerKeys: () => this.loadStoredPeerKeys(),
-        openChatByKey: (k) => this.openChatByKey(k),
-        isMobile: this.isMobile,
-        setMobileChatOpen: (v) => { this.mobileChatOpen = v; },
-        contacts: () => this.contacts,
-        loadContacts: () => this.loadContacts(),
-        setShowQRCode: (v) => { this.showQRCode = v; },
-        alert: (msg) => { alert(msg); },
-        prompt: (msg) => { return window.prompt(msg); },
-      };
-    },
     // Контракт фичи групп (ADR-005 W3, партия 11): создание, клонирование,
     // переименование. UI-эффекты — deps'ами (ADR-003 §5.1): компонент остаётся
     // источником состояния, но не владельцем ПОРЯДКА шагов.
@@ -3303,8 +3282,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     //   • после import_backup в recovery → allowCreate:false (перезагрузка
     //     восстановленного ключа; нет ключа = ошибка recovery_missing_keys);
     //   • обычный логин → allowCreate:true (новому пользователю нужна пара).
-    async initCrypto(opts) { return KeysFeature.initCrypto(this.keysDeps, opts); },
-    async loadStoredPeerKeys() { return KeysFeature.loadStoredPeerKeys(this.keysDeps); },
+    async initCrypto(opts) { return KeysFeature.initCrypto({ openChatByKey: (k) => this.openChatByKey(k), isMobile: this.isMobile }, opts); },
+    async loadStoredPeerKeys() { return KeysFeature.loadStoredPeerKeys({ openChatByKey: (k) => this.openChatByKey(k), isMobile: this.isMobile }); },
     // Авто-вход не удался: показываем форму входа с понятным сообщением и
     // предзаполняем email + сохранённые серверы (провайдер мог сменить
     // IMAP/SMTP — пользователь может исправить их в «Настройках сервера»).
@@ -3387,7 +3366,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Канонический адрес: какой контакт показывается для этого ключа
     // (после дедупликации в loadContacts). Если email — алиас, возвращаем
     // показываемый адрес (самый новый по added_at).
-    canonicalOf(email) { return KeysFeature.canonicalOf(this.keysDeps, email); },
+    canonicalOf(email) { return KeysFeature.canonicalOf(email); },
     // Смена почты: переносим историю чата со старого адреса на новый.
     // Вызывается при fingerprint-матчинге у ПОЛУЧАТЕЛЯ (поллинг/loadMessages).
     // ADR-003 Этап 3: переезд истории чата — в migrations.js. Ключ чата
@@ -3423,8 +3402,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // инкремент непрочитанных.
     noteChannelPost(chId, ts, payload, senderEmail) { return ChannelsFeature.noteChannelPost(chId, ts, payload, senderEmail); },
     noteChannelHello(chId, senderEmail) { return ChannelsFeature.noteChannelHello(chId, senderEmail); },
-    setPeerKey(email, key, pq = null) { return KeysFeature.setPeerKey(this.keysDeps, email, key, pq); },
-    setPeerKeyFromInput() { return KeysFeature.setPeerKeyFromInput(this.keysDeps); },
+    setPeerKey(email, key, pq = null) { return KeysFeature.setPeerKey(null, email, key, pq); },
+    setPeerKeyFromInput() { return KeysFeature.setPeerKeyFromInput(); },
     async selectChat(email) { return ChatNavigationFeature.selectChat(this.chatNavigationDeps, email); },
     // M2.4: открыть чат по ключу (email) — из ntfy-пуша (vault://open?chat=).
     async openChatByKey(key) { return ChatNavigationFeature.openChatByKey(this.chatNavigationDeps, key); },
@@ -3841,8 +3820,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
       });
     },
     searchMessages() { return ChatUiFeature.searchMessages(this.chatUiDeps); },
-    async onKeysChanged() { return KeysFeature.onKeysChanged(this.keysDeps); },
-    async addPeerKey(payload) { return KeysFeature.addPeerKey(this.keysDeps, payload); },
+    async onKeysChanged() { return KeysFeature.onKeysChanged({ openChatByKey: (k) => this.openChatByKey(k), isMobile: this.isMobile }); },
+    async addPeerKey(payload) { return KeysFeature.addPeerKey({ loadContacts: () => this.loadContacts() }, payload); },
     // Per-folder UID-курсоры для инкрементального фетча. Хранятся в sqlite
     // (initLocalDb загружает их в cursorsCache при входе) — localStorage
     imapCursorsKey(accountId) { return MsgFormat.imapCursorsKey(accountId); },

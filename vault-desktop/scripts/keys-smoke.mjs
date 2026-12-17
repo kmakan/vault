@@ -62,6 +62,11 @@ export const accountNamespace = async (email) => 'ns:' + email;
 `);
 writeFileSync(MOCKS + '/core-mock.mjs', 'export const invoke = async () => undefined;\n');
 
+writeFileSync(MOCKS + '/session-store.js',
+  'export const sessionStore = { getCurrentEmail: () => globalThis.__ksState.email };\n' +
+  'export const chatStore = { get state() { return { activeChat: globalThis.__ksState.activeChat || null }; } };\n' +
+  'export const uiStore = { tr: (k) => k, setModal: (k, v) => { if (k === "showQRCode") globalThis.__ksState.qr = v; if (k === "mobileChatOpen" && v === true) globalThis.__ksState.mobile = true; } };\n');
+globalThis.localStorage = { getItem: () => null, removeItem: () => {}, setItem: () => {} };
 prepareModuleCopy(
   ROOT + '/src/features/keys.js',
   MOCKS + '/keys.mjs',
@@ -70,11 +75,14 @@ prepareModuleCopy(
     '../api.js': 'api-mock.mjs',
     '../crypto.js': 'crypto-mock.mjs',
     '../identity.js': 'identity-mock.mjs',
+    './session-store.js': 'session-store.js',
+    './contacts-store.js': path.join(ROOT, 'src/features/contacts-store.js'),
   },
   MOCKS,
 );
 const K = await import(MOCKS + '/keys.mjs');
 const { identityStore } = await import(ROOT + '/src/features/identity-store.js');
+const { contactsStore } = await import(ROOT + '/src/features/contacts-store.js');
 
 // Окружение браузера для loadStoredPeerKeys (глобальные хуки очереди чатов
 // и localStorage). В Node их нет — без стабов ветка «холодный старт» не
@@ -89,7 +97,14 @@ function check(name, cond, extra) {
 }
 
 // ── Стенд ────────────────────────────────────────────────────────────────
-const state = { email: 'me@x.ru', publicKey: null, cryptoReady: false, fingerprint: null, alerts: [], prompted: '', opened: [], mobile: false, contacts: [] };
+const state = { email: 'me@x.ru', alerts: [], prompted: '', opened: [], mobile: false, loaded: 0, contactsLoaded: 0, qr: null, activeChat: null };
+Object.defineProperties(state, {
+  publicKey: { get: () => identityStore.state.publicKey, set: (v) => { identityStore.state.publicKey = v; } },
+  cryptoReady: { get: () => identityStore.state.cryptoReady, set: (v) => { identityStore.state.cryptoReady = v; } },
+  fingerprint: { get: () => identityStore.state.fingerprint, set: (v) => { identityStore.state.fingerprint = v; } },
+  contacts: { get: () => contactsStore.state.contacts, set: (v) => { contactsStore.state.contacts = v || []; } },
+});
+globalThis.__ksState = state;
 const deps = {
   email: () => state.email,
   activeChat: () => state.activeChat || null,
@@ -288,8 +303,8 @@ console.log('13. canonicalOf');
   reset();
   identityStore.state.peerKeys['key@x.ru'] = 'K1';
   state.contacts = [{ public_key: 'K1', email: 'real@x.ru' }];
-  check('канонический адрес по ключу', K.canonicalOf(deps, 'key@x.ru') === 'real@x.ru', K.canonicalOf(deps, 'key@x.ru'));
-  check('без ключа — как есть', K.canonicalOf(deps, 'plain@x.ru') === 'plain@x.ru');
+  check('канонический адрес по ключу', K.canonicalOf('key@x.ru') === 'real@x.ru', K.canonicalOf('key@x.ru'));
+  check('без ключа — как есть', K.canonicalOf('plain@x.ru') === 'plain@x.ru');
 }
 
 console.log('\n=== ИТОГ: ' + pass + ' passed, ' + fail + ' failed');

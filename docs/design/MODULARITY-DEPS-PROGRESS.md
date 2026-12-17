@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `keysDeps` | state owners (`identityStore` publicKey/cryptoReady/fingerprint/peerKeys, `chatStore` activeChat, `contactsStore` contacts, `uiStore` mobileChatOpen/showQRCode, `sessionStore` email); эффекты `openChatByKey/loadContacts` — хуками в вызовах App; legacy-совместимость deps-сеттеров сохранена для recovery-session-smoke |
 | `envelopeBuildDeps` | `sessionStore`/`chatStore`/`profilesState` (displayName переехал в `profiles-runtime`), root `image-tools.js` (shrinkAvatar/compressImage вынесены из profiles), `message-format.newMessageId`, `envelope-rule.buildEnvelope` |
 | `recoveryUiDeps` | `sessionStore` (email/loginError), `uiStore` (поля/модалка/тосты/tr), `api`; `restore-failure` и `recovery-escrow` вынесены в root-модули (`src/restore-failure.js`, `src/recovery-escrow.js`), фичи реэкспортируют |
 | `recoveryEscrowDeps` | дефолты прямо в `features/recovery-escrow.js` (`DEFAULT_ESCROW_DEPS`: api/invoke/crypto/uiStore/sessionStore); `locateEscrowFlow` принимает либо `(wrappedJson, attempt)`, либо тестовый объект deps |
