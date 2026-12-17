@@ -33,6 +33,8 @@
 export function createGroupsStore() {
   return {
     state: {
+      // Список групп аккаунта (раньше data() в App.vue).
+      groups: [],
       // group_id → groupKeyHex (shared symmetric key)
       groupKeys: {},
       // group_id → dataUrl/avatar объект

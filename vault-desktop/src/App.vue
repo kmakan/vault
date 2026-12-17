@@ -1141,7 +1141,6 @@ export default {
       // uiStore.modalFlags (J.5b/J.7 proxy).
       // searchQueryinj в uiStore (J.5b).
       // Groups
-      groups: [],
       // channels — proxy на mailboxStore.state.channels (J.3c).
       // channelAvatars/currentChannelinj в channels-store (J.7 proxy).
       // groupIconMapinj в groups-store (J.7 proxy).
@@ -1605,6 +1604,10 @@ export default {
     // Прокси во владельца идентичности (ADR-004 J.6):
     // peerKeys/peerPqKeys/peerKeyInput/peerKeysLoaded вынесены из data() в
     // identity-store. calls.js/forward.js читают через ctx.peerKeys (computed).
+    groups: {
+      get() { return groupsStoreOwner.state.groups; },
+      set(v) { groupsStoreOwner.state.groups = v || []; },
+    },
     peerKeys: {
       get() { return identityStore.state.peerKeys; },
       set(v) { Object.assign(identityStore.state.peerKeys, v || {}); },
