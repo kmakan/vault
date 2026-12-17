@@ -34,7 +34,7 @@ export function defaultEphemeralDeps() {
 export function ephemeralLabel(deps, sec) {
   deps = Object.assign(defaultEphemeralDeps(), deps || {});
   const opt = deps.ephemeralOptions().find((o) => o.v === Number(sec));
-  return opt ? opt.label : sec + ' c';
+  return opt ? (opt.label || uiStore.tr(opt.labelKey)) : sec + ' c';
 }
 
 // Включить/выключить исчезающие сообщения в текущем чате.

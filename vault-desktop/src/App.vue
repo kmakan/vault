@@ -753,7 +753,6 @@ import * as FoldersFeature from './features/folders.js';
 // check-template.cjs, чтобы разрезолвить спреды в data()).
 import { foldersStore } from './features/folders-store.js';
 import { profilesState } from './profiles-runtime.js';
-import { EPHEMERAL_OPTIONS } from './ephemeral-options.js';
 import { duressStateOwner } from './duress-runtime.js';
 import { pollState } from './features/poll/state.js';
 import { forwardState } from './features/forward/state.js';
@@ -1171,7 +1170,13 @@ export default {
       // Выбор транспорта (чип в рядку фич). Значение до прочтения — «авто»:
       // так же считает Rust для аккаунта без настройки, поэтому подпись чипа
       // не расходится с поведением до загрузки.
-      ephemeralOptions: EPHEMERAL_OPTIONS,
+      ephemeralOptions: [
+        { v: 0, label: 'Выкл' },
+        { v: 300, label: '5 мин' },
+        { v: 3600, label: '1 час' },
+        { v: 86400, label: '1 день' },
+        { v: 604800, label: '1 неделя' },
+      ],
       // Восстановление аккаунта на экране входа (Key Recovery)
       // showRecoveryinj в uiStore.modalFlags (J.7):
       // recovery-form fields inj в uiStore.formState (J.5b).

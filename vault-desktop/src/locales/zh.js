@@ -961,4 +961,10 @@ export default {
   err_letter_no_key: '邮件在没有密钥的情况下被打开。',
   err_camera_bad_format: '摄像头返回了不支持的格式。',
   err_escrow_bad_format: '恢复密钥格式异常。',
-}
+  ephemeral_ttl_off: '关闭',
+  ephemeral_ttl_5m: '5 分钟',
+  ephemeral_ttl_1h: '1 小时',
+  ephemeral_ttl_1d: '1 天',
+  ephemeral_ttl_1w: '1 周',
+};
+

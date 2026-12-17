@@ -969,4 +969,10 @@ export default {
   err_letter_no_key: 'Письмо открылось без ключа.',
   err_camera_bad_format: 'Камера отдала неподдерживаемый формат.',
   err_escrow_bad_format: 'Ключ восстановления в неожиданном формате.',
-}
+  ephemeral_ttl_off: 'Выкл',
+  ephemeral_ttl_5m: '5 мин',
+  ephemeral_ttl_1h: '1 час',
+  ephemeral_ttl_1d: '1 день',
+  ephemeral_ttl_1w: '1 неделя',
+};
+

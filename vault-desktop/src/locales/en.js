@@ -967,4 +967,10 @@ export default {
   err_letter_no_key: 'The letter opened without a key.',
   err_camera_bad_format: 'The camera gave an unsupported format.',
   err_escrow_bad_format: 'The recovery key has an unexpected format.',
-}
+  ephemeral_ttl_off: 'Off',
+  ephemeral_ttl_5m: '5 min',
+  ephemeral_ttl_1h: '1 hour',
+  ephemeral_ttl_1d: '1 day',
+  ephemeral_ttl_1w: '1 week',
+};
+
