@@ -34,6 +34,10 @@
 //                      тестах подставляется руками, чтобы проверить
 //                      сборку без покупок).
 
+import * as relay from '../relay-client.js';
+import { relayState } from './relay-idle.js';
+import { sessionStore } from './session-store.js';
+
 export const PRO_KIND = {
   FREE: 'free',
   TRIAL: 'trial',
@@ -232,24 +236,29 @@ export function isProActive(state, nowSec) {
 //   setState(v)  — положить состояние владельцу (relay-store);
 //   claim()      — (необязателен) получить подписку, купленную на сайте:
 //                  оплаченный чекаут этого fp сервер превращает в токен.
-export async function loadProState(deps) {
+export async function loadProState(hooks = {}) {
+  const account = sessionStore.getCurrentEmail() || 'anon';
+  const claim = hooks.claim || (() => relay.purchaseClaim(account));
+  const infoFn = hooks.info || (() => relay.fetchTokenInfo(account));
+  const localFn = hooks.localState || (() => relay.proState(account));
+  const setState = hooks.setState || ((v) => { relayState.setProState(v); });
   // Сначала получка веб-покупки, потом серверный info: если на сайте
   // оплатили по нашему коду, claim выдаёт токен, и info() ниже уже
   // подтвердит «Pro активен» одним ответом. Отказ получки НЕ прерывает
   // загрузку: это синхронизация, а не покупка — без неё экран честно
   // покажет последнее подтверждённое состояние.
-  try { if (deps.claim) await deps.claim(); } catch (e) { /* ignore */ }
+  try { if (claim) await claim(); } catch (e) { /* ignore */ }
   // ПОРЯДОК ВАЖЕН: сначала сервер, потом локальное состояние. Ответ сервера
   // не только источник правды, но и сбрасывает локальный кэш, если подписка
   // истекла (fetchTokenInfo при 402 пишет plan=free). Если читать локальное
   // состояние ДО сервера, вернётся устаревшее «Pro активен» — ровно то,
   // что сервер только что опроверг.
   let info = null;
-  try { info = await deps.info(); } catch (e) { info = null; }
+  try { info = await infoFn(); } catch (e) { info = null; }
   let st = null;
-  try { st = await deps.localState(); } catch (e) { st = null; }
+  try { st = await localFn(); } catch (e) { st = null; }
   const state = (info && !info.expired) ? { ...(st || {}), ...info, offline: false } : st;
-  deps.setState(state);
+  setState(state);
   return state;
 }
 

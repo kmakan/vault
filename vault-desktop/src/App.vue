@@ -1867,14 +1867,6 @@ export default {
     // компонента). Прокси на владельца состояния (relay-store).
     proActive() { return ProPlanFeature.isProActive(this.relayStore.state.proState); },
     // Контракт deps для загрузки состояния подписки (ADR-001 R3).
-    proPlanDeps() {
-      return {
-        localState: () => relay.proState(this.email || 'anon'),
-        info: () => relay.fetchTokenInfo(this.email || 'anon'),
-        claim: () => relay.purchaseClaim(this.email || 'anon'),
-        setState: (v) => { this.relayStore.setProState(v); },
-      };
-    },
     accountLoadDeps() {
       return {
         email: () => this.email,
@@ -3511,7 +3503,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // ради этого функция возвращает null, а не пустой объект.
     async loadContacts() { return AccountLoadFeature.loadContacts(this.accountLoadDeps); },
     // Состояние платной подписки (бейдж Pro в шапке и экран тарифа).
-    async loadProState() { return ProPlanFeature.loadProState(this.proPlanDeps); },
+    async loadProState() { return ProPlanFeature.loadProState(); },
     // Состояние подписки из экрана настроек → владельцу (relay-store).
     onProState(v) { return this.relayStore.setProState(v); },
     // Смена почты: перенос ВСЕХ локальных данных аккаунта из старого
