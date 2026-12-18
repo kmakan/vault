@@ -8,13 +8,18 @@
 
 <script setup>
 // Лента папок чатов (Этап 2 декомпозиции App.vue): презентационный
-// компонент — список папок и активная считает родитель
-// (features/folders.js), отсюда — только событие выбора (повторный
+// компонент — список папок берёт у root-сервиса, активную — из uiStore,
+// отсюда — только событие выбора (повторный
 // тап по активной папке снимает выбор).
-defineProps({
-  folders: { type: Array, default: () => [] },
-  active: { type: String, default: '' },
-})
+import { computed } from 'vue';
+import { uiStore } from '../ui-store.js';
+import { chatFoldersList } from '../sidebar-service.js';
+
+const folders = computed(() => chatFoldersList());
+const active = computed({
+  get: () => uiStore.getFormField('activeFolder') || '',
+  set: (v) => uiStore.setFormField('activeFolder', v || ''),
+});
 
 defineEmits(['select'])
 </script>

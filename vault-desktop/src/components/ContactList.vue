@@ -146,7 +146,7 @@
     <!-- Папки: горизонтальная лента созданных папок — отдельный
          компонент (список и активная папка живут в App:
          features/folders.js + контекстное меню чата) -->
-    <FoldersBar :folders="folders" :active="activeFolder" @select="f => $emit('folder', f)" />
+    <FoldersBar @select="f => $emit('folder', f)" />
   </div>
 </template>
 
