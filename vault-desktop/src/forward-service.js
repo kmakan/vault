@@ -1,5 +1,5 @@
 // Root-адаптер списка целей пересылки для компонентов.
-import { forwardTargets as buildForwardTargets } from './features/forward.js';
+import { forwardTargets as buildForwardTargets, startForward as featureStartForward } from './features/forward.js';
 import { contactsStore } from './contacts-state.js';
 import { groupsStore } from './groups-runtime.js';
 import { chatStore } from './chat-state.js';
@@ -17,3 +17,5 @@ export function forwardTargets() {
     t: (k) => uiStore.tr(k),
   });
 }
+
+export function startForward(msg) { return featureStartForward(null, msg); }

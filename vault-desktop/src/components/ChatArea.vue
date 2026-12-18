@@ -328,17 +328,18 @@ import { groupsStore } from '../groups-runtime.js';
 import { identityStore } from '../identity-state.js';
 import { nameOf, avatarOf } from '../profile-service.js';
 import { isIgnored as isIgnoredRule } from '../ignore-rules.js';
-import { forwardTargets } from '../forward-service.js';
+import { forwardTargets, startForward } from '../forward-service.js';
 import { isBotChat } from '../bot-chats-service.js';
 import { botCommandPalette as botCommandPaletteOf } from '../bot-commands-service.js';
-import { insertEmoji, closeMobileChat, jumpToBottom } from '../chat-ui-service.js';
+import { insertEmoji, closeMobileChat, jumpToBottom, onMessagesScroll, openMessageMenu, onMessageTextClick } from '../chat-ui-service.js';
 import { copyText, copyMessageText, copyMessageAll, exportAsJSON, exportAsTXT } from '../clipboard-service.js';
 import { toggleReaction, toggleReactionPicker } from '../reactions-service.js';
 import { callEventLabel, callPillIcon, canCallBack } from '../calls-service.js';
 import { useI18n } from '../i18n.js';
 import { openContactCard, openContactEdit } from '../profile-service.js';
 import { cycleTransportPreference } from '../transport-service.js';
-import { cancelEdit } from '../edits-service.js';
+import { cancelEdit, startEditMessage } from '../edits-service.js';
+import { openUrl } from '../external-links.js';
 import { isProActive } from '../pro-plan-service.js';
 import { isMobileViewport } from '../viewport.js';
 import Icon from './Icon.vue';
@@ -395,6 +396,7 @@ const currentView = computed({ get: () => uiStore.getFormField('currentView') ||
 const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
 const mobileChatOpen = uiModal('mobileChatOpen');
 const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
+const openImageViewer = (attachment) => uiStore.setFormField('viewingImage', attachment);
 const setReply = (msg) => uiStore.setFormField('replyTo', msg);
 const cancelReply = () => uiStore.setFormField('replyTo', null);
 
@@ -468,18 +470,13 @@ const props = defineProps([
   'installMiniapp',
   'onBotCallback',
   'onComposerTab',
-  'onMessageTextClick',
-  'onMessagesScroll',
   'onNoteDragLeave',
   'onNoteDragOver',
   'onNoteDragStart',
   'onNoteDrop',
   'openAddMemberPopup',
-  'openImageViewer',
-  'openMessageMenu',
   'openMiniapp',
   'openProOffer',
-  'openUrl',
   'pinGroupMessage',
   'refreshGroupFull',
   'relayExplainDelivery',
@@ -490,8 +487,6 @@ const props = defineProps([
   'sendMessage',
   'sendPoll',
   'startCall',
-  'startEditMessage',
-  'startForward',
   'startTrial',
   't',
   'toggleVoiceNote',
