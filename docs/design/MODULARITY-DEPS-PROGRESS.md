@@ -136,3 +136,5 @@
 - `src/viewport.js` — реактивный размер окна (`viewportState`, `isMobileViewport`); ChatArea вычисляет `isMobile` сам (проп убран), prop-bag 127→60.
 
 - `src/bot-chats-runtime.js` + `bot-chats-service.js`: карта чатов-ботов вынесена из `App.data` в reactive-владельца (`botChats` — computed-прокси), ChatArea вычисляет `isBotChat` сам (проп убран; prop-bag 127→59).
+
+- `src/bot-commands-runtime.js` + `bot-commands-service.js`: `botCmdHints` вынесены из `App.data` в reactive-владельца (computed-прокси), ChatArea вычисляет `botCommandPalette` сам (проп убран; prop-bag 127→58).

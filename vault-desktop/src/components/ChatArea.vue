@@ -330,6 +330,7 @@ import { nameOf, avatarOf } from '../profile-service.js';
 import { isIgnored as isIgnoredRule } from '../ignore-rules.js';
 import { forwardTargets } from '../forward-service.js';
 import { isBotChat } from '../bot-chats-service.js';
+import { botCommandPalette as botCommandPaletteOf } from '../bot-commands-service.js';
 import { useI18n } from '../i18n.js';
 import { isProActive } from '../pro-plan-service.js';
 import { isMobileViewport } from '../viewport.js';
@@ -391,6 +392,7 @@ const proActive = computed(() => isProActive(relayState.state.proState));
 const isMobile = computed(() => isMobileViewport());
 const trialBusy = computed({ get: () => !!uiStore.getFormField('trialBusy'), set: (v) => uiStore.setFormField('trialBusy', !!v) });
 const voicePlayingId = computed({ get: () => uiStore.getFormField('voicePlayingId') || '', set: (v) => uiStore.setFormField('voicePlayingId', v || '') });
+const botCommandPalette = computed(() => botCommandPaletteOf(newMessage.value || ''));
 const filteredMessages = computed(() => {
   let list = messages.value || [];
   if (showStarredOnly.value) {
@@ -507,7 +509,6 @@ const props = defineProps([
   'trustMiniAppAuthor',
   'unblockActiveChat',
   'unpinGroupMessage',
-  'botCommandPalette',
   'showJumpToBottom'
 ]);
 </script>
