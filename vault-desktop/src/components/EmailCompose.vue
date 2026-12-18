@@ -60,7 +60,7 @@
 </template>
 
 <script>
-import api from '../api.js';
+import { sendEmailFromAccount } from '../email-accounts-service.js';
 import { useI18n } from '../i18n.js';
 
 export default {
@@ -123,7 +123,7 @@ export default {
           ? `[Vault] ${this.form.subject}`
           : this.form.subject;
 
-        await api.sendEmail(this.accountId, {
+        await sendEmailFromAccount(this.accountId, {
           to: this.form.to,
           subject,
           body,

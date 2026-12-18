@@ -94,3 +94,5 @@
 - `src/avatar-service.js` — root-адаптер аватаров (`getStoredAvatar/saveAvatar/removeAvatar` через `api`, синхронизация необязательна): `components/UserAvatar.vue` и `components/AvatarUpload.vue` больше не импортируют `api` напрямую.
 - `scripts/avatar-service-smoke.mjs` (9/9) + `scripts/mutations/sets/avatar-service-mut.mjs` (6/6 поймано); `feature-coverage-gate` требует набор мутаций на каждый новый смоук.
 - Осталось из 9 компонентов с прямыми импортами: `GroupSettings`, `EmailSettings`, `EmailCompose`, `SettingsPage`, плюс мета-компоненты `AppletFrame/AppletsPanel/BotCatalogPanel` (фичи через адаптеры).
+
+- `src/email-accounts-service.js` — root-адаптер (`listEmailAccounts/createEmailAccount/deleteEmailAccount/sendEmailFromAccount`): `EmailCompose.vue` и `EmailSettings.vue` больше не импортируют `api` напрямую; смоук 7/7, мутации 4/4. Осталось: `GroupSettings`, `SettingsPage`, `AppletFrame/AppletsPanel/BotCatalogPanel`.

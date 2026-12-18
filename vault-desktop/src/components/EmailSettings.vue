@@ -97,7 +97,7 @@
 </template>
 
 <script>
-import api from '../api.js';
+import { listEmailAccounts, createEmailAccount, deleteEmailAccount } from '../email-accounts-service.js';
 import Icon from './Icon.vue'
 import { useI18n } from '../i18n.js';
 
@@ -144,7 +144,7 @@ export default {
     },
     async loadAccounts() {
       this.loading = true;
-      try { this.accounts = await api.getEmailAccounts(); }
+      try { this.accounts = await listEmailAccounts(); }
       catch (e) { console.error('Failed to load email accounts:', e); }
       finally { this.loading = false; }
     },
@@ -175,9 +175,9 @@ export default {
       try {
         // If editing — delete old first
         if (this.editingAccount) {
-          await api.deleteEmailAccount(this.editingAccount.id);
+          await deleteEmailAccount(this.editingAccount.id);
         }
-        await api.createEmailAccount(this.form);
+        await createEmailAccount(this.form);
         this.showForm = false;
         await this.loadAccounts();
       } catch (e) {
@@ -188,7 +188,7 @@ export default {
     },
     async deleteAccount(id) {
       if (!(await confirm(this.t('email_del_account_confirm')))) return;
-      try { await api.deleteEmailAccount(id); await this.loadAccounts(); }
+      try { await deleteEmailAccount(id); await this.loadAccounts(); }
       catch (e) { alert(this.t('err_generic') + e.message); }
     },
     cancelForm() { this.showForm = false; this.editingAccount = null; }
