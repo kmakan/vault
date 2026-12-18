@@ -156,3 +156,5 @@
 - ChatArea: `applyBotCommand/onComposerTab` перенесены в компонент через root `bot-commands-service.js` (черновик → `chatComposer.setDraft`, фокус через ref `messageInput`); prop-bag 21→19.
 
 - ChatArea: `pinGroupMessage/unpinGroupMessage` (root `message-pin.js`), `refreshGroupFull` (root `group-management-service.js`), `deleteMessage/deleteMessageForMe` (root `edits-service.js`), `trustMiniAppAuthor/installMiniapp/openMiniapp` (root `miniapp-service.js`), `onBotCallback` (root `bot-ui-service.js`) — 9 пропсов убраны; prop-bag 19→10.
+
+- ChatArea: `downloadAttachmentFile/toggleVoiceNote` — root `attachments-service.js` (voicePlayingId через uiStore, isAndroidClient по UA); prop-bag 10→8.

@@ -341,6 +341,7 @@ import { openAddMemberPopup } from '../group-members-service.js';
 import { refreshGroupFull } from '../group-management-service.js';
 import { trustMiniAppAuthor, installMiniapp, openMiniapp } from '../miniapp-service.js';
 import { onBotCallback } from '../bot-ui-service.js';
+import { downloadAttachmentFile, toggleVoiceNote } from '../attachments-service.js';
 import { sendGeoMessage } from '../geo.js';
 import { copyChannelLink } from '../channels-service.js';
 import { scrollPinnedToView, pinGroupMessage, unpinGroupMessage } from '../message-pin.js';
@@ -473,13 +474,11 @@ const newMessage = computed({ get: () => chatComposer.state.newMessage || '', se
 const props = defineProps([
   'blockSenderOfMessage',
   'castPollVote',
-  'downloadAttachmentFile',
   'downloadDodAttachment',
   'handleFileSelect',
   'sendAudioMessage',
   'sendMessage',
   'sendPoll',
-  'toggleVoiceNote',
   'unblockActiveChat',
 ]);
 </script>

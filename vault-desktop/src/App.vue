@@ -92,14 +92,12 @@
     <ChatArea
       :blockSenderOfMessage="blockSenderOfMessage"
       :castPollVote="castPollVote"
-      :downloadAttachmentFile="downloadAttachmentFile"
       :downloadDodAttachment="downloadDodAttachment"
       :handleFileSelect="handleFileSelect"
       :newMessage="newMessage"
       :sendAudioMessage="sendAudioMessage"
       :sendMessage="sendMessage"
       :sendPoll="sendPoll"
-      :toggleVoiceNote="toggleVoiceNote"
       :unblockActiveChat="unblockActiveChat"
       v-model:forwardTo="forwardTo"
     />
