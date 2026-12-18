@@ -98,3 +98,5 @@
 - `src/email-accounts-service.js` — root-адаптер (`listEmailAccounts/createEmailAccount/deleteEmailAccount/sendEmailFromAccount`): `EmailCompose.vue` и `EmailSettings.vue` больше не импортируют `api` напрямую; смоук 7/7, мутации 4/4. Осталось: `GroupSettings`, `SettingsPage`, `AppletFrame/AppletsPanel/BotCatalogPanel`.
 
 - `avatar-service.js` расширен функциями группы (`getStoredGroupAvatar/saveGroupAvatar`): `GroupSettings.vue` больше не импортирует `api`/`db`; смоук 15/15, мутации 10/10 (в наборе `avatar-service-mut`).
+
+- `src/applet-frame.js` — root-модуль (iframe апплета); `features/applet-frame.js` стал реэкспортом, `AppletFrame.vue` больше не импортирует `features/*`; applet-frame-smoke 13/13, мутации 6/6.

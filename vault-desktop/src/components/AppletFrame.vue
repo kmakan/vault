@@ -19,7 +19,7 @@
 </template>
 
 <script>
-import { appletFrame, closeAppletFrame, setFrameElement } from '../features/applet-frame.js';
+import { appletFrame, closeAppletFrame, setFrameElement } from '../applet-frame.js';
 import { useI18n } from '../i18n.js';
 
 export default {

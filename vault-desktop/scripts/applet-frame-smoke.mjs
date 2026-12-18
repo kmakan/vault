@@ -40,7 +40,7 @@ export async function invoke(cmd, args) {
 );
 writeFileSync(path.join(MOCKS, 'vue-mock.mjs'), 'export const reactive = (o) => o;');
 
-const src = readFileSync(path.join(ROOT, 'src/features/applet-frame.js'), 'utf8')
+const src = readFileSync(path.join(ROOT, 'src/applet-frame.js'), 'utf8')
   .replace("from '@tauri-apps/api/event'", `from '${path.join(MOCKS, 'event-mock.mjs')}'`)
   .replace("from '@tauri-apps/api/core'", `from '${path.join(MOCKS, 'core-mock.mjs')}'`)
   .replace("from 'vue'", `from '${path.join(MOCKS, 'vue-mock.mjs')}'`);

@@ -9,7 +9,7 @@
 
 export default {
   id: 'applet-frame-mut',
-  file: 'src/features/applet-frame.js',
+  file: 'src/applet-frame.js',
   smoke: 'applet-frame-smoke.mjs',
   mutations: [
     {
