@@ -130,3 +130,5 @@
 - ChatArea: `filteredMessages` вычисляется в компоненте по `messages`, `showStarredOnly`, `starredMap` (uiStore) и `chatSearchQuery`; пропс из App убран (prop-bag 127→67).
 
 - ChatArea: `forwardTargets` (root `forward-service.js` над владельцами), `membersLabel` (useI18n.tnFor в компоненте), устаревший дубль `showJumpToBottom` убран из props; prop-bag 127→64.
+
+- ChatArea: `proActive` (root `pro-plan-service.js` + `relayState`), `trialBusy`/`voicePlayingId` (uiStore; удалены из `App.data` → computed-прокси); prop-bag 127→61.

@@ -330,6 +330,7 @@ import { nameOf, avatarOf } from '../profile-service.js';
 import { isIgnored as isIgnoredRule } from '../ignore-rules.js';
 import { forwardTargets } from '../forward-service.js';
 import { useI18n } from '../i18n.js';
+import { isProActive } from '../pro-plan-service.js';
 import Icon from './Icon.vue';
 import ChatHeader from './ChatHeader.vue';
 import MessageList from './MessageList.vue';
@@ -384,6 +385,9 @@ const currentView = computed({ get: () => uiStore.getFormField('currentView') ||
 const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
 const mobileChatOpen = uiModal('mobileChatOpen');
 const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
+const proActive = computed(() => isProActive(relayState.state.proState));
+const trialBusy = computed({ get: () => !!uiStore.getFormField('trialBusy'), set: (v) => uiStore.setFormField('trialBusy', !!v) });
+const voicePlayingId = computed({ get: () => uiStore.getFormField('voicePlayingId') || '', set: (v) => uiStore.setFormField('voicePlayingId', v || '') });
 const filteredMessages = computed(() => {
   let list = messages.value || [];
   if (showStarredOnly.value) {
@@ -481,7 +485,6 @@ const props = defineProps([
   'openProOffer',
   'openUrl',
   'pinGroupMessage',
-  'proActive',
   'refreshGroupFull',
   'relayExplainDelivery',
   'reportMessageContent',
@@ -500,11 +503,9 @@ const props = defineProps([
   'toggleReactionPicker',
   'toggleStar',
   'toggleVoiceNote',
-  'trialBusy',
   'trustMiniAppAuthor',
   'unblockActiveChat',
   'unpinGroupMessage',
-  'voicePlayingId',
   'botCommandPalette',
   'showJumpToBottom'
 ]);

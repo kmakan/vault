@@ -138,7 +138,6 @@
       :openProOffer="openProOffer"
       :openUrl="openUrl"
       :pinGroupMessage="pinGroupMessage"
-      :proActive="proActive"
       :refreshGroupFull="refreshGroupFull"
       :relayExplainDelivery="relayExplainDelivery"
       :reportMessageContent="reportMessageContent"
@@ -157,11 +156,9 @@
       :toggleReactionPicker="toggleReactionPicker"
       :toggleStar="toggleStar"
       :toggleVoiceNote="toggleVoiceNote"
-      :trialBusy="trialBusy"
       :trustMiniAppAuthor="trustMiniAppAuthor"
       :unblockActiveChat="unblockActiveChat"
       :unpinGroupMessage="unpinGroupMessage"
-      :voicePlayingId="voicePlayingId"
       v-model:forwardTo="forwardTo"
       :botCommandPalette="botCommandPalette"
     />
@@ -1095,7 +1092,6 @@ export default {
       // кнопке paywall-баннера: она ведёт прямо к тарифам Pro.
       settingsStartSection: '',
       // Кнопка триала: не даём нажать дважды, пока идёт запрос.
-      trialBusy: false,
       // B3: подсказки команд текущего чата (заполняет loadBotCommandHints).
       botCmdHints: [],
       // B4: чаты-боты { chatKey: pubkeyHex }; заполняется по полю `bot` из
@@ -1176,7 +1172,6 @@ export default {
       dodCache: {},
       // Фоновый плеер голосовых (t_c1c44344): id трека, играющего в
       // нативном MediaPlayer (Android). Пустая строка — ничего не играет.
-      voicePlayingId: '',
       // Платформа (Android → нативный плейбек в фоне; desktop → <audio>).
       isAndroidClient: /Android/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : ''),
       // Токен загрузки: инкремент в selectChat/selectGroup. Медленный
@@ -1863,6 +1858,8 @@ export default {
     // Контракт чипа транспорта (ADR-005): правило «каким транспортом» и
     // порядок переключения — в Rust (vault-core::transport); фича
     // features/transport.js — вызов моста и оформление выбора.
+    trialBusy: { get() { return !!uiStore.getFormField('trialBusy'); }, set(v) { uiStore.setFormField('trialBusy', !!v); } },
+    voicePlayingId: { get() { return uiStore.getFormField('voicePlayingId') || ''; }, set(v) { uiStore.setFormField('voicePlayingId', v || ''); } },
     currentView: { get() { return uiStore.getFormField('currentView') || 'chats'; }, set(v) { uiStore.setFormField('currentView', v || 'chats'); } },
     showAudioRecorder: { get() { return !!uiStore.getModal('showAudioRecorder'); }, set(v) { uiStore.setModal('showAudioRecorder', !!v); } },
     showStarredOnly: { get() { return !!uiStore.getModal('showStarredOnly'); }, set(v) { uiStore.setModal('showStarredOnly', !!v); } },
