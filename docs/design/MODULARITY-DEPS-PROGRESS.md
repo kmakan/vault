@@ -108,3 +108,5 @@
 - `src/ui-store.js` (root-доступ к `uiStore`); `ChatArea.vue` переведён на прямое владение 11 UI-полями (`chatSearchQuery`, `dragOver*`, `draggedNoteId`, `messageMenu`, `showChatSearch/showEmojiPicker/showEphemeralMenu/showExportMenu/showGroupSettings/showMembersList`) — `v-model` из App убраны (16 → 5: forwardTo, pollDialog, showAudioRecorder, showStarredOnly, newMessage).
 
 - ChatArea: ещё 4 v-model на владельцев (`pollDialog`/`showAudioRecorder`/`showStarredOnly` — uiStore, `newMessage` — chatComposer root); `showAudioRecorder`/`showStarredOnly` убраны из `App.data` в computed-прокси uiStore. Остался 1 v-model (`forwardTo`). v-model 16→1.
+
+- ChatArea: 12 read-state пропсов переведены на root-доступ к владельцам (`src/chat-state.js`, `src/channels-state.js`, `src/messages-state.js`, `ui-store.js`): activeChat/activeChatType/currentGroup, currentChannel, messages, editingMessage, replyTo, reactionPickerMsgId, pinnedMsgId/pinnedPreview, currentEphemeralTtl, showJumpToBottom; пропсы из App убраны (prop-bag 127→104, v-model 1).

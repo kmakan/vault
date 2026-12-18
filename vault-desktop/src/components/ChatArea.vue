@@ -308,6 +308,9 @@
 import { computed } from 'vue';
 import { uiStore } from '../ui-store.js';
 import { chatComposer } from '../chat-runtime.js';
+import { chatStore } from '../chat-state.js';
+import { channelsStore } from '../channels-state.js';
+import { messagesStore } from '../messages-state.js';
 import Icon from './Icon.vue';
 import ChatHeader from './ChatHeader.vue';
 import MessageList from './MessageList.vue';
@@ -325,6 +328,18 @@ const uiModal = (key) => computed({
   get: () => uiStore.getModal(key),
   set: (v) => uiStore.setModal(key, v),
 });
+const activeChat = computed(() => chatStore.state.activeChat);
+const activeChatType = computed(() => chatStore.state.activeChatType);
+const currentGroup = computed(() => chatStore.state.currentGroup);
+const currentChannel = computed(() => channelsStore.state.currentChannel);
+const messages = computed(() => chatComposer.state.messages);
+const editingMessage = uiForm('editingMessage');
+const replyTo = uiForm('replyTo');
+const reactionPickerMsgId = uiForm('reactionPickerMsgId');
+const pinnedMsgId = computed({ get: () => uiStore.getFormField('pinnedMsgId') || null, set: (v) => uiStore.setFormField('pinnedMsgId', v || null) });
+const pinnedPreview = computed({ get: () => uiStore.getFormField('pinnedPreview') || '', set: (v) => uiStore.setFormField('pinnedPreview', v || '') });
+const currentEphemeralTtl = computed(() => messagesStore.state.currentEphemeralTtl);
+const showJumpToBottom = uiModal('showJumpToBottom');
 const chatSearchQuery = uiForm('chatSearchQuery');
 const dragOverNoteId = uiForm('dragOverNoteId');
 const dragOverPos = uiForm('dragOverPos');
@@ -343,9 +358,7 @@ const showStarredOnly = uiModal('showStarredOnly');
 const newMessage = computed({ get: () => chatComposer.state.newMessage || '', set: (v) => chatComposer.setDraft(v) });
 
 defineProps([
-  'activeChat',
   'activeChatName',
-  'activeChatType',
   'addReaction',
   'applyBotCommand',
   'applyEphemeral',
@@ -364,16 +377,12 @@ defineProps([
   'copyMessageAll',
   'copyMessageText',
   'copyText',
-  'currentChannel',
-  'currentEphemeralTtl',
-  'currentGroup',
   'cycleTransportPreference',
   'deleteMessage',
   'deleteMessageForMe',
   'doForward',
   'downloadAttachmentFile',
   'downloadDodAttachment',
-  'editingMessage',
   'ephemeralLabel',
   'ephemeralOptions',
   'expCalls',
@@ -396,7 +405,6 @@ defineProps([
   'jumpToBottom',
   'linkify',
   'membersLabel',
-  'messages',
   'mobileChatOpen',
   'msgSenderEmail',
   'nameOf',
@@ -418,22 +426,18 @@ defineProps([
   'openUrl',
   'peerKeys',
   'pinGroupMessage',
-  'pinnedMsgId',
-  'pinnedPreview',
   'pollLead',
   'pollLeadLabel',
   'pollOptionCount',
   'pollVotes',
   'proActive',
   'quickReactions',
-  'reactionPickerMsgId',
   'refreshGroupFull',
   'relayDeliveryMode',
   'relayExplainDelivery',
   'replyBody',
   'replyPreview',
   'replyQuote',
-  'replyTo',
   'reportMessageContent',
   'scrollPinnedToView',
   'sendAudioMessage',
