@@ -90,7 +90,6 @@
       @folder="f => activeFolder = f"
     />
     <ChatArea
-      :activeChatName="activeChatName"
       :addReaction="addReaction"
       :applyBotCommand="applyBotCommand"
       :applyEphemeral="applyEphemeral"
@@ -129,7 +128,6 @@
       :installMiniapp="installMiniapp"
       :isAndroidClient="isAndroidClient"
       :isBotChat="isBotChat"
-      :isGroupAdmin="isGroupAdmin"
       :isIgnored="isIgnored"
       :isMobile="isMobile"
       :isStarred="isStarred"
@@ -194,7 +192,6 @@
       :unpinGroupMessage="unpinGroupMessage"
       :voicePlayingId="voicePlayingId"
       v-model:forwardTo="forwardTo"
-      :activeChatIgnored="activeChatIgnored"
       :botCommandPalette="botCommandPalette"
       :relayStore="relayStore"
     />

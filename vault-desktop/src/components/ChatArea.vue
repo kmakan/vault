@@ -311,6 +311,9 @@ import { chatComposer } from '../chat-runtime.js';
 import { chatStore } from '../chat-state.js';
 import { channelsStore } from '../channels-state.js';
 import { messagesStore } from '../messages-state.js';
+import { contactsStore } from '../contacts-state.js';
+import { groupAccessStore } from '../group-access-state.js';
+import { profilesState } from '../profiles-runtime.js';
 import { sessionStore } from '../session-state.js';
 import { relayState } from '../relay-state.js';
 import Icon from './Icon.vue';
@@ -341,6 +344,23 @@ const reactionPickerMsgId = uiForm('reactionPickerMsgId');
 const pinnedMsgId = computed({ get: () => uiStore.getFormField('pinnedMsgId') || null, set: (v) => uiStore.setFormField('pinnedMsgId', v || null) });
 const pinnedPreview = computed({ get: () => uiStore.getFormField('pinnedPreview') || '', set: (v) => uiStore.setFormField('pinnedPreview', v || '') });
 const currentEphemeralTtl = computed(() => messagesStore.state.currentEphemeralTtl);
+const activeChatName = computed(() => {
+  if (activeChat.value === '__notes__') return uiStore.tr('notes_self');
+  if (activeChatType.value === 'group') return currentGroup.value?.name || activeChat.value;
+  if (activeChatType.value === 'channel') return currentChannel.value?.name || activeChat.value;
+  if (!activeChat.value) return '';
+  const lp = (profilesState.localProfiles || {})[activeChat.value];
+  if (lp && lp.name) return lp.name;
+  const n = props.nameOf ? props.nameOf(activeChat.value) : null;
+  if (n && n !== activeChat.value) return n;
+  const c = (contactsStore.state.contacts || []).find((c) => c.email === activeChat.value);
+  return c ? c.name : activeChat.value;
+});
+const isGroupAdmin = computed(() =>
+  activeChatType.value === 'group' && !!(groupAccessStore.state.access && groupAccessStore.state.access.can_manage));
+const activeChatIgnored = computed(() =>
+  activeChatType.value === 'chat' && !!activeChat.value && !!(props.isIgnored && props.isIgnored(activeChat.value)));
+
 const showJumpToBottom = uiModal('showJumpToBottom');
 const expCalls = computed({ get: () => !!uiStore.getFormField('expCalls'), set: (v) => uiStore.setFormField('expCalls', !!v) });
 const quickReactions = computed(() => sessionStore.state.quickReactions);
@@ -364,8 +384,7 @@ const showMembersList = uiModal('showMembersList');
 const showStarredOnly = uiModal('showStarredOnly');
 const newMessage = computed({ get: () => chatComposer.state.newMessage || '', set: (v) => chatComposer.setDraft(v) });
 
-defineProps([
-  'activeChatName',
+const props = defineProps([
   'addReaction',
   'applyBotCommand',
   'applyEphemeral',
@@ -404,7 +423,6 @@ defineProps([
   'installMiniapp',
   'isAndroidClient',
   'isBotChat',
-  'isGroupAdmin',
   'isIgnored',
   'isMobile',
   'isStarred',
@@ -467,7 +485,6 @@ defineProps([
   'unblockActiveChat',
   'unpinGroupMessage',
   'voicePlayingId',
-  'activeChatIgnored',
   'botCommandPalette',
   'relayStore',
   'showJumpToBottom'
