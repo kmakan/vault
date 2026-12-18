@@ -115,7 +115,6 @@
       :downloadAttachmentFile="downloadAttachmentFile"
       :downloadDodAttachment="downloadDodAttachment"
       :ephemeralLabel="ephemeralLabel"
-      :ephemeralOptions="ephemeralOptions"
       :exportAsJSON="exportAsJSON"
       :exportAsTXT="exportAsTXT"
       :filteredMessages="filteredMessages"
@@ -125,7 +124,6 @@
       :handleFileSelect="handleFileSelect"
       :insertEmoji="insertEmoji"
       :installMiniapp="installMiniapp"
-      :isAndroidClient="isAndroidClient"
       :isBotChat="isBotChat"
       :isIgnored="isIgnored"
       :isMobile="isMobile"
@@ -166,7 +164,6 @@
       :sendGeoMessage="sendGeoMessage"
       :sendMessage="sendMessage"
       :sendPoll="sendPoll"
-      :sending="sending"
       :setReply="setReply"
       :startCall="startCall"
       :startEditMessage="startEditMessage"
@@ -177,8 +174,6 @@
       :toggleReactionPicker="toggleReactionPicker"
       :toggleStar="toggleStar"
       :toggleVoiceNote="toggleVoiceNote"
-      :transportChip="transportChip"
-      :transportPreference="transportPreference"
       :trialBusy="trialBusy"
       :trustMiniAppAuthor="trustMiniAppAuthor"
       :unblockActiveChat="unblockActiveChat"
@@ -605,7 +600,7 @@ import { listen as tauriListen } from '@tauri-apps/api/event';
 import api, { db } from './api.js';
 import { chatComposer as chatOwnerStore } from './chat-runtime.js';
 import { groupsStore as groupsStoreOwner } from './groups-runtime.js';
-import { createSendingStore } from './features/sending-store.js';
+import { sendingStore } from './sending-runtime.js';
 import { invitesStore } from './invites-runtime.js';
 import { sessionStore as sessionState, chatStore as chatState, uiStore, defaultUiState } from './features/session-store.js';
 import { relayState } from './features/relay-idle.js';
@@ -875,7 +870,6 @@ export default {
     // чат- и групповым хранилищам: sending и pendingOutgoing больше не
     // data()-свойства, а живут во владельце. 14 писатц → ctx.setSending/
     // ctx.setPendingOutgoing/mergePendingOutgoing.
-    const sendingStore = reactive(createSendingStore());
     // Модуль-владелец сессионного состояния (ADR-004, Этап A12).
     // isLoggedIn/emails больше не data()-свойства, а proxy на session-store.
     const sessionStore = reactive(sessionState);

@@ -317,6 +317,9 @@ import { groupAccessStore } from '../group-access-state.js';
 import { profilesState } from '../profiles-runtime.js';
 import { sessionStore } from '../session-state.js';
 import { relayState } from '../relay-state.js';
+import { sendingStore } from '../sending-runtime.js';
+import { transportView } from '../transport-service.js';
+import { EPHEMERAL_OPTIONS } from '../ephemeral-options.js';
 import Icon from './Icon.vue';
 import ChatHeader from './ChatHeader.vue';
 import MessageList from './MessageList.vue';
@@ -369,6 +372,12 @@ const relayDeliveryMode = computed(() => relayState.state.relayDeliveryMode);
 const currentView = computed({ get: () => uiStore.getFormField('currentView') || 'chats', set: (v) => uiStore.setFormField('currentView', v || 'chats') });
 const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
 const mobileChatOpen = uiModal('mobileChatOpen');
+const sending = computed(() => sendingStore.state.sending);
+const transportPreference = computed({ get: () => uiStore.getFormField('transportPreference') || 'auto', set: (v) => uiStore.setFormField('transportPreference', v || 'auto') });
+const transportChip = computed(() => transportView(transportPreference.value));
+const ephemeralOptions = computed(() => EPHEMERAL_OPTIONS.map((o) => ({ ...o, label: uiStore.tr(o.labelKey) })));
+const isAndroidClient = /Android/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : '');
+
 const relayLimitReached = computed(() => !!relayState.state.relayLimitReached);
 const hasReplyQuote = (content) => MsgFormat.hasReplyQuote(content);
 const replyQuote = (content) => MsgFormat.replyQuote(content);
@@ -420,7 +429,6 @@ const props = defineProps([
   'downloadAttachmentFile',
   'downloadDodAttachment',
   'ephemeralLabel',
-  'ephemeralOptions',
   'exportAsJSON',
   'exportAsTXT',
   'filteredMessages',
@@ -430,7 +438,6 @@ const props = defineProps([
   'handleFileSelect',
   'insertEmoji',
   'installMiniapp',
-  'isAndroidClient',
   'isBotChat',
   'isIgnored',
   'isMobile',
@@ -470,7 +477,6 @@ const props = defineProps([
   'sendGeoMessage',
   'sendMessage',
   'sendPoll',
-  'sending',
   'setReply',
   'startCall',
   'startEditMessage',
@@ -481,8 +487,6 @@ const props = defineProps([
   'toggleReactionPicker',
   'toggleStar',
   'toggleVoiceNote',
-  'transportChip',
-  'transportPreference',
   'trialBusy',
   'trustMiniAppAuthor',
   'unblockActiveChat',

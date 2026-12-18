@@ -124,6 +124,29 @@ for (const m of appSrc.matchAll(/(?:const|let)\s+(\w+)\s*=\s*(?:reactive\s*\(\s*
   const profile = from ? factories.get(from + '#' + m[2]) : null;
   if (profile) aliases.set(m[1], profile);
 }
+// Владельцы-синглтоны вынесены из композиционного корня в root *-runtime.js
+// (`export const sendingStore = reactive(createSendingStore())`). Гейт обязан
+// видеть их так же, как локальные `const x = reactive(createXStore())`.
+for (const [f, src0] of sources) {
+  if (!/runtime\.js$/.test(f)) continue;
+  const rs = stripComments(src0);
+  for (const m of rs.matchAll(/export\s+const\s+(\w+)\s*=\s*(?:reactive\s*\(\s*)?(create\w+)\s*\(/g)) {
+    const name = m[1], factory = m[2];
+    let fileRel = null;
+    for (const im of rs.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]([^'"]+)['"]/g)) {
+      for (const part of im[1].split(',')) {
+        const local = part.trim().split(/\s+as\s+/).pop().trim();
+        if (local === factory) {
+          const rel = im[2].replace(/^\.\//, '');
+          const abs = path.join(path.dirname(f), im[2].startsWith('.') ? im[2] : rel);
+          fileRel = path.relative(ROOT, abs.endsWith('.js') ? abs : abs + '.js');
+        }
+      }
+    }
+    const profile = fileRel ? factories.get(fileRel + '#' + factory) : null;
+    if (profile) aliases.set(name, profile);
+  }
+}
 if (!aliases.size) {
   console.log('✗ owner-contract-gate: в App.vue не найдено ни одного владельца — гейт ослеп');
   process.exit(1);

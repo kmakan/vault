@@ -116,3 +116,5 @@
 - ChatArea: `activeChatName`, `isGroupAdmin`, `activeChatIgnored` вычисляются в компоненте из root-владельцев (`chatStore`, `channelsStore`, `profilesState`, `contactsStore`, `groupAccessStore`) + prop `nameOf/isIgnored`; пропсы из App убраны (prop-bag 127→96, v-model 1).
 
 - ChatArea: ещё 8 пропсов убраны — `mobileChatOpen` (uiStore), `relayStore` (root `relayState`, шаблон через `relayLimitReached`), `hasReplyQuote/replyQuote/replyBody/replyPreview/statusTitle/linkify` (прямой `message-format.js`); prop-bag 127→88, v-model 1.
+
+- ChatArea: ещё 5 пропсов внутрь — `sending` (root `src/sending-runtime.js`, App больше не создаёт sendingStore локально), `transportPreference/transportChip` (uiStore + root `transport-service.js`), `ephemeralOptions` (root `ephemeral-options.js` + uiStore.tr), `isAndroidClient` (navigator); prop-bag 127→83. `owner-contract-gate` расширен на root `*-runtime.js` синглтоны (sendingStore/invitesStore/…) — не ослеп после переноса владельцев из App.
