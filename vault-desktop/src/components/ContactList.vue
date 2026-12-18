@@ -156,6 +156,18 @@ import { useI18n } from '../i18n.js'
 import Icon from './Icon.vue'
 import UserAvatar from './UserAvatar.vue'
 import FoldersBar from './FoldersBar.vue'
+import { uiStore } from '../ui-store.js'
+import { chatStore } from '../chat-state.js'
+import { channelsStore } from '../channels-state.js'
+import { groupsStore } from '../groups-runtime.js'
+import { identityStore } from '../identity-state.js'
+import { mailboxState } from '../mailbox-state.js'
+import { botChatsState } from '../bot-chats-runtime.js'
+import { contactsStore } from '../contacts-state.js'
+import { chatComposer } from '../chat-runtime.js'
+import { nameOf, avatarOf } from '../profile-service.js'
+import { isMuted } from '../unread-service.js'
+import { filteredContacts as filterContacts, filteredGroups as filterGroups, hasArchivedChats as hasArchivedFn, chatFoldersList as foldersList, isRecentlySeen, isOnline } from '../sidebar-service.js'
 
 // Список чатов сайдбара (Этап 3 декомпозиции App.vue): презентационный
 // компонент — поиск/архив/папки фильтрует родитель (App.vue + features),
@@ -165,38 +177,30 @@ const { t } = useI18n()
 // B4: чат помечен ботом — по полю `bot` из конверта (см. features/bot-chats.js).
 function isBotChat(chatKey) {
   const k = String(chatKey || '').toLowerCase();
-  return Object.prototype.hasOwnProperty.call(props.botChats || {}, k);
+  return Object.prototype.hasOwnProperty.call(botChats.value || {}, k);
 }
 
-const props = defineProps({
-  search: { type: String, default: '' },
-  contacts: { type: Array, default: () => [] },
-  // B4: чаты-боты { chatKey: pubkey }; бейдж «БОТ» ставится по нему.
-  botChats: { type: Object, default: () => ({}) },
-  groups: { type: Array, default: () => [] },
-  channels: { type: Array, default: () => [] },
-  channelAvatars: { type: Object, default: () => ({}) },
-  avatars: { type: Object, default: () => ({}) },
-  groupIconMap: { type: Object, default: () => ({}) },
-  folders: { type: Array, default: () => [] },
-  activeFolder: { type: String, default: '' },
-  active: { type: String, default: '' },
-  error: { type: String, default: '' },
-  empty: { type: Boolean, default: false },
-  showArchived: { type: Boolean, default: false },
-  hasArchived: { type: Boolean, default: false },
-  peerKeys: { type: Object, default: () => ({}) },
-  // функции-рендеры родителя (nameOf/unreadOf и пр.) — передаются как
-  // props, чтобы компонент оставался без логики состояния App
-  nameOf: { type: Function, required: true },
-  avatarOf: { type: Function, required: true },
-  unreadOf: { type: Function, required: true },
-  isMuted: { type: Function, required: true },
-  isRecentlySeen: { type: Function, required: true },
-  isOnline: { type: Function, default: () => false },
-  membersLabel: { type: Function, required: true },
-  channelUnread: { type: Function, default: () => 0 },
-})
+const uiForm = (key) => computed({ get: () => uiStore.getFormField(key), set: (v) => uiStore.setFormField(key, v) });
+const uiModal = (key) => computed({ get: () => !!uiStore.getModal(key), set: (v) => uiStore.setModal(key, !!v) });
+const search = uiForm('searchQuery');
+const contacts = computed(() => filterContacts());
+const groups = computed(() => filterGroups());
+const channels = computed(() => mailboxState.state.channels || []);
+const channelAvatars = computed(() => channelsStore.state.channelAvatars || {});
+const avatars = computed(() => groupsStore.state.groupAvatars || {});
+const groupIconMap = computed(() => groupsStore.state.groupIcons || {});
+const folders = computed(() => foldersList());
+const activeFolder = uiForm('activeFolder');
+const active = computed(() => chatStore.state.activeChat);
+const error = computed(() => mailboxState.state.emailError || '');
+const empty = computed(() => (contactsStore.state.contacts || []).length === 0 && Object.keys(identityStore.state.peerKeys || {}).length === 0);
+const showArchived = uiModal('showArchived');
+const hasArchived = computed(() => hasArchivedFn());
+const peerKeys = computed(() => identityStore.state.peerKeys || {});
+const unreadOf = (chatKey) => chatComposer.unreadOf(chatKey);
+const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
+const channelUnread = (id) => channelsStore.state.channelUnread[id] || 0;
+const botChats = computed(() => botChatsState.chats);
 
 defineEmits(['search', 'select-chat', 'select-group', 'select-channel', 'select-notes', 'menu', 'delete', 'open-keys', 'open-qr', 'archive-toggle', 'folder'])
 
@@ -206,20 +210,20 @@ const groupsRef = ref(null)
 const channelsRef = ref(null)
 
 const sumUnread = (list, idOf) =>
-  list.reduce((acc, x) => acc + (props.unreadOf(idOf(x)) ? Number(props.unreadOf(idOf(x))) : 0), 0)
+  list.reduce((acc, x) => acc + (unreadOf(idOf(x)) ? Number(unreadOf(idOf(x))) : 0), 0)
 
 const tabs = computed(() => {
   const out = []
   out.push({
     id: 'contacts', icon: 'chat', label: t('nav_contacts'),
-    count: props.contacts.length + 1, // + заметки для себя (всегда в секции)
-    unread: props.contacts.reduce((a, c) => a + (Number(props.unreadOf(c.email)) || 0), 0),
+    count: contacts.value.length + 1, // + заметки для себя (всегда в секции)
+    unread: contacts.value.reduce((a, c) => a + (Number(unreadOf(c.email)) || 0), 0),
   })
-  if (props.groups.length) {
-    out.push({ id: 'groups', icon: 'users', label: t('nav_groups'), count: props.groups.length, unread: sumUnread(props.groups, g => 'group:' + g.id) })
+  if (groups.value.length) {
+    out.push({ id: 'groups', icon: 'users', label: t('nav_groups'), count: groups.value.length, unread: sumUnread(groups.value, g => 'group:' + g.id) })
   }
-  if (props.channels.length) {
-    out.push({ id: 'channels', icon: 'megaphone', label: t('nav_channels'), count: props.channels.length, unread: props.channels.reduce((a, ch) => a + (Number(props.channelUnread(ch.id)) || 0), 0) })
+  if (channels.value.length) {
+    out.push({ id: 'channels', icon: 'megaphone', label: t('nav_channels'), count: channels.value.length, unread: channels.value.reduce((a, ch) => a + (Number(channelUnread(ch.id)) || 0), 0) })
   }
   return out
 })

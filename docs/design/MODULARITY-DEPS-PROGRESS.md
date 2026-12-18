@@ -170,3 +170,5 @@
 - Sidebar: 18 пропсов переведены на root-владельцев/сервисы (`viewport.js`, `uiStore` form/modal, `chatStore`, `channelsStore`, `groupsStore`, `contactsStore`, `identityStore`, root `mailbox-state.js`, `bot-chats-runtime.js`, `profile-service.js`, `chatComposer.unreadOf`, root `unread-service.js`, `useI18n`); prop-bag 28→10 (остались фильтрованные списки/папки/архив/присутствие/appIconUrl).
 
 - Sidebar: оставшиеся 10 пропсов сняты (root `sidebar-service.js` для фильтров/архива/папок/присутствия, `appIconUrl`/`showArchived`/`activeFolder`/`emailError` через uiStore/mailboxState); исправлено `mailboxState.state.channels`; пропсов 0. Комментарий и пустой defineProps убраны.
+
+- ContactList: все 24 пропса сняты — вычисления/владельцы внутри компонента (root `sidebar-service.js`, `mailboxState.state.channels`, `channelsStore`, `groupsStore`, `contactsStore`, `identityStore`, `botChatsState`, `profile-service`, `unread-service`, `chatComposer.unreadOf`, `uiForm/uiModal`); Sidebar передаёт только события.
