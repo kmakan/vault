@@ -342,6 +342,7 @@ import { sendGeoMessage } from '../geo.js';
 import { copyChannelLink } from '../channels-service.js';
 import { scrollPinnedToView } from '../message-pin.js';
 import { relayExplainDelivery } from '../relay-service.js';
+import { openProOffer, startTrial } from '../settings-ui-service.js';
 import { useI18n } from '../i18n.js';
 import { openContactCard, openContactEdit } from '../profile-service.js';
 import { cycleTransportPreference } from '../transport-service.js';
@@ -402,6 +403,7 @@ const relayDeliveryMode = computed(() => relayState.state.relayDeliveryMode);
 const currentView = computed({ get: () => uiStore.getFormField('currentView') || 'chats', set: (v) => uiStore.setFormField('currentView', v || 'chats') });
 const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
 const mobileChatOpen = uiModal('mobileChatOpen');
+const t = useI18n().t;
 const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
 const openImageViewer = (attachment) => uiStore.setFormField('viewingImage', attachment);
 const setReply = (msg) => uiStore.setFormField('replyTo', msg);
@@ -474,14 +476,11 @@ const props = defineProps([
   'onBotCallback',
   'onComposerTab',
   'openMiniapp',
-  'openProOffer',
   'pinGroupMessage',
   'refreshGroupFull',
   'sendAudioMessage',
   'sendMessage',
   'sendPoll',
-  'startTrial',
-  't',
   'toggleVoiceNote',
   'trustMiniAppAuthor',
   'unblockActiveChat',

@@ -150,3 +150,5 @@
 - ChatArea: `onNoteDragStart/Over/Leave/Drop` (root `notes-service.js`), `sendGeoMessage` (root `geo.js`), `startCall/callBack` (root `calls-service.js`), `reportMessageContent` (root `report-content-service.js`), `openAddMemberPopup` (root `group-members-service.js`) — 9 пропсов убраны; prop-bag 127→20.
 
 - ChatArea: `addReaction` (root `reactions-service.js`), `doForward` (root `forward-service.js`), `copyChannelLink` (root `channels-service.js`), `scrollPinnedToView` (root `message-pin.js`), `relayExplainDelivery` (root `relay-service.js`) — 5 пропсов убраны; фактический prop-bag = 24 (уточнено по defineProps).
+
+- ChatArea: `openProOffer/startTrial` (root `settings-ui-service.js`; `settingsStartSection` → uiStore-прокси) и проп `t` (локальный `useI18n().t` в компоненте) убраны — prop-bag 21.

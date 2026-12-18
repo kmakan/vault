@@ -103,14 +103,11 @@
       :onBotCallback="onBotCallback"
       :onComposerTab="onComposerTab"
       :openMiniapp="openMiniapp"
-      :openProOffer="openProOffer"
       :pinGroupMessage="pinGroupMessage"
       :refreshGroupFull="refreshGroupFull"
       :sendAudioMessage="sendAudioMessage"
       :sendMessage="sendMessage"
       :sendPoll="sendPoll"
-      :startTrial="startTrial"
-      :t="t"
       :toggleVoiceNote="toggleVoiceNote"
       :trustMiniAppAuthor="trustMiniAppAuthor"
       :unblockActiveChat="unblockActiveChat"
@@ -1047,7 +1044,6 @@ export default {
     return {
       // Раздел настроек, который открыть сразу ('' — обычный дефолт). Нужен
       // кнопке paywall-баннера: она ведёт прямо к тарифам Pro.
-      settingsStartSection: '',
       // Кнопка триала: не даём нажать дважды, пока идёт запрос.
       // B3: подсказки команд текущего чата (заполняет loadBotCommandHints).
       // B4: чаты-боты { chatKey: pubkeyHex }; заполняется по полю `bot` из
@@ -1432,6 +1428,7 @@ export default {
     showMembersList: { get() { return uiStore.getModal('showMembersList'); }, set(v) { uiStore.setModal('showMembersList', v); } },
     showCreateGroup: { get() { return uiStore.getModal('showCreateGroup'); }, set(v) { uiStore.setModal('showCreateGroup', v); } },
     showEmojiPicker: { get() { return uiStore.getModal('showEmojiPicker'); }, set(v) { uiStore.setModal('showEmojiPicker', v); } },
+    settingsStartSection: { get() { return uiStore.getFormField('settingsStartSection') || ''; }, set(v) { uiStore.setFormField('settingsStartSection', v || ''); } },
     showSettings: { get() { return uiStore.getModal('showSettings'); }, set(v) { uiStore.setModal('showSettings', v); } },
     showMembers: { get() { return uiStore.getModal('showMembers'); }, set(v) { uiStore.setModal('showMembers', v); } },
     showChatSearch: { get() { return uiStore.getModal('showChatSearch'); }, set(v) { uiStore.setModal('showChatSearch', v); } },
