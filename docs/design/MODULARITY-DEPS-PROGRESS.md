@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `accountLoadDeps` | `defaultAccountLoadDeps()` (session/chat/groups/identity/contacts/profiles владельцы, contactsStore/groupsStore) + `setAccountLoadBindings` (aliasesOf/группы/кэши/миграция) |
 | `logoutDeps` | `defaultLogoutDeps()` (все сбросы через владельцев: session/chat/groups/contacts/identity/mailbox/messages/profiles/invites/ui; `invitesStore` — root `src/invites-runtime.js`) + `setLogoutBindings` (stopPolling/stopHeartbeats/resetIdentity userId) |
 | `emailsDeps` | `defaultEmailsDeps()` + `setEmailsBindings` (loadCursors/saveCursors/processIncoming/processInvites/syncGroupAvatarsFromMeta/sendDeliveredReceipts); `loadEmails(null, silent)` |
 | `groupManagementDeps` | `defaultGroupManagementDeps()` (chatStore/uiStore/groupsStore/identityStore/api/db/avatar-image, setGroupAvatar/setNewGroupAvatar) + `setGroupManagementBindings` (refreshGroupAccess/loadGroupMessages/scrollToBottom/broadcastGroupMeta); вызовы без deps |

@@ -19,6 +19,7 @@ prepareModuleCopy(
   {},
   MOCKS,
 );
+globalThis.localStorage = globalThis.localStorage || { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const A = await import(MOCKS + '/account-load.mjs');
 
 let pass = 0, fail = 0;

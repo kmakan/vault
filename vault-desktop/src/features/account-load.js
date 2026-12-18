@@ -14,9 +14,46 @@
 // компонент, но состояние — у владельцев; здесь только перенос значений.
 //
 // deps (ADR-001 R3): всё, что нужно снаружи, — явными параметрами.
+import { sessionStore, chatStore } from './session-store.js';
+import { groupsStore } from '../groups-runtime.js';
+import { identityStore } from './identity-store.js';
+import { contactsStore } from './contacts-store.js';
+import { profilesState } from '../profiles-runtime.js';
+
+let accountLoadBindings = {};
+export function setAccountLoadBindings(b) { accountLoadBindings = Object.assign({}, accountLoadBindings, b || {}); }
+const acall = (name, ...args) => (accountLoadBindings[name] ? accountLoadBindings[name](...args) : undefined);
+
+export function defaultAccountLoadDeps() {
+  return {
+    email: () => sessionStore.getCurrentEmail(),
+    fingerprint: () => identityStore.state.fingerprint,
+    aliasesOf: (e) => acall('aliasesOf', e) || [],
+    contacts: () => contactsStore.state.contacts,
+    groupsStore,
+    profiles: () => profilesState.profiles,
+    userAvatarUrl: () => profilesState.userAvatarUrl || '',
+    contactsStore,
+    setContacts: (v) => { contactsStore.state.contacts = v || []; },
+    setContactAliases: (v) => { contactsStore.state.contactAliases = v || {}; },
+    setGroups: (v) => { groupsStore.state.groups = v || []; },
+    groups: () => groupsStore.state.groups,
+    currentGroup: () => chatStore.state.currentGroup,
+    setCurrentGroup: (g) => (accountLoadBindings.setCurrentGroup ? accountLoadBindings.setCurrentGroup(g) : chatStore.setCurrentGroup(g)),
+    setUserAvatarUrl: (v) => { profilesState.userAvatarUrl = v || ''; },
+    setTombstonesCache: (v) => acall('setTombstonesCache', v),
+    setMidTombstonesCache: (v) => acall('setMidTombstonesCache', v),
+    setCursorsCache: (v) => acall('setCursorsCache', v),
+    loadGroupsData: (opts) => acall('loadGroupsData', opts),
+    requestGroupAvatarHeal: (id) => acall('requestGroupAvatarHeal', id),
+    migrateOwnProfileData: (a, b) => acall('migrateOwnProfileData', a, b),
+    loadLocalCaches: (email) => acall('loadLocalCaches', email),
+  };
+}
 
 // Загрузить контакты и их адреса-алиасы (владелец — contactsStore).
 export async function loadContacts(deps) {
+  deps = Object.assign(defaultAccountLoadDeps(), deps || {});
   // ADR-004 J.5a: proxy на contactsStore singleton owner.
   await deps.contactsStore.loadContacts(deps.email());
   deps.setContacts(deps.contactsStore.state.contacts);
@@ -25,6 +62,7 @@ export async function loadContacts(deps) {
 
 // Загрузить группы (список, ключи, аватары, иконки) и новые контакты.
 export async function loadGroups(deps) {
+  deps = Object.assign(defaultAccountLoadDeps(), deps || {});
   const r = await deps.loadGroupsData({
     email: deps.email(),
     fingerprint: deps.fingerprint(),
@@ -46,6 +84,7 @@ export async function loadGroups(deps) {
 // до повторного открытия чата (приёмка 17.11.2026). Перестановка живёт здесь,
 // а не в App.vue: компонент только отдаёт владельцев состояния (ADR-005 W3).
 export function repointCurrentGroup(deps) {
+  deps = Object.assign(defaultAccountLoadDeps(), deps || {});
   const cur = deps.currentGroup();
   if (!cur) return;
   const fresh = (deps.groups() || []).find((g) => g && g.id === cur.id);
@@ -58,6 +97,7 @@ export function repointCurrentGroup(deps) {
 // Для ПИРОВ этот путь не нужен — у них он срабатывает автоматически при
 // fingerprint-матчинге.
 export async function migrateOwnProfile(deps, oldEmail, newEmail) {
+  deps = Object.assign(defaultAccountLoadDeps(), deps || {});
   const r = await deps.migrateOwnProfileData(oldEmail, newEmail);
   if (!r) return;
   const profiles = deps.profiles();
@@ -67,6 +107,7 @@ export async function migrateOwnProfile(deps, oldEmail, newEmail) {
 
 // Локальные кэши аккаунта: томбстоуны и курсоры.
 export async function initLocalDb(deps) {
+  deps = Object.assign(defaultAccountLoadDeps(), deps || {});
   const r = await deps.loadLocalCaches(deps.email());
   if (r.tombstones) deps.setTombstonesCache(r.tombstones);
   if (r.midTombstones) deps.setMidTombstonesCache(r.midTombstones);

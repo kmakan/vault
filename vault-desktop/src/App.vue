@@ -1031,6 +1031,17 @@ export default {
       stopHeartbeats: () => this?.stopHeartbeats?.(),
       resetIdentity: () => { this.userId = null; },
     });
+    AccountLoadFeature.setAccountLoadBindings({
+      aliasesOf: (e) => this?.aliasesOf?.(e),
+      setCurrentGroup: (g) => { this.currentGroup = g; },
+      setTombstonesCache: (v) => { this.tombstonesCache = v; },
+      setMidTombstonesCache: (v) => { this.midTombstonesCache = v; },
+      setCursorsCache: (v) => LocalStoreFeature.setCursorsCache(v),
+      loadGroupsData: (opts) => GroupsLoad.loadGroups(opts),
+      requestGroupAvatarHeal: (id) => this?.requestGroupAvatarHeal?.(id),
+      migrateOwnProfileData: (a, b) => Migrations.migrateOwnProfile(a, b),
+      loadLocalCaches: (email) => LocalDbInit.loadLocalCaches(email),
+    });
     ChannelsFeature.setChannelsBindings({
       saveDraft: () => this?.saveDraft?.(),
       cancelReply: () => this?.cancelReply?.(),
@@ -1816,33 +1827,6 @@ export default {
     // компонента). Прокси на владельца состояния (relay-store).
     proActive() { return ProPlanFeature.isProActive(this.relayStore.state.proState); },
     // Контракт deps для загрузки состояния подписки (ADR-001 R3).
-    accountLoadDeps() {
-      return {
-        email: () => this.email,
-        fingerprint: () => this.fingerprint,
-        aliasesOf: (e) => this.aliasesOf(e),
-        contacts: () => this.contacts,
-        groupsStore: this.groupsStore,
-        profiles: () => this.profiles,
-        userAvatarUrl: () => this.userAvatarUrl,
-        contactsStore,
-        setContacts: (v) => { this.contacts = v; },
-        setContactAliases: (v) => { this.contactAliases = v; },
-        setGroups: (v) => { this.groups = v; },
-        groups: () => this.groups,
-        currentGroup: () => this.currentGroup,
-        // Сеттер currentGroup заодно перечитывает права группы.
-        setCurrentGroup: (g) => { this.currentGroup = g; },
-        setUserAvatarUrl: (v) => { this.userAvatarUrl = v; },
-        setTombstonesCache: (v) => { this.tombstonesCache = v; },
-        setMidTombstonesCache: (v) => { this.midTombstonesCache = v; },
-        setCursorsCache: (v) => LocalStoreFeature.setCursorsCache(v),
-        loadGroupsData: (opts) => GroupsLoad.loadGroups(opts),
-        requestGroupAvatarHeal: (id) => this.requestGroupAvatarHeal(id),
-        migrateOwnProfileData: (a, b) => Migrations.migrateOwnProfile(a, b),
-        loadLocalCaches: (email) => LocalDbInit.loadLocalCaches(email),
-      };
-    },
     // Контракт сбора данных для конверта (ADR-005 W3): имя, аватар, gavatar,
     // ключи, TTL. САМА сборка — в ядре (vault::envelope::build).
     // Контракт гео-сообщения (ADR-005 W3): координаты и вставка в поле.
@@ -3038,7 +3022,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // ADR-003 Этап 3: логика склейки адресов — в features/contacts-load.js.
     // contactAliases при ошибке НЕ затирается (там привязка истории чата):
     // ради этого функция возвращает null, а не пустой объект.
-    async loadContacts() { return AccountLoadFeature.loadContacts(this.accountLoadDeps); },
+    async loadContacts() { return AccountLoadFeature.loadContacts(null); },
     // Состояние платной подписки (бейдж Pro в шапке и экран тарифа).
     async loadProState() { return ProPlanFeature.loadProState(); },
     // Состояние подписки из экрана настроек → владельцу (relay-store).
@@ -3073,7 +3057,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // удаляем: аватар может лежать под старым адресом как алиас.
     // ADR-003 Этап 3: перенос профиля — в migrations.js. Модуль возвращает
     // ключ и профиль, шапку обновляем здесь: логика и отображение слипаться не должны.
-    async migrateOwnProfile(oldEmail, newEmail) { return AccountLoadFeature.migrateOwnProfile(this.accountLoadDeps, oldEmail, newEmail); },
+    async migrateOwnProfile(oldEmail, newEmail) { return AccountLoadFeature.migrateOwnProfile(null, oldEmail, newEmail); },
     // Все адреса, привязанные к тому же ключу, что и email (алиасы).
     // Контакт мог сменить почту — старый и новый адреса имеют одинаковый ключ.
     // Используется в loadMessages (фильтр писем) и isOut (определение отправителя).
@@ -3094,7 +3078,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // ADR-003 Этап 3: сбор и применение разнесены (features/groups-load.js).
     // Присваивания идут ПОСЛЕ сбора, и groups применяется только если invoke
     // отработал: иначе поле осталось бы прежним, как и в оригинале.
-    async loadGroups() { return AccountLoadFeature.loadGroups(this.accountLoadDeps); },
+    async loadGroups() { return AccountLoadFeature.loadGroups(null); },
     // M2: broadcast-каналы — хранение через tauri channels.rs (channels.json).
     channelPostsToMessages(ch) { return ChannelsFeature.channelPostsToMessages(ch); },
     async selectChannel(ch) { return ChannelsFeature.selectChannel(ch, null); },
@@ -3907,7 +3891,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // удалась, и пустой массив там, где загрузилось и там правда пусто. Спутать
     // эти состояния — значит при одном отказе Rust стереть то, что было
     // загружено раньше: удалённые письма перестали бы помечаться навсегда.
-    async initLocalDb() { return AccountLoadFeature.initLocalDb(this.accountLoadDeps); },
+    async initLocalDb() { return AccountLoadFeature.initLocalDb(null); },
     // --- Копирование сообщений ---
     linkify(text) { return MsgFormat.linkify(text); },
     onMessageTextClick(e) { return ChatUiFeature.onMessageTextClick(null, e); },
