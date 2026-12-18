@@ -9,7 +9,7 @@
 //   · порядок не пересортировывается;
 //   · доверие каталога отображается как есть, без «на глазок».
 import path from 'node:path';
-import * as B from '../src/features/bot-catalog.js';
+import * as B from '../src/bot-catalog.js';
 
 let pass = 0;
 let fail = 0;

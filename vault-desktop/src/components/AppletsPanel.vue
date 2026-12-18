@@ -121,19 +121,15 @@
 </template>
 
 <script>
-import { listApplets, installAppletFromFile, openApplet, uninstallApplet } from '../features/applets.js';
 import { useI18n } from '../i18n.js';
-import { permissionLabelWith } from '../features/applet-permissions.js';
 import { errorText } from '../lib/errors.js';
 import {
+  listApplets, installAppletFromFile, installAppletFromBase64, openApplet, uninstallApplet,
+  permissionLabelWith, permissionStatus, grantPermissions, revokePermissions, isAppletPaid,
+  permissionLabel as permissionLabelOf,
   trustList, trustForget, trustAdd,
   catalogDownload, catalogParse, packageDownload,
-} from '../features/miniapp.js';
-import { installAppletFromBase64 } from '../features/applets.js';
-import {
-  permissionStatus, grantPermissions, revokePermissions, isAppletPaid,
-  permissionLabel as permissionLabelOf,
-} from '../features/applet-permissions.js';
+} from '../applets-service.js';
 
 export default {
   name: 'AppletsPanel',

@@ -57,7 +57,7 @@ import {
   botCatalogLoad,
   botCatalogRows,
   botCatalogTrust,
-} from '../features/bot-catalog.js';
+} from '../bot-catalog.js';
 
 export default {
   name: 'BotCatalogPanel',

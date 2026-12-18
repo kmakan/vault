@@ -100,3 +100,5 @@
 - `avatar-service.js` расширен функциями группы (`getStoredGroupAvatar/saveGroupAvatar`): `GroupSettings.vue` больше не импортирует `api`/`db`; смоук 15/15, мутации 10/10 (в наборе `avatar-service-mut`).
 
 - `src/applet-frame.js` — root-модуль (iframe апплета); `features/applet-frame.js` стал реэкспортом, `AppletFrame.vue` больше не импортирует `features/*`; applet-frame-smoke 13/13, мутации 6/6.
+
+- `src/bot-catalog.js` — root-модуль каталога ботов (фича-реэкспорт), `BotCatalogPanel.vue` без импорта features; `src/applets-service.js` — root-адаптер панели апплетов, `AppletsPanel.vue` больше не импортирует features/* напрямую; bot-catalog-smoke 24/24, мутации 6/6.

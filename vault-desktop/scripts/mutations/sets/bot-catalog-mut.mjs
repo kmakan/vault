@@ -9,7 +9,7 @@
 
 export default {
   id: 'bot-catalog-mut',
-  file: 'src/features/bot-catalog.js',
+  file: 'src/bot-catalog.js',
   smoke: 'bot-catalog-smoke.mjs',
   mutations: [
     {
