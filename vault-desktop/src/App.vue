@@ -642,7 +642,7 @@
 // а App.vue роутит это в computed-прокси → callSession.setX().
 import { warmCallTable } from './call-state-rule.js';
 import { useSession } from './features/call-session.js';
-import { reactive } from 'vue';
+import { reactive, getCurrentInstance } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { listen as tauriListen } from '@tauri-apps/api/event';
 import api, { db } from './api.js';
@@ -862,6 +862,7 @@ export default {
   },
   setup() {
     const { t, setLocale, availableLocales, currentLocale } = useI18n();
+    const proxy = getCurrentInstance()?.proxy;
     // ── ЖИВОЙ state владельцев (ADR-004, 18.10.2026) ──────────────────────
     // Владельцы (features/*-store.js) framework-agnostic: state — обычный
     // объект, reactive() наворачивает прокси в композиционном корне.
@@ -980,77 +981,77 @@ export default {
     // J.5b: скролл-callback'и (this.scrollToBottom/onMessagesScroll/jumpToBottom
     // — методы App.vue, refs/DOM неизвестны модулю) — прокидываем через uiStore.
     uiStore.setScrollCallbacks({
-      scrollToBottom: (v) => this?.scrollToBottom?.(v),
-      onMessagesScroll: () => this?.onMessagesScroll?.(),
-      jumpToBottom: () => this?.jumpToBottom?.(),
+      scrollToBottom: (v) => proxy?.scrollToBottom?.(v),
+      onMessagesScroll: () => proxy?.onMessagesScroll?.(),
+      jumpToBottom: () => proxy?.jumpToBottom?.(),
     });
     ChatUiFeature.setChatUiBindings({
-      isMobile: () => this?.isMobile,
-      getMessageListEl: () => (this?.$refs?.messageList && this.$refs.messageList.container) || null,
-      nextTick: (cb) => this.$nextTick(cb),
-      nextTickAsync: () => this.$nextTick(),
-      copyText: (t) => this.copyText(t),
+      isMobile: () => proxy?.isMobile,
+      getMessageListEl: () => (proxy?.$refs?.messageList && proxy.$refs.messageList.container) || null,
+      nextTick: (cb) => proxy.$nextTick(cb),
+      nextTickAsync: () => proxy.$nextTick(),
+      copyText: (t) => proxy.copyText(t),
     });
     EditsFeature.setEditsBindings({
-      addTombstone: (id) => this?.addTombstone?.(id),
-      addMidTombstone: (mid) => this?.addMidTombstone?.(mid),
-      recordLocalEdit: (k, id, t, a) => this?.recordLocalEdit?.(k, id, t, a),
-      sendEditEmail: (id, t, a) => this?.sendEditEmail?.(id, t, a),
-      saveCurrentHistory: (k) => this?.saveCurrentHistory?.(k),
-      saveChatCache: (k, list) => this?.saveChatCache?.(k, list),
-      focusInput: () => { const i = this.$refs.messageInput; if (i && i.focus) i.focus(); },
-      nextTick: (cb) => this.$nextTick(cb),
+      addTombstone: (id) => proxy?.addTombstone?.(id),
+      addMidTombstone: (mid) => proxy?.addMidTombstone?.(mid),
+      recordLocalEdit: (k, id, t, a) => proxy?.recordLocalEdit?.(k, id, t, a),
+      sendEditEmail: (id, t, a) => proxy?.sendEditEmail?.(id, t, a),
+      saveCurrentHistory: (k) => proxy?.saveCurrentHistory?.(k),
+      saveChatCache: (k, list) => proxy?.saveChatCache?.(k, list),
+      focusInput: () => { const i = proxy.$refs.messageInput; if (i && i.focus) i.focus(); },
+      nextTick: (cb) => proxy.$nextTick(cb),
       confirm: (msg) => window.confirm(msg),
     });
     ForwardFeature.setForwardBindings({
-      forwardTo: () => this.forwardTo,
-      setForwardTo: (v) => { this.forwardTo = v; },
-      nameOf: (e) => this?.nameOf?.(e),
-      ephemeralTtlOf: (k) => this?.ephemeralTtlOf?.(k),
-      buildEnvelope: (t, ttl, mt) => this?.buildEnvelope?.(t, ttl, mt),
-      setSending: (v) => this?.setSending?.(v),
-      markPending: (k, m) => this?.markPending?.(k, m),
+      forwardTo: () => proxy.forwardTo, // this.forwardTo (прокси компонента)
+      setForwardTo: (v) => { proxy.forwardTo = v; },
+      nameOf: (e) => proxy?.nameOf?.(e),
+      ephemeralTtlOf: (k) => proxy?.ephemeralTtlOf?.(k),
+      buildEnvelope: (t, ttl, mt) => proxy?.buildEnvelope?.(t, ttl, mt),
+      setSending: (v) => proxy?.setSending?.(v),
+      markPending: (k, m) => proxy?.markPending?.(k, m),
     });
-    setGroupFlowBindings({ refreshGroupAccess: () => this?.refreshGroupAccess?.() });
+    setGroupFlowBindings({ refreshGroupAccess: () => proxy?.refreshGroupAccess?.() });
     GroupManagementFeature.setGroupManagementBindings({
-      refreshGroupAccess: () => this?.refreshGroupAccess?.(),
-      loadGroupMessages: (id, force) => this?.loadGroupMessages?.(id, force),
-      scrollToBottom: (smooth) => this?.scrollToBottom?.(smooth),
+      refreshGroupAccess: () => proxy?.refreshGroupAccess?.(),
+      loadGroupMessages: (id, force) => proxy?.loadGroupMessages?.(id, force),
+      scrollToBottom: (smooth) => proxy?.scrollToBottom?.(smooth),
       broadcastGroupMeta: (groupId, payload, ctx) => GroupMetaBroadcast.broadcastGroupMeta(groupId, payload, ctx),
     });
     EmailsFeature.setEmailsBindings({
-      loadCursors: (id) => this?.loadCursors?.(id),
-      saveCursors: (id, cursors) => this?.saveCursors?.(id, cursors),
-      processIncoming: (fetched, opts) => this?.processIncoming?.(fetched, opts),
-      processInvites: () => this?.processInvites?.(),
-      syncGroupAvatarsFromMeta: () => this?.syncGroupAvatarsFromMeta?.(),
-      sendDeliveredReceipts: (fetched) => this?.sendDeliveredReceipts?.(fetched),
+      loadCursors: (id) => proxy?.loadCursors?.(id),
+      saveCursors: (id, cursors) => proxy?.saveCursors?.(id, cursors),
+      processIncoming: (fetched, opts) => proxy?.processIncoming?.(fetched, opts),
+      processInvites: () => proxy?.processInvites?.(),
+      syncGroupAvatarsFromMeta: () => proxy?.syncGroupAvatarsFromMeta?.(),
+      sendDeliveredReceipts: (fetched) => proxy?.sendDeliveredReceipts?.(fetched),
     });
     LogoutFeature.setLogoutBindings({
-      stopPolling: () => this?.stopPolling?.(),
-      stopHeartbeats: () => this?.stopHeartbeats?.(),
-      resetIdentity: () => { this.userId = null; },
+      stopPolling: () => proxy?.stopPolling?.(),
+      stopHeartbeats: () => proxy?.stopHeartbeats?.(),
+      resetIdentity: () => { proxy.userId = null; },
     });
     AccountLoadFeature.setAccountLoadBindings({
-      aliasesOf: (e) => this?.aliasesOf?.(e),
-      setCurrentGroup: (g) => { this.currentGroup = g; },
-      setTombstonesCache: (v) => { this.tombstonesCache = v; },
-      setMidTombstonesCache: (v) => { this.midTombstonesCache = v; },
+      aliasesOf: (e) => proxy?.aliasesOf?.(e),
+      setCurrentGroup: (g) => { proxy.currentGroup = g; },
+      setTombstonesCache: (v) => { proxy.tombstonesCache = v; },
+      setMidTombstonesCache: (v) => { proxy.midTombstonesCache = v; },
       setCursorsCache: (v) => LocalStoreFeature.setCursorsCache(v),
       loadGroupsData: (opts) => GroupsLoad.loadGroups(opts),
-      requestGroupAvatarHeal: (id) => this?.requestGroupAvatarHeal?.(id),
+      requestGroupAvatarHeal: (id) => proxy?.requestGroupAvatarHeal?.(id),
       migrateOwnProfileData: (a, b) => Migrations.migrateOwnProfile(a, b),
       loadLocalCaches: (email) => LocalDbInit.loadLocalCaches(email),
     });
     ChannelsFeature.setChannelsBindings({
-      saveDraft: () => this?.saveDraft?.(),
-      cancelReply: () => this?.cancelReply?.(),
-      openMobileChat: () => this?.openMobileChat?.(),
-      nextTick: () => this.$nextTick(),
+      saveDraft: () => proxy?.saveDraft?.(),
+      cancelReply: () => proxy?.cancelReply?.(),
+      openMobileChat: () => proxy?.openMobileChat?.(),
+      nextTick: () => proxy.$nextTick(),
       confirm: (msg) => window.confirm(msg),
       prompt: (msg, def) => window.prompt(msg, def),
       writeClipboard: (text) => navigator.clipboard.writeText(text),
-      closeChatMenu: () => this?.closeChatMenu?.(),
+      closeChatMenu: () => proxy?.closeChatMenu?.(),
     });
     return { t, setLocale, availableLocales, currentLocale, chat, groupsStore, sendingStore, sessionStore, relayStore, mailboxStore, chatStore, messagesStore: messagesStoreReact, notes, callSession, uiStore, invitesStore };
   },
