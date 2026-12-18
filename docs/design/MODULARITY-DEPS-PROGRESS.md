@@ -140,3 +140,5 @@
 - `src/bot-commands-runtime.js` + `bot-commands-service.js`: `botCmdHints` вынесены из `App.data` в reactive-владельца (computed-прокси), ChatArea вычисляет `botCommandPalette` сам (проп убран; prop-bag 127→58).
 
 - ChatArea: `toggleStar` (root `stars.js`), `insertEmoji` (root `chat-ui-service.js`), `callEventLabel/callPillIcon/canCallBack` (root `calls-service.js` над чистыми правилами и владельцами), `setReply/cancelReply` (uiStore напрямую) — 7 пропсов убраны; prop-bag 127→51.
+
+- ChatArea: `copyText/copyMessageText/copyMessageAll` (root `clipboard-service.js`), `toggleReaction/toggleReactionPicker` (root `reactions-service.js`), `closeMobileChat/jumpToBottom` (root `chat-ui-service.js`), устаревший дубль `showJumpToBottom` убраны; prop-bag 127→43.

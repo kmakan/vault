@@ -331,7 +331,9 @@ import { isIgnored as isIgnoredRule } from '../ignore-rules.js';
 import { forwardTargets } from '../forward-service.js';
 import { isBotChat } from '../bot-chats-service.js';
 import { botCommandPalette as botCommandPaletteOf } from '../bot-commands-service.js';
-import { insertEmoji } from '../chat-ui-service.js';
+import { insertEmoji, closeMobileChat, jumpToBottom } from '../chat-ui-service.js';
+import { copyText, copyMessageText, copyMessageAll } from '../clipboard-service.js';
+import { toggleReaction, toggleReactionPicker } from '../reactions-service.js';
 import { callEventLabel, callPillIcon, canCallBack } from '../calls-service.js';
 import { useI18n } from '../i18n.js';
 import { isProActive } from '../pro-plan-service.js';
@@ -382,7 +384,7 @@ const isIgnored = (email) => isIgnoredRule(contactsStore.state.ignoredUsers, ide
 const activeChatIgnored = computed(() =>
   activeChatType.value === 'chat' && !!activeChat.value && isIgnored(activeChat.value));
 
-const showJumpToBottom = uiModal('showJumpToBottom');
+const showJumpToBottom = uiModal();
 const expCalls = computed({ get: () => !!uiStore.getFormField('expCalls'), set: (v) => uiStore.setFormField('expCalls', !!v) });
 const quickReactions = computed(() => sessionStore.state.quickReactions);
 const relayDeliveryMode = computed(() => relayState.state.relayDeliveryMode);
@@ -455,11 +457,7 @@ const props = defineProps([
   'callBack',
   'cancelEdit',
   'castPollVote',
-  'closeMobileChat',
   'copyChannelLink',
-  'copyMessageAll',
-  'copyMessageText',
-  'copyText',
   'cycleTransportPreference',
   'deleteMessage',
   'deleteMessageForMe',
@@ -470,7 +468,6 @@ const props = defineProps([
   'exportAsTXT',
   'handleFileSelect',
   'installMiniapp',
-  'jumpToBottom',
   'onBotCallback',
   'onComposerTab',
   'onMessageTextClick',
@@ -501,8 +498,6 @@ const props = defineProps([
   'startForward',
   'startTrial',
   't',
-  'toggleReaction',
-  'toggleReactionPicker',
   'toggleVoiceNote',
   'trustMiniAppAuthor',
   'unblockActiveChat',
