@@ -90,7 +90,6 @@
       @folder="f => activeFolder = f"
     />
     <ChatArea
-      :applyBotCommand="applyBotCommand"
       :blockSenderOfMessage="blockSenderOfMessage"
       :castPollVote="castPollVote"
       :deleteMessage="deleteMessage"
@@ -101,7 +100,6 @@
       :installMiniapp="installMiniapp"
       :newMessage="newMessage"
       :onBotCallback="onBotCallback"
-      :onComposerTab="onComposerTab"
       :openMiniapp="openMiniapp"
       :pinGroupMessage="pinGroupMessage"
       :refreshGroupFull="refreshGroupFull"

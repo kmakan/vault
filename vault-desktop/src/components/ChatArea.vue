@@ -305,7 +305,7 @@
 // Чат-область вынесена из App.vue (Этап 3 модульной изоляции, t_48a61a71).
 // Только props/события и v-model для состояния, которым владеет App.vue;
 // логика — в сервисных модулях и Rust, здесь только разметка.
-import { computed } from 'vue';
+import { computed, ref, nextTick } from 'vue';
 import * as MsgFormat from '../message-format.js';
 import { uiStore } from '../ui-store.js';
 import { chatComposer } from '../chat-runtime.js';
@@ -330,7 +330,7 @@ import { nameOf, avatarOf } from '../profile-service.js';
 import { isIgnored as isIgnoredRule } from '../ignore-rules.js';
 import { forwardTargets, startForward, doForward } from '../forward-service.js';
 import { isBotChat } from '../bot-chats-service.js';
-import { botCommandPalette as botCommandPaletteOf } from '../bot-commands-service.js';
+import { botCommandPalette as botCommandPaletteOf, applyBotCommand as applyBotCommandOf, onComposerTab as onComposerTabOf } from '../bot-commands-service.js';
 import { insertEmoji, closeMobileChat, jumpToBottom, onMessagesScroll, openMessageMenu, onMessageTextClick } from '../chat-ui-service.js';
 import { copyText, copyMessageText, copyMessageAll, exportAsJSON, exportAsTXT } from '../clipboard-service.js';
 import { toggleReaction, toggleReactionPicker, addReaction } from '../reactions-service.js';
@@ -414,6 +414,10 @@ const isMobile = computed(() => isMobileViewport());
 const trialBusy = computed({ get: () => !!uiStore.getFormField('trialBusy'), set: (v) => uiStore.setFormField('trialBusy', !!v) });
 const voicePlayingId = computed({ get: () => uiStore.getFormField('voicePlayingId') || '', set: (v) => uiStore.setFormField('voicePlayingId', v || '') });
 const botCommandPalette = computed(() => botCommandPaletteOf(newMessage.value || ''));
+const messageInput = ref(null);
+const applyBotCommand = (cmd) => applyBotCommandOf(cmd, () => nextTick(() => { if (messageInput.value) messageInput.value.focus(); }));
+const onComposerTab = () => onComposerTabOf(botCommandPalette.value, (cmd) => applyBotCommand(cmd));
+
 const filteredMessages = computed(() => {
   let list = messages.value || [];
   if (showStarredOnly.value) {
@@ -464,7 +468,6 @@ const showStarredOnly = uiModal('showStarredOnly');
 const newMessage = computed({ get: () => chatComposer.state.newMessage || '', set: (v) => chatComposer.setDraft(v) });
 
 const props = defineProps([
-  'applyBotCommand',
   'blockSenderOfMessage',
   'castPollVote',
   'deleteMessage',
@@ -474,7 +477,6 @@ const props = defineProps([
   'handleFileSelect',
   'installMiniapp',
   'onBotCallback',
-  'onComposerTab',
   'openMiniapp',
   'pinGroupMessage',
   'refreshGroupFull',

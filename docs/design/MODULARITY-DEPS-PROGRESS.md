@@ -152,3 +152,5 @@
 - ChatArea: `addReaction` (root `reactions-service.js`), `doForward` (root `forward-service.js`), `copyChannelLink` (root `channels-service.js`), `scrollPinnedToView` (root `message-pin.js`), `relayExplainDelivery` (root `relay-service.js`) — 5 пропсов убраны; фактический prop-bag = 24 (уточнено по defineProps).
 
 - ChatArea: `openProOffer/startTrial` (root `settings-ui-service.js`; `settingsStartSection` → uiStore-прокси) и проп `t` (локальный `useI18n().t` в компоненте) убраны — prop-bag 21.
+
+- ChatArea: `applyBotCommand/onComposerTab` перенесены в компонент через root `bot-commands-service.js` (черновик → `chatComposer.setDraft`, фокус через ref `messageInput`); prop-bag 21→19.
