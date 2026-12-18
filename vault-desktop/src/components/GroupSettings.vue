@@ -150,7 +150,7 @@ import { useI18n } from '../i18n.js'
 import UserAvatar from './UserAvatar.vue'
 import Icon from './Icon.vue'
 import { invoke } from '@tauri-apps/api/core'
-import api, { db } from '../api.js'
+import { getStoredGroupAvatar, saveGroupAvatar } from '../avatar-service.js'
 import * as AvatarImage from '../avatar-image.js'
 
 const { t } = useI18n()
@@ -225,8 +225,8 @@ const groupAvatarInput = ref(null)
 const groupAvatarUrl = ref('')
 
 onMounted(async () => {
-  // Аватар группы — данные: sqlite kv_store.
-  const stored = await db.kvGet('anon', 'group-avatar:' + props.group.id)
+  // Аватар группы — данные: sqlite kv_store (через root-адаптер avatar-service).
+  const stored = await getStoredGroupAvatar(props.group.id)
   if (stored) groupAvatarUrl.value = stored
 })
 
@@ -245,14 +245,8 @@ async function onGroupAvatarSelected(e) {
     // Пресет GROUP_AVATAR общий с черновиком в App.vue — и именно поэтому он
     // общий: превью обязано совпадать с тем, что сохранится (ADR-003 партия 12).
     const dataUrl = await AvatarImage.fileToAvatarDataUrl(file, AvatarImage.GROUP_AVATAR)
-    await db.kvSet('anon', 'group-avatar:' + props.group.id, dataUrl)
+    await saveGroupAvatar(props.group.id, dataUrl)
     groupAvatarUrl.value = dataUrl
-    // Sync to backend
-    try {
-      await api.uploadGroupAvatar(props.group.id, dataUrl)
-    } catch (err) {
-      console.warn('Group avatar sync to server failed:', err)
-    }
     emit('avatar-update', { groupId: props.group.id, avatar: dataUrl })
   } catch (err) {
     // Отказ декодирования теперь доходит сюда: раньше обработчиков не было, и
