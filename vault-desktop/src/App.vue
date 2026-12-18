@@ -649,7 +649,7 @@ import api, { db } from './api.js';
 import { chatComposer as chatOwnerStore } from './chat-runtime.js';
 import { groupsStore as groupsStoreOwner } from './groups-runtime.js';
 import { createSendingStore } from './features/sending-store.js';
-import { createInvitesStore } from './features/invites-store.js';
+import { invitesStore } from './invites-runtime.js';
 import { sessionStore as sessionState, chatStore as chatState, uiStore, defaultUiState } from './features/session-store.js';
 import { relayState } from './features/relay-idle.js';
 import { connLostGuard } from './features/call-idle.js';
@@ -933,7 +933,6 @@ export default {
     // (features/invites-store.js). Поля писали ДВА модуля (invites.js и
     // contacts.js) — у поля должен быть владелец (ADR-004). Per-app: один
     // экземпляр на окно, модулям передаётся в deps.
-    const invitesStore = reactive(createInvitesStore());
     // J.7: messages-store (ephemeral state) — reactive wrapper для re-render в шапке.
     const messagesStoreReact = reactive(messagesStore);
     const callSession = useSession();
@@ -1026,6 +1025,11 @@ export default {
       processInvites: () => this?.processInvites?.(),
       syncGroupAvatarsFromMeta: () => this?.syncGroupAvatarsFromMeta?.(),
       sendDeliveredReceipts: (fetched) => this?.sendDeliveredReceipts?.(fetched),
+    });
+    LogoutFeature.setLogoutBindings({
+      stopPolling: () => this?.stopPolling?.(),
+      stopHeartbeats: () => this?.stopHeartbeats?.(),
+      resetIdentity: () => { this.userId = null; },
     });
     ChannelsFeature.setChannelsBindings({
       saveDraft: () => this?.saveDraft?.(),
@@ -2045,45 +2049,6 @@ export default {
     // cryptoReady (признак компонента).
     // Контракт выхода из аккаунта (ADR-005 W3, партия 13). ШАГИ сброса
     // перечислены в features/logout.js — здесь только конкретные владельцы.
-    logoutDeps() {
-      return {
-        stopPolling: () => this.stopPolling(),
-        stopHeartbeats: () => PresenceFeature.stopHeartbeats(),
-        logoutApi: () => api.logout(),
-        resetLogin: () => { this.isLoggedIn = false; this.email = ''; this.password = ''; },
-        resetIdentity: () => { this.userId = null; },
-        resetGroups: () => {
-          this.groups = [];
-          this.clearGroupKeys();
-          this.currentGroup = null;
-        },
-        resetContacts: () => { this.contacts = []; },
-        resetChat: () => {
-          this.activeChat = null;
-          this.activeChatType = 'chat';
-          this.chat.set([]);
-          this.messagesStore.reset();
-        },
-        resetUnread: () => this.clearAllUnread(),
-        resetMailbox: () => { this.emails = []; this.emailError = ''; },
-        resetInvites: () => {
-          this.pendingInvites = [];
-          this.showInvitePopup = false;
-          this.pendingContacts = [];
-          this.showContactPopup = false;
-        },
-        resetUi: () => {
-          this.showSettings = false;
-          this.showGroupSettings = false;
-          this.showAddMemberPopup = false;
-        },
-        resetProfile: () => {
-          this.profiles = {};
-          this.userAvatarUrl = '';
-          this.displayName = '';
-        },
-      };
-    },
     // Контракт входа по мнемонике восстановления (ADR-005 W3, партия 13).
     recoveryLoginDeps() {
       return {
@@ -3061,7 +3026,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
       }, e.target.checked);
     },
     async handleLogout() {
-      return LogoutFeature.logoutFlow(this.logoutDeps);
+      return LogoutFeature.logoutFlow(null);
     },
     // --- Смена почты
     // Ключи E2E (keypair.json) не привязаны к email: меняем только транспорт.

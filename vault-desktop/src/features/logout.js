@@ -17,7 +17,69 @@
 //
 // ОШИБКА IMAP НЕ МЕШАЕТ ВЫХОДУ: пользователь нажимает «выйти» — он должен
 // выйти, даже если сервер недоступен. Поэтому logoutApi обёрнут в try/catch.
+import api from '../api.js';
+import { sessionStore, chatStore, uiStore } from './session-store.js';
+import { groupsStore } from '../groups-runtime.js';
+import { contactsStore } from './contacts-store.js';
+import { identityStore } from './identity-store.js';
+import { mailboxState } from './mailbox-store.js';
+import { messagesStore } from './messages-store.js';
+import { invitesStore } from '../invites-runtime.js';
+import { profilesState } from '../profiles-runtime.js';
+import { chatComposer as chatOwner } from '../chat-runtime.js';
+
+let logoutBindings = {};
+export function setLogoutBindings(b) { logoutBindings = Object.assign({}, logoutBindings, b || {}); }
+const lcall = (name, ...args) => (logoutBindings[name] ? logoutBindings[name](...args) : undefined);
+
+export function defaultLogoutDeps() {
+  return {
+    stopPolling: () => lcall('stopPolling'),
+    stopHeartbeats: () => lcall('stopHeartbeats'),
+    logoutApi: () => api.logout(),
+    resetLogin: () => {
+      sessionStore.logout();
+      sessionStore.setCurrentEmail('');
+      sessionStore.clearPassword();
+    },
+    resetIdentity: () => lcall('resetIdentity'),
+    resetGroups: () => {
+      groupsStore.state.groups = [];
+      if (groupsStore.clearGroupKeys) groupsStore.clearGroupKeys();
+      chatStore.setCurrentGroup(null);
+    },
+    resetContacts: () => { contactsStore.state.contacts = []; },
+    resetChat: () => {
+      chatStore.setActiveChat(null);
+      chatStore.setActiveChatType('chat');
+      chatOwner.set([]);
+      messagesStore.reset();
+    },
+    resetUnread: () => { chatStore.clearAllUnread(); },
+    resetMailbox: () => {
+      mailboxState.setEmails([]);
+      mailboxState.state.emailError = '';
+    },
+    resetInvites: () => {
+      invitesStore.reset();
+      uiStore.setModal('showInvitePopup', false);
+      uiStore.setModal('showContactPopup', false);
+    },
+    resetUi: () => {
+      uiStore.setModal('showSettings', false);
+      uiStore.setModal('showGroupSettings', false);
+      uiStore.setModal('showAddMemberPopup', false);
+    },
+    resetProfile: () => {
+      profilesState.profiles = {};
+      profilesState.userAvatarUrl = '';
+      profilesState.displayName = '';
+    },
+  };
+}
+
 export async function logoutFlow(deps) {
+  deps = Object.assign(defaultLogoutDeps(), deps || {});
   const {
     stopPolling, stopHeartbeats, logoutApi,
     resetLogin, resetIdentity, resetGroups, resetContacts, resetChat,

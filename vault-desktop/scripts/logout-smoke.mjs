@@ -18,6 +18,7 @@ function ok(name, cond, extra) {
   else { fail++; console.log('  ✗ ' + name + (extra !== undefined ? ' :: ' + JSON.stringify(extra) : '')); }
 }
 
+globalThis.localStorage = globalThis.localStorage || { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const { logoutFlow } = await import('../src/features/logout.js');
 
 function makeDeps(over = {}) {
