@@ -8,8 +8,8 @@ export default {
   smoke: 'forward-smoke.mjs',
   mutations: [
     { name: "цель пересылки не выбирается",
-      pattern: "export function startForward({ setForwardTo }, msg) {",
-      replacement: "export function startForward({ setForwardTo }, msg) {\n  setForwardTo(null); return;" },
+      pattern: "export function startForward(deps, msg) {",
+      replacement: "export function startForward(deps, msg) {\n  return;" },
     { name: "пересылка уходит в пустоту (без получателя)",
       pattern: "export function forwardTargets({ contacts, groups, activeChat, activeChatType, currentGroup, nameOf, t }) {",
       replacement: "export function forwardTargets({ contacts, groups, activeChat, activeChatType, currentGroup, nameOf, t }) {\n  return [];" },

@@ -5,6 +5,36 @@ import api from '../api.js';
 import crypto from '../crypto.js';
 import * as EnvelopeId from './envelope-id.js';
 import * as WireSignalRule from '../wire-signal-rule.js';
+import { sessionStore, chatStore, uiStore } from './session-store.js';
+import { groupsStore } from '../groups-runtime.js';
+import { identityStore } from './identity-store.js';
+import { profilesState } from '../profiles-runtime.js';
+
+let forwardBindings = {};
+export function setForwardBindings(b) { forwardBindings = Object.assign({}, forwardBindings, b || {}); }
+
+export function defaultForwardDeps() {
+  const b = forwardBindings;
+  return {
+    forwardTo: b.forwardTo ? b.forwardTo() : null,
+    displayName: profilesState.displayName,
+    email: sessionStore.getCurrentEmail(),
+    nameOf: b.nameOf || (() => null),
+    activeChat: chatStore.state.activeChat,
+    activeChatType: chatStore.state.activeChatType,
+    currentGroup: chatStore.state.currentGroup,
+    groupKeys: groupsStore.state.groupKeys,
+    peerKeys: identityStore.state.peerKeys,
+    peerPqKeys: identityStore.state.peerPqKeys,
+    ephemeralTtlOf: b.ephemeralTtlOf || (async () => 0),
+    buildEnvelope: b.buildEnvelope || (async (text) => text),
+    setSending: (v) => (b.setSending ? b.setSending(v) : undefined),
+    setForwardTo: (v) => (b.setForwardTo ? b.setForwardTo(v) : undefined),
+    markPending: (k, m) => (b.markPending ? b.markPending(k, m) : undefined),
+    showToast: (m, d) => uiStore.toast(m, d),
+    t: (k) => uiStore.tr(k),
+  };
+}
 
 export { forwardState } from './forward/state.js';
 
@@ -26,17 +56,20 @@ export function forwardTargets({ contacts, groups, activeChat, activeChatType, c
 }
 
 // Open the forward dialog: запоминает источник через setter (реактивность держится в App.vue).
-export function startForward({ setForwardTo }, msg) {
+export function startForward(deps, msg) {
   if (!msg) return;
-  setForwardTo(msg);
+  const setForwardTo = (deps && deps.setForwardTo) || forwardBindings.setForwardTo;
+  if (typeof setForwardTo === 'function') setForwardTo(msg);
 }
 
 // Forward: re-encrypt the text for the chosen chat with a "forwarded from" prefix.
-export async function doForward({
-  forwardTo, displayName, email, nameOf, activeChat, activeChatType,
-  currentGroup, groupKeys, peerKeys, peerPqKeys, ephemeralTtlOf,
-  buildEnvelope, setSending, setForwardTo, markPending, showToast, t,
-}, key) {
+export async function doForward(deps, key) {
+  deps = Object.assign(defaultForwardDeps(), deps || {});
+  const {
+    forwardTo, displayName, email, nameOf, activeChat, activeChatType,
+    currentGroup, groupKeys, peerKeys, peerPqKeys, ephemeralTtlOf,
+    buildEnvelope, setSending, setForwardTo, markPending, showToast, t,
+  } = deps;
   if (!forwardTo || !key) return;
   const msg = forwardTo;
   if (typeof setForwardTo === 'function') setForwardTo(null);

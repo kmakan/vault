@@ -51,7 +51,20 @@ for (const m of app.matchAll(/(\w+)\.(\w+)\(\s*this\.(\w+Deps)(?:\(\))?/g)) {
     console.error('✗ ' + rel + '::' + fn + ' — в ' + depsName + '() нет ключей: ' + missing.join(', '));
   }
 }
-if (calls === 0) {
+// Волна снятия *Deps: современный контракт — Feature.fn(null, ...) с
+// default-зависимостями внутри фичи. Считаем такие вызовы, чтобы гейт не
+// «ослеп», когда деструктурированных фабричных вызовов не осталось.
+let modernCalls = 0;
+for (const m of app.matchAll(/(\w+)\.(\w+)\(\s*null\b/g)) {
+  const rel = alias.get(m[1]);
+  if (!rel) continue;
+  const file = path.join(ROOT, 'src', rel);
+  if (!existsSync(file)) continue;
+  const src = readFileSync(file, 'utf8');
+  const fn = new RegExp('export (?:async )?function ' + m[2] + '\\s*\\(').exec(src);
+  if (fn) modernCalls++;
+}
+if (calls === 0 && modernCalls === 0) {
   console.error('✗ deps-destructured-gate: не рассмотрено ни одного вызова (гейт ослеп)');
   process.exit(1);
 }
@@ -59,4 +72,4 @@ if (problems) {
   console.error('✗ deps-destructured-gate: ' + problems + ' расхождений в ' + calls + ' вызовах');
   process.exit(1);
 }
-console.log('✓ deps-destructured-gate: ' + calls + ' вызовов с деструктурированным контрактом — все ключи в фабриках');
+console.log('✓ deps-destructured-gate: ' + calls + ' деструктурированных + ' + modernCalls + ' вызовов с default-зависимостями — расхождений нет');

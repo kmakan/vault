@@ -1002,6 +1002,15 @@ export default {
       nextTick: (cb) => this.$nextTick(cb),
       confirm: (msg) => window.confirm(msg),
     });
+    ForwardFeature.setForwardBindings({
+      forwardTo: () => this.forwardTo,
+      setForwardTo: (v) => { this.forwardTo = v; },
+      nameOf: (e) => this?.nameOf?.(e),
+      ephemeralTtlOf: (k) => this?.ephemeralTtlOf?.(k),
+      buildEnvelope: (t, ttl, mt) => this?.buildEnvelope?.(t, ttl, mt),
+      setSending: (v) => this?.setSending?.(v),
+      markPending: (k, m) => this?.markPending?.(k, m),
+    });
     return { t, setLocale, availableLocales, currentLocale, chat, groupsStore, sendingStore, sessionStore, relayStore, mailboxStore, chatStore, messagesStore: messagesStoreReact, notes, callSession, uiStore, invitesStore };
   },
   data() {
@@ -2064,19 +2073,6 @@ export default {
     },
     // Контракты фич голосований и пересылки (ADR-005 W3, партия 7): перенесены
     // из methods в computed — как ВСЕ остальные контракты (один стиль).
-    forwardDeps() {
-      return {
-        forwardTo: this.forwardTo, displayName: this.displayName, email: this.email,
-        nameOf: this.nameOf, activeChat: this.activeChat,
-        activeChatType: this.activeChatType, currentGroup: this.currentGroup,
-        groupKeys: this.groupKeys, peerKeys: this.peerKeys, peerPqKeys: this.peerPqKeys,
-        ephemeralTtlOf: this.ephemeralTtlOf, buildEnvelope: this.buildEnvelope,
-        setSending: v => this.setSending(v),
-        setForwardTo: v => this.forwardTo = v,
-        markPending: (k, m) => this.markPending(k, m),
-        showToast: (m, d) => uiStore.toast(m, d), t: uiStore.tr,
-      };
-    },
     // Контракт фичи своего профиля (ADR-005 W3, партия 8): аватар, имя, био.
     // Контракт фичи звёзд (ADR-005 W3, партия 7).
     // ADR-005 W3 (партия 6): перетаскивание заметок — у владельца форм.
@@ -2999,8 +2995,8 @@ export default {
     presenceSetEnabled(on) { return PresenceFeature.setPresenceEnabled(on); },
     // ── Пересылка (forward) — логика в features/forward.js; обёртки держат
     // шаблонные биндинги явными (гейт check-template резолвит имена).
-    startForward(msg) { return ForwardFeature.startForward({ setForwardTo: v => this.forwardTo = v }, msg); },
-    doForward(key) { return ForwardFeature.doForward(this.forwardDeps(), key); },
+    startForward(msg) { return ForwardFeature.startForward(null, msg); },
+    doForward(key) { return ForwardFeature.doForward(null, key); },
     // ADR-001: явный депс для doForward (без this целиком).
 
     // ── Папки чатов (folders) — логика в features/folders.js; loadChatFlags
