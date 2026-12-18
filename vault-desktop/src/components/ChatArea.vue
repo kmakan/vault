@@ -331,6 +331,7 @@ import { isIgnored as isIgnoredRule } from '../ignore-rules.js';
 import { forwardTargets } from '../forward-service.js';
 import { useI18n } from '../i18n.js';
 import { isProActive } from '../pro-plan-service.js';
+import { isMobileViewport } from '../viewport.js';
 import Icon from './Icon.vue';
 import ChatHeader from './ChatHeader.vue';
 import MessageList from './MessageList.vue';
@@ -386,6 +387,7 @@ const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
 const mobileChatOpen = uiModal('mobileChatOpen');
 const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
 const proActive = computed(() => isProActive(relayState.state.proState));
+const isMobile = computed(() => isMobileViewport());
 const trialBusy = computed({ get: () => !!uiStore.getFormField('trialBusy'), set: (v) => uiStore.setFormField('trialBusy', !!v) });
 const voicePlayingId = computed({ get: () => uiStore.getFormField('voicePlayingId') || '', set: (v) => uiStore.setFormField('voicePlayingId', v || '') });
 const filteredMessages = computed(() => {
@@ -466,7 +468,6 @@ const props = defineProps([
   'insertEmoji',
   'installMiniapp',
   'isBotChat',
-  'isMobile',
   'jumpToBottom',
   'onBotCallback',
   'onComposerTab',

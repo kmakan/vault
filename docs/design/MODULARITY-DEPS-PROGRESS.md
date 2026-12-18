@@ -132,3 +132,5 @@
 - ChatArea: `forwardTargets` (root `forward-service.js` над владельцами), `membersLabel` (useI18n.tnFor в компоненте), устаревший дубль `showJumpToBottom` убран из props; prop-bag 127→64.
 
 - ChatArea: `proActive` (root `pro-plan-service.js` + `relayState`), `trialBusy`/`voicePlayingId` (uiStore; удалены из `App.data` → computed-прокси); prop-bag 127→61.
+
+- `src/viewport.js` — реактивный размер окна (`viewportState`, `isMobileViewport`); ChatArea вычисляет `isMobile` сам (проп убран), prop-bag 127→60.

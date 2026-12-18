@@ -118,7 +118,6 @@
       :insertEmoji="insertEmoji"
       :installMiniapp="installMiniapp"
       :isBotChat="isBotChat"
-      :isMobile="isMobile"
       :jumpToBottom="jumpToBottom"
       :newMessage="newMessage"
       :onBotCallback="onBotCallback"
