@@ -122,42 +122,48 @@
 import { useI18n } from '../i18n.js'
 import Icon from './Icon.vue'
 import UserAvatar from './UserAvatar.vue'
+import { computed } from 'vue'
+import { uiStore } from '../ui-store.js'
+import { chatStore } from '../chat-state.js'
+import { channelsStore } from '../channels-state.js'
+import { groupsStore } from '../groups-runtime.js'
+import { identityStore } from '../identity-state.js'
+import { messagesStore } from '../messages-state.js'
+import { relayState } from '../relay-state.js'
+import { groupAccessStore } from '../group-access-state.js'
+import { isBotChat } from '../bot-chats-service.js'
+import { isMobileViewport } from '../viewport.js'
+import { isProActive } from '../pro-plan-service.js'
+import { nameOf, avatarOf } from '../profile-service.js'
+import { ephemeralLabel } from '../ephemeral-service.js'
+import { activeChatName } from '../active-chat-name.js'
+import { EPHEMERAL_OPTIONS } from '../ephemeral-options.js'
 
-// Шапка чата (Этап 3 декомпозиции App.vue): презентационный компонент —
-// аватар/имя/статус/кнопки действий; состояние (активный чат, группы,
-// исчезающие сообщения, избранное) живёт в родителе, отсюда — события.
+// Шапка чата: состояние читает у root-владельцев, на границе — только события.
 const { t } = useI18n()
-
-defineProps({
-  chat: { type: String, default: '' },
-  type: { type: String, default: 'contact' },
-  name: { type: String, default: '' },
-  // B4: чат — бот; показываем бейдж рядом с именем.
-  isBot: { type: Boolean, default: false },
-  group: { type: Object, default: null },
-  channel: { type: Object, default: null },
-  channelAvatar: { type: String, default: '' },
-  groupAvatar: { type: String, default: '' },
-  groupIcon: { type: String, default: '' },
-  isMobile: { type: Boolean, default: false },
-  isAdmin: { type: Boolean, default: false },
-  hasPeerKey: { type: Boolean, default: false },
-  relayEmailDelivery: { type: Boolean, default: false },
-  // Платный тариф активен — в шапке показываем маленький бейдж PRO
-  // (без блокировки функций: это маркер, а не условие работы).
-  proActive: { type: Boolean, default: false },
-  expCalls: { type: Boolean, default: false },
-  ephemeralTtl: { type: Number, default: 0 },
-  ephemeralMenuOpen: { type: Boolean, default: false },
-  ephemeralOptions: { type: Array, default: () => [] },
-  starredOnly: { type: Boolean, default: false },
-  exportMenuOpen: { type: Boolean, default: false },
-  // функции-рендеры родителя (имя контакта, аватар, подпись участников)
-  nameOf: { type: Function, required: true },
-  avatarOf: { type: Function, required: true },
-  membersLabel: { type: Function, required: true },
-  ephemeralLabel: { type: Function, required: true },
-})
+const uiModal = (key) => computed({ get: () => !!uiStore.getModal(key), set: (v) => uiStore.setModal(key, !!v) })
+const uiForm = (key) => computed({ get: () => uiStore.getFormField(key), set: (v) => uiStore.setFormField(key, v) })
+const chat = computed(() => chatStore.state.activeChat)
+const type = computed(() => chatStore.state.activeChatType)
+const name = computed(() => activeChatName())
+const group = computed(() => chatStore.state.currentGroup)
+const channel = computed(() => (chatStore.state.activeChatType === 'channel' ? channelsStore.state.currentChannel : null))
+const channelAvatar = computed(() => (channel.value ? (channelsStore.state.channelAvatars[channel.value.id] || '') : ''))
+const groupAvatar = computed(() => (group.value && groupsStore.state.groupAvatars[group.value.id]) || '')
+const groupIcon = computed(() => (group.value && groupsStore.state.groupIcons[group.value.id]) || '')
+const isMobile = computed(() => isMobileViewport())
+const isAdmin = computed(() => type.value === 'group' && !!(groupAccessStore.state.access && groupAccessStore.state.access.can_manage))
+const hasPeerKey = computed(() => !!identityStore.state.peerKeys[chat.value])
+const isBot = computed(() => type.value === 'contact' && isBotChat(chat.value))
+const relayEmailDelivery = computed(() => relayState.state.relayDeliveryMode === 'email')
+const proActive = computed(() => isProActive(relayState.state.proState))
+const expCalls = computed(() => !!uiStore.getFormField('expCalls'))
+const ephemeralTtl = computed(() => messagesStore.state.currentEphemeralTtl)
+const ephemeralMenuOpen = uiModal('showEphemeralMenu')
+const ephemeralOptions = computed(() => EPHEMERAL_OPTIONS.map((o) => ({ ...o, label: uiStore.tr(o.labelKey) })))
+const starredOnly = uiModal('showStarredOnly')
+const exportMenuOpen = uiModal('showExportMenu')
+const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n)
 
 defineEmits(['back', 'open-card', 'members', 'relay-explain', 'add-member', 'refresh-group', 'group-settings', 'channel-link', 'call', 'edit-contact', 'ephemeral-menu', 'ephemeral-apply', 'toggle-starred', 'toggle-search', 'export-menu', 'export-json', 'export-txt'])
 </script>

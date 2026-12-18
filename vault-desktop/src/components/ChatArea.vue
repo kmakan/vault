@@ -5,30 +5,6 @@
         <!-- Шапка чата: отдельный компонент (аватар/имя/статус/кнопки
              действий); активный чат, меню и таймеры живут в App -->
         <ChatHeader
-          :chat="activeChat"
-          :type="activeChatType"
-          :name="activeChatName"
-          :group="currentGroup"
-          :channel="activeChatType === 'channel' ? currentChannel : null"
-          :channelAvatar="currentChannel ? (channelAvatars[currentChannel.id] || '') : ''"
-          :groupAvatar="currentGroup && groupAvatars[currentGroup.id]"
-          :groupIcon="currentGroup && groupIconMap[currentGroup.id]"
-          :isMobile="isMobile"
-          :isAdmin="isGroupAdmin"
-          :hasPeerKey="!!peerKeys[activeChat]"
-          :isBot="activeChatType === 'contact' && isBotChat(activeChat)"
-          :relayEmailDelivery="relayDeliveryMode === 'email'"
-          :proActive="proActive"
-          :expCalls="expCalls"
-          :ephemeralTtl="currentEphemeralTtl"
-          :ephemeralMenuOpen="showEphemeralMenu"
-          :ephemeralOptions="ephemeralOptions"
-          :starredOnly="showStarredOnly"
-          :exportMenuOpen="showExportMenu"
-          :nameOf="nameOf"
-          :avatarOf="avatarOf"
-          :membersLabel="membersLabel"
-          :ephemeralLabel="ephemeralLabel"
           @back="closeMobileChat"
           @open-card="openContactCard"
           @members="showMembersList = true"
@@ -351,6 +327,7 @@ import { relayExplainDelivery } from '../relay-service.js';
 import { openProOffer, startTrial } from '../settings-ui-service.js';
 import { useI18n } from '../i18n.js';
 import { openContactCard, openContactEdit } from '../profile-service.js';
+import { activeChatName as activeChatNameRule } from '../active-chat-name.js';
 import { cycleTransportPreference } from '../transport-service.js';
 import { cancelEdit, startEditMessage, deleteMessage, deleteMessageForMe } from '../edits-service.js';
 import { openUrl } from '../external-links.js';
@@ -384,18 +361,7 @@ const reactionPickerMsgId = uiForm('reactionPickerMsgId');
 const pinnedMsgId = computed({ get: () => uiStore.getFormField('pinnedMsgId') || null, set: (v) => uiStore.setFormField('pinnedMsgId', v || null) });
 const pinnedPreview = computed({ get: () => uiStore.getFormField('pinnedPreview') || '', set: (v) => uiStore.setFormField('pinnedPreview', v || '') });
 const currentEphemeralTtl = computed(() => messagesStore.state.currentEphemeralTtl);
-const activeChatName = computed(() => {
-  if (activeChat.value === '__notes__') return uiStore.tr('notes_self');
-  if (activeChatType.value === 'group') return currentGroup.value?.name || activeChat.value;
-  if (activeChatType.value === 'channel') return currentChannel.value?.name || activeChat.value;
-  if (!activeChat.value) return '';
-  const lp = (profilesState.localProfiles || {})[activeChat.value];
-  if (lp && lp.name) return lp.name;
-  const n = nameOf(activeChat.value);
-  if (n && n !== activeChat.value) return n;
-  const c = (contactsStore.state.contacts || []).find((c) => c.email === activeChat.value);
-  return c ? c.name : activeChat.value;
-});
+const activeChatName = computed(() => activeChatNameRule());
 const isGroupAdmin = computed(() =>
   activeChatType.value === 'group' && !!(groupAccessStore.state.access && groupAccessStore.state.access.can_manage));
 const isIgnored = (email) => isIgnoredRule(contactsStore.state.ignoredUsers, identityStore.state.peerKeys, email);

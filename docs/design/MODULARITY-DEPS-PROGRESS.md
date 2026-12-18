@@ -174,3 +174,5 @@
 - ContactList: все 24 пропса сняты — вычисления/владельцы внутри компонента (root `sidebar-service.js`, `mailboxState.state.channels`, `channelsStore`, `groupsStore`, `contactsStore`, `identityStore`, `botChatsState`, `profile-service`, `unread-service`, `chatComposer.unreadOf`, `uiForm/uiModal`); Sidebar передаёт только события.
 
 - FoldersBar: 0 пропсов — `folders` из root `sidebar-service.js`, `active` из uiStore (`activeFolder`); ContactList передаёт только `@select`.
+
+- ChatHeader: 24→0 пропсов. Новый root `active-chat-name.js` (общее правило имени чата для ChatArea/ChatHeader); ChatHeader берёт состояние у root-владельцев/сервисов (`chatStore`, `channelsStore`, `groupsStore`, `identityStore`, `messagesStore`, `relayState`, `groupAccessStore`, `viewport`, `profile-service`, `ephemeral-service`, `bot-chats-service`, `pro-plan-service`, `uiStore`), на границе только события.
