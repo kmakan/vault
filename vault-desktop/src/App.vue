@@ -991,6 +991,17 @@ export default {
       nextTickAsync: () => this.$nextTick(),
       copyText: (t) => this.copyText(t),
     });
+    EditsFeature.setEditsBindings({
+      addTombstone: (id) => this?.addTombstone?.(id),
+      addMidTombstone: (mid) => this?.addMidTombstone?.(mid),
+      recordLocalEdit: (k, id, t, a) => this?.recordLocalEdit?.(k, id, t, a),
+      sendEditEmail: (id, t, a) => this?.sendEditEmail?.(id, t, a),
+      saveCurrentHistory: (k) => this?.saveCurrentHistory?.(k),
+      saveChatCache: (k, list) => this?.saveChatCache?.(k, list),
+      focusInput: () => { const i = this.$refs.messageInput; if (i && i.focus) i.focus(); },
+      nextTick: (cb) => this.$nextTick(cb),
+      confirm: (msg) => window.confirm(msg),
+    });
     return { t, setLocale, availableLocales, currentLocale, chat, groupsStore, sendingStore, sessionStore, relayStore, mailboxStore, chatStore, messagesStore: messagesStoreReact, notes, callSession, uiStore, invitesStore };
   },
   data() {
@@ -2087,28 +2098,6 @@ export default {
     // Контракт фичи эфемерных сообщений (ADR-005 W4): правило времени жизни —
     // в Rust (features/ephemeral.js зовёт мост), здесь только состояние UI.
     // Контракт фичи правок/удаления (ADR-005 W3, партия 4).
-    editsDeps() {
-      return {
-        email: () => this.email,
-        activeChat: () => this.activeChat,
-        activeChatType: () => this.activeChatType,
-        currentGroup: () => this.currentGroup,
-        notes: this.notes,
-        addTombstone: (id) => this.addTombstone(id),
-        addMidTombstone: (mid) => this.addMidTombstone(mid),
-        recordLocalEdit: (k, id, t, a) => this.recordLocalEdit(k, id, t, a),
-        sendEditEmail: (id, t, a) => this.sendEditEmail(id, t, a),
-        saveCurrentHistory: (k) => this.saveCurrentHistory(k),
-        saveChatCache: (k, list) => this.saveChatCache(k, list),
-        editingMessage: () => uiStore.getFormField('editingMessage'),
-        setEditingMessage: (v) => { uiStore.setFormField('editingMessage', v); },
-        setReplyTo: (v) => { uiStore.setFormField('replyTo', v); },
-        setNewMessage: (v) => { this.chat.setDraft(v); },
-        focusInput: () => { const i = this.$refs.messageInput; if (i && i.focus) i.focus(); },
-        nextTick: (cb) => this.$nextTick(cb),
-        confirm: (msg) => window.confirm(msg),
-      };
-    },
     // ADR-005 W3 (партия 3): ответ на сообщение и пикер реакций — у
     // владельца форм.
     replyTo: {
@@ -3335,16 +3324,16 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     setReply(msg) { return uiStore.setFormField('replyTo', msg); },
     cancelReply() { return uiStore.setFormField('replyTo', null); },
     // --- Редактирование/удаление сообщений (только свои) ---
-    startEditMessage(msg) { return EditsFeature.startEditMessage(this.editsDeps, msg); },
-    cancelEdit() { return EditsFeature.cancelEdit(this.editsDeps); },
-    async deleteMessage(msg) { return EditsFeature.deleteMessage(this.editsDeps, msg); },
+    startEditMessage(msg) { return EditsFeature.startEditMessage(null, msg); },
+    cancelEdit() { return EditsFeature.cancelEdit(null); },
+    async deleteMessage(msg) { return EditsFeature.deleteMessage(null, msg); },
     // «Удалить у меня»: убрать сообщение ТОЛЬКО со своего
     // устройства — свои и ЧУЖИЕ сообщения, а также пилюли звонков. У
     // собеседника остаётся. Механизм тот же tombstone (msg.id + Message-ID),
     // что у «удалить у всех»/ephemeral: mergeHistory/mergePending/поллинг
     // отфильтруют его навсегда, воскрешение из письма/All Mail невозможно.
     // Никаких писем не отправляется.
-    async deleteMessageForMe(msg) { return EditsFeature.deleteMessageForMe(this.editsDeps, msg); },
+    async deleteMessageForMe(msg) { return EditsFeature.deleteMessageForMe(null, msg); },
     // ── Избранное ────────────────────────────────
     // Пометка сообщений только локально (как «Удалить у меня»): собеседнику
     // не видно, по почте не синхронизируется. Персист в sqlite kv_store под

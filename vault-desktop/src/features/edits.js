@@ -15,7 +15,37 @@ import api, { db } from '../api.js';
 import { accountNamespace } from '../identity.js';
 import crypto from '../crypto.js';
 import * as MsgFormat from '../message-format.js';
-import { uiStore } from './session-store.js';
+import { uiStore, sessionStore, chatStore } from './session-store.js';
+import { groupsStore } from '../groups-runtime.js';
+import { identityStore } from './identity-store.js';
+import { notesStore } from '../notes-runtime.js';
+
+let editsBindings = {};
+export function setEditsBindings(b) { editsBindings = Object.assign({}, editsBindings, b || {}); }
+
+export function defaultEditsDeps() {
+  const b = editsBindings;
+  return {
+    email: () => sessionStore.getCurrentEmail(),
+    activeChat: () => chatStore.state.activeChat,
+    activeChatType: () => chatStore.state.activeChatType,
+    currentGroup: () => chatStore.state.currentGroup,
+    notes: notesStore,
+    addTombstone: (id) => (b.addTombstone ? b.addTombstone(id) : undefined),
+    addMidTombstone: (mid) => (b.addMidTombstone ? b.addMidTombstone(mid) : undefined),
+    recordLocalEdit: (k, id, t, a) => (b.recordLocalEdit ? b.recordLocalEdit(k, id, t, a) : undefined),
+    sendEditEmail: (id, t, a) => (b.sendEditEmail ? b.sendEditEmail(id, t, a) : undefined),
+    saveCurrentHistory: (k) => (b.saveCurrentHistory ? b.saveCurrentHistory(k) : undefined),
+    saveChatCache: (k, list) => (b.saveChatCache ? b.saveChatCache(k, list) : undefined),
+    editingMessage: () => uiStore.getFormField('editingMessage'),
+    setEditingMessage: (v) => uiStore.setFormField('editingMessage', v),
+    setReplyTo: (v) => uiStore.setFormField('replyTo', v),
+    setNewMessage: (v) => chatOwner.setDraft(v),
+    focusInput: () => (b.focusInput ? b.focusInput() : undefined),
+    nextTick: (cb) => (b.nextTick ? b.nextTick(cb) : setTimeout(cb, 0)),
+    confirm: (msg) => (b.confirm ? b.confirm(msg) : (typeof window !== 'undefined' ? window.confirm(msg) : false)),
+  };
+}
 
 // ── Хранилище wire-правок ─────────────────────────────────────────────────
 // ADR-001: зависимости в сигнатуре — email вместо ctx целиком.
@@ -203,6 +233,7 @@ export function sendEditEmail({ activeChat, activeChatType, currentGroup, groupK
 //         setNewMessage(v), focusInput(), nextTick(cb), confirm(msg) }
 
 export function startEditMessage(deps, msg) {
+  deps = Object.assign(defaultEditsDeps(), deps || {});
   if (!msg || msg.from !== 'me' || msg.deleted) return;
   // Вложения редактировать нельзя — только текст.
   if (msg.attachment) return;
@@ -214,11 +245,13 @@ export function startEditMessage(deps, msg) {
 }
 
 export function cancelEdit(deps) {
+  deps = Object.assign(defaultEditsDeps(), deps || {});
   deps.setEditingMessage(null);
   deps.setNewMessage('');
 }
 
 export async function deleteMessage(deps, msg) {
+  deps = Object.assign(defaultEditsDeps(), deps || {});
   if (!msg || msg.from !== 'me' || msg.deleted) return;
   const email = deps.email();
   // Заметки для себя: удаляем заметку ПОЛНОСТЬЮ (никаких писем по почте
@@ -250,6 +283,7 @@ export async function deleteMessage(deps, msg) {
 }
 
 export async function deleteMessageForMe(deps, msg) {
+  deps = Object.assign(defaultEditsDeps(), deps || {});
   if (!msg || !msg.id) return;
   const chatKey = deps.activeChatType() === 'group' && deps.currentGroup()
     ? 'group:' + deps.currentGroup().id
