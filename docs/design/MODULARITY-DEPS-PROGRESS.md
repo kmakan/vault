@@ -162,3 +162,5 @@
 - ChatArea: `castPollVote/sendPoll` — root `poll-service.js` (saveCurrentHistory через `history` + `chatComposer`, setSending через `sending-runtime`); prop-bag 8→6.
 
 - ChatArea: `blockSenderOfMessage/unblockActiveChat` (root `contact-block-service.js` + `setContactBlockBindings.loadMessages` в App), `downloadDodAttachment` (root `attachments-service.js`, `dodCache` → root `dod-cache-runtime.js`, forceUpdate через proxy компонента) — prop-bag 6→3.
+
+- ChatArea: последние 3 пропса (`sendMessage/sendAudioMessage/handleFileSelect`) перенесены в root `send-service.js` (владельцы/фичи + `setSendBindings` для эфимеров/lastSend/watchdog в App); **prop-bag = 0**, v-model 1 (`forwardTo**).

@@ -90,10 +90,7 @@
       @folder="f => activeFolder = f"
     />
     <ChatArea
-      :handleFileSelect="handleFileSelect"
       :newMessage="newMessage"
-      :sendAudioMessage="sendAudioMessage"
-      :sendMessage="sendMessage"
       v-model:forwardTo="forwardTo"
     />
 
@@ -519,6 +516,7 @@ import { botChatsState } from './bot-chats-runtime.js';
 import { botCmdHintsState } from './bot-commands-runtime.js';
 import { dodCacheState } from './dod-cache-runtime.js';
 import { setContactBlockBindings } from './contact-block-service.js';
+import { setSendBindings } from './send-service.js';
 import { invitesStore } from './invites-runtime.js';
 import { sessionStore as sessionState, chatStore as chatState, uiStore, defaultUiState } from './features/session-store.js';
 import { relayState } from './features/relay-idle.js';
@@ -883,6 +881,13 @@ export default {
     });
     setGroupFlowBindings({ refreshGroupAccess: () => proxy?.refreshGroupAccess?.() });
     setContactBlockBindings({ loadMessages: (chat) => proxy?.loadMessages?.(chat) });
+    setSendBindings({
+      scheduleEphemeral: (m, c) => proxy?.scheduleEphemeral?.(m, c),
+      getLastSend: () => proxy?.lastSend,
+      setLastSend: (v) => { if (proxy) proxy.lastSend = v; },
+      getWatchdog: () => proxy?._sendingWatchdog,
+      setWatchdog: (t) => { if (proxy) proxy._sendingWatchdog = t; },
+    });
     GroupManagementFeature.setGroupManagementBindings({
       refreshGroupAccess: () => proxy?.refreshGroupAccess?.(),
       loadGroupMessages: (id, force) => proxy?.loadGroupMessages?.(id, force),

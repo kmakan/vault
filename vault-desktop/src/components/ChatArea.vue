@@ -343,6 +343,7 @@ import { trustMiniAppAuthor, installMiniapp, openMiniapp } from '../miniapp-serv
 import { onBotCallback } from '../bot-ui-service.js';
 import { downloadAttachmentFile, toggleVoiceNote, downloadDodAttachment as downloadDodAttachmentOf } from '../attachments-service.js';
 import { blockSenderOfMessage, unblockActiveChat } from '../contact-block-service.js';
+import { sendMessage, sendAudioMessage, handleFileSelect } from '../send-service.js';
 import { sendGeoMessage } from '../geo.js';
 import { copyChannelLink } from '../channels-service.js';
 import { scrollPinnedToView, pinGroupMessage, unpinGroupMessage } from '../message-pin.js';
@@ -475,8 +476,5 @@ const showStarredOnly = uiModal('showStarredOnly');
 const newMessage = computed({ get: () => chatComposer.state.newMessage || '', set: (v) => chatComposer.setDraft(v) });
 
 const props = defineProps([
-  'handleFileSelect',
-  'sendAudioMessage',
-  'sendMessage',
 ]);
 </script>
