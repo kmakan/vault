@@ -22,6 +22,7 @@
 
 import api, { db } from '../api.js';
 import crypto from '../crypto.js';
+import { defaultGroupDeps } from '../group-flow.js';
 
 export async function createGroup({ name, avatar, cryptoReady, onCreated }) {
   const group = await api.createGroup(name.trim(), '');
@@ -60,6 +61,7 @@ export async function createGroup({ name, avatar, cryptoReady, onCreated }) {
 // модуля) — иначе группа существовала бы на Rust-стороне, но не появилась бы
 // в UI.
 export async function createGroupFlow(deps, { name, avatar }) {
+  deps = Object.assign(defaultGroupDeps(), deps || {});
   const { cryptoReady, applyCreated, saveGroupKey, resetDialog, onError } = deps;
   if (!name || !name.trim()) return null;
   try {

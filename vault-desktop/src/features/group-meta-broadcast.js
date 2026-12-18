@@ -13,6 +13,7 @@
 
 import api, { db } from '../api.js';
 import crypto from '../crypto.js';
+import { defaultGroupDeps } from '../group-flow.js';
 
 // ПОЛЯ ДЛЯ ПЕРЕИМЕНОВАНИЯ. Правило одно и оно неочевидно:
 //
@@ -103,6 +104,7 @@ export async function loadGroupAvatar(groupId) {
 // переименование из настроек без открытия чата раньше не рассылалось вовсе.
 // Здесь это явный warn, а не тихий выход.
 export async function renameGroupFlow(deps, { groupId, name }) {
+  deps = Object.assign(defaultGroupDeps(), deps || {});
   const {
     applyLocalName, groupKeys, cryptoReady, logSent, logNoKey, logFailed,
   } = deps;

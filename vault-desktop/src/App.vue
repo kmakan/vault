@@ -756,6 +756,7 @@ import { profilesState } from './profiles-runtime.js';
 import { duressStateOwner } from './duress-runtime.js';
 import { pollState } from './features/poll/state.js';
 import { forwardState } from './features/forward/state.js';
+import { setGroupFlowBindings } from './group-flow.js';
 import * as DraftsFeature from './features/drafts.js';
 import * as DuressFeature from './features/duress.js';
 import * as GroupAvatarsFeature from './features/group-avatars.js';
@@ -1011,6 +1012,7 @@ export default {
       setSending: (v) => this?.setSending?.(v),
       markPending: (k, m) => this?.markPending?.(k, m),
     });
+    setGroupFlowBindings({ refreshGroupAccess: () => this?.refreshGroupAccess?.() });
     return { t, setLocale, availableLocales, currentLocale, chat, groupsStore, sendingStore, sessionStore, relayStore, mailboxStore, chatStore, messagesStore: messagesStoreReact, notes, callSession, uiStore, invitesStore };
   },
   data() {
@@ -1509,55 +1511,6 @@ export default {
     // Контракт фичи групп (ADR-005 W3, партия 11): создание, клонирование,
     // переименование. UI-эффекты — deps'ами (ADR-003 §5.1): компонент остаётся
     // источником состояния, но не владельцем ПОРЯДКА шагов.
-    groupDeps() {
-      return {
-        cryptoReady: () => this.cryptoReady,
-        email: () => this.email,
-        peerKeys: () => this.peerKeys,
-        publicKey: () => this.publicKey,
-        groupKeys: () => this.groupKeys,
-        // Клон разрешён только создателю — ответ моста, не сравнение адресов.
-        refreshGroupAccess: () => this.refreshGroupAccess(),
-        // Применение созданной/клонированной группы — как было в App.vue.
-        applyCreated: ({ group: g, avatar: av }) => {
-          if (av) this.groupsStore.setGroupAvatar(g.id, av);
-          this.groups.push(g);
-          this.currentGroup = g;
-          if (g.group_key) this.groupsStore.setGroupKey(g.id, g.group_key);
-        },
-        saveGroupKey: (id, key) => this.groupsStore.setGroupKey(id, key),
-        resetDialog: () => {
-          this.newGroupAvatar = '';
-          this.showGroupSettings = true;
-          this.newGroupName = '';
-        },
-        onError: (error) => {
-          console.error('Failed to create group:', error);
-          alert('Failed to create group: ' + error.message);
-        },
-        promptName: (def) => window.prompt(
-          uiStore.tr('group_clone_prompt'), def),
-        closeSettings: () => { this.showGroupSettings = false; },
-        onDone: (invited, skipped) => {
-          const msg = (uiStore.tr('group_clone_done'))
-            + (invited.length ? ': ' + uiStore.tr('group_clone_invited') + ' ' + invited.join(', ') : '')
-            + (skipped.length ? '\n' + (uiStore.tr('group_clone_skipped')) + ': ' + skipped.join(', ') : '');
-          alert(msg);
-        },
-        onCloneError: (e) => {
-          console.error('cloneGroup failed:', e);
-          alert((uiStore.tr('group_clone_failed')) + ': ' + e.message);
-        },
-        applyLocalName: (groupId, name) => {
-          const g = this.groups.find(x => x.id === groupId);
-          if (g) g.name = name;
-          if (this.currentGroup && this.currentGroup.id === groupId) this.currentGroup.name = name;
-        },
-        logSent: (groupId, name) => console.log('[group] renamed', groupId, '→', name),
-        logNoKey: (groupId) => console.warn('[group] rename broadcast skipped, no group key:', groupId),
-        logFailed: (groupId, error) => console.warn('[group] rename broadcast failed:', error),
-      };
-    },
     // Контракт удаления контакта (ADR-005 W3, партия 11).
     // Прокси во владельца идентичности (ADR-004 J.6):
     // peerKeys/peerPqKeys/peerKeyInput/peerKeysLoaded вынесены из data() в
@@ -3542,7 +3495,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // локально + рассылаем meta-письмо {meta:1, name} участникам — они
     // применяют при syncGroupMeta (как аватар).
     async onGroupRename(payload) {
-      return GroupMetaBroadcast.renameGroupFlow(this.groupDeps, payload);
+      return GroupMetaBroadcast.renameGroupFlow(null, payload);
     },
     async onGroupAvatarUpdate(payload) { return GroupManagementFeature.onGroupAvatarUpdate(this.groupManagementDeps, payload); },
     // ── Heal аватарки группы — ВСЯ логика в features/group-avatars.js ──────
@@ -4057,7 +4010,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // ключа группа существовала бы на Rust-стороне, но не появилась бы в UI —
     // и пользователь увидел бы «не удалось создать» для существующей группы.
     async createGroup() {
-      return GroupsCreate.createGroupFlow(this.groupDeps, {
+      return GroupsCreate.createGroupFlow(null, {
         name: this.newGroupName, avatar: this.newGroupAvatar,
       });
     },
@@ -4073,7 +4026,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Порядок сохранён: состояние клона применяется ДО рассылки приглашений,
     // как в оригинале — иначе клон появлялся бы в списке с задержкой.
     async cloneGroup() {
-      return GroupsClone.cloneGroupFlow(this.groupDeps, { src: this.currentGroup });
+      return GroupsClone.cloneGroupFlow(null, { src: this.currentGroup });
     },
     async removeMember(email) { return GroupMembersFeature.removeMember({ refreshGroupMembers: () => this.refreshGroupMembers() }, email); },
     async changeMemberRole(email, role) { return GroupMembersFeature.changeMemberRole({ refreshGroupAccess: () => this.refreshGroupAccess() }, email, role); },

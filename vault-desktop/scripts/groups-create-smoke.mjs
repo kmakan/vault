@@ -47,9 +47,11 @@ export default {
 };
 `);
 
+writeFileSync(MOCKS + '/group-flow.js', 'export function defaultGroupDeps() { return {}; }\n');
 let s = readFileSync(path.join(ROOT, 'src', 'features', 'groups-create.js'), 'utf8');
 s = s.split("from '../api.js'").join(`from "${MOCKS}/api.js"`)
-     .split("from '../crypto.js'").join(`from "${MOCKS}/crypto.js"`);
+     .split("from '../crypto.js'").join(`from "${MOCKS}/crypto.js"`)
+     .split("from '../group-flow.js'").join(`from "${MOCKS}/group-flow.js"`);
 writeFileSync(MOCKS + '/groups-create.mjs', s, 'utf8');
 const GC = await import(MOCKS + '/groups-create.mjs');
 

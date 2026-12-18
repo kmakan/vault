@@ -44,12 +44,14 @@ export default {
 };
 `);
 
+writeFileSync(MOCKS + '/group-flow.js', 'export function defaultGroupDeps() { return {}; }\n');
 let s = readFileSync(path.join(ROOT, 'src', 'features', 'groups-clone.js'), 'utf8');
 // split/join, а не replace: replace меняет ПЕРВОЕ вхождение, а импорт из
 // api.js в модуле встречается дважды (default и именованный) — второй уезжал
 // неподменённым и резолвился в /tmp/api.js.
 s = s.split("from '../api.js'").join(`from "${MOCKS}/api.js"`)
-     .split("from '../crypto.js'").join(`from "${MOCKS}/crypto.js"`);
+     .split("from '../crypto.js'").join(`from "${MOCKS}/crypto.js"`)
+     .split("from '../group-flow.js'").join(`from "${MOCKS}/group-flow.js"`);
 writeFileSync(MOCKS + '/groups-clone.mjs', s, 'utf8');
 const GC = await import(MOCKS + '/groups-clone.mjs');
 

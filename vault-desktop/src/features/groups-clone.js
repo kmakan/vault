@@ -22,6 +22,7 @@
 
 import api, { db } from '../api.js';
 import crypto from '../crypto.js';
+import { defaultGroupDeps } from '../group-flow.js';
 
 export async function cloneGroup({ src, name, email, peerKeys, publicKey, onCreated }) {
   const group = await api.createGroup(name.trim(), '');
@@ -61,6 +62,7 @@ export async function cloneGroup({ src, name, email, peerKeys, publicKey, onCrea
 // сравнение `src.created_by !== email` в JS: адрес сравнивался точно, поэтому
 // создатель, чья запись записана в другом регистре, кнопку не получал.
 export async function cloneGroupFlow(deps, { src }) {
+  deps = Object.assign(defaultGroupDeps(), deps || {});
   const {
     email, peerKeys, publicKey, promptName, closeSettings, applyCreated,
     onDone, onError, refreshGroupAccess,

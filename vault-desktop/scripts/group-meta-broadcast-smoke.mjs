@@ -68,6 +68,8 @@ export default crypto;
 `);
 
 let src = readFileSync(path.join(ROOT, 'src', 'features', 'group-meta-broadcast.js'), 'utf8');
+writeFileSync(MOCKS + '/group-flow.js', 'export function defaultGroupDeps() { return {}; }\n');
+src = src.replace("from '../group-flow.js'", `from "${MOCKS}/group-flow.js"`);
 src = src.replace("from '../api.js'", `from "${MOCKS}/api.js"`);
 src = src.replace("from '../crypto.js'", `from "${MOCKS}/crypto.js"`);
 writeFileSync(MOCKS + '/gmb.mjs', src, 'utf8');
