@@ -16,7 +16,18 @@ import crypto from '../crypto.js';
 import { identityStore } from './identity-store.js';
 import { emailsShareFingerprint } from '../fingerprint-rule.js';
 
-export async function inviteSelectedMembers(_deps) {
+export async function inviteSelectedMembers(deps) {
+  const r = await inviteSelectedInternal(deps);
+  try {
+    if (deps && typeof deps.loadGroups === 'function') await deps.loadGroups();
+    try {
+      if (deps && typeof deps.loadChannels === 'function') await deps.loadChannels();
+    } catch (e) { /* не критично */ }
+  } catch (e) { /* не критично */ }
+  return r;
+}
+
+async function inviteSelectedInternal(_deps) {
       // Попап закрываем СРАЗУ — отправка идёт в фоне, итог сообщаем alert'ом.
       // отправлено приглашение или нет.
       const emails = [...(uiStore.getFormField('addMemberSelected') || [])];

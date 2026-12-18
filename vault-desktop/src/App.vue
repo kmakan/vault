@@ -3927,12 +3927,10 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async backfillGroupFingerprints(group) { return GroupManagementFeature.backfillGroupFingerprints(null, group); },
     // ── Приглашение участников (логика в features/members.js) ──
     async inviteSelectedMembers() {
-      const r = await MembersFeature.inviteSelectedMembers();
-      try {
-        await this.loadGroups();
-        try { await this.loadChannels(); } catch (e) { /* не критично */ }
-      } catch (e) { /* не критично */ }
-      return r;
+      return MembersFeature.inviteSelectedMembers({
+        loadGroups: () => this.loadGroups(),
+        loadChannels: () => this.loadChannels(),
+      });
     },
     // --- Инвайты группы + запросы контактов 1-на-1: попапы согласия ---
     // ── Приглашения в группы (логика в features/invites.js) ──

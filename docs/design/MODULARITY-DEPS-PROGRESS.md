@@ -75,15 +75,16 @@
 - `ctx-undef-gate` — голый `ctx` запрещён в `src/*.js` и `src/features/*.js`.
 - `options-dup-gate` — дубли методов/computed/data в `.vue`.
 
-## Осталось (крупные/связанные)
+## Итог волны (снятие `*Deps` завершено)
 
-- **`groupMembersDeps`**, `channelsDeps`, `authFlowDeps`, `emailsDeps` и др. —
-  фабрики, где ещё смешаны состояние компонента и эффекты соседних доменов;
-  снимать по одной с обновлением смоука/мутаций и зелёным `npm run build`.
+- В `App.vue` не осталось ни одной фабрики `*Deps` (`grep -cE '^    [a-zA-Z0-9]+Deps\(\) \{' src/App.vue` → 0).
+- Все привязки эффектов перенесены в `setup()` через `getCurrentInstance().proxy` (в `setup()` Options API `this === undefined`); фичи получают их через `set*Bindings`.
+- `MembersFeature.inviteSelectedMembers` теперь сам делает перечитывание групп/каналов по хукам `loadGroups/loadChannels` — в `App.vue` own-логика **0** (`appvue-inventory`: 385 методов, 385 делегатов, own 0; `audit:arch`: «OK: App.vue — только делегаты»).
+- `deps-destructured-gate` обновлён: при отсутствии деструктурированных вызовов считает `Feature.fn(null, ...)` (default-зависимости), чтобы гейт не «ослеп» и не падал ложно.
+- Контроль: `npm run build` зелёный (включая `gate:mutation-patterns` 1281/148, `smoke:all`, `vite build`, `boot-smoke`).
 
-## Ближайшая очередь (разведка)
+## Следующая очередь (вне волны deps)
 
-- **`keysDeps`** (22 ключа): state уже у владельцев (`identityStore` — publicKey/cryptoReady/fingerprint/peerKeys, `chatStore` — activeChat, `contactsStore` — contacts, `uiStore` — mobileChatOpen/showQRCode, `sessionStore` — email); остаются эффекты `openChatByKey`, `loadContacts` (хуки в вызовах App) и DOM-глобалы `alert/prompt`. Смоук `keys-smoke` (296 строк) держит `state.*` как подмену владельцев — при переносе `state` поля становятся getter/setter к `identityStore`/`chatStore`/`contactsStore`/`uiStore`/`sessionStore` (как сделано в `groups-smoke`/`duress-smoke`).
-- **`groupMembersDeps`** (18): `group/isGroupAdmin/api/getFormField/setFormField/setModal/alert/toast/tr` переводимы на `chatStore`/`groupAccessStore`/`api`/`uiStore`; остаются эффекты `refreshGroupMembers`, `refreshGroupAccess`, `openAddMemberPopup`, `createGroup`, `closeCreateGroup` — передавать явными хуками в вызовах App.
-- **`channelsDeps`** (19) и **`authFlowDeps`** (56): крупные; в `channels.js` состояние уже у `channelsStore/mailboxStore/uiStore/chatStore`, но много UI-эффектов (confirm/prompt/clipboard/скролл) — идти после `keys`.
-- **`groupDeps`** (50): создание/клонирование/переименование групп; состояние у `groupsStore/chatStore/uiStore`, эффекты создания чата и мета-рассылки передавать хуками.
+- `ChatArea.vue` — prop-bag (127 props + 16 v-model): переводить на прямое чтение владельцев/селекторов по фичам, без смешивания с фичами.
+- 9 компонентов с прямыми импортами `api`/`features` (`AppletFrame`, `AppletsPanel`, `AvatarUpload`, `BotCatalogPanel`, `EmailCompose`, `EmailSettings`, `GroupSettings`, `SettingsPage`, `UserAvatar`).
+- Поля `data()`/computed в `App.vue`, оставшиеся прокси на владельцев, и крупные UI-фичи Sfera (`ui/app.js`, `OrdersView.vue`, `ProfileView.vue`).
