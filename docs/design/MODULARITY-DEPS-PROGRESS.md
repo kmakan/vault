@@ -106,3 +106,5 @@
 - `src/settings-service.js` — root-адаптер экрана настроек (`api/db/duressApi/accountNamespace/EXP_*/ProPlan/PdnNotice/uiStore`); `SettingsPage.vue` больше не импортирует `api`, `identity` и `features/*`. **Все 9 компонентов из исходного списка переведены** (остались только `CipherTool/KeyManager` → `crypto`, core-модуль).
 
 - `src/ui-store.js` (root-доступ к `uiStore`); `ChatArea.vue` переведён на прямое владение 11 UI-полями (`chatSearchQuery`, `dragOver*`, `draggedNoteId`, `messageMenu`, `showChatSearch/showEmojiPicker/showEphemeralMenu/showExportMenu/showGroupSettings/showMembersList`) — `v-model` из App убраны (16 → 5: forwardTo, pollDialog, showAudioRecorder, showStarredOnly, newMessage).
+
+- ChatArea: ещё 4 v-model на владельцев (`pollDialog`/`showAudioRecorder`/`showStarredOnly` — uiStore, `newMessage` — chatComposer root); `showAudioRecorder`/`showStarredOnly` убраны из `App.data` в computed-прокси uiStore. Остался 1 v-model (`forwardTo`). v-model 16→1.

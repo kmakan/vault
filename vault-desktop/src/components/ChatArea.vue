@@ -307,6 +307,7 @@
 // логика — в сервисных модулях и Rust, здесь только разметка.
 import { computed } from 'vue';
 import { uiStore } from '../ui-store.js';
+import { chatComposer } from '../chat-runtime.js';
 import Icon from './Icon.vue';
 import ChatHeader from './ChatHeader.vue';
 import MessageList from './MessageList.vue';
@@ -330,16 +331,16 @@ const dragOverPos = uiForm('dragOverPos');
 const draggedNoteId = uiForm('draggedNoteId');
 const forwardTo = defineModel('forwardTo');
 const messageMenu = uiForm('messageMenu');
-const pollDialog = defineModel('pollDialog');
-const showAudioRecorder = defineModel('showAudioRecorder');
+const pollDialog = uiModal('pollDialog');
+const showAudioRecorder = uiModal('showAudioRecorder');
 const showChatSearch = uiModal('showChatSearch');
 const showEmojiPicker = uiModal('showEmojiPicker');
 const showEphemeralMenu = uiModal('showEphemeralMenu');
 const showExportMenu = computed({ get: () => !!uiStore.getModal('showExportMenu'), set: (v) => uiStore.setModal('showExportMenu', !!v) });
 const showGroupSettings = uiModal('showGroupSettings');
 const showMembersList = uiModal('showMembersList');
-const showStarredOnly = defineModel('showStarredOnly');
-const newMessage = defineModel('newMessage');
+const showStarredOnly = uiModal('showStarredOnly');
+const newMessage = computed({ get: () => chatComposer.state.newMessage || '', set: (v) => chatComposer.setDraft(v) });
 
 defineProps([
   'activeChat',

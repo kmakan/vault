@@ -208,16 +208,12 @@
       :unpinGroupMessage="unpinGroupMessage"
       :voicePlayingId="voicePlayingId"
       v-model:forwardTo="forwardTo"
-      v-model:pollDialog="pollDialog"
-      v-model:showAudioRecorder="showAudioRecorder"
       :activeChatIgnored="activeChatIgnored"
       :botCommandPalette="botCommandPalette"
       :currentView="currentView"
       :isAndroid="isAndroid"
       :relayStore="relayStore"
       :showJumpToBottom="showJumpToBottom"
-      v-model:showStarredOnly="showStarredOnly"
-      v-model:newMessage="newMessage"
     />
 
       <div v-if="showKeyManager" class="key-manager">
@@ -1187,7 +1183,6 @@ export default {
       // синхронизируется. showStarredOnly — режим «показать только избранные»
       // в шапке открытого чата (сам чат при открытии показывается как обычно).
       // starredMap — в uiStore (ADR-005 W3, партия 7).
-      showStarredOnly: false,
       // Идемпотентность счётчиков: uid|folder уже обработанных писем
       // (персист в kv 'unread-seen') — каждое письмо считается один раз.
       // ── Звонки (M3, feature/calls): состояние вынесено в callSession (ADR-004 C).
@@ -1359,7 +1354,6 @@ export default {
       // showCreateGroupinj в uiStore.modalFlags (J.7):
       inviteEmail: '',
       // Audio
-      showAudioRecorder: false,
       // Export
       // Avatar
       // Локальные переопределения имён/аватаров контактов (per-account):
@@ -1921,6 +1915,8 @@ export default {
     // Контракт чипа транспорта (ADR-005): правило «каким транспортом» и
     // порядок переключения — в Rust (vault-core::transport); фича
     // features/transport.js — вызов моста и оформление выбора.
+    showAudioRecorder: { get() { return !!uiStore.getModal('showAudioRecorder'); }, set(v) { uiStore.setModal('showAudioRecorder', !!v); } },
+    showStarredOnly: { get() { return !!uiStore.getModal('showStarredOnly'); }, set(v) { uiStore.setModal('showStarredOnly', !!v); } },
     showChangeEmail: { get() { return uiStore.getModal('showChangeEmail'); }, set(v) { uiStore.setModal('showChangeEmail', v); } },
     showChangeEmailServers: { get() { return uiStore.getModal('showChangeEmailServers'); }, set(v) { uiStore.setModal('showChangeEmailServers', v); } },
     newEmail: { get() { return uiStore.getFormField('newEmail') || ''; }, set(v) { uiStore.setFormField('newEmail', v || ''); } },
