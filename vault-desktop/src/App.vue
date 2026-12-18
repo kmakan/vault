@@ -1013,6 +1013,16 @@ export default {
       markPending: (k, m) => this?.markPending?.(k, m),
     });
     setGroupFlowBindings({ refreshGroupAccess: () => this?.refreshGroupAccess?.() });
+    ChannelsFeature.setChannelsBindings({
+      saveDraft: () => this?.saveDraft?.(),
+      cancelReply: () => this?.cancelReply?.(),
+      openMobileChat: () => this?.openMobileChat?.(),
+      nextTick: () => this.$nextTick(),
+      confirm: (msg) => window.confirm(msg),
+      prompt: (msg, def) => window.prompt(msg, def),
+      writeClipboard: (text) => navigator.clipboard.writeText(text),
+      closeChatMenu: () => this?.closeChatMenu?.(),
+    });
     return { t, setLocale, availableLocales, currentLocale, chat, groupsStore, sendingStore, sessionStore, relayStore, mailboxStore, chatStore, messagesStore: messagesStoreReact, notes, callSession, uiStore, invitesStore };
   },
   data() {
@@ -1772,24 +1782,6 @@ export default {
     // владельцев (mailbox-store/channels-store/uiStore/chatStore). Раньше было
     // ДВА ключа channelsDeps — второй затирал channelById/noteChannel*, и
     // приём конвертов канала молча падал.
-    channelsDeps() {
-      return {
-        channelById: (id) => this.channelById(id),
-        noteChannelPost: (id, ts, payload, from) => this.noteChannelPost(id, ts, payload, from),
-        noteChannelHello: (id, from) => this.noteChannelHello(id, from),
-        saveDraft: () => this.saveDraft(),
-        cancelReply: () => this.cancelReply(),
-        openMobileChat: () => this.openMobileChat(),
-        setShowStarredOnly: (v) => { this.showStarredOnly = v; },
-        bumpLoadSeq: () => { this.loadSeq++; },
-        fingerprint: () => this.fingerprint,
-        nextTick: () => this.$nextTick(),
-        confirm: (msg) => window.confirm(msg),
-        prompt: (msg, def) => window.prompt(msg, def),
-        writeClipboard: (text) => navigator.clipboard.writeText(text),
-        closeChatMenu: () => this.closeChatMenu(),
-      };
-    },
     // ADR-005 W2 (партия 14): меню чата и диалог папок — у владельца форм.
     chatMenu: { get() { return uiStore.getFormField('chatMenu'); }, set(v) { uiStore.setFormField('chatMenu', v); } },
     chatFolderNewName: { get() { return uiStore.getFormField('chatFolderNewName'); }, set(v) { uiStore.setFormField('chatFolderNewName', v); } },
@@ -3167,19 +3159,19 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async loadGroups() { return AccountLoadFeature.loadGroups(this.accountLoadDeps); },
     // M2: broadcast-каналы — хранение через tauri channels.rs (channels.json).
     channelPostsToMessages(ch) { return ChannelsFeature.channelPostsToMessages(ch); },
-    async selectChannel(ch) { return ChannelsFeature.selectChannel(ch, this.channelsDeps); },
-    async createChannelAndClose() { return ChannelsFeature.createChannelAndClose(this.channelsDeps); },
-    async joinChannelAndClose() { return ChannelsFeature.joinChannelAndClose(this.channelsDeps); },
-    copyChannelLink() { return ChannelsFeature.copyChannelLink(this.channelsDeps); },
-    copyChannelLinkById(id) { return ChannelsFeature.copyChannelLinkById(this.channelsDeps, id); },
+    async selectChannel(ch) { return ChannelsFeature.selectChannel(ch, null); },
+    async createChannelAndClose() { return ChannelsFeature.createChannelAndClose(null); },
+    async joinChannelAndClose() { return ChannelsFeature.joinChannelAndClose(null); },
+    copyChannelLink() { return ChannelsFeature.copyChannelLink(null); },
+    copyChannelLinkById(id) { return ChannelsFeature.copyChannelLinkById(null, id); },
     // Отправка поста владельцем (composer → post-конверт). Тело шифруется
     // broadcast-ключом канала (тот же симметричный путь, что группы).
-    async sendChannelPost() { return ChannelsFeature.publishChannelPost(this.channelsDeps); },
-    async deleteChannelConfirmed() { return ChannelsFeature.deleteChannelConfirmed(this.channelsDeps); },
-    async loadChannels() { return ChannelsFeature.syncChannels(this.channelsDeps); },
+    async sendChannelPost() { return ChannelsFeature.publishChannelPost(null); },
+    async deleteChannelConfirmed() { return ChannelsFeature.deleteChannelConfirmed(null); },
+    async loadChannels() { return ChannelsFeature.syncChannels(null); },
     // Владелец переименовывает канал: локальный патч + meta-конверт
     // подписчикам (name/about летят тем же транспортом, что посты).
-    async renameChannel(id) { return ChannelsFeature.renameChannel(this.channelsDeps, id); },
+    async renameChannel(id) { return ChannelsFeature.renameChannel(null, id); },
     // Router helpers (features/incoming.js вызывает через ctx)
     channelById(id) { return ChannelsFeature.channelById(id); },
     // Новый пост канала: сохраняем в kv-лог (аналог истории, только локально),
@@ -3680,7 +3672,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         chatVisible: (k) => this.chatVisible(k),
         isMuted: (k) => this.isMuted(k),
         incUnread: (k) => this.incUnread(k),
-        ingestChannelEnvelope: (obj, from) => ChannelsFeature.ingestChannelEnvelope(this.channelsDeps, obj, from),
+        ingestChannelEnvelope: (obj, from) => ChannelsFeature.ingestChannelEnvelope(null, obj, from),
         isBounceMessage: BounceFeature.isBounceMessage,
         bounceRecipients: BounceFeature.bounceRecipients,
         bounceReason: BounceFeature.bounceReason,

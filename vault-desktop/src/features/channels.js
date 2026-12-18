@@ -24,6 +24,36 @@ import * as MsgFormat from '../message-format.js';
 import { uiStore, chatStore, sessionStore } from './session-store.js';
 import { channelsStore } from './channels-store.js';
 import { mailboxState } from './mailbox-store.js';
+import { identityStore } from './identity-store.js';
+
+let channelsBindings = {};
+export function setChannelsBindings(b) { channelsBindings = Object.assign({}, channelsBindings, b || {}); }
+const bcall = (name, ...args) => (channelsBindings[name] ? channelsBindings[name](...args) : undefined);
+
+export function defaultChannelsDeps() {
+  return {
+    channelById: (id) => channelById(id),
+    noteChannelPost: (id, ts, payload, from) => noteChannelPost(id, ts, payload, from),
+    noteChannelHello: (id, from) => noteChannelHello(id, from),
+    saveDraft: () => bcall('saveDraft'),
+    cancelReply: () => bcall('cancelReply'),
+    openMobileChat: () => {
+      if (channelsBindings.openMobileChat) return channelsBindings.openMobileChat();
+      if (typeof window !== 'undefined' && (window.innerWidth < 768 || window.innerHeight < 480)) uiStore.setModal('mobileChatOpen', true);
+    },
+    setShowStarredOnly: (v) => uiStore.setModal('showStarredOnly', v),
+    bumpLoadSeq: () => (chatStore.bumpLoadSeq ? chatStore.bumpLoadSeq() : undefined),
+    fingerprint: () => identityStore.state.fingerprint,
+    nextTick: () => (channelsBindings.nextTick ? channelsBindings.nextTick() : Promise.resolve()),
+    confirm: (msg) => (channelsBindings.confirm ? channelsBindings.confirm(msg) : (typeof window !== 'undefined' ? window.confirm(msg) : false)),
+    prompt: (msg, def) => (channelsBindings.prompt ? channelsBindings.prompt(msg, def) : (typeof window !== 'undefined' ? window.prompt(msg, def) : null)),
+    writeClipboard: (text) => (channelsBindings.writeClipboard ? channelsBindings.writeClipboard(text) : (typeof navigator !== 'undefined' && navigator.clipboard ? navigator.clipboard.writeText(text) : undefined)),
+    closeChatMenu: () => {
+      if (channelsBindings.closeChatMenu) return channelsBindings.closeChatMenu();
+      uiStore.setFormField('chatMenu', { show: false, target: null });
+    },
+  };
+}
 
 // Id helper: window.crypto — NOT the imported crypto module (App.vue pattern).
 function newId(prefix) {
@@ -184,6 +214,7 @@ export async function sendChannelPost(ch, content, envelopeObj, account) {
 // ADR-005 W2 (`t_bcb8927a`), партия 13: вместо ctx — узкий контракт deps
 // (channelById/noteChannelPost/noteChannelHello).
 export function ingestChannelEnvelope(deps, payload, senderEmail) {
+  deps = Object.assign(defaultChannelsDeps(), deps || {});
   // ФОРМАТ — В RUST (ADR-005 R1 / W4): payload приходит уже разобранным
   // (vault::channels::parse_channel_envelope). null = это не канал.
   if (!payload) return null;
@@ -248,6 +279,7 @@ export function channelPostsToMessages(ch) {
 }
 
 export async function selectChannel(ch, deps) {
+  deps = Object.assign(defaultChannelsDeps(), deps || {});
   deps.saveDraft();
   chatOwner.set([]);
   chatOwner.setDraft('');
@@ -271,6 +303,7 @@ export async function selectChannel(ch, deps) {
 
 // Список каналов + локальные посты/счётчики/аватары (бывший App.vue loadChannels).
 export async function syncChannels(deps) {
+  deps = Object.assign(defaultChannelsDeps(), deps || {});
   try {
     const list = await loadChannels();
     mailboxState.state.channels = list;
@@ -286,6 +319,7 @@ export async function syncChannels(deps) {
 }
 
 export async function createChannelAndClose(deps) {
+  deps = Object.assign(defaultChannelsDeps(), deps || {});
   const name = String(uiStore.getFormField('newChannelName') || '').trim();
   const about = String(uiStore.getFormField('newChannelAbout') || '').trim();
   if (!name || uiStore.getModal('postingChannel')) return;
@@ -306,6 +340,7 @@ export async function createChannelAndClose(deps) {
 }
 
 export async function joinChannelAndClose(deps) {
+  deps = Object.assign(defaultChannelsDeps(), deps || {});
   const parsed = parseJoinLink(String(uiStore.getFormField('joinChannelLink') || '').trim());
   if (!parsed) {
     uiStore.toast(uiStore.tr('channel_join_bad_link'), 3000);
@@ -325,6 +360,7 @@ export async function joinChannelAndClose(deps) {
 }
 
 export function copyChannelLink(deps) {
+  deps = Object.assign(defaultChannelsDeps(), deps || {});
   const ch = channelsStore.state.currentChannel;
   if (!ch) return;
   const link = buildJoinLink(ch);
@@ -335,6 +371,7 @@ export function copyChannelLink(deps) {
 }
 
 export function copyChannelLinkById(deps, id) {
+  deps = Object.assign(defaultChannelsDeps(), deps || {});
   const ch = channelById(id);
   deps.closeChatMenu();
   if (!ch) return;
@@ -346,6 +383,7 @@ export function copyChannelLinkById(deps, id) {
 
 // Публикация поста в канал (UI-часть; протокол — sendChannelPost ниже).
 export async function publishChannelPost(deps) {
+  deps = Object.assign(defaultChannelsDeps(), deps || {});
   const ch = channelsStore.state.currentChannel;
   const text = String(chatOwner.state.newMessage || '').trim();
   if (!ch || !ch.is_owner || !text || uiStore.getModal('postingChannel')) return;
@@ -373,6 +411,7 @@ export async function publishChannelPost(deps) {
 }
 
 export async function deleteChannelConfirmed(deps) {
+  deps = Object.assign(defaultChannelsDeps(), deps || {});
   const menu = uiStore.getFormField('chatMenu');
   const t2 = menu && menu.target;
   if (!t2 || t2.type !== 'channel') return;
@@ -391,6 +430,7 @@ export async function deleteChannelConfirmed(deps) {
 }
 
 export async function renameChannel(deps, id) {
+  deps = Object.assign(defaultChannelsDeps(), deps || {});
   const ch = channelById(id);
   deps.closeChatMenu();
   if (!ch || !ch.is_owner) return;

@@ -82,6 +82,8 @@ src = src.replace("from '../chat-runtime.js'", 'from "' + SRC + '/chat-runtime.j
 src = src.replace("from './session-store.js'", 'from "' + SRC + '/features/session-store.js"');
 src = src.replace("from './channels-store.js'", 'from "' + SRC + '/features/channels-store.js"');
 src = src.replace("from './mailbox-store.js'", 'from "' + SRC + '/features/mailbox-store.js"');
+writeFileSync(path.join(MOCKS, 'identity-store.js'), 'export const identityStore = { state: { fingerprint: "" } };\n');
+src = src.replace("from './identity-store.js'", 'from "/tmp/channels-smoke-mocks/identity-store.js"');
 writeFileSync('/tmp/channels-smoke-feature.mjs', src);
 
 const m = await import('/tmp/channels-smoke-feature.mjs');

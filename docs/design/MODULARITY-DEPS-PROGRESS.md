@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `channelsDeps` | `defaultChannelsDeps()` (свои channelById/noteChannel*; uiStore/chatStore/identityStore) + `setChannelsBindings` (saveDraft/cancelReply/nextTick/clipboard/confirm/prompt/closeChatMenu); канальные вызовы без deps |
 | `groupDeps` | root `src/group-flow.js`: `defaultGroupDeps()` (session/chat/ui/groups/identity, applyCreated/resetDialog через владельцев) + `setGroupFlowBindings` (refreshGroupAccess); create/clone/rename без deps |
 | `forwardDeps` | `defaultForwardDeps()` + `setForwardBindings` (forwardTo/nameOf/ephemeralTtlOf/buildEnvelope/setSending/markPending); состояние — владельцы; `startForward(deps|null,msg)`, `doForward(null,key)` |
 | `editsDeps` | `defaultEditsDeps()` + `setEditsBindings` (tombstones/история/фокус); состояние — sessionStore/chatStore/groupsStore/identityStore/notesStore/uiStore/chatComposer; вызовы `edits` без deps |
