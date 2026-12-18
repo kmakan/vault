@@ -74,7 +74,7 @@
         <!-- Paywall в момент лимита: не всплывающее окно и не таймер, а
              спокойная строка там, где человек сам упёрся в ограничение.
              Текст нейтрален («доставка идёт по почте»), предложение — кнопкой. -->
-        <div v-if="relayStore.state.relayLimitReached" class="ignore-banner relay-limit-banner">
+        <div v-if="relayLimitReached" class="ignore-banner relay-limit-banner">
           <Icon name="alert" :size="14" />
           <span>{{ t('relay_limit_banner') }}</span>
           <button class="ignore-banner-unblock" :disabled="trialBusy" @click="startTrial()">{{ t('relay_trial_cta') }}</button>
@@ -306,6 +306,7 @@
 // Только props/события и v-model для состояния, которым владеет App.vue;
 // логика — в сервисных модулях и Rust, здесь только разметка.
 import { computed } from 'vue';
+import * as MsgFormat from '../message-format.js';
 import { uiStore } from '../ui-store.js';
 import { chatComposer } from '../chat-runtime.js';
 import { chatStore } from '../chat-state.js';
@@ -367,6 +368,15 @@ const quickReactions = computed(() => sessionStore.state.quickReactions);
 const relayDeliveryMode = computed(() => relayState.state.relayDeliveryMode);
 const currentView = computed({ get: () => uiStore.getFormField('currentView') || 'chats', set: (v) => uiStore.setFormField('currentView', v || 'chats') });
 const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
+const mobileChatOpen = uiModal('mobileChatOpen');
+const relayLimitReached = computed(() => !!relayState.state.relayLimitReached);
+const hasReplyQuote = (content) => MsgFormat.hasReplyQuote(content);
+const replyQuote = (content) => MsgFormat.replyQuote(content);
+const replyBody = (content) => MsgFormat.replyBody(content);
+const replyPreview = (msg) => MsgFormat.replyPreview(msg && (msg.content || msg.text) || '');
+const statusTitle = (msg) => MsgFormat.statusTitle(msg, (k) => uiStore.tr(k));
+const linkify = (text) => MsgFormat.linkify(text);
+
 const chatSearchQuery = uiForm('chatSearchQuery');
 const dragOverNoteId = uiForm('dragOverNoteId');
 const dragOverPos = uiForm('dragOverPos');
@@ -418,7 +428,6 @@ const props = defineProps([
   'groupAvatars',
   'groupIconMap',
   'handleFileSelect',
-  'hasReplyQuote',
   'insertEmoji',
   'installMiniapp',
   'isAndroidClient',
@@ -427,9 +436,7 @@ const props = defineProps([
   'isMobile',
   'isStarred',
   'jumpToBottom',
-  'linkify',
   'membersLabel',
-  'mobileChatOpen',
   'msgSenderEmail',
   'nameOf',
   'onBotCallback',
@@ -457,9 +464,6 @@ const props = defineProps([
   'proActive',
   'refreshGroupFull',
   'relayExplainDelivery',
-  'replyBody',
-  'replyPreview',
-  'replyQuote',
   'reportMessageContent',
   'scrollPinnedToView',
   'sendAudioMessage',
@@ -472,7 +476,6 @@ const props = defineProps([
   'startEditMessage',
   'startForward',
   'startTrial',
-  'statusTitle',
   't',
   'toggleReaction',
   'toggleReactionPicker',
@@ -486,7 +489,6 @@ const props = defineProps([
   'unpinGroupMessage',
   'voicePlayingId',
   'botCommandPalette',
-  'relayStore',
   'showJumpToBottom'
 ]);
 </script>

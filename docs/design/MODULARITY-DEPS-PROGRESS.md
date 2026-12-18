@@ -114,3 +114,5 @@
 - ChatArea: ещё 5 read-state (`expCalls`, `quickReactions`, `relayDeliveryMode`, `currentView`, `isAndroid`) → владельцы (`uiStore`/`sessionStore`/`relayState`, root-доступы `src/session-state.js`, `src/relay-state.js`); `currentView` убран из `App.data` в computed-прокси uiStore. prop-bag 127→99, v-model 1.
 
 - ChatArea: `activeChatName`, `isGroupAdmin`, `activeChatIgnored` вычисляются в компоненте из root-владельцев (`chatStore`, `channelsStore`, `profilesState`, `contactsStore`, `groupAccessStore`) + prop `nameOf/isIgnored`; пропсы из App убраны (prop-bag 127→96, v-model 1).
+
+- ChatArea: ещё 8 пропсов убраны — `mobileChatOpen` (uiStore), `relayStore` (root `relayState`, шаблон через `relayLimitReached`), `hasReplyQuote/replyQuote/replyBody/replyPreview/statusTitle/linkify` (прямой `message-format.js`); prop-bag 127→88, v-model 1.

@@ -123,7 +123,6 @@
       :groupAvatars="groupAvatars"
       :groupIconMap="groupIconMap"
       :handleFileSelect="handleFileSelect"
-      :hasReplyQuote="hasReplyQuote"
       :insertEmoji="insertEmoji"
       :installMiniapp="installMiniapp"
       :isAndroidClient="isAndroidClient"
@@ -132,9 +131,7 @@
       :isMobile="isMobile"
       :isStarred="isStarred"
       :jumpToBottom="jumpToBottom"
-      :linkify="linkify"
       :membersLabel="membersLabel"
-      :mobileChatOpen="mobileChatOpen"
       :msgSenderEmail="msgSenderEmail"
       :nameOf="nameOf"
       :newMessage="newMessage"
@@ -163,9 +160,6 @@
       :proActive="proActive"
       :refreshGroupFull="refreshGroupFull"
       :relayExplainDelivery="relayExplainDelivery"
-      :replyBody="replyBody"
-      :replyPreview="replyPreview"
-      :replyQuote="replyQuote"
       :reportMessageContent="reportMessageContent"
       :scrollPinnedToView="scrollPinnedToView"
       :sendAudioMessage="sendAudioMessage"
@@ -178,7 +172,6 @@
       :startEditMessage="startEditMessage"
       :startForward="startForward"
       :startTrial="startTrial"
-      :statusTitle="statusTitle"
       :t="t"
       :toggleReaction="toggleReaction"
       :toggleReactionPicker="toggleReactionPicker"
@@ -193,7 +186,6 @@
       :voicePlayingId="voicePlayingId"
       v-model:forwardTo="forwardTo"
       :botCommandPalette="botCommandPalette"
-      :relayStore="relayStore"
     />
 
       <div v-if="showKeyManager" class="key-manager">
