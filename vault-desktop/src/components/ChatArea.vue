@@ -329,6 +329,7 @@ import { identityStore } from '../identity-state.js';
 import { nameOf, avatarOf } from '../profile-service.js';
 import { isIgnored as isIgnoredRule } from '../ignore-rules.js';
 import { forwardTargets } from '../forward-service.js';
+import { isBotChat } from '../bot-chats-service.js';
 import { useI18n } from '../i18n.js';
 import { isProActive } from '../pro-plan-service.js';
 import { isMobileViewport } from '../viewport.js';
@@ -467,7 +468,6 @@ const props = defineProps([
   'handleFileSelect',
   'insertEmoji',
   'installMiniapp',
-  'isBotChat',
   'jumpToBottom',
   'onBotCallback',
   'onComposerTab',

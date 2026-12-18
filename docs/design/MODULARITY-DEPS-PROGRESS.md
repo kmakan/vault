@@ -134,3 +134,5 @@
 - ChatArea: `proActive` (root `pro-plan-service.js` + `relayState`), `trialBusy`/`voicePlayingId` (uiStore; удалены из `App.data` → computed-прокси); prop-bag 127→61.
 
 - `src/viewport.js` — реактивный размер окна (`viewportState`, `isMobileViewport`); ChatArea вычисляет `isMobile` сам (проп убран), prop-bag 127→60.
+
+- `src/bot-chats-runtime.js` + `bot-chats-service.js`: карта чатов-ботов вынесена из `App.data` в reactive-владельца (`botChats` — computed-прокси), ChatArea вычисляет `isBotChat` сам (проп убран; prop-bag 127→59).

@@ -117,7 +117,6 @@
       :handleFileSelect="handleFileSelect"
       :insertEmoji="insertEmoji"
       :installMiniapp="installMiniapp"
-      :isBotChat="isBotChat"
       :jumpToBottom="jumpToBottom"
       :newMessage="newMessage"
       :onBotCallback="onBotCallback"
@@ -580,6 +579,7 @@ import api, { db } from './api.js';
 import { chatComposer as chatOwnerStore } from './chat-runtime.js';
 import { groupsStore as groupsStoreOwner } from './groups-runtime.js';
 import { sendingStore } from './sending-runtime.js';
+import { botChatsState } from './bot-chats-runtime.js';
 import { invitesStore } from './invites-runtime.js';
 import { sessionStore as sessionState, chatStore as chatState, uiStore, defaultUiState } from './features/session-store.js';
 import { relayState } from './features/relay-idle.js';
@@ -1095,7 +1095,6 @@ export default {
       botCmdHints: [],
       // B4: чаты-боты { chatKey: pubkeyHex }; заполняется по полю `bot` из
       // конвертов и подгружается из localStorage при входе.
-      botChats: {},
       // Мобильная навигация: на узком экране
       // видна ОДНА панель — список чатов ИЛИ открытый чат на весь экран.
       // mobileChatOpen=true — показан чат (main-area), кнопка «назад» в шапке.
@@ -1857,6 +1856,7 @@ export default {
     // Контракт чипа транспорта (ADR-005): правило «каким транспортом» и
     // порядок переключения — в Rust (vault-core::transport); фича
     // features/transport.js — вызов моста и оформление выбора.
+    botChats: { get() { return botChatsState.chats; }, set(v) { botChatsState.chats = v || {}; } },
     trialBusy: { get() { return !!uiStore.getFormField('trialBusy'); }, set(v) { uiStore.setFormField('trialBusy', !!v); } },
     voicePlayingId: { get() { return uiStore.getFormField('voicePlayingId') || ''; }, set(v) { uiStore.setFormField('voicePlayingId', v || ''); } },
     currentView: { get() { return uiStore.getFormField('currentView') || 'chats'; }, set(v) { uiStore.setFormField('currentView', v || 'chats'); } },
