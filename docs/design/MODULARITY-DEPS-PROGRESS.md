@@ -122,3 +122,5 @@
 - `src/stars.js` — root-модуль звёзд (`isStarred/toggleStar/loadStarredFor`), `features/stars.js` — реэкспорт; ChatArea импортирует `isStarred` из root (проп убран, prop-bag 127→82); stars-smoke 17/17, property-smoke 11/11, stars-mut 8/8.
 
 - ChatArea: `groupAvatars/groupIconMap` (groupsStore), `channelAvatars` (channelsStore), `peerKeys` (root `identity-state.js`) переведены внутрь компонента; пропсы убраны (prop-bag 127→78).
+
+- ChatArea: `ephemeralLabel` (root `ephemeral-service.js`), `msgSenderEmail` (root `sender-email.js`), `pollVotes/pollOptionCount/pollLead/pollLeadLabel` (root `poll-service.js`) взяты внутри компонента; пропсы убраны (prop-bag 127→72).

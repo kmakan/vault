@@ -321,6 +321,9 @@ import { sendingStore } from '../sending-runtime.js';
 import { transportView } from '../transport-service.js';
 import { EPHEMERAL_OPTIONS } from '../ephemeral-options.js';
 import { isStarred } from '../stars.js';
+import { pollVotes, pollOptionCount, pollLead, pollLeadLabel } from '../poll-service.js';
+import { ephemeralLabel } from '../ephemeral-service.js';
+import { msgSenderEmail } from '../sender-email.js';
 import { groupsStore } from '../groups-runtime.js';
 import { identityStore } from '../identity-state.js';
 import Icon from './Icon.vue';
@@ -435,7 +438,6 @@ const props = defineProps([
   'doForward',
   'downloadAttachmentFile',
   'downloadDodAttachment',
-  'ephemeralLabel',
   'exportAsJSON',
   'exportAsTXT',
   'filteredMessages',
@@ -448,7 +450,6 @@ const props = defineProps([
   'isMobile',
   'jumpToBottom',
   'membersLabel',
-  'msgSenderEmail',
   'nameOf',
   'onBotCallback',
   'onComposerTab',
@@ -467,10 +468,6 @@ const props = defineProps([
   'openProOffer',
   'openUrl',
   'pinGroupMessage',
-  'pollLead',
-  'pollLeadLabel',
-  'pollOptionCount',
-  'pollVotes',
   'proActive',
   'refreshGroupFull',
   'relayExplainDelivery',
