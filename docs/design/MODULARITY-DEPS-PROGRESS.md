@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `chatUiDeps` | `defaultChatUiDeps()`: uiStore (меню/модалки), chatStore (активный чат), `setChatUiBindings` от App (refs/DOM/nextTick/copyText/isMobile); вызовы `chat-ui` без deps |
 | `autocleanDeps` | `defaultAutocleanDeps()`: sessionStore/mailboxState/api.db; bodyCacheOrder/applyMirrors/persistBodyCache — явные хуки в App.runAutoclean |
 | `appletStateDeps` | `defaultAppletStateSource()` в `features/miniapp.js`: владельцы (session/chat/groups/identity/profilesState), crypto/api/message-format; `onAppletBridgeMessage(null, ...)` |
 | `pollDeps` | `defaultPollDeps()`: sessionStore/chatStore/groupsStore/identityStore/profilesState/chatComposer/uiStore/message-format; saveCurrentHistory/setSending — явные хуки в вызовах App |

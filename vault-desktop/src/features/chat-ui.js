@@ -6,19 +6,47 @@
 // showJumpToBottom), DOM и окно — через deps.
 import { open as openExternal } from '@tauri-apps/plugin-shell';
 import * as MsgFormat from '../message-format.js';
-import { uiStore } from './session-store.js';
+import { uiStore, chatStore } from './session-store.js';
+
+let chatUiBindings = {};
+export function setChatUiBindings(b) { chatUiBindings = Object.assign({}, chatUiBindings, b || {}); }
+
+export function defaultChatUiDeps() {
+  const hasWindow = typeof window !== 'undefined';
+  return {
+    isMobile: () => (chatUiBindings.isMobile ? chatUiBindings.isMobile() : (hasWindow && (window.innerWidth < 768 || window.innerHeight < 480))),
+    setMobileChatOpen: (v) => uiStore.setModal('mobileChatOpen', v),
+    mobileChatOpen: () => uiStore.getModal('mobileChatOpen'),
+    getMessageListEl: () => (chatUiBindings.getMessageListEl ? chatUiBindings.getMessageListEl() : null),
+    getMessageMenuEl: () => (typeof document !== 'undefined' ? document.querySelector('.message-menu') : null),
+    nextTick: (cb) => (chatUiBindings.nextTick ? chatUiBindings.nextTick(cb) : setTimeout(cb, 0)),
+    nextTickAsync: () => (chatUiBindings.nextTickAsync ? chatUiBindings.nextTickAsync() : Promise.resolve()),
+    setShowJumpToBottom: (v) => uiStore.setModal('showJumpToBottom', v),
+    setChatMenu: (v) => uiStore.setFormField('chatMenu', v),
+    setMessageMenu: (v) => uiStore.setFormField('messageMenu', v),
+    getMenuState: (key) => (key === 'chatMenu' ? uiStore.getFormField('chatMenu') : uiStore.getFormField('messageMenu')),
+    setMenuState: (key, v) => { if (key === 'chatMenu') uiStore.setFormField('chatMenu', v); else uiStore.setFormField('messageMenu', v); },
+    copyText: (text) => (chatUiBindings.copyText ? chatUiBindings.copyText(text) : ((typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) ? navigator.clipboard.writeText(text) : undefined)),
+    activeChat: () => chatStore.state.activeChat,
+    activeChatType: () => chatStore.state.activeChatType,
+    alert: (m) => { if (typeof alert === 'function') alert(m); },
+  };
+}
 
 // ── Мобильный чат (список ↔ переписка) ─────────────────────────────────
 export function openMobileChat(deps) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   if (deps.isMobile) deps.setMobileChatOpen(true);
 }
 
 export function closeMobileChat(deps) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   deps.setMobileChatOpen(false);
 }
 
 // ── Скролл списка сообщений ────────────────────────────────────────────
 export function scrollToBottom(deps, force = false) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   deps.nextTick(() => {
     const el = deps.getMessageListEl();
     if (!el) return;
@@ -30,12 +58,14 @@ export function scrollToBottom(deps, force = false) {
 }
 
 export function onMessagesScroll(deps) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   const el = deps.getMessageListEl();
   if (!el) return;
   deps.setShowJumpToBottom(el.scrollHeight - el.scrollTop - el.clientHeight > 200);
 }
 
 export function jumpToBottom(deps) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   const el = deps.getMessageListEl();
   if (!el) return;
   el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
@@ -44,6 +74,7 @@ export function jumpToBottom(deps) {
 
 // ── Меню чата (архив/папка/звёзды/блок) ────────────────────────────────
 export function openChatMenu(deps, target, e) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   e.preventDefault();
   e.stopPropagation();
   const x = Math.max(8, Math.min(e.clientX, window.innerWidth - 200));
@@ -63,11 +94,13 @@ export function openChatMenu(deps, target, e) {
 }
 
 export function closeChatMenu(deps) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   deps.setChatMenu({ show: false, target: null });
 }
 
 // ── Меню сообщения (телефон/ссылка/реакции) ─────────────────────────────
 export function openMessageMenu(deps, event, msg) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   // меню открывается, шаблон прячет неприменимое по msg.callEvent.
   const content = msg.callEvent ? '' : (msg.content || '');
   const { phones, urls } = MsgFormat.extractPhonesAndUrls(content);
@@ -88,6 +121,7 @@ export function openMessageMenu(deps, event, msg) {
 
 // Клампинг меню по фактическому размеру (после рендера).
 export async function clampMenuAfterRender(deps, key, x, y) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   await deps.nextTickAsync();
   const mm = deps.getMenuState(key);
   if (!mm || mm.x !== x || mm.y !== y || (key === 'chatMenu' && !mm.show)) return;
@@ -103,6 +137,7 @@ export async function clampMenuAfterRender(deps, key, x, y) {
 
 // Клик по тексту сообщения: ссылка/телефон.
 export function onMessageTextClick(deps, e) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   const urlEl = e.target.closest('a[data-url]');
   if (urlEl) { e.preventDefault(); openExternal(urlEl.dataset.url).catch(() => {}); return; }
   const phoneEl = e.target.closest('a[data-phone]');
@@ -115,6 +150,7 @@ export function onMessageTextClick(deps, e) {
 // прошлый чат. Без проверки mobileChatOpen для групп новые групповые
 // сообщения считались «видимыми» — ни бейджа, ни уведомления.
 export function chatVisible(deps, chatKey) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   if (chatKey.indexOf('group:') === 0) {
     return deps.activeChatType() === 'group' && deps.activeChat() === chatKey &&
       (!deps.isMobile || deps.mobileChatOpen());
@@ -125,5 +161,6 @@ export function chatVisible(deps, chatKey) {
 
 // Поиск по сообщениям — ещё не реализован.
 export function searchMessages(deps) {
+  deps = Object.assign(defaultChatUiDeps(), deps || {});
   deps.alert('Search coming soon!');
 }

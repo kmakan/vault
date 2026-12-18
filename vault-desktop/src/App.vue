@@ -984,6 +984,13 @@ export default {
       onMessagesScroll: () => this?.onMessagesScroll?.(),
       jumpToBottom: () => this?.jumpToBottom?.(),
     });
+    ChatUiFeature.setChatUiBindings({
+      isMobile: () => this?.isMobile,
+      getMessageListEl: () => (this?.$refs?.messageList && this.$refs.messageList.container) || null,
+      nextTick: (cb) => this.$nextTick(cb),
+      nextTickAsync: () => this.$nextTick(),
+      copyText: (t) => this.copyText(t),
+    });
     return { t, setLocale, availableLocales, currentLocale, chat, groupsStore, sendingStore, sessionStore, relayStore, mailboxStore, chatStore, messagesStore: messagesStoreReact, notes, callSession, uiStore, invitesStore };
   },
   data() {
@@ -1460,26 +1467,6 @@ export default {
       set(v) { uiStore.setModal('mobileChatOpen', v); },
     },
     // Контракт фичи навигации по чату (ADR-005 W3, партия 10).
-    chatUiDeps() {
-      return {
-        isMobile: this.isMobile,
-        setMobileChatOpen: (v) => { this.mobileChatOpen = v; },
-        mobileChatOpen: () => this.mobileChatOpen,
-        getMessageListEl: () => (this.$refs.messageList && this.$refs.messageList.container) || null,
-        getMessageMenuEl: () => document.querySelector('.message-menu'),
-        nextTick: (cb) => this.$nextTick(cb),
-        nextTickAsync: () => this.$nextTick(),
-        setShowJumpToBottom: (v) => { this.showJumpToBottom = v; },
-        setChatMenu: (v) => { this.chatMenu = v; },
-        setMessageMenu: (v) => { this.messageMenu = v; },
-        getMenuState: (key) => (key === 'chatMenu' ? this.chatMenu : this.messageMenu),
-        setMenuState: (key, v) => { if (key === 'chatMenu') this.chatMenu = v; else this.messageMenu = v; },
-        copyText: (t) => this.copyText(t),
-        activeChat: () => this.activeChat,
-        activeChatType: () => this.activeChatType,
-        alert: (m) => { alert(m); },
-      };
-    },
     // ADR-005 W3 (партия 9): своя крипто-пара и отпечаток — у владельца
     // идентичности (identity-store), раньше это были поля data().
     loadSeq: {
@@ -3078,9 +3065,9 @@ export default {
     loadTransportPreference() { return TransportFeature.loadTransportPreference(); },
     cycleTransportPreference() { return TransportFeature.cycleTransportPreference(); },
     // Мобильная навигация: открыть чат на весь экран (портрет телефона).
-    openMobileChat() { return ChatUiFeature.openMobileChat(this.chatUiDeps); },
+    openMobileChat() { return ChatUiFeature.openMobileChat(null); },
     // Вернуться к списку чатов (кнопка «назад» в шапке чата).
-    closeMobileChat() { return ChatUiFeature.closeMobileChat(this.chatUiDeps); },
+    closeMobileChat() { return ChatUiFeature.closeMobileChat(null); },
     // Плюрализация «участник/участника/участников» по текущей локали.
     // Вызывается из шаблона рядом со счётчиком участников.
     membersLabel(n) { return ChatUiRulesFeature.membersLabel(this.currentLocale, n); },
@@ -3269,12 +3256,12 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Прокрутка списка сообщений вниз. force=true — всегда (открытие чата,
     // своя отправка); force=false — только если пользователь уже у низа
     // (поллинг не должен выдёргивать из чтения истории).
-    scrollToBottom(force = false) { return ChatUiFeature.scrollToBottom(this.chatUiDeps, force); },
+    scrollToBottom(force = false) { return ChatUiFeature.scrollToBottom(null, force); },
     // Стрелка «вниз к последним сообщениям»: показываем, когда пользователь
     // ушёл от низа чата больше чем на 200px (поллинг/свои отправки его не
     // выдёргивают — только клик по стрелке).
-    onMessagesScroll() { return ChatUiFeature.onMessagesScroll(this.chatUiDeps); },
-    jumpToBottom() { return ChatUiFeature.jumpToBottom(this.chatUiDeps); },
+    onMessagesScroll() { return ChatUiFeature.onMessagesScroll(null); },
+    jumpToBottom() { return ChatUiFeature.jumpToBottom(null); },
     // --- Закрепление сообщения в группе (только админ) ---
     // Хранится в sqlite kv_store (pinned:<groupId>; последнее по дате — как
     // meta-аватар) + бродкастится письмом {pin:1, msg_id, action, preview}
@@ -3678,7 +3665,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         sendChannelPost: () => this.sendChannelPost(),
       });
     },
-    searchMessages() { return ChatUiFeature.searchMessages(this.chatUiDeps); },
+    searchMessages() { return ChatUiFeature.searchMessages(null); },
     async onKeysChanged() { return KeysFeature.onKeysChanged({ openChatByKey: (k) => this.openChatByKey(k), isMobile: this.isMobile }); },
     async addPeerKey(payload) { return KeysFeature.addPeerKey({ loadContacts: () => this.loadContacts() }, payload); },
     // Per-folder UID-курсоры для инкрементального фетча. Хранятся в sqlite
@@ -3771,7 +3758,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     },
     // Виден ли чат сейчас: на mobile чат скрыт, когда пользователь на списке
     // контактов (mobileChatOpen=false), хотя activeChat ещё хранит прошлый чат.
-    chatVisible(chatKey) { return ChatUiFeature.chatVisible(this.chatUiDeps, chatKey); },
+    chatVisible(chatKey) { return ChatUiFeature.chatVisible(null, chatKey); },
     unreadOf(chatKey) {
       return this.chat.unreadOf(chatKey);
     },
@@ -3804,8 +3791,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         persistBodyCache: () => this.persistBodyCache(),
       }, period);
     },
-    openChatMenu(target, e) { return ChatUiFeature.openChatMenu(this.chatUiDeps, target, e); },
-    closeChatMenu() { return ChatUiFeature.closeChatMenu(this.chatUiDeps); },
+    openChatMenu(target, e) { return ChatUiFeature.openChatMenu(null, target, e); },
+    closeChatMenu() { return ChatUiFeature.closeChatMenu(null); },
     async toggleArchive() { return FoldersFeature.toggleArchive(this.chatMenu.target); },
     async toggleMute() { return FoldersFeature.toggleMute(this.chatMenu.target); },
     // Ignore-лист из chat-меню (1:1-чат): блокировка E2E-честная — скрывает
@@ -4055,17 +4042,17 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async initLocalDb() { return AccountLoadFeature.initLocalDb(this.accountLoadDeps); },
     // --- Копирование сообщений ---
     linkify(text) { return MsgFormat.linkify(text); },
-    onMessageTextClick(e) { return ChatUiFeature.onMessageTextClick(this.chatUiDeps, e); },
+    onMessageTextClick(e) { return ChatUiFeature.onMessageTextClick(null, e); },
     // ADR-003 Этап 3: извлечение телефонов и ссылок — в message-format.js.
     // Регулярка телефона теперь ОДНА на этот метод и linkify: копии в App.vue
     // и в модуле разъехались бы, и в меню попадал бы другой набор номеров,
     // чем в тексте сообщения.
-    openMessageMenu(event, msg) { return ChatUiFeature.openMessageMenu(this.chatUiDeps, event, msg); },
+    openMessageMenu(event, msg) { return ChatUiFeature.openMessageMenu(null, event, msg); },
     // Измерить отрендеренное .message-menu и втянуть в экран. Меню
     // динамическое (пункты скрываются), поэтому размер берём из DOM,
     // а не оцениваем. Оверлей один на экране (v-if + inset:0 перехватывает
     // ввод), так что querySelector находит именно открытое меню.
-    async clampMenuAfterRender(key, x, y) { return ChatUiFeature.clampMenuAfterRender(this.chatUiDeps, key, x, y); },
+    async clampMenuAfterRender(key, x, y) { return ChatUiFeature.clampMenuAfterRender(null, key, x, y); },
     // Клик по логотипу в шапке → сайт приложения (когда появится, M4).
     // Пока APP_SITE_URL пустой — клик ничего не делает.
     openAppSite() { return ExtLinks.openAppSite(); },
