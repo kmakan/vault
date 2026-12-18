@@ -321,7 +321,7 @@ import { sendingStore } from '../sending-runtime.js';
 import { transportView } from '../transport-service.js';
 import { EPHEMERAL_OPTIONS } from '../ephemeral-options.js';
 import { isStarred, toggleStar } from '../stars.js';
-import { pollVotes, pollOptionCount, pollLead, pollLeadLabel } from '../poll-service.js';
+import { pollVotes, pollOptionCount, pollLead, pollLeadLabel, castPollVote, sendPoll } from '../poll-service.js';
 import { ephemeralLabel, applyEphemeral } from '../ephemeral-service.js';
 import { msgSenderEmail } from '../sender-email.js';
 import { groupsStore } from '../groups-runtime.js';
@@ -473,12 +473,10 @@ const newMessage = computed({ get: () => chatComposer.state.newMessage || '', se
 
 const props = defineProps([
   'blockSenderOfMessage',
-  'castPollVote',
   'downloadDodAttachment',
   'handleFileSelect',
   'sendAudioMessage',
   'sendMessage',
-  'sendPoll',
   'unblockActiveChat',
 ]);
 </script>

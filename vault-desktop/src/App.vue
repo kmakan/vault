@@ -91,13 +91,11 @@
     />
     <ChatArea
       :blockSenderOfMessage="blockSenderOfMessage"
-      :castPollVote="castPollVote"
       :downloadDodAttachment="downloadDodAttachment"
       :handleFileSelect="handleFileSelect"
       :newMessage="newMessage"
       :sendAudioMessage="sendAudioMessage"
       :sendMessage="sendMessage"
-      :sendPoll="sendPoll"
       :unblockActiveChat="unblockActiveChat"
       v-model:forwardTo="forwardTo"
     />

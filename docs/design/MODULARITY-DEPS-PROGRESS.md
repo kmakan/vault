@@ -158,3 +158,5 @@
 - ChatArea: `pinGroupMessage/unpinGroupMessage` (root `message-pin.js`), `refreshGroupFull` (root `group-management-service.js`), `deleteMessage/deleteMessageForMe` (root `edits-service.js`), `trustMiniAppAuthor/installMiniapp/openMiniapp` (root `miniapp-service.js`), `onBotCallback` (root `bot-ui-service.js`) — 9 пропсов убраны; prop-bag 19→10.
 
 - ChatArea: `downloadAttachmentFile/toggleVoiceNote` — root `attachments-service.js` (voicePlayingId через uiStore, isAndroidClient по UA); prop-bag 10→8.
+
+- ChatArea: `castPollVote/sendPoll` — root `poll-service.js` (saveCurrentHistory через `history` + `chatComposer`, setSending через `sending-runtime`); prop-bag 8→6.
