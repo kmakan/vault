@@ -334,7 +334,11 @@ import { botCommandPalette as botCommandPaletteOf } from '../bot-commands-servic
 import { insertEmoji, closeMobileChat, jumpToBottom, onMessagesScroll, openMessageMenu, onMessageTextClick } from '../chat-ui-service.js';
 import { copyText, copyMessageText, copyMessageAll, exportAsJSON, exportAsTXT } from '../clipboard-service.js';
 import { toggleReaction, toggleReactionPicker } from '../reactions-service.js';
-import { callEventLabel, callPillIcon, canCallBack } from '../calls-service.js';
+import { callEventLabel, callPillIcon, canCallBack, startCall, callBack } from '../calls-service.js';
+import { onNoteDragStart, onNoteDragOver, onNoteDragLeave, onNoteDrop } from '../notes-service.js';
+import { reportMessageContent } from '../report-content-service.js';
+import { openAddMemberPopup } from '../group-members-service.js';
+import { sendGeoMessage } from '../geo.js';
 import { useI18n } from '../i18n.js';
 import { openContactCard, openContactEdit } from '../profile-service.js';
 import { cycleTransportPreference } from '../transport-service.js';
@@ -388,7 +392,7 @@ const isIgnored = (email) => isIgnoredRule(contactsStore.state.ignoredUsers, ide
 const activeChatIgnored = computed(() =>
   activeChatType.value === 'chat' && !!activeChat.value && isIgnored(activeChat.value));
 
-const showJumpToBottom = uiModal();
+const showJumpToBottom = uiModal('showJumpToBottom');
 const expCalls = computed({ get: () => !!uiStore.getFormField('expCalls'), set: (v) => uiStore.setFormField('expCalls', !!v) });
 const quickReactions = computed(() => sessionStore.state.quickReactions);
 const relayDeliveryMode = computed(() => relayState.state.relayDeliveryMode);
@@ -458,7 +462,6 @@ const props = defineProps([
   'addReaction',
   'applyBotCommand',
   'blockSenderOfMessage',
-  'callBack',
   'castPollVote',
   'copyChannelLink',
   'deleteMessage',
@@ -470,29 +473,20 @@ const props = defineProps([
   'installMiniapp',
   'onBotCallback',
   'onComposerTab',
-  'onNoteDragLeave',
-  'onNoteDragOver',
-  'onNoteDragStart',
-  'onNoteDrop',
-  'openAddMemberPopup',
   'openMiniapp',
   'openProOffer',
   'pinGroupMessage',
   'refreshGroupFull',
   'relayExplainDelivery',
-  'reportMessageContent',
   'scrollPinnedToView',
   'sendAudioMessage',
-  'sendGeoMessage',
   'sendMessage',
   'sendPoll',
-  'startCall',
   'startTrial',
   't',
   'toggleVoiceNote',
   'trustMiniAppAuthor',
   'unblockActiveChat',
-  'unpinGroupMessage',
-  'showJumpToBottom'
+  'unpinGroupMessage'
 ]);
 </script>

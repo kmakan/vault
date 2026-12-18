@@ -1,5 +1,5 @@
 // Root-адаптеры чистых помощников звонка для компонентов.
-import { callEventLabel as labelRule, callPillIcon as iconRule, canCallBack as canBackRule } from './features/calls.js';
+import { callEventLabel as labelRule, callPillIcon as iconRule, canCallBack as canBackRule, startCall as featureStartCall, callBack as featureCallBack } from './features/calls.js';
 import { useSession } from './features/call-session.js';
 import { chatStore } from './chat-state.js';
 import { identityStore } from './identity-state.js';
@@ -17,3 +17,6 @@ export function canCallBack(msg) {
     activeChat: chatStore.state.activeChat,
   }, msg);
 }
+
+export async function startCall() { return featureStartCall(null); }
+export function callBack() { return featureCallBack(null); }
