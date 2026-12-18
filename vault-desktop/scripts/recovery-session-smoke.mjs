@@ -1023,25 +1023,17 @@ console.log('\nApp.vue — wiring (compiler-sfc + static):');
     const pdnStub = {
       loginWithConsent: async (deps) => { pdnCalled = true; return deps.runLogin(); },
     };
-    let seenTr = null;
+    let passedArg = 'unset';
     try {
-      // ВАЖНО: stub uiStore обязан попасть в СВОЙ слот (последний в names).
-      // Раньше он уезжал за пределы параметров, и `uiStore.tr` был undefined —
-      // а тест это фиксировал как «ожидаемо» (seenTr === undefined). Проверка
-      // была зелёной на НЕРАБОЧЕЙ подмене: переводчик в контракт не доезжал.
-      // Контракт входа по мнемонике живёт в computed recoveryLoginDeps
-      // (ADR-005 W3, партия 13) — делегат берёт его отсюда, поэтому в
-      // stub-компоненте должен быть ЭТОТ контракт, а не пустой this.
-      await delegate({ loginWithRecovery: async (deps) => { seenTr = deps.t; } },
+      // Контракт входа по мнемонике переехал в фичу (defaultRecoveryLoginDeps):
+      // делегат App вызывает RecoveryFeature.loginWithRecovery(null), а переводчик
+      // и эффекты берутся из владельцев/привязок самой фичи.
+      await delegate({ loginWithRecovery: async (deps) => { passedArg = deps; } },
         ...names.slice(0, -1).map((n) => (n === 'PdnNotice' ? pdnStub : {})), uiStoreStub).call({
           t, uiStore: uiStoreStub, pdnConsent: true, loginError: '',
-          recoveryLoginDeps: { t, api: {}, crypto: {}, invoke: () => {}, db: {}, relay: {} },
         });
     } catch (e) { console.error('delegate failed: ' + (e && e.message)); }
-    // J.5b: делегат читает uiStore.tr (не this.t) — без ReferenceError, и
-    // переводчик реально уходит в контракт (deps.t — функция).
-    console.log('  [debug] seenTr=' + typeof seenTr + ' | delBody=' + String(delBody).slice(0, 220).replace(/\n/g, ' '));
-    check('App.vue: живой делегат запускается без ReferenceError', typeof seenTr === 'function');
+    check('App.vue: живой делегат запускается без ReferenceError', passedArg === null);
     check('App.vue: восстановление идёт через согласие ПДн', pdnCalled === true);
   }
   // mounted: guard маркера ДО авто-входа; initCrypto загрузка-only.

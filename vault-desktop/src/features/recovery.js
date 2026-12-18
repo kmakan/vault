@@ -130,7 +130,48 @@ export async function recoverFromEscrow(email, mnemonic, { api, crypto, invoke }
 //
 // Зависимости инъектируются: модуль импортируется в Node без Vue/Tauri.
 // Логи НЕ содержат пароль/слова/тело письма/backup.
+let recoveryLoginBindings = {};
+export function setRecoveryLoginBindings(b) { recoveryLoginBindings = Object.assign({}, recoveryLoginBindings, b || {}); }
+const rcall = (name, ...args) => (recoveryLoginBindings[name] ? recoveryLoginBindings[name](...args) : undefined);
+
+export function defaultRecoveryLoginDeps() {
+  return {
+    api: recoveryLoginBindings.api,
+    crypto: recoveryLoginBindings.crypto,
+    invoke: recoveryLoginBindings.invoke,
+    db: recoveryLoginBindings.db,
+    relay: recoveryLoginBindings.relay,
+    initNotifications: recoveryLoginBindings.initNotifications,
+    t: (key) => uiStore.tr(key),
+    setLoginLoading: (v) => { sessionStore.state.loginLoading = v; },
+    setLoginError: (v) => { sessionStore.state.loginError = v; },
+    markLoggedIn: () => { sessionStore.login(); },
+    setUserId: (v) => rcall('setUserId', v),
+    publicKey: () => rcall('publicKey'),
+    ecoMode: () => rcall('ecoMode'),
+    enableEco: (on) => rcall('enableEco', on),
+    relayEnabled: () => rcall('relayEnabled'),
+    enableRelay: (on) => rcall('enableRelay', on),
+    initCrypto: (opts) => rcall('initCrypto', opts),
+    initLocalDb: () => rcall('initLocalDb'),
+    loadUnreadCounts: () => rcall('loadUnreadCounts'),
+    loadLocalProfiles: () => rcall('loadLocalProfiles'),
+    loadBodyCache: () => rcall('loadBodyCache'),
+    loadContacts: () => rcall('loadContacts'),
+    loadGroups: () => rcall('loadGroups'),
+    loadChannels: () => rcall('loadChannels'),
+    loadEmails: () => rcall('loadEmails'),
+    startPolling: (ms) => rcall('startPolling', ms),
+    startRelayTicker: () => rcall('startRelayTicker'),
+    idleLoop: () => rcall('idleLoop'),
+    logout: () => rcall('logout'),
+    onEcoMode: (on, silent) => rcall('onEcoMode', on, silent),
+    syncEcoWithRelay: () => rcall('syncEcoWithRelay'),
+  };
+}
+
 export async function loginWithRecovery(deps) {
+  deps = Object.assign(defaultRecoveryLoginDeps(), deps || {});
   const { api, crypto, invoke, db, relay, initNotifications, t } = deps || {};
   const tr = (key, fallback) => {
     const v = typeof t === 'function' ? t(key) : '';

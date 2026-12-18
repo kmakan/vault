@@ -1095,6 +1095,35 @@ export default {
       migrateLocalStores: (oldEmail, newEmail) => MigrateFeature.migrateLocalStores({ migrateOwnProfile: (o, n) => proxy?.migrateOwnProfile?.(o, n) }, oldEmail, newEmail),
       broadcastProfile: () => proxy?.broadcastProfile?.(),
     });
+    RecoveryFeature.setRecoveryLoginBindings({
+      api,
+      crypto,
+      invoke,
+      db,
+      relay,
+      initNotifications,
+      setUserId: (v) => { proxy.userId = v; },
+      publicKey: () => proxy.publicKey,
+      ecoMode: () => proxy.ecoMode,
+      enableEco: (on) => proxy?.enableEco?.(on),
+      relayEnabled: () => proxy.relayEnabled,
+      enableRelay: (on) => proxy?.enableRelay?.(on),
+      initCrypto: (opts) => proxy?.initCrypto?.(opts),
+      initLocalDb: () => proxy?.initLocalDb?.(),
+      loadUnreadCounts: () => proxy?.loadUnreadCounts?.(),
+      loadLocalProfiles: () => proxy?.loadLocalProfiles?.(),
+      loadBodyCache: () => proxy?.loadBodyCache?.(),
+      loadContacts: () => proxy?.loadContacts?.(),
+      loadGroups: () => proxy?.loadGroups?.(),
+      loadChannels: () => proxy?.loadChannels?.(),
+      loadEmails: () => EmailsFeature.loadEmails(null),
+      startPolling: (ms) => proxy?.startPolling?.(ms),
+      startRelayTicker: () => proxy?.startRelayTicker?.(),
+      idleLoop: () => proxy?.idleLoop?.(),
+      logout: () => proxy?.logout?.(),
+      onEcoMode: (on, silent) => proxy?.onEcoMode?.(on, silent),
+      syncEcoWithRelay: () => RelayFeature.syncEcoWithRelay(true),
+    });
     ChannelsFeature.setChannelsBindings({
       saveDraft: () => proxy?.saveDraft?.(),
       cancelReply: () => proxy?.cancelReply?.(),
@@ -1990,42 +2019,6 @@ export default {
     // Контракт выхода из аккаунта (ADR-005 W3, партия 13). ШАГИ сброса
     // перечислены в features/logout.js — здесь только конкретные владельцы.
     // Контракт входа по мнемонике восстановления (ADR-005 W3, партия 13).
-    recoveryLoginDeps() {
-      return {
-        api, crypto, invoke, db, relay, initNotifications, t: uiStore.tr,
-        // Записи состояния — через прокси компонента (sessionStore обёрнут
-        // reactive): запись в сырой синглтон не перерисовала бы форму
-        // (тот же класс, что с флагами модалок).
-        setLoginLoading: (v) => { this.loginLoading = v; },
-        setLoginError: (v) => { this.loginError = v; },
-        markLoggedIn: () => { this.sessionStore.login(); },
-        setUserId: (v) => { this.userId = v; },
-        publicKey: () => this.publicKey,
-        // Релей/эко — через прокси владельца relay-store.
-        ecoMode: () => this.ecoMode,
-        enableEco: (on) => this.enableEco(on),
-        relayEnabled: () => this.relayEnabled,
-        enableRelay: (on) => this.enableRelay(on),
-        // Эффекты пост-логинового пути.
-        initCrypto: (opts) => this.initCrypto(opts),
-        initLocalDb: () => this.initLocalDb(),
-        loadUnreadCounts: () => this.loadUnreadCounts(),
-        loadLocalProfiles: () => this.loadLocalProfiles(),
-        loadBodyCache: () => this.loadBodyCache(),
-        loadContacts: () => this.loadContacts(),
-        loadGroups: () => this.loadGroups(),
-        loadChannels: () => this.loadChannels(),
-        loadEmails: () => EmailsFeature.loadEmails(null),
-        startPolling: (ms) => this.startPolling(ms),
-        startRelayTicker: () => this.startRelayTicker(),
-        idleLoop: () => this.idleLoop(),
-        logout: () => this.logout(),
-        onEcoMode: (on, silent) => this.onEcoMode(on, silent),
-        // Синхронизация эко с релеем — relay.js ещё ctx-модуль, поэтому его
-        // зовёт компонент (модулю компонент не достаётся).
-        syncEcoWithRelay: () => RelayFeature.syncEcoWithRelay(true),
-      };
-    },
     // Контракт автоочистки (ADR-005 W3, партия 12): зеркала памяти и период.
     // Контракт поиска эскроу-письма (ADR-005 W3, партия 12). Провайдеры
     // кладут эскроу в спам, а Gmail удаляет спам через ~30 дней — поэтому
@@ -3299,7 +3292,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         consentAccepted: () => this.pdnConsent,
         setLoginError: (m) => { this.loginError = m; },
         tr: (k) => this.t(k),
-        runLogin: () => RecoveryFeature.loginWithRecovery(this.recoveryLoginDeps),
+        runLogin: () => RecoveryFeature.loginWithRecovery(null),
       });
     },
     // --- Качество медиа: 'high' (по умолч.) / 'low' / 'original'
