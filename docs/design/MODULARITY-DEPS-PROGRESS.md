@@ -178,3 +178,5 @@
 - ChatHeader: 24→0 пропсов. Новый root `active-chat-name.js` (общее правило имени чата для ChatArea/ChatHeader); ChatHeader берёт состояние у root-владельцев/сервисов (`chatStore`, `channelsStore`, `groupsStore`, `identityStore`, `messagesStore`, `relayState`, `groupAccessStore`, `viewport`, `profile-service`, `ephemeral-service`, `bot-chats-service`, `pro-plan-service`, `uiStore`), на границе только события.
 
 - MessageList: 7→0 пропсов — `list` из root `message-list-service.js` (общее правило фильтрации, его же использует ChatArea), `chat/type/isAdmin` из `chatStore`/`groupAccessStore`, `starredOnly/pinned*` из `uiStore`; ChatArea передаёт только ref и события.
+
+- MessageItem: 22→1 пропс (остался только `msg`). Остальное внутри: `isGroup/isAdmin/notes` из `chatStore`/`groupAccessStore`; `dragOverId/dragOverPos/reactionPickerId/voicePlayingId` из `uiStore`; `quickReactions` из `sessionStore`; `isAndroidClient` по UA; `nameOf/avatarOf` `profile-service`; `senderOf` root `sender-email.js`; `linkify/reply*/hasReplyQuote/statusTitle` `message-format.js`; `isStarred` root `stars.js`; call/poll помощники — root `calls-service.js`/`poll-service.js`.

@@ -185,9 +185,20 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { useI18n } from '../i18n.js'
 import Icon from './Icon.vue'
 import UserAvatar from './UserAvatar.vue'
+import * as MsgFormat from '../message-format.js'
+import { chatStore } from '../chat-state.js'
+import { uiStore } from '../ui-store.js'
+import { sessionStore } from '../session-state.js'
+import { groupAccessStore } from '../group-access-state.js'
+import { nameOf, avatarOf } from '../profile-service.js'
+import { msgSenderEmail } from '../sender-email.js'
+import { isStarred } from '../stars.js'
+import { callPillIcon, callEventLabel, canCallBack } from '../calls-service.js'
+import { pollLead, pollVotes, pollOptionCount, pollLeadLabel } from '../poll-service.js'
 
 // Карточка сообщения (Этап 3 декомпозиции App.vue): презентационный
 // компонент — текст/вложения/опросы/reactions/статусы рендерятся здесь,
@@ -204,35 +215,24 @@ function dodSizeLabel(att) {
 
 defineProps({
   msg: { type: Object, required: true },
-  isGroup: { type: Boolean, default: false },
-  isAdmin: { type: Boolean, default: false },
-  notes: { type: Boolean, default: false },
-  dragOverId: { type: String, default: '' },
-  dragOverPos: { type: String, default: '' },
-  reactionPickerId: { type: String, default: '' },
-  quickReactions: { type: Array, default: () => [] },
-  // Фоновый плеер голосовых (Android): платформа и id играющего трека —
-  // состояние живёт в App (одновременно играет один трек).
-  isAndroidClient: { type: Boolean, default: false },
-  voicePlayingId: { type: String, default: '' },
-  // функции-рендеры родителя (текст-хелперы и колбэки карточки)
-  nameOf: { type: Function, required: true },
-  avatarOf: { type: Function, required: true },
-  senderOf: { type: Function, required: true },
-  linkify: { type: Function, required: true },
-  replyBody: { type: Function, required: true },
-  replyQuote: { type: Function, required: true },
-  hasReplyQuote: { type: Function, required: true },
-  statusTitle: { type: Function, required: true },
-  isStarred: { type: Function, required: true },
-  callPillIcon: { type: Function, required: true },
-  callEventLabel: { type: Function, required: true },
-  canCallBack: { type: Function, required: true },
-  pollLead: { type: Function, required: true },
-  pollVotes: { type: Function, required: true },
-  pollOptionCount: { type: Function, required: true },
-  pollLeadLabel: { type: Function, required: true },
 })
+const uiForm = (key) => computed({ get: () => uiStore.getFormField(key), set: (v) => uiStore.setFormField(key, v) })
+const activeChatType = computed(() => chatStore.state.activeChatType)
+const isGroup = computed(() => activeChatType.value === 'group')
+const isAdmin = computed(() => isGroup.value && !!(groupAccessStore.state.access && groupAccessStore.state.access.can_manage))
+const notes = computed(() => chatStore.state.activeChat === '__notes__')
+const dragOverId = uiForm('dragOverNoteId')
+const dragOverPos = uiForm('dragOverPos')
+const reactionPickerId = uiForm('reactionPickerMsgId')
+const quickReactions = computed(() => sessionStore.state.quickReactions)
+const isAndroidClient = /Android/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : '')
+const voicePlayingId = uiForm('voicePlayingId')
+const senderOf = (msg) => msgSenderEmail(msg)
+const linkify = (text) => MsgFormat.linkify(text)
+const replyBody = (content) => MsgFormat.replyBody(content)
+const replyQuote = (content) => MsgFormat.replyQuote(content)
+const hasReplyQuote = (content) => MsgFormat.hasReplyQuote(content)
+const statusTitle = (msg) => MsgFormat.statusTitle(msg, (k) => uiStore.tr(k))
 
 /**
  * Подпись автора в человеческом виде. Правило: непроверенный автор — это не
