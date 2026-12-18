@@ -326,6 +326,8 @@ import { ephemeralLabel } from '../ephemeral-service.js';
 import { msgSenderEmail } from '../sender-email.js';
 import { groupsStore } from '../groups-runtime.js';
 import { identityStore } from '../identity-state.js';
+import { nameOf, avatarOf } from '../profile-service.js';
+import { isIgnored as isIgnoredRule } from '../ignore-rules.js';
 import Icon from './Icon.vue';
 import ChatHeader from './ChatHeader.vue';
 import MessageList from './MessageList.vue';
@@ -361,15 +363,16 @@ const activeChatName = computed(() => {
   if (!activeChat.value) return '';
   const lp = (profilesState.localProfiles || {})[activeChat.value];
   if (lp && lp.name) return lp.name;
-  const n = props.nameOf ? props.nameOf(activeChat.value) : null;
+  const n = nameOf(activeChat.value);
   if (n && n !== activeChat.value) return n;
   const c = (contactsStore.state.contacts || []).find((c) => c.email === activeChat.value);
   return c ? c.name : activeChat.value;
 });
 const isGroupAdmin = computed(() =>
   activeChatType.value === 'group' && !!(groupAccessStore.state.access && groupAccessStore.state.access.can_manage));
+const isIgnored = (email) => isIgnoredRule(contactsStore.state.ignoredUsers, identityStore.state.peerKeys, email);
 const activeChatIgnored = computed(() =>
-  activeChatType.value === 'chat' && !!activeChat.value && !!(props.isIgnored && props.isIgnored(activeChat.value)));
+  activeChatType.value === 'chat' && !!activeChat.value && isIgnored(activeChat.value));
 
 const showJumpToBottom = uiModal('showJumpToBottom');
 const expCalls = computed({ get: () => !!uiStore.getFormField('expCalls'), set: (v) => uiStore.setFormField('expCalls', !!v) });
@@ -418,7 +421,6 @@ const props = defineProps([
   'addReaction',
   'applyBotCommand',
   'applyEphemeral',
-  'avatarOf',
   'blockSenderOfMessage',
   'callBack',
   'callEventLabel',
@@ -446,11 +448,9 @@ const props = defineProps([
   'insertEmoji',
   'installMiniapp',
   'isBotChat',
-  'isIgnored',
   'isMobile',
   'jumpToBottom',
   'membersLabel',
-  'nameOf',
   'onBotCallback',
   'onComposerTab',
   'onMessageTextClick',

@@ -124,3 +124,5 @@
 - ChatArea: `groupAvatars/groupIconMap` (groupsStore), `channelAvatars` (channelsStore), `peerKeys` (root `identity-state.js`) переведены внутрь компонента; пропсы убраны (prop-bag 127→78).
 
 - ChatArea: `ephemeralLabel` (root `ephemeral-service.js`), `msgSenderEmail` (root `sender-email.js`), `pollVotes/pollOptionCount/pollLead/pollLeadLabel` (root `poll-service.js`) взяты внутри компонента; пропсы убраны (prop-bag 127→72).
+
+- ChatArea: `nameOf/avatarOf` (root `src/profile-service.js` над `profilesState`+`identityStore`), `isIgnored` (root `ignore-rules.js` + contact/identity владельцы), устаревший дубль `showJumpToBottom` убраны из props; prop-bag 127→68.
