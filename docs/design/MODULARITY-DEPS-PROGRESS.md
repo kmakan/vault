@@ -102,3 +102,5 @@
 - `src/applet-frame.js` — root-модуль (iframe апплета); `features/applet-frame.js` стал реэкспортом, `AppletFrame.vue` больше не импортирует `features/*`; applet-frame-smoke 13/13, мутации 6/6.
 
 - `src/bot-catalog.js` — root-модуль каталога ботов (фича-реэкспорт), `BotCatalogPanel.vue` без импорта features; `src/applets-service.js` — root-адаптер панели апплетов, `AppletsPanel.vue` больше не импортирует features/* напрямую; bot-catalog-smoke 24/24, мутации 6/6.
+
+- `src/settings-service.js` — root-адаптер экрана настроек (`api/db/duressApi/accountNamespace/EXP_*/ProPlan/PdnNotice/uiStore`); `SettingsPage.vue` больше не импортирует `api`, `identity` и `features/*`. **Все 9 компонентов из исходного списка переведены** (остались только `CipherTool/KeyManager` → `crypto`, core-модуль).

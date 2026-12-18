@@ -541,19 +541,16 @@
 </template>
 
 <script>
-import api, { db } from '../api.js';
-import { accountNamespace } from '../identity.js';
-import { EXP_CALLS_FLAG, EXP_VIDEO_FLAG } from '../features/settings-ui.js';
 import { useI18n } from '../i18n.js';
 import { invoke } from '@tauri-apps/api/core';
-import { duressApi } from '../api.js';
 import { openUrl as shellOpen } from '@tauri-apps/plugin-opener';
 import { notificationsEnabled, setNotificationsEnabled } from '../notify.js';
 import * as relayClient from '../relay-client.js';
-import * as ProPlan from '../features/pro-plan.js';
-import * as PdnNotice from '../features/pdn-notice.js';
 import { copyTextToClipboard } from '../clipboard.js';
-import { uiStore } from '../features/session-store.js';
+import {
+  api, db, duressApi, accountNamespace,
+  EXP_CALLS_FLAG, EXP_VIDEO_FLAG, ProPlan, PdnNotice, uiStore,
+} from '../settings-service.js';
 import AvatarUpload from './AvatarUpload.vue';
 import Icon from './Icon.vue';
 import ThemeSelector from './ThemeSelector.vue';
