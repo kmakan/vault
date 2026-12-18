@@ -110,3 +110,5 @@
 - ChatArea: ещё 4 v-model на владельцев (`pollDialog`/`showAudioRecorder`/`showStarredOnly` — uiStore, `newMessage` — chatComposer root); `showAudioRecorder`/`showStarredOnly` убраны из `App.data` в computed-прокси uiStore. Остался 1 v-model (`forwardTo`). v-model 16→1.
 
 - ChatArea: 12 read-state пропсов переведены на root-доступ к владельцам (`src/chat-state.js`, `src/channels-state.js`, `src/messages-state.js`, `ui-store.js`): activeChat/activeChatType/currentGroup, currentChannel, messages, editingMessage, replyTo, reactionPickerMsgId, pinnedMsgId/pinnedPreview, currentEphemeralTtl, showJumpToBottom; пропсы из App убраны (prop-bag 127→104, v-model 1).
+
+- ChatArea: ещё 5 read-state (`expCalls`, `quickReactions`, `relayDeliveryMode`, `currentView`, `isAndroid`) → владельцы (`uiStore`/`sessionStore`/`relayState`, root-доступы `src/session-state.js`, `src/relay-state.js`); `currentView` убран из `App.data` в computed-прокси uiStore. prop-bag 127→99, v-model 1.

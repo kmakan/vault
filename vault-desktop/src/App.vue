@@ -117,7 +117,6 @@
       :downloadDodAttachment="downloadDodAttachment"
       :ephemeralLabel="ephemeralLabel"
       :ephemeralOptions="ephemeralOptions"
-      :expCalls="expCalls"
       :exportAsJSON="exportAsJSON"
       :exportAsTXT="exportAsTXT"
       :filteredMessages="filteredMessages"
@@ -164,9 +163,7 @@
       :pollOptionCount="pollOptionCount"
       :pollVotes="pollVotes"
       :proActive="proActive"
-      :quickReactions="quickReactions"
       :refreshGroupFull="refreshGroupFull"
-      :relayDeliveryMode="relayDeliveryMode"
       :relayExplainDelivery="relayExplainDelivery"
       :replyBody="replyBody"
       :replyPreview="replyPreview"
@@ -199,8 +196,6 @@
       v-model:forwardTo="forwardTo"
       :activeChatIgnored="activeChatIgnored"
       :botCommandPalette="botCommandPalette"
-      :currentView="currentView"
-      :isAndroid="isAndroid"
       :relayStore="relayStore"
     />
 
@@ -1130,7 +1125,6 @@ export default {
   },
   data() {
     return {
-      currentView: 'chats',
       // Раздел настроек, который открыть сразу ('' — обычный дефолт). Нужен
       // кнопке paywall-баннера: она ведёт прямо к тарифам Pro.
       settingsStartSection: '',
@@ -1903,6 +1897,7 @@ export default {
     // Контракт чипа транспорта (ADR-005): правило «каким транспортом» и
     // порядок переключения — в Rust (vault-core::transport); фича
     // features/transport.js — вызов моста и оформление выбора.
+    currentView: { get() { return uiStore.getFormField('currentView') || 'chats'; }, set(v) { uiStore.setFormField('currentView', v || 'chats'); } },
     showAudioRecorder: { get() { return !!uiStore.getModal('showAudioRecorder'); }, set(v) { uiStore.setModal('showAudioRecorder', !!v); } },
     showStarredOnly: { get() { return !!uiStore.getModal('showStarredOnly'); }, set(v) { uiStore.setModal('showStarredOnly', !!v); } },
     showChangeEmail: { get() { return uiStore.getModal('showChangeEmail'); }, set(v) { uiStore.setModal('showChangeEmail', v); } },

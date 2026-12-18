@@ -311,6 +311,8 @@ import { chatComposer } from '../chat-runtime.js';
 import { chatStore } from '../chat-state.js';
 import { channelsStore } from '../channels-state.js';
 import { messagesStore } from '../messages-state.js';
+import { sessionStore } from '../session-state.js';
+import { relayState } from '../relay-state.js';
 import Icon from './Icon.vue';
 import ChatHeader from './ChatHeader.vue';
 import MessageList from './MessageList.vue';
@@ -340,6 +342,11 @@ const pinnedMsgId = computed({ get: () => uiStore.getFormField('pinnedMsgId') ||
 const pinnedPreview = computed({ get: () => uiStore.getFormField('pinnedPreview') || '', set: (v) => uiStore.setFormField('pinnedPreview', v || '') });
 const currentEphemeralTtl = computed(() => messagesStore.state.currentEphemeralTtl);
 const showJumpToBottom = uiModal('showJumpToBottom');
+const expCalls = computed({ get: () => !!uiStore.getFormField('expCalls'), set: (v) => uiStore.setFormField('expCalls', !!v) });
+const quickReactions = computed(() => sessionStore.state.quickReactions);
+const relayDeliveryMode = computed(() => relayState.state.relayDeliveryMode);
+const currentView = computed({ get: () => uiStore.getFormField('currentView') || 'chats', set: (v) => uiStore.setFormField('currentView', v || 'chats') });
+const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
 const chatSearchQuery = uiForm('chatSearchQuery');
 const dragOverNoteId = uiForm('dragOverNoteId');
 const dragOverPos = uiForm('dragOverPos');
@@ -385,7 +392,6 @@ defineProps([
   'downloadDodAttachment',
   'ephemeralLabel',
   'ephemeralOptions',
-  'expCalls',
   'exportAsJSON',
   'exportAsTXT',
   'filteredMessages',
@@ -431,9 +437,7 @@ defineProps([
   'pollOptionCount',
   'pollVotes',
   'proActive',
-  'quickReactions',
   'refreshGroupFull',
-  'relayDeliveryMode',
   'relayExplainDelivery',
   'replyBody',
   'replyPreview',
@@ -465,8 +469,6 @@ defineProps([
   'voicePlayingId',
   'activeChatIgnored',
   'botCommandPalette',
-  'currentView',
-  'isAndroid',
   'relayStore',
   'showJumpToBottom'
 ]);
