@@ -328,17 +328,20 @@ import { groupsStore } from '../groups-runtime.js';
 import { identityStore } from '../identity-state.js';
 import { nameOf, avatarOf } from '../profile-service.js';
 import { isIgnored as isIgnoredRule } from '../ignore-rules.js';
-import { forwardTargets, startForward } from '../forward-service.js';
+import { forwardTargets, startForward, doForward } from '../forward-service.js';
 import { isBotChat } from '../bot-chats-service.js';
 import { botCommandPalette as botCommandPaletteOf } from '../bot-commands-service.js';
 import { insertEmoji, closeMobileChat, jumpToBottom, onMessagesScroll, openMessageMenu, onMessageTextClick } from '../chat-ui-service.js';
 import { copyText, copyMessageText, copyMessageAll, exportAsJSON, exportAsTXT } from '../clipboard-service.js';
-import { toggleReaction, toggleReactionPicker } from '../reactions-service.js';
+import { toggleReaction, toggleReactionPicker, addReaction } from '../reactions-service.js';
 import { callEventLabel, callPillIcon, canCallBack, startCall, callBack } from '../calls-service.js';
 import { onNoteDragStart, onNoteDragOver, onNoteDragLeave, onNoteDrop } from '../notes-service.js';
 import { reportMessageContent } from '../report-content-service.js';
 import { openAddMemberPopup } from '../group-members-service.js';
 import { sendGeoMessage } from '../geo.js';
+import { copyChannelLink } from '../channels-service.js';
+import { scrollPinnedToView } from '../message-pin.js';
+import { relayExplainDelivery } from '../relay-service.js';
 import { useI18n } from '../i18n.js';
 import { openContactCard, openContactEdit } from '../profile-service.js';
 import { cycleTransportPreference } from '../transport-service.js';
@@ -459,14 +462,11 @@ const showStarredOnly = uiModal('showStarredOnly');
 const newMessage = computed({ get: () => chatComposer.state.newMessage || '', set: (v) => chatComposer.setDraft(v) });
 
 const props = defineProps([
-  'addReaction',
   'applyBotCommand',
   'blockSenderOfMessage',
   'castPollVote',
-  'copyChannelLink',
   'deleteMessage',
   'deleteMessageForMe',
-  'doForward',
   'downloadAttachmentFile',
   'downloadDodAttachment',
   'handleFileSelect',
@@ -477,8 +477,6 @@ const props = defineProps([
   'openProOffer',
   'pinGroupMessage',
   'refreshGroupFull',
-  'relayExplainDelivery',
-  'scrollPinnedToView',
   'sendAudioMessage',
   'sendMessage',
   'sendPoll',

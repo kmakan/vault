@@ -90,14 +90,11 @@
       @folder="f => activeFolder = f"
     />
     <ChatArea
-      :addReaction="addReaction"
       :applyBotCommand="applyBotCommand"
       :blockSenderOfMessage="blockSenderOfMessage"
       :castPollVote="castPollVote"
-      :copyChannelLink="copyChannelLink"
       :deleteMessage="deleteMessage"
       :deleteMessageForMe="deleteMessageForMe"
-      :doForward="doForward"
       :downloadAttachmentFile="downloadAttachmentFile"
       :downloadDodAttachment="downloadDodAttachment"
       :handleFileSelect="handleFileSelect"
@@ -109,8 +106,6 @@
       :openProOffer="openProOffer"
       :pinGroupMessage="pinGroupMessage"
       :refreshGroupFull="refreshGroupFull"
-      :relayExplainDelivery="relayExplainDelivery"
-      :scrollPinnedToView="scrollPinnedToView"
       :sendAudioMessage="sendAudioMessage"
       :sendMessage="sendMessage"
       :sendPoll="sendPoll"
