@@ -1065,6 +1065,36 @@ export default {
       scrollToBottom: (force) => proxy?.scrollToBottom?.(force),
       selectChat: (email) => proxy?.selectChat?.(email),
     });
+    AuthFlowFeature.setAuthFlowBindings({
+      ecoMode: () => proxy.ecoMode,
+      setEcoMode: (v) => { proxy.ecoMode = v; },
+      setUserId: (v) => { proxy.userId = v; },
+      setConnected: (v) => { proxy.connected = v; },
+      setRelayEnabled: (v) => { proxy.relayEnabled = v; },
+      initCrypto: (opts) => proxy?.initCrypto?.(opts),
+      initNotifications: () => initNotifications(),
+      isRecoveryPending: () => RecoverySession.isRecoveryPending(),
+      syncEcoWithRelay: (force) => RelayFeature.syncEcoWithRelay(force),
+      initLocalDb: () => proxy?.initLocalDb?.(),
+      loadUnreadCounts: () => proxy?.loadUnreadCounts?.(),
+      loadChatFlags: () => proxy?.loadChatFlags?.(),
+      runAutoclean: () => proxy?.runAutoclean?.(),
+      loadLocalProfiles: () => proxy?.loadLocalProfiles?.(),
+      loadBodyCache: () => proxy?.loadBodyCache?.(),
+      loadContacts: () => proxy?.loadContacts?.(),
+      loadGroups: () => proxy?.loadGroups?.(),
+      loadChannels: () => proxy?.loadChannels?.(),
+      onEcoMode: (a, b) => proxy?.onEcoMode?.(a, b),
+      startPolling: (ms) => proxy?.startPolling?.(ms),
+      startRelayTicker: () => proxy?.startRelayTicker?.(),
+      idleLoop: () => proxy?.idleLoop?.(),
+      loadEmails: () => EmailsFeature.loadEmails(null),
+      stopPolling: () => proxy?.stopPolling?.(),
+      migrateAccountData: (oldEmail, newEmail) => Migrations.migrateAccountData(oldEmail, newEmail),
+      migrateOwnGroups: (oldEmail, newEmail) => Migrations.migrateOwnGroups(oldEmail, newEmail),
+      migrateLocalStores: (oldEmail, newEmail) => MigrateFeature.migrateLocalStores({ migrateOwnProfile: (o, n) => proxy?.migrateOwnProfile?.(o, n) }, oldEmail, newEmail),
+      broadcastProfile: () => proxy?.broadcastProfile?.(),
+    });
     ChannelsFeature.setChannelsBindings({
       saveDraft: () => proxy?.saveDraft?.(),
       cancelReply: () => proxy?.cancelReply?.(),
@@ -1147,12 +1177,6 @@ export default {
       windowWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
       windowHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
       // Смена почты: форма как при входе, ключи не трогаются.
-      showChangeEmail: false,
-      showChangeEmailServers: false,
-      newEmail: '',
-      newPassword: '',
-      changeEmailLoading: false,
-      changeEmailError: '',
       // ADR-004 J.5a: contacts/contactAliases владеются contactsStore; proxy через computed.
       // contactAliases при ошибке НЕ затирается (история чата привязана к каноническому email).
 
@@ -1860,6 +1884,12 @@ export default {
     // Контракт чипа транспорта (ADR-005): правило «каким транспортом» и
     // порядок переключения — в Rust (vault-core::transport); фича
     // features/transport.js — вызов моста и оформление выбора.
+    showChangeEmail: { get() { return uiStore.getModal('showChangeEmail'); }, set(v) { uiStore.setModal('showChangeEmail', v); } },
+    showChangeEmailServers: { get() { return uiStore.getModal('showChangeEmailServers'); }, set(v) { uiStore.setModal('showChangeEmailServers', v); } },
+    newEmail: { get() { return uiStore.getFormField('newEmail') || ''; }, set(v) { uiStore.setFormField('newEmail', v || ''); } },
+    newPassword: { get() { return uiStore.getFormField('newPassword') || ''; }, set(v) { uiStore.setFormField('newPassword', v || ''); } },
+    changeEmailLoading: { get() { return uiStore.getFormField('changeEmailLoading') || false; }, set(v) { uiStore.setFormField('changeEmailLoading', v || false); } },
+    changeEmailError: { get() { return uiStore.getFormField('changeEmailError') || ''; }, set(v) { uiStore.setFormField('changeEmailError', v || ''); } },
     transportPreference: {
       get() { return uiStore.getFormField('transportPreference') || 'auto'; },
       set(v) { uiStore.setFormField('transportPreference', v || 'auto'); },
@@ -1869,61 +1899,6 @@ export default {
     },
     // Контракт входа и смены почты (ADR-005 W3): длинные сценарии — в фиче
     // features/auth-flow.js; компонент отдаёт состояние, ключи и эффекты.
-    authFlowDeps() {
-      return {
-        email: () => this.email,
-        password: () => this.password,
-        newEmail: () => this.newEmail,
-        newPassword: () => this.newPassword,
-        rememberMe: () => this.rememberMe,
-        imapServer: () => this.imapServer,
-        imapPort: () => this.imapPort,
-        smtpServer: () => this.smtpServer,
-        smtpPort: () => this.smtpPort,
-        ecoMode: () => this.ecoMode,
-        setEcoMode: (v) => { this.ecoMode = v; },
-        setEmail: (v) => { this.email = v; },
-        setPassword: (v) => { this.password = v; },
-        setUserId: (v) => { this.userId = v; },
-        setIsLoggedIn: (v) => { this.isLoggedIn = v; },
-        setConnected: (v) => { this.connected = v; },
-        setLoginLoading: (v) => { this.loginLoading = v; },
-        setLoginError: (v) => { this.loginError = v; },
-        setShowRecovery: (v) => { this.showRecovery = v; },
-        setNewEmail: (v) => { this.newEmail = v; },
-        setNewPassword: (v) => { this.newPassword = v; },
-        setChangeEmailLoading: (v) => { this.changeEmailLoading = v; },
-        setChangeEmailError: (v) => { this.changeEmailError = v; },
-        setShowChangeEmail: (v) => { this.showChangeEmail = v; },
-        setShowChangeEmailServers: (v) => { this.showChangeEmailServers = v; },
-        setShowSettings: (v) => { this.showSettings = v; },
-        setRelayEnabled: (v) => { this.relayEnabled = v; },
-        tr: (key) => uiStore.tr(key),
-        initCrypto: (opts) => this.initCrypto(opts),
-        initNotifications: () => initNotifications(),
-        isRecoveryPending: () => RecoverySession.isRecoveryPending(),
-        syncEcoWithRelay: (force) => RelayFeature.syncEcoWithRelay(force),
-        initLocalDb: () => this.initLocalDb(),
-        loadUnreadCounts: () => this.loadUnreadCounts(),
-        loadChatFlags: () => this.loadChatFlags(),
-        runAutoclean: () => this.runAutoclean(),
-        loadLocalProfiles: () => this.loadLocalProfiles(),
-        loadBodyCache: () => this.loadBodyCache(),
-        loadContacts: () => this.loadContacts(),
-        loadGroups: () => this.loadGroups(),
-        loadChannels: () => this.loadChannels(),
-        onEcoMode: (a, b) => this.onEcoMode(a, b),
-        startPolling: (ms) => this.startPolling(ms),
-        startRelayTicker: () => this.startRelayTicker(),
-        idleLoop: () => this.idleLoop(),
-        loadEmails: () => EmailsFeature.loadEmails(null),
-        stopPolling: () => this.stopPolling(),
-        migrateAccountData: (a, b) => this.migrateAccountData(a, b),
-        migrateOwnGroups: (a, b) => this.migrateOwnGroups(a, b),
-        migrateLocalStores: (a, b) => this.migrateLocalStores(a, b),
-        broadcastProfile: () => this.broadcastProfile(),
-      };
-    },
     // Контракт навигации (ADR-005 W3): открытие чата и группы — сценарий
     // (сброс → кэш → состояние → загрузка) в фиче features/chat-navigation.js;
     // компонент отдаёт владельцев состояния, ключи и эффекты.
@@ -2980,7 +2955,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         consentAccepted: () => this.pdnConsent,
         setLoginError: (m) => { this.loginError = m; },
         tr: (k) => this.t(k),
-        runLogin: () => AuthFlowFeature.login(this.authFlowDeps),
+        runLogin: () => AuthFlowFeature.login(null),
       });
     },
     // Галочка согласия: сохранить решение (localStorage) и обновить состояние.
@@ -2998,8 +2973,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Контакты/группы остаются в peer_keys.json/kv_store. Новый адрес уходит
     // контактам broadcast-письмом с тем же fingerprint — они обновят адрес
     // без новых приглашений (fingerprint-матчинг в processIncoming).
-    openChangeEmail() { return AuthFlowFeature.openChangeEmail(this.authFlowDeps); },
-    async changeEmail() { return AuthFlowFeature.changeEmail(this.authFlowDeps); },
+    openChangeEmail() { return AuthFlowFeature.openChangeEmail(null); },
+    async changeEmail() { return AuthFlowFeature.changeEmail(null); },
     // ADR-003 Этап 3: логика склейки адресов — в features/contacts-load.js.
     // contactAliases при ошибке НЕ затирается (там привязка истории чата):
     // ради этого функция возвращает null, а не пустой объект.

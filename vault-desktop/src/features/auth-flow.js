@@ -25,7 +25,70 @@ import api, { db } from '../api.js';
 import { ensureAccountNamespace, resetAccountNamespaceCache } from '../identity.js';
 import * as relay from '../relay-client.js';
 
+import { uiStore, sessionStore } from './session-store.js';
+
+let authBindings = {};
+export function setAuthFlowBindings(b) { authBindings = Object.assign({}, authBindings, b || {}); }
+const acall = (name, ...args) => (authBindings[name] ? authBindings[name](...args) : undefined);
+
+export function defaultAuthFlowDeps() {
+  return {
+    email: () => sessionStore.getCurrentEmail(),
+    password: () => sessionStore.getPassword(),
+    newEmail: () => uiStore.getFormField('newEmail') || '',
+    newPassword: () => uiStore.getFormField('newPassword') || '',
+    rememberMe: () => uiStore.getFormField('rememberMe'),
+    imapServer: () => uiStore.getFormField('imapServer') || '',
+    imapPort: () => uiStore.getFormField('imapPort') || '',
+    smtpServer: () => uiStore.getFormField('smtpServer') || '',
+    smtpPort: () => uiStore.getFormField('smtpPort') || '',
+    ecoMode: () => acall('ecoMode'),
+    setEcoMode: (v) => acall('setEcoMode', v),
+    setEmail: (v) => sessionStore.setCurrentEmail(v),
+    setPassword: (v) => sessionStore.setPassword(v),
+    setUserId: (v) => acall('setUserId', v),
+    setIsLoggedIn: (v) => (v ? sessionStore.login() : sessionStore.logout()),
+    setConnected: (v) => acall('setConnected', v),
+    setLoginLoading: (v) => { sessionStore.state.loginLoading = v; },
+    setLoginError: (v) => { sessionStore.state.loginError = v; },
+    setShowRecovery: (v) => uiStore.setModal('showRecovery', v),
+    setNewEmail: (v) => uiStore.setFormField('newEmail', v || ''),
+    setNewPassword: (v) => uiStore.setFormField('newPassword', v || ''),
+    setChangeEmailLoading: (v) => uiStore.setFormField('changeEmailLoading', v || false),
+    setChangeEmailError: (v) => uiStore.setFormField('changeEmailError', v || ''),
+    setShowChangeEmail: (v) => uiStore.setModal('showChangeEmail', v),
+    setShowChangeEmailServers: (v) => uiStore.setModal('showChangeEmailServers', v),
+    setShowSettings: (v) => uiStore.setModal('showSettings', v),
+    setRelayEnabled: (v) => acall('setRelayEnabled', v),
+    tr: (key) => uiStore.tr(key),
+    initCrypto: (opts) => acall('initCrypto', opts),
+    initNotifications: () => acall('initNotifications'),
+    isRecoveryPending: () => acall('isRecoveryPending'),
+    syncEcoWithRelay: (force) => acall('syncEcoWithRelay', force),
+    initLocalDb: () => acall('initLocalDb'),
+    loadUnreadCounts: () => acall('loadUnreadCounts'),
+    loadChatFlags: () => acall('loadChatFlags'),
+    runAutoclean: () => acall('runAutoclean'),
+    loadLocalProfiles: () => acall('loadLocalProfiles'),
+    loadBodyCache: () => acall('loadBodyCache'),
+    loadContacts: () => acall('loadContacts'),
+    loadGroups: () => acall('loadGroups'),
+    loadChannels: () => acall('loadChannels'),
+    onEcoMode: (a, b) => acall('onEcoMode', a, b),
+    startPolling: (ms) => acall('startPolling', ms),
+    startRelayTicker: () => acall('startRelayTicker'),
+    idleLoop: () => acall('idleLoop'),
+    loadEmails: () => acall('loadEmails'),
+    stopPolling: () => acall('stopPolling'),
+    migrateAccountData: (oldEmail, newEmail) => acall('migrateAccountData', oldEmail, newEmail),
+    migrateOwnGroups: (oldEmail, newEmail) => acall('migrateOwnGroups', oldEmail, newEmail),
+    migrateLocalStores: (oldEmail, newEmail) => acall('migrateLocalStores', oldEmail, newEmail),
+    broadcastProfile: () => acall('broadcastProfile'),
+  };
+}
+
 export async function login(deps) {
+  deps = Object.assign(defaultAuthFlowDeps(), deps || {});
   // Обычный вход НЕ МОЖЕТ обойти прерванное восстановление
   // (fix/recovery-resilience): пока маркер 'vault-recovery-pending' стоит,
   // api.login + initCrypto({allowCreate:true}) создали бы НОВУЮ пару
@@ -113,6 +176,7 @@ export async function login(deps) {
 
 // Открыть форму смены адреса.
 export function openChangeEmail(deps) {
+  deps = Object.assign(defaultAuthFlowDeps(), deps || {});
   deps.setNewEmail('');
   deps.setNewPassword('');
   deps.setChangeEmailError('');
@@ -127,6 +191,7 @@ export function openChangeEmail(deps) {
 // контактам broadcast-письмом с тем же fingerprint — они обновят адрес
 // без новых приглашений (fingerprint-матчинг в processIncoming).
 export async function changeEmail(deps) {
+  deps = Object.assign(defaultAuthFlowDeps(), deps || {});
   deps.setChangeEmailLoading(true);
   deps.setChangeEmailError('');
   const oldEmail = deps.email();
