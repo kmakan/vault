@@ -62,38 +62,52 @@
 <script setup>
 // Сайдбар вынесен из App.vue (Этап 3 модульной изоляции): только props/события,
 // состояние и логика остаются у владельца (App.vue) — фича не знает о других.
+import { computed } from 'vue';
 import Icon from './Icon.vue';
 import ContactList from './ContactList.vue';
+import { uiStore } from '../ui-store.js';
+import { useI18n } from '../i18n.js';
+import { isMobileViewport } from '../viewport.js';
+import { chatStore } from '../chat-state.js';
+import { channelsStore } from '../channels-state.js';
+import { groupsStore } from '../groups-runtime.js';
+import { contactsStore } from '../contacts-state.js';
+import { identityStore } from '../identity-state.js';
+import { mailboxState } from '../mailbox-state.js';
+import { botChatsState } from '../bot-chats-runtime.js';
+import { nameOf, avatarOf } from '../profile-service.js';
+import { chatComposer } from '../chat-runtime.js';
+import { isMuted } from '../unread-service.js';
+
+const uiForm = (key) => computed({ get: () => uiStore.getFormField(key), set: (v) => uiStore.setFormField(key, v) });
+const uiModal = (key) => computed({ get: () => !!uiStore.getModal(key), set: (v) => uiStore.setModal(key, !!v) });
+const t = useI18n().t;
+const isMobile = computed(() => isMobileViewport());
+const mobileChatOpen = uiModal('mobileChatOpen');
+const searchQuery = uiForm('searchQuery');
+const activeChat = computed(() => chatStore.state.activeChat);
+const channels = computed(() => mailboxState.channels || []);
+const channelAvatars = computed(() => channelsStore.state.channelAvatars || {});
+const groupAvatars = computed(() => groupsStore.state.groupAvatars || {});
+const groupIconMap = computed(() => groupsStore.state.groupIcons || {});
+const peerKeys = computed(() => identityStore.state.peerKeys || {});
+const empty = computed(() => (contactsStore.state.contacts || []).length === 0 && Object.keys(identityStore.state.peerKeys || {}).length === 0);
+const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
+const channelUnread = (id) => channelsStore.state.channelUnread[id] || 0;
+const unreadOf = (chatKey) => chatComposer.unreadOf(chatKey);
+const botChats = computed(() => botChatsState.chats);
 
 defineProps({
-  isMobile: Boolean,
-  mobileChatOpen: Boolean,
   appIconUrl: { type: String, default: '' },
-  t: { type: Function, required: true },
-  searchQuery: String,
   filteredContacts: { type: Array, default: () => [] },
   filteredGroups: { type: Array, default: () => [] },
-  channels: { type: Array, default: () => [] },
-  channelAvatars: { type: Object, default: () => ({}) },
-  groupAvatars: { type: Object, default: () => ({}) },
-  groupIconMap: { type: Object, default: () => ({}) },
   chatFoldersList: { type: Array, default: () => [] },
   activeFolder: { type: String, default: 'all' },
-  activeChat: { type: String, default: '' },
   emailError: { type: [String, Boolean], default: '' },
-  empty: Boolean,
   showArchived: Boolean,
   hasArchivedChats: { type: [Boolean, Number], default: false },
-  peerKeys: { type: Object, default: () => ({}) },
-  nameOf: { type: Function, default: () => '' },
-  avatarOf: { type: Function, default: () => '' },
-  unreadOf: { type: Function, default: () => 0 },
-  isMuted: { type: Function, default: () => false },
   isRecentlySeen: { type: Function, default: () => false },
   isOnline: { type: Function, default: () => false },
-  membersLabel: { type: Function, default: () => '' },
-  channelUnread: { type: Function, default: () => 0 },
-  botChats: { type: Object, default: () => ({}) },
 });
 defineEmits([
   'open-site', 'create-group', 'open-channels', 'open-applets', 'open-bot-catalog',

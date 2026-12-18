@@ -166,3 +166,5 @@
 - ChatArea: последние 3 пропса (`sendMessage/sendAudioMessage/handleFileSelect`) перенесены в root `send-service.js` (владельцы/фичи + `setSendBindings` для эфимеров/lastSend/watchdog в App); **prop-bag = 0**, v-model 1 (`forwardTo**).
 
 - ChatArea: пустой `defineProps` удалён (ноль пропсов), шапка-комментарий обновлена; v-model `forwardTo` остался.
+
+- Sidebar: 18 пропсов переведены на root-владельцев/сервисы (`viewport.js`, `uiStore` form/modal, `chatStore`, `channelsStore`, `groupsStore`, `contactsStore`, `identityStore`, root `mailbox-state.js`, `bot-chats-runtime.js`, `profile-service.js`, `chatComposer.unreadOf`, root `unread-service.js`, `useI18n`); prop-bag 28→10 (остались фильтрованные списки/папки/архив/присутствие/appIconUrl).
