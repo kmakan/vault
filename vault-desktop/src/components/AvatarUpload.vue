@@ -34,7 +34,7 @@ import { ref, watch } from 'vue'
 import UserAvatar from './UserAvatar.vue'
 import Icon from './Icon.vue'
 import { useI18n } from '../i18n.js'
-import api from '../api.js'
+import { saveAvatar, removeAvatar as removeStoredAvatar } from '../avatar-service.js'
 import * as AvatarImage from '../avatar-image.js'
 
 const { t } = useI18n()
@@ -72,15 +72,8 @@ async function onFileSelected(e) {
     // JPEG), группа 128×128 JPEG (рассылается в конвертах).
     const dataUrl = await AvatarImage.fileToAvatarDataUrl(file, AvatarImage.PROFILE_AVATAR)
 
-    // Save to sqlite kv_store (данные Vault — не localStorage)
-    await api.setAvatar(props.email, dataUrl)
-
-    // Sync to backend
-    try {
-      await api.uploadAvatar(props.email, dataUrl)
-    } catch (err) {
-      console.warn('Avatar sync to server failed:', err)
-    }
+    // Save to sqlite kv_store + необязательная синхронизация (avatar-service).
+    await saveAvatar(props.email, dataUrl)
 
     uploaded.value = true
     emit('update', dataUrl)
@@ -98,12 +91,7 @@ async function onFileSelected(e) {
 }
 
 async function removeAvatar() {
-  await api.removeAvatar(props.email)
-  try {
-    await api.deleteAvatar(props.email)
-  } catch (err) {
-    console.warn('Avatar delete on server failed:', err)
-  }
+  await removeStoredAvatar(props.email)
   emit('update', '')
 }
 </script>

@@ -88,3 +88,9 @@
 - `ChatArea.vue` — prop-bag (127 props + 16 v-model): переводить на прямое чтение владельцев/селекторов по фичам, без смешивания с фичами.
 - 9 компонентов с прямыми импортами `api`/`features` (`AppletFrame`, `AppletsPanel`, `AvatarUpload`, `BotCatalogPanel`, `EmailCompose`, `EmailSettings`, `GroupSettings`, `SettingsPage`, `UserAvatar`).
 - Поля `data()`/computed в `App.vue`, оставшиеся прокси на владельцев, и крупные UI-фичи Sfera (`ui/app.js`, `OrdersView.vue`, `ProfileView.vue`).
+
+## 18.12: компоненты без прямого api (первый срез)
+
+- `src/avatar-service.js` — root-адаптер аватаров (`getStoredAvatar/saveAvatar/removeAvatar` через `api`, синхронизация необязательна): `components/UserAvatar.vue` и `components/AvatarUpload.vue` больше не импортируют `api` напрямую.
+- `scripts/avatar-service-smoke.mjs` (9/9) + `scripts/mutations/sets/avatar-service-mut.mjs` (6/6 поймано); `feature-coverage-gate` требует набор мутаций на каждый новый смоук.
+- Осталось из 9 компонентов с прямыми импортами: `GroupSettings`, `EmailSettings`, `EmailCompose`, `SettingsPage`, плюс мета-компоненты `AppletFrame/AppletsPanel/BotCatalogPanel` (фичи через адаптеры).

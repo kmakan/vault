@@ -42,7 +42,7 @@
 
 <script setup>
 import { computed, ref, onMounted, watch } from 'vue'
-import api from '../api.js'
+import { getStoredAvatar } from '../avatar-service.js'
 
 const props = defineProps({
   email: { type: String, required: true },
@@ -69,7 +69,7 @@ async function loadAvatar() {
     return
   }
   // Fast local cache (sqlite kv_store + in-memory Map в api.js)
-  const stored = await api.getAvatar(props.email)
+  const stored = await getStoredAvatar(props.email)
   if (seq !== avatarSeq) return 
   if (stored) {
     resolvedAvatar.value = stored
