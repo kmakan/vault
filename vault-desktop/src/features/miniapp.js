@@ -6,6 +6,32 @@
 // иначе фронт и ядро разойдутся в трактовке, и «принято» станет делом вкуса.
 import { invoke } from '@tauri-apps/api/core';
 import { fail } from '../lib/errors.js';
+import api from '../api.js';
+import crypto from '../crypto.js';
+import { sessionStore, chatStore, uiStore } from './session-store.js';
+import { groupsStore } from '../groups-runtime.js';
+import { identityStore } from './identity-store.js';
+import { profilesState } from '../profiles-runtime.js';
+import * as MsgFormat from '../message-format.js';
+
+export function defaultAppletStateSource() {
+  return {
+    newMessageId: () => MsgFormat.newMessageId(),
+    displayName: () => profilesState.displayName,
+    publicKey: () => crypto.publicKey || '',
+    activeChat: () => chatStore.state.activeChat,
+    activeChatType: () => chatStore.state.activeChatType,
+    currentGroup: () => chatStore.state.currentGroup,
+    groupKeys: () => groupsStore.state.groupKeys,
+    peerKeys: () => identityStore.state.peerKeys,
+    peerPqKeys: () => identityStore.state.peerPqKeys,
+    cryptoReady: () => identityStore.state.cryptoReady,
+    encryptWithGroupKey: (env, k) => crypto.encryptWithGroupKey(env, k),
+    encryptVault: (env) => crypto.encryptVault(env),
+    sendMessage: (chat, wire) => api.sendMessage(chat, wire),
+    sendGroupMessage: (id, wire, meta) => api.sendGroupMessage(id, wire, meta),
+  };
+}
 
 /** Тип конверта с пакетом апплета. */
 export const MINIAPP_TYPE = 'miniapp';
@@ -343,6 +369,7 @@ export async function isAcceptableUpdate(installedId, installedVersion, meta) {
 
 // ── Обвязка мини-приложений (вынесено из App.vue) ──
 export function appletStateDeps(src) {
+  src = Object.assign(defaultAppletStateSource(), src || {});
   return {
     newMessageId: () => src.newMessageId(),
     displayName: () => src.displayName(),

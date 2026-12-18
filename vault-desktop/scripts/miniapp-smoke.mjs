@@ -74,11 +74,34 @@ export async function fetch(url) {
 );
 
 writeFileSync(
+  path.join(MOCKS, 'miniapp-rt.mjs'),
+  `export default { sendMessage: async () => {}, sendGroupMessage: async () => {} };
+export const db = {};
+export const sessionStore = { getCurrentEmail: () => '' };
+export const chatStore = { state: {} };
+export const uiStore = { tr: (k) => k, toast: () => {} };
+export const groupsStore = { state: {} };
+export const identityStore = { state: {} };
+export const profilesState = { displayName: '' };
+export const newMessageId = () => 'id';
+export const crypto = { publicKey: '', encryptWithGroupKey: async () => '', encryptVault: async () => '' };
+export const api = { sendMessage: async () => {}, sendGroupMessage: async () => {} };
+`,
+);
+
+writeFileSync(
   path.join(MOCKS, 'miniapp.mjs'),
   readFileSync(path.join(ROOT, 'src', 'features', 'miniapp.js'), 'utf8')
     .replaceAll("from '@tauri-apps/api/core'", "from './core-mock.mjs'")
     .replaceAll("'@tauri-apps/plugin-http'", "'./http-mock.mjs'")
-    .replaceAll("from '../lib/errors.js'", 'from "' + ROOT + '/src/lib/errors.js"'),
+     .replaceAll("from '../lib/errors.js'", 'from "' + ROOT + '/src/lib/errors.js"')
+    .replaceAll("from '../api.js'", "from './miniapp-rt.mjs'")
+    .replaceAll("from '../crypto.js'", "from './miniapp-rt.mjs'")
+    .replaceAll("from './session-store.js'", "from './miniapp-rt.mjs'")
+    .replaceAll("from '../groups-runtime.js'", "from './miniapp-rt.mjs'")
+    .replaceAll("from './identity-store.js'", "from './miniapp-rt.mjs'")
+    .replaceAll("from '../profiles-runtime.js'", "from './miniapp-rt.mjs'")
+    .replaceAll("from '../message-format.js'", "from './miniapp-rt.mjs'"),
 );
 
 const M = await import(path.join(MOCKS, 'miniapp.mjs'));

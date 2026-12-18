@@ -3891,28 +3891,10 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Апплет прислал состояние: отправляем его в чат конвертом miniapp_update.
     // Ревизия — монотонная метка времени: правила «новее/старее» проверяет ядро.
     async onAppletBridgeMessage(m) {
-      return MiniappFeature.onAppletBridgeMessage(this.appletStateDeps(), m,
+      return MiniappFeature.onAppletBridgeMessage(null, m,
         (msg, ms) => uiStore.toast(msg, ms), (k) => this.t(k));
     },
     // Зависимости отправки состояния (те же, что у обычной отправки).
-    appletStateDeps() {
-      return MiniappFeature.appletStateDeps({
-        newMessageId: () => this.newMessageId(),
-        displayName: () => this.displayName,
-        publicKey: () => crypto.publicKey || '',
-        activeChat: () => this.activeChat,
-        activeChatType: () => this.activeChatType,
-        currentGroup: () => this.currentGroup,
-        groupKeys: () => this.groupKeys,
-        peerKeys: () => this.peerKeys,
-        peerPqKeys: () => this.peerPqKeys,
-        cryptoReady: () => this.cryptoReady,
-        encryptWithGroupKey: (env, k) => crypto.encryptWithGroupKey(env, k),
-        encryptVault: (env) => crypto.encryptVault(env),
-        sendMessage: (chat, wire) => api.sendMessage(chat, wire),
-        sendGroupMessage: (id, wire, meta) => api.sendGroupMessage(id, wire, meta),
-      });
-    },
     // Пришло состояние из чата: применяем, если оно новее, и отдаём в апплет.
     async handleMiniAppState(st) {
       return MiniappFeature.applyIncomingState(st, (payload) =>
