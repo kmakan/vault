@@ -303,8 +303,8 @@
 
 <script setup>
 // Чат-область вынесена из App.vue (Этап 3 модульной изоляции, t_48a61a71).
-// Только props/события и v-model для состояния, которым владеет App.vue;
-// логика — в сервисных модулях и Rust, здесь только разметка.
+// Ноль пропсов: состояние читается у root-владельцев, действия — root-сервисы;
+// логика — в сервисных модулях и Rust, здесь только разметка. v-model один: forwardTo.
 import { computed, ref, nextTick, getCurrentInstance } from 'vue';
 import * as MsgFormat from '../message-format.js';
 import { uiStore } from '../ui-store.js';
@@ -475,6 +475,4 @@ const showMembersList = uiModal('showMembersList');
 const showStarredOnly = uiModal('showStarredOnly');
 const newMessage = computed({ get: () => chatComposer.state.newMessage || '', set: (v) => chatComposer.setDraft(v) });
 
-const props = defineProps([
-]);
 </script>
