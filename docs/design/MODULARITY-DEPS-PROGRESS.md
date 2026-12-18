@@ -126,3 +126,5 @@
 - ChatArea: `ephemeralLabel` (root `ephemeral-service.js`), `msgSenderEmail` (root `sender-email.js`), `pollVotes/pollOptionCount/pollLead/pollLeadLabel` (root `poll-service.js`) взяты внутри компонента; пропсы убраны (prop-bag 127→72).
 
 - ChatArea: `nameOf/avatarOf` (root `src/profile-service.js` над `profilesState`+`identityStore`), `isIgnored` (root `ignore-rules.js` + contact/identity владельцы), устаревший дубль `showJumpToBottom` убраны из props; prop-bag 127→68.
+
+- ChatArea: `filteredMessages` вычисляется в компоненте по `messages`, `showStarredOnly`, `starredMap` (uiStore) и `chatSearchQuery`; пропс из App убран (prop-bag 127→67).

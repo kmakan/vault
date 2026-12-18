@@ -114,7 +114,6 @@
       :downloadDodAttachment="downloadDodAttachment"
       :exportAsJSON="exportAsJSON"
       :exportAsTXT="exportAsTXT"
-      :filteredMessages="filteredMessages"
       :forwardTargets="forwardTargets"
       :handleFileSelect="handleFileSelect"
       :insertEmoji="insertEmoji"

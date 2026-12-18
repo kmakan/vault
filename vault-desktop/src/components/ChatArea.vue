@@ -381,6 +381,19 @@ const relayDeliveryMode = computed(() => relayState.state.relayDeliveryMode);
 const currentView = computed({ get: () => uiStore.getFormField('currentView') || 'chats', set: (v) => uiStore.setFormField('currentView', v || 'chats') });
 const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
 const mobileChatOpen = uiModal('mobileChatOpen');
+const filteredMessages = computed(() => {
+  let list = messages.value || [];
+  if (showStarredOnly.value) {
+    const key = activeChat.value
+      ? (activeChatType.value === 'group' && currentGroup.value ? 'group:' + currentGroup.value.id : activeChat.value)
+      : '';
+    const set = new Set((key && (uiStore.getFormField('starredMap') || {})[key]) || []);
+    list = list.filter((m) => set.has(m.id));
+  }
+  if (!chatSearchQuery.value) return list;
+  const q = String(chatSearchQuery.value).toLowerCase();
+  return list.filter((m) => m.content && m.content.toLowerCase().includes(q));
+});
 const groupAvatars = computed(() => groupsStore.state.groupAvatars || {});
 const groupIconMap = computed(() => groupsStore.state.groupIcons || {});
 const channelAvatars = computed(() => channelsStore.state.channelAvatars || {});
@@ -442,7 +455,6 @@ const props = defineProps([
   'downloadDodAttachment',
   'exportAsJSON',
   'exportAsTXT',
-  'filteredMessages',
   'forwardTargets',
   'handleFileSelect',
   'insertEmoji',
