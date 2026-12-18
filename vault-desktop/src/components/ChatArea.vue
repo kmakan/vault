@@ -62,13 +62,6 @@
              шаг декомпозиции выделит их в MessageItem) -->
         <MessageList
           ref="messageList"
-          :chat="activeChat"
-          :type="activeChatType"
-          :list="filteredMessages"
-          :starredOnly="showStarredOnly"
-          :pinnedId="pinnedMsgId"
-          :pinnedPreview="pinnedPreview"
-          :isAdmin="isGroupAdmin"
           @scroll="onMessagesScroll"
           @scroll-pinned="scrollPinnedToView"
           @unpin="unpinGroupMessage"
@@ -328,6 +321,7 @@ import { openProOffer, startTrial } from '../settings-ui-service.js';
 import { useI18n } from '../i18n.js';
 import { openContactCard, openContactEdit } from '../profile-service.js';
 import { activeChatName as activeChatNameRule } from '../active-chat-name.js';
+import { filteredMessages as filteredMessagesRule } from '../message-list-service.js';
 import { cycleTransportPreference } from '../transport-service.js';
 import { cancelEdit, startEditMessage, deleteMessage, deleteMessageForMe } from '../edits-service.js';
 import { openUrl } from '../external-links.js';
@@ -392,19 +386,7 @@ const messageInput = ref(null);
 const applyBotCommand = (cmd) => applyBotCommandOf(cmd, () => nextTick(() => { if (messageInput.value) messageInput.value.focus(); }));
 const onComposerTab = () => onComposerTabOf(botCommandPalette.value, (cmd) => applyBotCommand(cmd));
 
-const filteredMessages = computed(() => {
-  let list = messages.value || [];
-  if (showStarredOnly.value) {
-    const key = activeChat.value
-      ? (activeChatType.value === 'group' && currentGroup.value ? 'group:' + currentGroup.value.id : activeChat.value)
-      : '';
-    const set = new Set((key && (uiStore.getFormField('starredMap') || {})[key]) || []);
-    list = list.filter((m) => set.has(m.id));
-  }
-  if (!chatSearchQuery.value) return list;
-  const q = String(chatSearchQuery.value).toLowerCase();
-  return list.filter((m) => m.content && m.content.toLowerCase().includes(q));
-});
+const filteredMessages = computed(() => filteredMessagesRule());
 const groupAvatars = computed(() => groupsStore.state.groupAvatars || {});
 const groupIconMap = computed(() => groupsStore.state.groupIcons || {});
 const channelAvatars = computed(() => channelsStore.state.channelAvatars || {});

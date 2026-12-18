@@ -19,29 +19,29 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from '../i18n.js'
 import Icon from './Icon.vue'
+import { chatStore } from '../chat-state.js'
+import { uiStore } from '../ui-store.js'
+import { groupAccessStore } from '../group-access-state.js'
+import { filteredMessages as filteredMessagesOf } from '../message-list-service.js'
 
-// Контейнер списка сообщений (Этап 3 декомпозиции App.vue): скролл-бокс,
-// пустые состояния и баннер закреплённого. Карточки сообщений приходят
-// слотом от родителя (MessageItem выделит их следующим шагом), доступ
-// к DOM-элементу — через expose: App-методы скролла/пиннинга работают
-// с корневым .messages (scrollHeight/offsetTop, data-msg-id внутри).
+// Контейнер списка сообщений: состояние читает у root-владельцев/сервисов,
+// карточки приходят слотом; на границе — только события.
 const { t } = useI18n()
 
 const container = ref(null)
 defineExpose({ container })
 
-defineProps({
-  chat: { type: String, default: '' },
-  type: { type: String, default: 'contact' },
-  list: { type: Array, default: () => [] },
-  starredOnly: { type: Boolean, default: false },
-  pinnedId: { type: String, default: '' },
-  pinnedPreview: { type: String, default: '' },
-  isAdmin: { type: Boolean, default: false },
-})
+const uiModal = (key) => computed({ get: () => !!uiStore.getModal(key), set: (v) => uiStore.setModal(key, !!v) })
+const chat = computed(() => chatStore.state.activeChat)
+const type = computed(() => chatStore.state.activeChatType)
+const list = computed(() => filteredMessagesOf())
+const starredOnly = uiModal('showStarredOnly')
+const pinnedId = computed(() => uiStore.getFormField('pinnedMsgId') || '')
+const pinnedPreview = computed(() => uiStore.getFormField('pinnedPreview') || '')
+const isAdmin = computed(() => type.value === 'group' && !!(groupAccessStore.state.access && groupAccessStore.state.access.can_manage))
 
 defineEmits(['scroll', 'scroll-pinned', 'unpin'])
 </script>
