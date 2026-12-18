@@ -24,13 +24,15 @@ globalThis.__cryptoMock = {
   decryptGroupKey: async (enc, pk) => { cryptoCalls.push(['decrypt', enc, pk]); return 'GROUPKEY'; },
 };
 writeFileSync(MOCKS + '/crypto.js', 'export default globalThis.__cryptoMock;\n');
+writeFileSync(MOCKS + '/api.js', 'export default { getMyGroupKey: async () => null };\n');
 
 prepareModuleCopy(
   ROOT + '/src/features/chat-navigation.js',
   MOCKS + '/chat-navigation.mjs',
-  { '../crypto.js': 'crypto.js' },
+  { '../crypto.js': 'crypto.js', '../api.js': 'api.js' },
   MOCKS,
 );
+globalThis.localStorage = globalThis.localStorage || { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const N = await import(MOCKS + '/chat-navigation.mjs');
 const { chatComposer } = await import(ROOT + '/src/chat-runtime.js');
 

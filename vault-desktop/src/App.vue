@@ -1043,6 +1043,28 @@ export default {
       migrateOwnProfileData: (a, b) => Migrations.migrateOwnProfile(a, b),
       loadLocalCaches: (email) => LocalDbInit.loadLocalCaches(email),
     });
+    ChatNavigationFeature.setChatNavigationBindings({
+      peerContactFor: (email) => peerContactFor(email, proxy.peerKeys, proxy.email),
+      isMobile: () => proxy?.isMobile,
+      setShowStarredOnly: (v) => { proxy.showStarredOnly = v; },
+      setCurrentView: (v) => { proxy.currentView = v; },
+      setCurrentGroup: (v) => { proxy.currentGroup = v; },
+      saveDraft: () => proxy?.saveDraft?.(),
+      cancelReply: () => proxy?.cancelReply?.(),
+      restoreDraft: (key) => proxy?.restoreDraft?.(key),
+      loadChatCache: (chat) => proxy?.loadChatCache?.(chat),
+      msgTs: (m) => proxy?.msgTs?.(m),
+      loadStarredFor: (k) => proxy?.loadStarredFor?.(k),
+      ephemeralTtlOf: (k) => proxy?.ephemeralTtlOf?.(k),
+      resetUnread: (k) => proxy?.resetUnread?.(k),
+      openMobileChat: () => proxy?.openMobileChat?.(),
+      loadEmails: (force) => proxy?.loadEmails?.(force),
+      loadMessages: (email) => proxy?.loadMessages?.(email),
+      loadGroupMessages: (id, force) => proxy?.loadGroupMessages?.(id, force),
+      backfillGroupFingerprints: (g) => proxy?.backfillGroupFingerprints?.(g),
+      scrollToBottom: (force) => proxy?.scrollToBottom?.(force),
+      selectChat: (email) => proxy?.selectChat?.(email),
+    });
     ChannelsFeature.setChannelsBindings({
       saveDraft: () => proxy?.saveDraft?.(),
       cancelReply: () => proxy?.cancelReply?.(),
@@ -1905,48 +1927,6 @@ export default {
     // Контракт навигации (ADR-005 W3): открытие чата и группы — сценарий
     // (сброс → кэш → состояние → загрузка) в фиче features/chat-navigation.js;
     // компонент отдаёт владельцев состояния, ключи и эффекты.
-    chatNavigationDeps() {
-      return {
-        peerKeys: () => this.peerKeys,
-        peerContactFor: (email) => peerContactFor(email, this.peerKeys, this.email),
-        peerPqKeys: () => this.peerPqKeys,
-        groupKeys: () => this.groupKeys,
-        cryptoReady: () => this.cryptoReady,
-        isMobile: () => this.isMobile,
-        emails: () => this.emails,
-        api,
-        alert: (msg) => window.alert(msg),
-        tr: (key) => uiStore.tr(key),
-        setShowQRCode: (v) => { this.showQRCode = v; },
-        setShowSettings: (v) => { this.showSettings = v; },
-        setShowEphemeralMenu: (v) => { this.showEphemeralMenu = v; },
-        setMobileChatOpen: (v) => { this.mobileChatOpen = v; },
-        setNewMessage: (v) => { this.newMessage = v; },
-        setActiveChat: (v) => { this.activeChat = v; },
-        setActiveChatType: (v) => { this.activeChatType = v; },
-        setShowStarredOnly: (v) => { this.showStarredOnly = v; },
-        setCurrentView: (v) => { this.currentView = v; },
-        setCurrentEphemeralTtl: (v) => { this.currentEphemeralTtl = v; },
-        setCurrentGroup: (v) => { this.currentGroup = v; },
-        setGroupKey: (id, key) => this.groupsStore.setGroupKey(id, key),
-        incLoadSeq: () => { this.loadSeq++; },
-        saveDraft: () => this.saveDraft(),
-        cancelReply: () => this.cancelReply(),
-        restoreDraft: (key) => this.restoreDraft(key),
-        loadChatCache: (chat) => this.loadChatCache(chat),
-        msgTs: (m) => this.msgTs(m),
-        loadStarredFor: (k) => this.loadStarredFor(k),
-        ephemeralTtlOf: (k) => this.ephemeralTtlOf(k),
-        resetUnread: (k) => this.resetUnread(k),
-        openMobileChat: () => this.openMobileChat(),
-        loadEmails: (force) => EmailsFeature.loadEmails(null, force),
-        loadMessages: (email) => this.loadMessages(email),
-        loadGroupMessages: (id, force) => this.loadGroupMessages(id, force),
-        backfillGroupFingerprints: (g) => this.backfillGroupFingerprints(g),
-        scrollToBottom: (force) => this.scrollToBottom(force),
-        selectChat: (email) => this.selectChat(email),
-      };
-    },
     // Контракт кэша тел писем (ADR-005 W3): загрузка и отложенное сохранение —
     // в фиче features/history.js; владельцы состояния — почтовый стор и
     // компонент (таймеры debounce).
@@ -3103,9 +3083,9 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     noteChannelHello(chId, senderEmail) { return ChannelsFeature.noteChannelHello(chId, senderEmail); },
     setPeerKey(email, key, pq = null) { return KeysFeature.setPeerKey(null, email, key, pq); },
     setPeerKeyFromInput() { return KeysFeature.setPeerKeyFromInput(); },
-    async selectChat(email) { return ChatNavigationFeature.selectChat(this.chatNavigationDeps, email); },
+    async selectChat(email) { return ChatNavigationFeature.selectChat(null, email); },
     // M2.4: открыть чат по ключу (email) — из ntfy-пуша (vault://open?chat=).
-    async openChatByKey(key) { return ChatNavigationFeature.openChatByKey(this.chatNavigationDeps, key); },
+    async openChatByKey(key) { return ChatNavigationFeature.openChatByKey(null, key); },
     // Прокрутка списка сообщений вниз. force=true — всегда (открытие чата,
     // своя отправка); force=false — только если пользователь уже у низа
     // (поллинг не должен выдёргивать из чтения истории).
@@ -3126,7 +3106,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async pinGroupMessage(msg) { return GroupsFeature.pinGroupMessage(msg); },
     unpinGroupMessage() { return GroupsFeature.unpinGroupMessage(); },
     scrollPinnedToView() { return GroupsFeature.scrollPinnedToView(); },
-    async selectGroup(group) { return ChatNavigationFeature.selectGroup(this.chatNavigationDeps, group); },
+    async selectGroup(group) { return ChatNavigationFeature.selectGroup(null, group); },
     // --- Заметки для себя
     // notes-store.js — ЕДИНСТВЕННОЕ место, знающее про хранилище (vault-notes-<email>).
     // Методы ниже — тонкие делегаты: они зовутся шаблоном и другими местами,

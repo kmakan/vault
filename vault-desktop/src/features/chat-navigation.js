@@ -18,8 +18,62 @@
 // deps (ADR-001 R3) — явный контракт; состояние — у владельцев (ADR-004).
 import { chatComposer as chatOwner } from '../chat-runtime.js';
 import crypto from '../crypto.js';
+import api from '../api.js';
+import { chatStore, uiStore } from './session-store.js';
+import { messagesStore } from './messages-store.js';
+import { groupsStore } from '../groups-runtime.js';
+import { identityStore } from './identity-store.js';
+import { mailboxState } from './mailbox-store.js';
+
+let navBindings = {};
+export function setChatNavigationBindings(b) { navBindings = Object.assign({}, navBindings, b || {}); }
+const ncall = (name, ...args) => (navBindings[name] ? navBindings[name](...args) : undefined);
+
+export function defaultChatNavigationDeps() {
+  return {
+    peerKeys: () => identityStore.state.peerKeys,
+    peerContactFor: (email) => ncall('peerContactFor', email),
+    peerPqKeys: () => identityStore.state.peerPqKeys,
+    groupKeys: () => groupsStore.state.groupKeys,
+    cryptoReady: () => identityStore.state.cryptoReady,
+    isMobile: () => (navBindings.isMobile ? navBindings.isMobile() : false),
+    emails: () => mailboxState.state.emails,
+    api,
+    alert: (msg) => { if (typeof alert === 'function') alert(msg); },
+    tr: (key) => uiStore.tr(key),
+    setShowQRCode: (v) => uiStore.setModal('showQRCode', v),
+    setShowSettings: (v) => uiStore.setModal('showSettings', v),
+    setShowEphemeralMenu: (v) => uiStore.setModal('showEphemeralMenu', v),
+    setMobileChatOpen: (v) => uiStore.setModal('mobileChatOpen', v),
+    setNewMessage: (v) => chatOwner.setDraft(v),
+    setActiveChat: (v) => chatStore.setActiveChat(v),
+    setActiveChatType: (v) => chatStore.setActiveChatType(v),
+    setShowStarredOnly: (v) => ncall('setShowStarredOnly', v),
+    setCurrentView: (v) => ncall('setCurrentView', v),
+    setCurrentEphemeralTtl: (v) => messagesStore.setCurrentTtl(v),
+    setCurrentGroup: (v) => ncall('setCurrentGroup', v),
+    setGroupKey: (id, key) => groupsStore.setGroupKey(id, key),
+    incLoadSeq: () => (chatStore.bumpLoadSeq ? chatStore.bumpLoadSeq() : undefined),
+    saveDraft: () => ncall('saveDraft'),
+    cancelReply: () => ncall('cancelReply'),
+    restoreDraft: (key) => ncall('restoreDraft', key),
+    loadChatCache: (chat) => ncall('loadChatCache', chat),
+    msgTs: (m) => ncall('msgTs', m),
+    loadStarredFor: (k) => ncall('loadStarredFor', k),
+    ephemeralTtlOf: (k) => ncall('ephemeralTtlOf', k),
+    resetUnread: (k) => ncall('resetUnread', k),
+    openMobileChat: () => ncall('openMobileChat'),
+    loadEmails: (force) => ncall('loadEmails', force),
+    loadMessages: (email) => ncall('loadMessages', email),
+    loadGroupMessages: (id, force) => ncall('loadGroupMessages', id, force),
+    backfillGroupFingerprints: (g) => ncall('backfillGroupFingerprints', g),
+    scrollToBottom: (force) => ncall('scrollToBottom', force),
+    selectChat: (email) => ncall('selectChat', email),
+  };
+}
 
 export async function selectChat(deps, email) {
+  deps = Object.assign(defaultChatNavigationDeps(), deps || {});
   // Vault chat requires a peer key — without it there is nothing (and nothing
   // encrypted) to show. Contacts without keys are already hidden from the list;
   // this is a hard guard on top. Ключ ищем по ЛЮБОЙ форме адреса (contact мог
@@ -80,6 +134,7 @@ export async function selectChat(deps, email) {
 
 // M2.4: открыть чат по ключу (email) — из ntfy-пуша (vault://open?chat=).
 export async function openChatByKey(deps, key) {
+  deps = Object.assign(defaultChatNavigationDeps(), deps || {});
   const email = String(key || '').toLowerCase();
   if (!email) return;
   try {
@@ -90,6 +145,7 @@ export async function openChatByKey(deps, key) {
 }
 
 export async function selectGroup(deps, group) {
+  deps = Object.assign(defaultChatNavigationDeps(), deps || {});
   deps.saveDraft(); // черновик прошлого чата
   chatOwner.set([]);
   deps.setNewMessage('');
