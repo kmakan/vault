@@ -1019,6 +1019,14 @@ export default {
       scrollToBottom: (smooth) => this?.scrollToBottom?.(smooth),
       broadcastGroupMeta: (groupId, payload, ctx) => GroupMetaBroadcast.broadcastGroupMeta(groupId, payload, ctx),
     });
+    EmailsFeature.setEmailsBindings({
+      loadCursors: (id) => this?.loadCursors?.(id),
+      saveCursors: (id, cursors) => this?.saveCursors?.(id, cursors),
+      processIncoming: (fetched, opts) => this?.processIncoming?.(fetched, opts),
+      processInvites: () => this?.processInvites?.(),
+      syncGroupAvatarsFromMeta: () => this?.syncGroupAvatarsFromMeta?.(),
+      sendDeliveredReceipts: (fetched) => this?.sendDeliveredReceipts?.(fetched),
+    });
     ChannelsFeature.setChannelsBindings({
       saveDraft: () => this?.saveDraft?.(),
       cancelReply: () => this?.cancelReply?.(),
@@ -1897,7 +1905,7 @@ export default {
         startPolling: (ms) => this.startPolling(ms),
         startRelayTicker: () => this.startRelayTicker(),
         idleLoop: () => this.idleLoop(),
-        loadEmails: () => EmailsFeature.loadEmails(this.emailsDeps),
+        loadEmails: () => EmailsFeature.loadEmails(null),
         stopPolling: () => this.stopPolling(),
         migrateAccountData: (a, b) => this.migrateAccountData(a, b),
         migrateOwnGroups: (a, b) => this.migrateOwnGroups(a, b),
@@ -1942,7 +1950,7 @@ export default {
         ephemeralTtlOf: (k) => this.ephemeralTtlOf(k),
         resetUnread: (k) => this.resetUnread(k),
         openMobileChat: () => this.openMobileChat(),
-        loadEmails: (force) => EmailsFeature.loadEmails(this.emailsDeps, force),
+        loadEmails: (force) => EmailsFeature.loadEmails(null, force),
         loadMessages: (email) => this.loadMessages(email),
         loadGroupMessages: (id, force) => this.loadGroupMessages(id, force),
         backfillGroupFingerprints: (g) => this.backfillGroupFingerprints(g),
@@ -2102,7 +2110,7 @@ export default {
         loadContacts: () => this.loadContacts(),
         loadGroups: () => this.loadGroups(),
         loadChannels: () => this.loadChannels(),
-        loadEmails: () => EmailsFeature.loadEmails(this.emailsDeps),
+        loadEmails: () => EmailsFeature.loadEmails(null),
         startPolling: (ms) => this.startPolling(ms),
         startRelayTicker: () => this.startRelayTicker(),
         idleLoop: () => this.idleLoop(),
@@ -2120,16 +2128,6 @@ export default {
     // Контракт фичи писем (ADR-005 W2, партия 10): список писем и флаги
     // загрузки — у владельца mailbox-store (модуль берёт их сам), курсоры и
     // downstream-обработчики — эффекты.
-    emailsDeps() {
-      return {
-        loadCursors: (id) => this.loadCursors(id),
-        saveCursors: (id, cursors) => this.saveCursors(id, cursors),
-        processIncoming: (fetched, opts) => this.processIncoming(fetched, opts),
-        processInvites: () => this.processInvites(),
-        syncGroupAvatarsFromMeta: () => this.syncGroupAvatarsFromMeta(),
-        sendDeliveredReceipts: (fetched) => this.sendDeliveredReceipts(fetched),
-      };
-    },
     // Контракт фичи duress (ADR-005 W2, партия 9): состояние замка — узкие
     // модулю нужен геттер/сеттер, а не сам объект), ключи пиров и email модуль
     // берёт у владельцев сам.
@@ -2701,7 +2699,7 @@ export default {
           try { if (await PresenceFeature.isEnabled(this.email)) PresenceFeature.startHeartbeats(); } catch (e) { /* kv */ }
           // Не блокируем вход: письма догружаются асинхронно (поллинг уже
           // запущен — он подхватит). Ошибки IMAP не роняют вход.
-          EmailsFeature.loadEmails(this.emailsDeps).catch(e => {
+          EmailsFeature.loadEmails(null).catch(e => {
             if (String(e && e.message || e).toLowerCase().includes('not connected')) {
               this.showRestoreFailure();
             }
@@ -2828,7 +2826,7 @@ export default {
     saveCurrentHistory(chatKey) { return HistoryFeature.saveCurrentHistory(this.email, chatKey, this.chat); },
     // ── Релей/режимы приёма (логика в features/relay.js) ──
     relayConsume() { return RelayFeature.relayConsume(); },
-    loadEmails(silent = false) { return EmailsFeature.loadEmails(this.emailsDeps, silent); },
+    loadEmails(silent = false) { return EmailsFeature.loadEmails(null, silent); },
     loadEmailsFast(silent = true) { return RelayFeature.loadEmailsFast(silent); },
     startRelayTicker() { return RelayFeature.startRelayTicker(); },
     enterRelayOfflineRescue() { return RelayFeature.enterRelayOfflineRescue(); },

@@ -22,7 +22,22 @@ import api, { db } from '../api.js';
 import { mailboxState } from './mailbox-store.js';
 import { sessionStore } from './session-store.js';
 
+let emailsBindings = {};
+export function setEmailsBindings(b) { emailsBindings = Object.assign({}, emailsBindings, b || {}); }
+const ecall = (name, ...args) => (emailsBindings[name] ? emailsBindings[name](...args) : undefined);
+export function defaultEmailsDeps() {
+  return {
+    loadCursors: (id) => ecall('loadCursors', id),
+    saveCursors: (id, cursors) => ecall('saveCursors', id, cursors),
+    processIncoming: (fetched, opts) => ecall('processIncoming', fetched, opts),
+    processInvites: () => ecall('processInvites'),
+    syncGroupAvatarsFromMeta: () => ecall('syncGroupAvatarsFromMeta'),
+    sendDeliveredReceipts: (fetched) => ecall('sendDeliveredReceipts', fetched),
+  };
+}
+
 export async function loadEmails(deps, silent = false) {
+  deps = Object.assign(defaultEmailsDeps(), deps || {});
   if (!silent) {
     mailboxState.setEmailsLoading(true);
     mailboxState.setEmailError('');
