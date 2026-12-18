@@ -2,7 +2,7 @@
 // Чистые правила остаются в features/profiles.js; здесь — сбор владельцев.
 import { profilesState } from './profiles-runtime.js';
 import { identityStore } from './identity-state.js';
-import { nameOf as profileNameOf, avatarOf as profileAvatarOf } from './features/profiles.js';
+import { nameOf as profileNameOf, avatarOf as profileAvatarOf, openContactCard as featureOpenContactCard, openContactEdit as featureOpenContactEdit } from './features/profiles.js';
 
 function owners() {
   return {
@@ -14,3 +14,6 @@ function owners() {
 
 export function nameOf(email) { return profileNameOf(owners(), email); }
 export function avatarOf(email) { return profileAvatarOf(owners(), email); }
+
+export async function openContactCard(email) { return featureOpenContactCard(email); }
+export function openContactEdit(email) { return featureOpenContactEdit(email); }

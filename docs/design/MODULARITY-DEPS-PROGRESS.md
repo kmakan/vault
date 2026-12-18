@@ -142,3 +142,5 @@
 - ChatArea: `toggleStar` (root `stars.js`), `insertEmoji` (root `chat-ui-service.js`), `callEventLabel/callPillIcon/canCallBack` (root `calls-service.js` над чистыми правилами и владельцами), `setReply/cancelReply` (uiStore напрямую) — 7 пропсов убраны; prop-bag 127→51.
 
 - ChatArea: `copyText/copyMessageText/copyMessageAll` (root `clipboard-service.js`), `toggleReaction/toggleReactionPicker` (root `reactions-service.js`), `closeMobileChat/jumpToBottom` (root `chat-ui-service.js`), устаревший дубль `showJumpToBottom` убраны; prop-bag 127→43.
+
+- ChatArea: `openContactCard/openContactEdit` (root `profile-service.js`), `cycleTransportPreference` (root `transport-service.js`), `cancelEdit` (root `edits-service.js`), `applyEphemeral` (root `ephemeral-service.js`), `exportAsJSON/exportAsTXT` (root `clipboard-service.js`) — 7 пропсов убраны; prop-bag 127→36.

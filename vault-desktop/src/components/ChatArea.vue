@@ -322,7 +322,7 @@ import { transportView } from '../transport-service.js';
 import { EPHEMERAL_OPTIONS } from '../ephemeral-options.js';
 import { isStarred, toggleStar } from '../stars.js';
 import { pollVotes, pollOptionCount, pollLead, pollLeadLabel } from '../poll-service.js';
-import { ephemeralLabel } from '../ephemeral-service.js';
+import { ephemeralLabel, applyEphemeral } from '../ephemeral-service.js';
 import { msgSenderEmail } from '../sender-email.js';
 import { groupsStore } from '../groups-runtime.js';
 import { identityStore } from '../identity-state.js';
@@ -332,10 +332,13 @@ import { forwardTargets } from '../forward-service.js';
 import { isBotChat } from '../bot-chats-service.js';
 import { botCommandPalette as botCommandPaletteOf } from '../bot-commands-service.js';
 import { insertEmoji, closeMobileChat, jumpToBottom } from '../chat-ui-service.js';
-import { copyText, copyMessageText, copyMessageAll } from '../clipboard-service.js';
+import { copyText, copyMessageText, copyMessageAll, exportAsJSON, exportAsTXT } from '../clipboard-service.js';
 import { toggleReaction, toggleReactionPicker } from '../reactions-service.js';
 import { callEventLabel, callPillIcon, canCallBack } from '../calls-service.js';
 import { useI18n } from '../i18n.js';
+import { openContactCard, openContactEdit } from '../profile-service.js';
+import { cycleTransportPreference } from '../transport-service.js';
+import { cancelEdit } from '../edits-service.js';
 import { isProActive } from '../pro-plan-service.js';
 import { isMobileViewport } from '../viewport.js';
 import Icon from './Icon.vue';
@@ -452,20 +455,15 @@ const newMessage = computed({ get: () => chatComposer.state.newMessage || '', se
 const props = defineProps([
   'addReaction',
   'applyBotCommand',
-  'applyEphemeral',
   'blockSenderOfMessage',
   'callBack',
-  'cancelEdit',
   'castPollVote',
   'copyChannelLink',
-  'cycleTransportPreference',
   'deleteMessage',
   'deleteMessageForMe',
   'doForward',
   'downloadAttachmentFile',
   'downloadDodAttachment',
-  'exportAsJSON',
-  'exportAsTXT',
   'handleFileSelect',
   'installMiniapp',
   'onBotCallback',
@@ -477,8 +475,6 @@ const props = defineProps([
   'onNoteDragStart',
   'onNoteDrop',
   'openAddMemberPopup',
-  'openContactCard',
-  'openContactEdit',
   'openImageViewer',
   'openMessageMenu',
   'openMiniapp',
