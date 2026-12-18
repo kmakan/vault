@@ -28,9 +28,47 @@
 import { chatComposer as chatOwner } from '../chat-runtime.js';
 import { emailsShareFingerprint } from '../fingerprint-rule.js';
 import { invoke } from '@tauri-apps/api/core';
+import api, { db } from '../api.js';
+import * as AvatarImage from '../avatar-image.js';
+import { chatStore, uiStore } from './session-store.js';
+import { groupsStore } from '../groups-runtime.js';
+import { identityStore } from './identity-store.js';
+
+let gmBindings = {};
+export function setGroupManagementBindings(b) { gmBindings = Object.assign({}, gmBindings, b || {}); }
+const gcall = (name, ...args) => (gmBindings[name] ? gmBindings[name](...args) : undefined);
+
+export function defaultGroupManagementDeps() {
+  return {
+    group: () => chatStore.state.currentGroup,
+    groups: () => groupsStore.state.groups,
+    setGroups: (list) => { groupsStore.state.groups = list || []; },
+    setCurrentGroup: (v) => chatStore.setCurrentGroup(v),
+    setGroupSettings: (v) => uiStore.setModal('showGroupSettings', v),
+    activeChat: () => chatStore.state.activeChat,
+    setActiveChat: (v) => chatStore.setActiveChat(v),
+    peerKeys: () => identityStore.state.peerKeys,
+    groupKeys: () => groupsStore.state.groupKeys,
+    cryptoReady: () => identityStore.state.cryptoReady,
+    api,
+    db,
+    refreshGroupAccess: () => gcall('refreshGroupAccess'),
+    loadGroupMessages: (id, force) => gcall('loadGroupMessages', id, force),
+    scrollToBottom: (smooth) => gcall('scrollToBottom', smooth),
+    setGroupAvatar: (id, av) => groupsStore.setGroupAvatar(id, av),
+    setNewGroupAvatar: (av) => uiStore.setFormField('newGroupAvatar', av),
+    avatarTooBig: (size) => AvatarImage.avatarTooBig(size),
+    fileToAvatarDataUrl: (file, kind) => AvatarImage.fileToAvatarDataUrl(file, kind),
+    GROUP_AVATAR: AvatarImage.GROUP_AVATAR,
+    broadcastGroupMeta: (groupId, payload, context) => gcall('broadcastGroupMeta', groupId, payload, context),
+    alert: (msg) => { if (typeof alert === 'function') alert(msg); },
+    tr: (key) => uiStore.tr(key),
+  };
+}
 
 // Перечитать сообщения группы (с полным пересканированием) и прокрутить вниз.
 export async function refreshGroupFull(deps) {
+  deps = Object.assign(defaultGroupManagementDeps(), deps || {});
   const group = deps.group();
   if (!group) return;
   await deps.loadGroupMessages(group.id, true);
@@ -39,6 +77,7 @@ export async function refreshGroupFull(deps) {
 
 // Перечитать состав участников.
 export async function refreshGroupMembers(deps) {
+  deps = Object.assign(defaultGroupManagementDeps(), deps || {});
   const group = deps.group();
   if (!group) return;
   try {
@@ -53,6 +92,7 @@ export async function refreshGroupMembers(deps) {
 
 // Выбран файл аватара НОВОЙ группы (черновик) — в превью.
 export async function onNewGroupAvatarSelected(deps, e) {
+  deps = Object.assign(defaultGroupManagementDeps(), deps || {});
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   if (deps.avatarTooBig(file.size)) {
@@ -73,6 +113,7 @@ export async function onNewGroupAvatarSelected(deps, e) {
 
 // Аватар группы обновлён: сохранить локально и разослать участникам.
 export async function onGroupAvatarUpdate(deps, { groupId, avatar }) {
+  deps = Object.assign(defaultGroupManagementDeps(), deps || {});
   deps.setGroupAvatar(groupId, avatar);
   await deps.db.kvSet('anon', 'group-avatar:' + groupId, avatar || '');
   if (!avatar) return;
@@ -88,6 +129,7 @@ export async function onGroupAvatarUpdate(deps, { groupId, avatar }) {
 
 // Один и тот же ли человек за двумя адресами (смена почты).
 export function emailSharesFingerprint(deps, emailA, emailB) {
+  deps = Object.assign(defaultGroupManagementDeps(), deps || {});
   return emailsShareFingerprint(deps.peerKeys(), emailA, emailB);
 }
 
@@ -100,6 +142,7 @@ export function emailSharesFingerprint(deps, emailA, emailB) {
 // ключи, считает отпечаток ядром и чинит запись; фронт только просит и
 // принимает обновлённый состав.
 export async function backfillGroupFingerprints(deps, group) {
+  deps = Object.assign(defaultGroupManagementDeps(), deps || {});
   if (!group || !group.id) return;
   try {
     const updated = await invoke('groups_backfill_member_fingerprints', {
@@ -113,6 +156,7 @@ export async function backfillGroupFingerprints(deps, group) {
 
 // Покинуть группу: мы больше не участник — группа исчезает из списка.
 export async function leaveGroup(deps) {
+  deps = Object.assign(defaultGroupManagementDeps(), deps || {});
   const group = deps.group();
   if (!group) return;
   const gid = group.id;
@@ -133,6 +177,7 @@ export async function leaveGroup(deps) {
 // Удалить группу (у администратора) — то же, что выход, но группа исчезает
 // у всех.
 export async function deleteGroup(deps) {
+  deps = Object.assign(defaultGroupManagementDeps(), deps || {});
   const group = deps.group();
   if (!group) return;
   const gid = group.id;

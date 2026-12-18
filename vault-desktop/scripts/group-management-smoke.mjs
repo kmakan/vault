@@ -31,11 +31,16 @@ globalThis.__invokeMock = async (cmd, args) => {
   return null;
 };
 writeFileSync(MOCKS + '/tauri-core.js', 'export const invoke = (...a) => globalThis.__invokeMock(...a);\n');
+writeFileSync(MOCKS + '/api.js', 'export const db = { kvSet: async () => {} };\nexport default { getGroupMembers: async () => [], leaveGroup: async () => {}, deleteGroup: async () => {} };\n');
+writeFileSync(MOCKS + '/session-store.js', 'export const chatStore = { state: {}, setCurrentGroup: () => {}, setActiveChat: () => {} };\nexport const uiStore = { tr: (k) => k, setModal: () => {}, setFormField: () => {} };\n');
+writeFileSync(MOCKS + '/groups-runtime.js', 'export const groupsStore = { state: { groups: [], groupKeys: {} }, setGroupAvatar: () => {}, setGroupKey: () => {} };\n');
+writeFileSync(MOCKS + '/identity-store.js', 'export const identityStore = { state: { peerKeys: {}, cryptoReady: false } };\n');
+writeFileSync(MOCKS + '/avatar-image.js', 'export const GROUP_AVATAR = 512; export const avatarTooBig = (s) => s > 1024; export const fileToAvatarDataUrl = async () => "data:image/png;base64,";\n');
 
 prepareModuleCopy(
   ROOT + '/src/features/group-management.js',
   MOCKS + '/group-management.mjs',
-  { '@tauri-apps/api/core': 'tauri-core.js', '../fingerprint-rule.js': path.join(ROOT, 'src/fingerprint-rule.js') },
+  { '@tauri-apps/api/core': 'tauri-core.js', '../fingerprint-rule.js': path.join(ROOT, 'src/fingerprint-rule.js'), '../api.js': 'api.js', './session-store.js': 'session-store.js', '../groups-runtime.js': 'groups-runtime.js', './identity-store.js': 'identity-store.js', '../avatar-image.js': 'avatar-image.js' },
   MOCKS,
 );
 const GM = await import(MOCKS + '/group-management.mjs');

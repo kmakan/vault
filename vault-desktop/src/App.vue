@@ -1013,6 +1013,12 @@ export default {
       markPending: (k, m) => this?.markPending?.(k, m),
     });
     setGroupFlowBindings({ refreshGroupAccess: () => this?.refreshGroupAccess?.() });
+    GroupManagementFeature.setGroupManagementBindings({
+      refreshGroupAccess: () => this?.refreshGroupAccess?.(),
+      loadGroupMessages: (id, force) => this?.loadGroupMessages?.(id, force),
+      scrollToBottom: (smooth) => this?.scrollToBottom?.(smooth),
+      broadcastGroupMeta: (groupId, payload, ctx) => GroupMetaBroadcast.broadcastGroupMeta(groupId, payload, ctx),
+    });
     ChannelsFeature.setChannelsBindings({
       saveDraft: () => this?.saveDraft?.(),
       cancelReply: () => this?.cancelReply?.(),
@@ -1955,37 +1961,6 @@ export default {
     // отпечатки участников, выход и удаление — в фиче
     // features/group-management.js; компонент отдаёт владельцев состояния,
     // ключи и эффекты.
-    groupManagementDeps() {
-      return {
-        group: () => this.currentGroup,
-        groups: () => this.groups,
-        setGroups: (list) => { this.groups = list; },
-        setCurrentGroup: (v) => { this.currentGroup = v; },
-        setGroupSettings: (v) => { this.showGroupSettings = v; },
-        activeChat: () => this.activeChat,
-        setActiveChat: (v) => { this.activeChat = v; },
-        peerKeys: () => this.peerKeys,
-        groupKeys: () => this.groupKeys,
-        cryptoReady: () => this.cryptoReady,
-        api,
-        db,
-        refreshGroupAccess: () => this.refreshGroupAccess(),
-        loadGroupMessages: (id, force) => this.loadGroupMessages(id, force),
-        scrollToBottom: (smooth) => this.scrollToBottom(smooth),
-        setGroupAvatar: (id, av) => this.groupsStore.setGroupAvatar(id, av),
-        setNewGroupAvatar: (av) => { this.newGroupAvatar = av; },
-        avatarTooBig: (size) => AvatarImage.avatarTooBig(size),
-        fileToAvatarDataUrl: (file, kind) => AvatarImage.fileToAvatarDataUrl(file, kind),
-        GROUP_AVATAR: AvatarImage.GROUP_AVATAR,
-        // Рассылка мета-писем участникам — фича (features/group-meta-broadcast.js),
-        // приходит через контракт: фича не знает про фичу (ADR-004). Ключи и
-        // готовность крипты передаёт САМА фича третьим аргументом — замыкание не
-        // вправе подставлять свой контекст вместо присланного (гейт арности).
-        broadcastGroupMeta: (groupId, payload, ctx) => GroupMetaBroadcast.broadcastGroupMeta(groupId, payload, ctx),
-        alert: (msg) => window.alert(msg),
-        tr: (key) => uiStore.tr(key),
-      };
-    },
     // Контракт управления участниками группы (ADR-005 W3): правила состава и
     // ролей — в фиче features/group-members.js; компонент отдаёт что открыто,
     // поля формы (uiStore) и эффекты (алерт, тост, перечитывание состава).
@@ -3290,7 +3265,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // разового сбоя (session desync / DNS / троттлинг), инкрементальный фетч
     // больше не вернёт. Кнопка в шапке группы делает полный IMAP-скан папок
     // (INBOX+Junk) и восстанавливает пропущенные сообщения.
-    async refreshGroupFull() { return GroupManagementFeature.refreshGroupFull(this.groupManagementDeps); },
+    async refreshGroupFull() { return GroupManagementFeature.refreshGroupFull(null); },
     // ── Групповые сообщения (логика в features/groups.js) — тонкий делегат ──
     // ADR-005 W2 партия 5: контракт модуля собирается здесь и ЖИВЬЁМ на
     // каждый вызов — модуль компонент не читает. Состояние — у владельцев
@@ -3404,7 +3379,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Пресет GROUP_AVATAR общий с GroupSettings.vue, и это не украшение:
     // черновик обязан совпадать с тем, что сохранится. Пока копии были
     // написаны вручную, совпадение держалось на удачу.
-    async onNewGroupAvatarSelected(e) { return GroupManagementFeature.onNewGroupAvatarSelected(this.groupManagementDeps, e); },
+    async onNewGroupAvatarSelected(e) { return GroupManagementFeature.onNewGroupAvatarSelected(null, e); },
     // Файл резервной копии выбран — держим его в памяти до нажатия «Восстановить».
     async onRecoveryFilePicked(e) { return RecoveryUiFeature.onRecoveryFilePicked(e); },
     // Восстановление: логин обязателен (доступ к ящику для эскроу-письма),
@@ -3489,7 +3464,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     async onGroupRename(payload) {
       return GroupMetaBroadcast.renameGroupFlow(null, payload);
     },
-    async onGroupAvatarUpdate(payload) { return GroupManagementFeature.onGroupAvatarUpdate(this.groupManagementDeps, payload); },
+    async onGroupAvatarUpdate(payload) { return GroupManagementFeature.onGroupAvatarUpdate(null, payload); },
     // ── Heal аватарки группы — ВСЯ логика в features/group-avatars.js ──────
     // (изоляция фичи, правило t_7c3929d2: новые фичи не размазывать по
     // App.vue — здесь только обёртки-делегаты, зависимости через this=ctx).
@@ -4028,7 +4003,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     addManualEmail() { return GroupMembersFeature.addManualEmail(null); },
     // Один fingerprint у двух адресов? (смена почты: старый/новый в peer_keys
     // ссылаются на один публичный ключ — см. aliasesOf)
-    emailSharesFingerprint(emailA, emailB) { return GroupManagementFeature.emailSharesFingerprint(this.groupManagementDeps, emailA, emailB); },
+    emailSharesFingerprint(emailA, emailB) { return GroupManagementFeature.emailSharesFingerprint(null, emailA, emailB); },
     // MEMBERSHIP ПО FINGERPRINT: from не числится в группе, но у нас
     // есть его peerKey (контакт известен) и он совпадает с peerKey одного из
     // участников → участник сменил почту. Мигрируем адрес в составе (Rust
@@ -4058,7 +4033,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // id участников, чей pubkey известен. Матчинг при смене почты идёт по
     // самому pubkey (tryMigrateGroupMember); поле хранится для будущих
     // офлайн-проверок и UX. Идемпотентен: сохраняет только если заполнилось.
-    async backfillGroupFingerprints(group) { return GroupManagementFeature.backfillGroupFingerprints(this.groupManagementDeps, group); },
+    async backfillGroupFingerprints(group) { return GroupManagementFeature.backfillGroupFingerprints(null, group); },
     // ── Приглашение участников (логика в features/members.js) ──
     async inviteSelectedMembers() {
       const r = await MembersFeature.inviteSelectedMembers();
@@ -4088,7 +4063,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
         loadProfiles: () => this.loadProfiles(),
       });
     },
-    async refreshGroupMembers() { return GroupManagementFeature.refreshGroupMembers(this.groupManagementDeps); },
+    async refreshGroupMembers() { return GroupManagementFeature.refreshGroupMembers(null); },
     async acceptInvite(inv) {
       return InvitesFeature.acceptInvite(inv, {
         invites: this.invitesStore,
@@ -4186,8 +4161,8 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // group.blocked (который никто не читал и который не персистился).
     async blockUser(email) { return BlockUserFeature.blockUser(email); },
     async unblockUser(email) { return BlockUserFeature.unblockUser(email); },
-    async leaveGroup() { return GroupManagementFeature.leaveGroup(this.groupManagementDeps); },
-    async deleteGroup() { return GroupManagementFeature.deleteGroup(this.groupManagementDeps); }
+    async leaveGroup() { return GroupManagementFeature.leaveGroup(null); },
+    async deleteGroup() { return GroupManagementFeature.deleteGroup(null); }
   }
 }
 </script>
