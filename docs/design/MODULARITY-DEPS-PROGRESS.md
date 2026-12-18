@@ -25,6 +25,7 @@
 | `membersDeps` | `src/fingerprint-rule.js` (root-примитив), `identityStore`; перечитывание групп/каналов — в `App.inviteSelectedMembers` |
 | `groupMetaDeps` | `src/avatar-heal.js` (root-примитив), `groupsStore`, `identityStore` |
 | `windowDeps` (метод) | умолчания `invoke/db` внутри `settings-ui.windowDeps` |
+| `callsDeps` | `defaultCallsDeps()` + `setCallsBindings` (состояние/переключатели звонка и эффекты — привязки App через proxy); все calls-функции без deps |
 | `recoveryLoginDeps` | `defaultRecoveryLoginDeps()` (uiStore/sessionStore напрямую; сервисы api/crypto/invoke/db/relay/initNotifications и post-login эффекты — `setRecoveryLoginBindings`); recovery-session-smoke 181/181 (делегат проверяет `loginWithRecovery(null)`) |
 | `authFlowDeps` | `defaultAuthFlowDeps()` (sessionStore email/password/login, uiStore формы смены почты/модалки) + `setAuthFlowBindings` (post-login эффекты/миграции); поля смены почты перенесены в uiStore-прокси; login/openChangeEmail/changeEmail без deps |
 | `chatNavigationDeps` | `defaultChatNavigationDeps()` (владельцы + api; UI-модалки через uiStore) + `setChatNavigationBindings` (навигационные хуки App); selectChat/openChatByKey/selectGroup без deps |

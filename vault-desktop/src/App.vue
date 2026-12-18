@@ -1124,6 +1124,25 @@ export default {
       onEcoMode: (on, silent) => proxy?.onEcoMode?.(on, silent),
       syncEcoWithRelay: () => RelayFeature.syncEcoWithRelay(true),
     });
+    CallsFeature.setCallsBindings({
+      callMuted: () => proxy.callMuted,
+      callSpeaker: () => proxy.callSpeaker,
+      currentCall: () => proxy.currentCall,
+      setMuted: (v) => { proxy.callMuted = v; },
+      setSpeaker: (v) => { proxy.callSpeaker = v; },
+      stopVideo: () => proxy?.stopCallVideo?.(),
+      isIgnored: (e) => proxy?.isIgnored?.(e),
+      incUnread: (k) => proxy?.incUnread?.(k),
+      saveUnreadCounts: () => proxy?.saveUnreadCounts?.(),
+      saveChatCache: (k, l) => proxy?.saveChatCache?.(k, l),
+      saveCurrentHistory: (k) => proxy?.saveCurrentHistory?.(k),
+      chatVisible: (k) => proxy?.chatVisible?.(k),
+      canonicalOf: (e) => proxy?.canonicalOf?.(e),
+      msgTs: (m) => proxy?.msgTs?.(m),
+      idleLoop: () => proxy?.idleLoop?.(),
+      isAndroid: () => proxy?.isAndroid,
+      callPeerName: () => proxy?.callPeerName,
+    });
     ChannelsFeature.setChannelsBindings({
       saveDraft: () => proxy?.saveDraft?.(),
       cancelReply: () => proxy?.cancelReply?.(),
@@ -2038,30 +2057,6 @@ export default {
     // здесь только ЭФФЕКТЫ и per-app чат-владелец. Живёт в computed, а не в
     // methods: это разводка (набор функций), а не логика — и методы с логикой
     // в App.vue считает ратчет.
-    callsDeps() {
-      return {
-        // Переключатели звонка (W3 п.1): состояние — у владельца
-        // call-session, а «переключатель» сам пишет в него.
-        callMuted: () => this.callMuted,
-        callSpeaker: () => this.callSpeaker,
-        currentCall: () => this.currentCall,
-        setMuted: (v) => { this.callMuted = v; },
-        setSpeaker: (v) => { this.callSpeaker = v; },
-        // Видео гасится в фиче вместе с завершением звонка (W3 п.1).
-        stopVideo: () => this.stopCallVideo(),
-        isIgnored: (e) => this.isIgnored(e),
-        incUnread: (k) => this.incUnread(k),
-        saveUnreadCounts: () => this.saveUnreadCounts(),
-        saveChatCache: (k, l) => this.saveChatCache(k, l),
-        saveCurrentHistory: (k) => this.saveCurrentHistory(k),
-        chatVisible: (k) => this.chatVisible(k),
-        canonicalOf: (e) => this.canonicalOf(e),
-        msgTs: (m) => this.msgTs(m),
-        idleLoop: () => this.idleLoop(),
-        isAndroid: () => this.isAndroid,
-        callPeerName: () => this.callPeerName,
-      };
-    },
     // Карточка контакта (тап по аватару в шапке)
     contactCardBio() {
       if (!this.contactCardEmail) return '';
@@ -2743,40 +2738,40 @@ export default {
     async isCallSeen(callId) { return CallsFeature.isCallSeen(this.email, callId); },
     async rememberCallSeen(callId) { return CallsFeature.rememberCallSeen(this.email, callId); },
     async parseCallSignal(decrypted) { return CallsFeature.parseCallSignal(decrypted); },
-    async sendCallEnvelope(peer, payload, opts = {}) { return CallsFeature.sendCallEnvelope(this.callsDeps, peer, payload, opts); },
-    async handleCallSignal(sig, from) { return CallsFeature.handleCallSignal(this.callsDeps, sig, from); },
-    async onMailBounce(recipients, reason) { return CallsFeature.onMailBounce(this.callsDeps, recipients, reason); },
-    async startCall() { return CallsFeature.startCall(this.callsDeps); },
-    async acceptCall() { return CallsFeature.acceptCall(this.callsDeps); },
-    async rejectCall() { return CallsFeature.rejectCall(this.callsDeps); },
-    async endCall() { return CallsFeature.endCall(this.callsDeps); },
-    async hangup(reason) { return CallsFeature.hangup(this.callsDeps, reason); },
-    async cancelCall(reason) { return CallsFeature.cancelCall(this.callsDeps, reason); },
-    async recordCallEvent(peer, kind, ts, durationSec, callId) { return CallsFeature.recordCallEvent(this.callsDeps, peer, kind, ts, durationSec, callId); },
+    async sendCallEnvelope(peer, payload, opts = {}) { return CallsFeature.sendCallEnvelope(null, peer, payload, opts); },
+    async handleCallSignal(sig, from) { return CallsFeature.handleCallSignal(null, sig, from); },
+    async onMailBounce(recipients, reason) { return CallsFeature.onMailBounce(null, recipients, reason); },
+    async startCall() { return CallsFeature.startCall(null); },
+    async acceptCall() { return CallsFeature.acceptCall(null); },
+    async rejectCall() { return CallsFeature.rejectCall(null); },
+    async endCall() { return CallsFeature.endCall(null); },
+    async hangup(reason) { return CallsFeature.hangup(null, reason); },
+    async cancelCall(reason) { return CallsFeature.cancelCall(null, reason); },
+    async recordCallEvent(peer, kind, ts, durationSec, callId) { return CallsFeature.recordCallEvent(null, peer, kind, ts, durationSec, callId); },
     callEventLabel(msg) { return CallsFeature.callEventLabel(this.t, msg); },
     callPillIcon(msg) { return CallsFeature.callPillIcon(msg); },
     canCallBack(msg) { return CallsFeature.canCallBack({
       activeChat: this.activeChat, activeChatType: this.activeChatType,
       callState: this.callState, expCalls: this.expCalls, peerKeys: this.peerKeys,
     }, msg); },
-    callBack() { return CallsFeature.callBack(this.callsDeps); },
-    toggleCallMute() { return CallsFeature.toggleCallMute(this.callsDeps); },
-    toggleSpeaker() { return CallsFeature.toggleSpeaker(this.callsDeps); },
+    callBack() { return CallsFeature.callBack(null); },
+    toggleCallMute() { return CallsFeature.toggleCallMute(null); },
+    toggleSpeaker() { return CallsFeature.toggleSpeaker(null); },
     // M3: видео живёт в features/call-video.js — здесь только тонкая
     // точка сборки (reactive-флаг + вызов фичи), как у mute/speaker.
     toggleCallVideo() { return CallVideoFeature.toggleCallVideo(); },
     async startCallVideo() { return CallVideoFeature.startCallVideo(); },
     stopCallVideo() { return CallVideoFeature.stopCallVideo(); },
-    startSignalResend(peer, payload, call_id) { return CallsFeature.startSignalResend(this.callsDeps, peer, payload, call_id); },
-    stopSignalResend() { return CallsFeature.stopSignalResend(this.callsDeps); },
-    sendTerminalRepeat(peer, type, call_id) { return CallsFeature.sendTerminalRepeat(this.callsDeps, peer, type, call_id); },
-    armMediaFallback() { return CallsFeature.armMediaFallback(this.callsDeps); },
+    startSignalResend(peer, payload, call_id) { return CallsFeature.startSignalResend(null, peer, payload, call_id); },
+    stopSignalResend() { return CallsFeature.stopSignalResend(null); },
+    sendTerminalRepeat(peer, type, call_id) { return CallsFeature.sendTerminalRepeat(null, peer, type, call_id); },
+    armMediaFallback() { return CallsFeature.armMediaFallback(null); },
     startCallClock() { return this.callSession.startCallClock(); },
     stopCallClock() { return this.callSession.stopCallClock(); },
     startFastPolling() { return CallsFeature.startFastPolling(() => this.idleLoop(), this.callSession.callIdleMonitorUp); },
     stopFastPolling() { return CallsFeature.stopFastPolling(); },
-    playCallSound(name, looped) { return CallsFeature.playCallSound(this.callsDeps, name, looped); },
-    stopCallSound() { return CallsFeature.stopCallSound(this.callsDeps); },
+    playCallSound(name, looped) { return CallsFeature.playCallSound(null, name, looped); },
+    stopCallSound() { return CallsFeature.stopCallSound(null); },
     // ── Профили контактов (логика в features/profiles.js) ──
     aliasesOf(email) { return ProfilesFeature.aliasesOf(this.peerKeys, email); },
     // Открыта группа или закрыта — мост отвечает, что мне в ней можно.

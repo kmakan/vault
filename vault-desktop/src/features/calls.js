@@ -37,7 +37,7 @@ import crypto from '../crypto.js';
 import { saveHistory, loadHistory } from '../history.js';
 import { invoke } from '@tauri-apps/api/core';
 import * as WireSignalRule from '../wire-signal-rule.js';
-// Re-export для backward-compat (App.vue / smoke ссылаются через C.SIGNAL_RESEND_DELAYS_MS).
+// Re-для backward-compat (App.vue / smoke ссылаются через C.SIGNAL_RESEND_DELAYS_MS).
 export { SIGNAL_RESEND_DELAYS_MS } from './call-resend.js';
 import { createMediaWatchdog } from './call-watchdog.js';
 import { createRingTimer } from './call-ring.js';
@@ -68,6 +68,32 @@ import {
   incomingRequestAction,
   hangupSignalKind,
 } from '../call-state-rule.js';
+
+let callsBindings = {};
+export function setCallsBindings(b) { callsBindings = Object.assign({}, callsBindings, b || {}); }
+const ccall = (name, ...args) => (callsBindings[name] ? callsBindings[name](...args) : undefined);
+
+export function defaultCallsDeps() {
+  return {
+    callMuted: () => ccall('callMuted'),
+    callSpeaker: () => ccall('callSpeaker'),
+    currentCall: () => ccall('currentCall'),
+    setMuted: (v) => ccall('setMuted', v),
+    setSpeaker: (v) => ccall('setSpeaker', v),
+    stopVideo: () => ccall('stopVideo'),
+    isIgnored: (e) => ccall('isIgnored', e),
+    incUnread: (k) => ccall('incUnread', k),
+    saveUnreadCounts: () => ccall('saveUnreadCounts'),
+    saveChatCache: (k, l) => ccall('saveChatCache', k, l),
+    saveCurrentHistory: (k) => ccall('saveCurrentHistory', k),
+    chatVisible: (k) => ccall('chatVisible', k),
+    canonicalOf: (e) => ccall('canonicalOf', e),
+    msgTs: (m) => ccall('msgTs', m),
+    idleLoop: () => ccall('idleLoop'),
+    isAndroid: () => ccall('isAndroid'),
+    callPeerName: () => ccall('callPeerName'),
+  };
+}
 
 // Перевести состояние по событию (решение — в Rust).
 async function applyCallState(event) {
@@ -205,6 +231,7 @@ export async function mediaCallJoinBridge(callId, participantKeys) {
 
 // Отправка сигнала звонка (stealth-письмо с пустой темой — как квитанции).
 export async function sendCallEnvelope(deps, peer, payload, opts = {}) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   // M2.4: call-конверт несёт tok отправителя (адрес его relay-очереди) —
   // получатель auto-learned при приходе (incoming.js call-ветка).
   // Почта=гарант, релей=ускорение: без peer-tokens call-сигналы
@@ -343,6 +370,7 @@ export async function sendCallEnvelope(deps, peer, payload, opts = {}) {
 
 // Входящий сигнал → state machine. MVP: один звонок одновременно.
 export async function handleCallSignal(deps, sig, from) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   const { call_id, type } = sig;
   if (!call_id || !from) return;
   // Ignore-лист: звонки заблокированного гасятся до state machine —
@@ -618,6 +646,7 @@ async function armTurn() {
 
 // Кнопка «Позвонить» в шапке чата (1:1, есть ключ собеседника).
 export async function startCall(deps) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   const peer = chatStore.state.activeChat;
   if (!peer || peer === '__notes__' || chatStore.state.activeChatType !== 'chat') return;
   if (!identityStore.state.peerKeys[peer]) return;
@@ -707,6 +736,7 @@ export async function startCall(deps) {
 }
 
 export async function acceptCall(deps) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   const c = useSession().currentCall;
   if (!c) return;
   if (!(await callCan(useSession().callState, 'accept_incoming'))) return;
@@ -771,6 +801,7 @@ export async function acceptCall(deps) {
 }
 
 export async function rejectCall(deps) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   const c = useSession().currentCall;
   if (c) {
     // Повтор call_reject — см. sendTerminalRepeat.
@@ -782,6 +813,7 @@ export async function rejectCall(deps) {
 }
 
 export async function endCall(deps) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   const c = useSession().currentCall;
   if (c && await callCan(useSession().callState, 'send_dc_hangup')) {
     // «hangup» по WebRTC DataChannel
@@ -797,6 +829,7 @@ export async function endCall(deps) {
 
 // Локальный сброс состояния (после сигнала, отмены или таймаута).
 export async function hangup(deps, reason, nextState) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   // nextState — решение Rust, вычисленное ВЫЗЫВАЮЩИМ (до входа в hangup).
   // Почему не здесь: hangup — fire-and-forget (см. комментарий в cancelCall),
   // и await внутри сдвинул бы сброс состояния на микротаск — появилась бы
@@ -893,6 +926,7 @@ export async function hangup(deps, reason, nextState) {
 }
 
 export async function cancelCall(deps, reason) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   const c = useSession().currentCall;
   // таймер гудка (ringing)
   // может сработать ПОЗЖЕ, чем call_accept дошёл по почте (SMTP с
@@ -935,6 +969,7 @@ export async function cancelCall(deps, reason) {
 // recipients: адреса, которым НЕ доставили (может быть пусто — неизвестный
 // формат). reason: текст ошибки SMTP (для тоста и логов).
 export async function onMailBounce(deps, recipients = [], reason = '') {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   const c = useSession().currentCall;
   // Реагируем только на ВИСЯЩИЙ ИСХОДЯЩИЙ вызов: живой разговор отбой
   // письма не касается, входящий звонок — тем более.
@@ -977,6 +1012,7 @@ export async function onMailBounce(deps, recipients = [], reason = '') {
 // вместе с историей (saveCurrentHistory) и в chat-cache (slim-маппер
 // сохраняет callEvent). Текст рендерится через t() — язык из настроек.
 export async function recordCallEvent(deps, peer, kind, ts, durationSec, callId) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   if (!peer || !callId) return;
   const chatKey = deps.canonicalOf(peer) || peer;
   const tsNum = Number(ts) || Date.now();
@@ -1060,6 +1096,7 @@ export function canCallBack({ expCalls, callState, activeChatType, peerKeys, act
 }
 
 export function callBack(deps) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   startCall(deps);
 }
 
@@ -1072,6 +1109,7 @@ export function callBack(deps) {
 // deps: { callMuted(), currentCall(), setMuted(v) } — состояние звонка у
 // владельца call-session, поэтому «переключатель» сам и пишет в него.
 export function toggleCallMute(deps) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   const muted = !deps.callMuted();
   const c = deps.currentCall();
   if (c) {
@@ -1086,6 +1124,7 @@ export function toggleCallMute(deps) {
 // desktop — no-op в Rust (вывод и так на динамики).
 // deps: { callSpeaker(), currentCall(), setSpeaker(v) }
 export function toggleSpeaker(deps) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   const speaker = !deps.callSpeaker();
   const c = deps.currentCall();
   if (c) {
@@ -1104,6 +1143,7 @@ export function toggleSpeaker(deps) {
 // состоянию (call_accept — только в outgoing_ringing, call_sdp —
 // только в active с тем же call_id).
 export function startSignalResend(deps, peer, payload, call_id) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   if (!useSession().currentCall || useSession().currentCall.call_id !== call_id) return;
   // Таймер/попытки — callResender (createCallResender, call-resend.js).
   // shouldContinue гасит ресенд при смене звонка/call_state/media-connected.
@@ -1122,6 +1162,7 @@ export function startSignalResend(deps, peer, payload, call_id) {
 }
 
 export function stopSignalResend(deps) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   callResender.stop();
 }
 
@@ -1130,6 +1171,7 @@ export function stopSignalResend(deps) {
 // навсегда. Ещё 2 попытки через 3с и 7с (fire-and-forget). Дубликаты
 // у приёмника безопасны (ветка remote_late / guard по state).
 export function sendTerminalRepeat(deps, peer, type, call_id) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   // ПЕРВОЕ отправление — и в релей, и почтой. Раньше здесь стоял
   // viaRelay:false с комментарием «релей-копия ушла первым отправлением»,
   // но первого отправления через релей НЕ БЫЛО вообще: все три попытки
@@ -1155,6 +1197,7 @@ export function sendTerminalRepeat(deps, peer, type, call_id) {
 const mediaWatchdog = createMediaWatchdog();
 
 export function armMediaFallback(deps) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   // Таймаут срабатывает в колбэке (не async) — решение Rust здесь взять не
   // можно, поэтому состояние сбрасываем по ПРАВИЛУ «отбой → idle», а сам
   // факт («звонок идёт») проверяем через can() до входа в колбэк.
@@ -1202,6 +1245,7 @@ export function stopFastPolling() {
 // играла через WebView в USAGE_MEDIA: при нулевой медиа-громкости не
 // слышно ни гудка, ни соединения, ни конца (#70 на X50).
 export function playCallSound(deps, name, looped) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   try {
     // Настройки звонков: пользователь мог выбрать другой рингтон
     // (Настройки → Звонки). Маппим incoming/outgoing на выбранный вариант.
@@ -1217,6 +1261,7 @@ export function playCallSound(deps, name, looped) {
 }
 
 export function stopCallSound(deps) {
+  deps = Object.assign(defaultCallsDeps(), deps || {});
   try {
     api.mediaSoundStop().catch(() => {});
   } catch (e) {
