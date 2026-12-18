@@ -328,6 +328,8 @@ import { groupsStore } from '../groups-runtime.js';
 import { identityStore } from '../identity-state.js';
 import { nameOf, avatarOf } from '../profile-service.js';
 import { isIgnored as isIgnoredRule } from '../ignore-rules.js';
+import { forwardTargets } from '../forward-service.js';
+import { useI18n } from '../i18n.js';
 import Icon from './Icon.vue';
 import ChatHeader from './ChatHeader.vue';
 import MessageList from './MessageList.vue';
@@ -381,6 +383,7 @@ const relayDeliveryMode = computed(() => relayState.state.relayDeliveryMode);
 const currentView = computed({ get: () => uiStore.getFormField('currentView') || 'chats', set: (v) => uiStore.setFormField('currentView', v || 'chats') });
 const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
 const mobileChatOpen = uiModal('mobileChatOpen');
+const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
 const filteredMessages = computed(() => {
   let list = messages.value || [];
   if (showStarredOnly.value) {
@@ -455,14 +458,12 @@ const props = defineProps([
   'downloadDodAttachment',
   'exportAsJSON',
   'exportAsTXT',
-  'forwardTargets',
   'handleFileSelect',
   'insertEmoji',
   'installMiniapp',
   'isBotChat',
   'isMobile',
   'jumpToBottom',
-  'membersLabel',
   'onBotCallback',
   'onComposerTab',
   'onMessageTextClick',
