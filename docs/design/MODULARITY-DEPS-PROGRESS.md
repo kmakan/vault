@@ -120,3 +120,5 @@
 - ChatArea: ещё 5 пропсов внутрь — `sending` (root `src/sending-runtime.js`, App больше не создаёт sendingStore локально), `transportPreference/transportChip` (uiStore + root `transport-service.js`), `ephemeralOptions` (root `ephemeral-options.js` + uiStore.tr), `isAndroidClient` (navigator); prop-bag 127→83. `owner-contract-gate` расширен на root `*-runtime.js` синглтоны (sendingStore/invitesStore/…) — не ослеп после переноса владельцев из App.
 
 - `src/stars.js` — root-модуль звёзд (`isStarred/toggleStar/loadStarredFor`), `features/stars.js` — реэкспорт; ChatArea импортирует `isStarred` из root (проп убран, prop-bag 127→82); stars-smoke 17/17, property-smoke 11/11, stars-mut 8/8.
+
+- ChatArea: `groupAvatars/groupIconMap` (groupsStore), `channelAvatars` (channelsStore), `peerKeys` (root `identity-state.js`) переведены внутрь компонента; пропсы убраны (prop-bag 127→78).

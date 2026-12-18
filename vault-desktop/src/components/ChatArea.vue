@@ -321,6 +321,8 @@ import { sendingStore } from '../sending-runtime.js';
 import { transportView } from '../transport-service.js';
 import { EPHEMERAL_OPTIONS } from '../ephemeral-options.js';
 import { isStarred } from '../stars.js';
+import { groupsStore } from '../groups-runtime.js';
+import { identityStore } from '../identity-state.js';
 import Icon from './Icon.vue';
 import ChatHeader from './ChatHeader.vue';
 import MessageList from './MessageList.vue';
@@ -373,6 +375,11 @@ const relayDeliveryMode = computed(() => relayState.state.relayDeliveryMode);
 const currentView = computed({ get: () => uiStore.getFormField('currentView') || 'chats', set: (v) => uiStore.setFormField('currentView', v || 'chats') });
 const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
 const mobileChatOpen = uiModal('mobileChatOpen');
+const groupAvatars = computed(() => groupsStore.state.groupAvatars || {});
+const groupIconMap = computed(() => groupsStore.state.groupIcons || {});
+const channelAvatars = computed(() => channelsStore.state.channelAvatars || {});
+const peerKeys = computed(() => identityStore.state.peerKeys || {});
+
 const sending = computed(() => sendingStore.state.sending);
 const transportPreference = computed({ get: () => uiStore.getFormField('transportPreference') || 'auto', set: (v) => uiStore.setFormField('transportPreference', v || 'auto') });
 const transportChip = computed(() => transportView(transportPreference.value));
@@ -417,7 +424,6 @@ const props = defineProps([
   'cancelEdit',
   'cancelReply',
   'castPollVote',
-  'channelAvatars',
   'closeMobileChat',
   'copyChannelLink',
   'copyMessageAll',
@@ -434,8 +440,6 @@ const props = defineProps([
   'exportAsTXT',
   'filteredMessages',
   'forwardTargets',
-  'groupAvatars',
-  'groupIconMap',
   'handleFileSelect',
   'insertEmoji',
   'installMiniapp',
@@ -462,7 +466,6 @@ const props = defineProps([
   'openMiniapp',
   'openProOffer',
   'openUrl',
-  'peerKeys',
   'pinGroupMessage',
   'pollLead',
   'pollLeadLabel',
