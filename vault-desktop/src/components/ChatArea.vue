@@ -305,7 +305,7 @@
 // Чат-область вынесена из App.vue (Этап 3 модульной изоляции, t_48a61a71).
 // Только props/события и v-model для состояния, которым владеет App.vue;
 // логика — в сервисных модулях и Rust, здесь только разметка.
-import { computed, ref, nextTick } from 'vue';
+import { computed, ref, nextTick, getCurrentInstance } from 'vue';
 import * as MsgFormat from '../message-format.js';
 import { uiStore } from '../ui-store.js';
 import { chatComposer } from '../chat-runtime.js';
@@ -341,7 +341,8 @@ import { openAddMemberPopup } from '../group-members-service.js';
 import { refreshGroupFull } from '../group-management-service.js';
 import { trustMiniAppAuthor, installMiniapp, openMiniapp } from '../miniapp-service.js';
 import { onBotCallback } from '../bot-ui-service.js';
-import { downloadAttachmentFile, toggleVoiceNote } from '../attachments-service.js';
+import { downloadAttachmentFile, toggleVoiceNote, downloadDodAttachment as downloadDodAttachmentOf } from '../attachments-service.js';
+import { blockSenderOfMessage, unblockActiveChat } from '../contact-block-service.js';
 import { sendGeoMessage } from '../geo.js';
 import { copyChannelLink } from '../channels-service.js';
 import { scrollPinnedToView, pinGroupMessage, unpinGroupMessage } from '../message-pin.js';
@@ -409,6 +410,8 @@ const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
 const mobileChatOpen = uiModal('mobileChatOpen');
 const t = useI18n().t;
 const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
+const instance = getCurrentInstance();
+const downloadDodAttachment = (msg, attachment) => downloadDodAttachmentOf(msg, attachment, () => instance?.proxy?.$forceUpdate?.());
 const openImageViewer = (attachment) => uiStore.setFormField('viewingImage', attachment);
 const setReply = (msg) => uiStore.setFormField('replyTo', msg);
 const cancelReply = () => uiStore.setFormField('replyTo', null);
@@ -472,11 +475,8 @@ const showStarredOnly = uiModal('showStarredOnly');
 const newMessage = computed({ get: () => chatComposer.state.newMessage || '', set: (v) => chatComposer.setDraft(v) });
 
 const props = defineProps([
-  'blockSenderOfMessage',
-  'downloadDodAttachment',
   'handleFileSelect',
   'sendAudioMessage',
   'sendMessage',
-  'unblockActiveChat',
 ]);
 </script>

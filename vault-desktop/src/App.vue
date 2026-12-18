@@ -90,13 +90,10 @@
       @folder="f => activeFolder = f"
     />
     <ChatArea
-      :blockSenderOfMessage="blockSenderOfMessage"
-      :downloadDodAttachment="downloadDodAttachment"
       :handleFileSelect="handleFileSelect"
       :newMessage="newMessage"
       :sendAudioMessage="sendAudioMessage"
       :sendMessage="sendMessage"
-      :unblockActiveChat="unblockActiveChat"
       v-model:forwardTo="forwardTo"
     />
 
@@ -520,6 +517,8 @@ import { groupsStore as groupsStoreOwner } from './groups-runtime.js';
 import { sendingStore } from './sending-runtime.js';
 import { botChatsState } from './bot-chats-runtime.js';
 import { botCmdHintsState } from './bot-commands-runtime.js';
+import { dodCacheState } from './dod-cache-runtime.js';
+import { setContactBlockBindings } from './contact-block-service.js';
 import { invitesStore } from './invites-runtime.js';
 import { sessionStore as sessionState, chatStore as chatState, uiStore, defaultUiState } from './features/session-store.js';
 import { relayState } from './features/relay-idle.js';
@@ -883,6 +882,7 @@ export default {
       markPending: (k, m) => proxy?.markPending?.(k, m),
     });
     setGroupFlowBindings({ refreshGroupAccess: () => proxy?.refreshGroupAccess?.() });
+    setContactBlockBindings({ loadMessages: (chat) => proxy?.loadMessages?.(chat) });
     GroupManagementFeature.setGroupManagementBindings({
       refreshGroupAccess: () => proxy?.refreshGroupAccess?.(),
       loadGroupMessages: (id, force) => proxy?.loadGroupMessages?.(id, force),
@@ -1105,7 +1105,6 @@ export default {
       // на время сессии. Скачанные данные персистятся в истории сообщения
       // (saveCurrentHistory в fetchDodAttachment) — после перезапуска файл
       // уже в карточке, IMAP не тревожится.
-      dodCache: {},
       // Фоновый плеер голосовых (t_c1c44344): id трека, играющего в
       // нативном MediaPlayer (Android). Пустая строка — ничего не играет.
       // Платформа (Android → нативный плейбек в фоне; desktop → <audio>).
@@ -1795,6 +1794,7 @@ export default {
     // Контракт чипа транспорта (ADR-005): правило «каким транспортом» и
     // порядок переключения — в Rust (vault-core::transport); фича
     // features/transport.js — вызов моста и оформление выбора.
+    dodCache: { get() { return dodCacheState.cache; }, set(v) { dodCacheState.cache = v || {}; } },
     botCmdHints: { get() { return botCmdHintsState.hints; }, set(v) { botCmdHintsState.hints = v || []; } },
     botChats: { get() { return botChatsState.chats; }, set(v) { botChatsState.chats = v || {}; } },
     trialBusy: { get() { return !!uiStore.getFormField('trialBusy'); }, set(v) { uiStore.setFormField('trialBusy', !!v); } },
