@@ -338,15 +338,18 @@ import { callEventLabel, callPillIcon, canCallBack, startCall, callBack } from '
 import { onNoteDragStart, onNoteDragOver, onNoteDragLeave, onNoteDrop } from '../notes-service.js';
 import { reportMessageContent } from '../report-content-service.js';
 import { openAddMemberPopup } from '../group-members-service.js';
+import { refreshGroupFull } from '../group-management-service.js';
+import { trustMiniAppAuthor, installMiniapp, openMiniapp } from '../miniapp-service.js';
+import { onBotCallback } from '../bot-ui-service.js';
 import { sendGeoMessage } from '../geo.js';
 import { copyChannelLink } from '../channels-service.js';
-import { scrollPinnedToView } from '../message-pin.js';
+import { scrollPinnedToView, pinGroupMessage, unpinGroupMessage } from '../message-pin.js';
 import { relayExplainDelivery } from '../relay-service.js';
 import { openProOffer, startTrial } from '../settings-ui-service.js';
 import { useI18n } from '../i18n.js';
 import { openContactCard, openContactEdit } from '../profile-service.js';
 import { cycleTransportPreference } from '../transport-service.js';
-import { cancelEdit, startEditMessage } from '../edits-service.js';
+import { cancelEdit, startEditMessage, deleteMessage, deleteMessageForMe } from '../edits-service.js';
 import { openUrl } from '../external-links.js';
 import { isProActive } from '../pro-plan-service.js';
 import { isMobileViewport } from '../viewport.js';
@@ -470,22 +473,13 @@ const newMessage = computed({ get: () => chatComposer.state.newMessage || '', se
 const props = defineProps([
   'blockSenderOfMessage',
   'castPollVote',
-  'deleteMessage',
-  'deleteMessageForMe',
   'downloadAttachmentFile',
   'downloadDodAttachment',
   'handleFileSelect',
-  'installMiniapp',
-  'onBotCallback',
-  'openMiniapp',
-  'pinGroupMessage',
-  'refreshGroupFull',
   'sendAudioMessage',
   'sendMessage',
   'sendPoll',
   'toggleVoiceNote',
-  'trustMiniAppAuthor',
   'unblockActiveChat',
-  'unpinGroupMessage'
 ]);
 </script>
