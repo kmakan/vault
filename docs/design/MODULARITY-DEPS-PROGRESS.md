@@ -138,3 +138,5 @@
 - `src/bot-chats-runtime.js` + `bot-chats-service.js`: карта чатов-ботов вынесена из `App.data` в reactive-владельца (`botChats` — computed-прокси), ChatArea вычисляет `isBotChat` сам (проп убран; prop-bag 127→59).
 
 - `src/bot-commands-runtime.js` + `bot-commands-service.js`: `botCmdHints` вынесены из `App.data` в reactive-владельца (computed-прокси), ChatArea вычисляет `botCommandPalette` сам (проп убран; prop-bag 127→58).
+
+- ChatArea: `toggleStar` (root `stars.js`), `insertEmoji` (root `chat-ui-service.js`), `callEventLabel/callPillIcon/canCallBack` (root `calls-service.js` над чистыми правилами и владельцами), `setReply/cancelReply` (uiStore напрямую) — 7 пропсов убраны; prop-bag 127→51.

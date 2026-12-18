@@ -320,7 +320,7 @@ import { relayState } from '../relay-state.js';
 import { sendingStore } from '../sending-runtime.js';
 import { transportView } from '../transport-service.js';
 import { EPHEMERAL_OPTIONS } from '../ephemeral-options.js';
-import { isStarred } from '../stars.js';
+import { isStarred, toggleStar } from '../stars.js';
 import { pollVotes, pollOptionCount, pollLead, pollLeadLabel } from '../poll-service.js';
 import { ephemeralLabel } from '../ephemeral-service.js';
 import { msgSenderEmail } from '../sender-email.js';
@@ -331,6 +331,8 @@ import { isIgnored as isIgnoredRule } from '../ignore-rules.js';
 import { forwardTargets } from '../forward-service.js';
 import { isBotChat } from '../bot-chats-service.js';
 import { botCommandPalette as botCommandPaletteOf } from '../bot-commands-service.js';
+import { insertEmoji } from '../chat-ui-service.js';
+import { callEventLabel, callPillIcon, canCallBack } from '../calls-service.js';
 import { useI18n } from '../i18n.js';
 import { isProActive } from '../pro-plan-service.js';
 import { isMobileViewport } from '../viewport.js';
@@ -388,6 +390,9 @@ const currentView = computed({ get: () => uiStore.getFormField('currentView') ||
 const isAndroid = computed(() => /android/i.test(navigator.userAgent || ''));
 const mobileChatOpen = uiModal('mobileChatOpen');
 const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
+const setReply = (msg) => uiStore.setFormField('replyTo', msg);
+const cancelReply = () => uiStore.setFormField('replyTo', null);
+
 const proActive = computed(() => isProActive(relayState.state.proState));
 const isMobile = computed(() => isMobileViewport());
 const trialBusy = computed({ get: () => !!uiStore.getFormField('trialBusy'), set: (v) => uiStore.setFormField('trialBusy', !!v) });
@@ -448,11 +453,7 @@ const props = defineProps([
   'applyEphemeral',
   'blockSenderOfMessage',
   'callBack',
-  'callEventLabel',
-  'callPillIcon',
-  'canCallBack',
   'cancelEdit',
-  'cancelReply',
   'castPollVote',
   'closeMobileChat',
   'copyChannelLink',
@@ -468,7 +469,6 @@ const props = defineProps([
   'exportAsJSON',
   'exportAsTXT',
   'handleFileSelect',
-  'insertEmoji',
   'installMiniapp',
   'jumpToBottom',
   'onBotCallback',
@@ -496,7 +496,6 @@ const props = defineProps([
   'sendGeoMessage',
   'sendMessage',
   'sendPoll',
-  'setReply',
   'startCall',
   'startEditMessage',
   'startForward',
@@ -504,7 +503,6 @@ const props = defineProps([
   't',
   'toggleReaction',
   'toggleReactionPicker',
-  'toggleStar',
   'toggleVoiceNote',
   'trustMiniAppAuthor',
   'unblockActiveChat',
