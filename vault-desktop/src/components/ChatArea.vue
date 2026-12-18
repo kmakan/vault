@@ -305,6 +305,8 @@
 // Чат-область вынесена из App.vue (Этап 3 модульной изоляции, t_48a61a71).
 // Только props/события и v-model для состояния, которым владеет App.vue;
 // логика — в сервисных модулях и Rust, здесь только разметка.
+import { computed } from 'vue';
+import { uiStore } from '../ui-store.js';
 import Icon from './Icon.vue';
 import ChatHeader from './ChatHeader.vue';
 import MessageList from './MessageList.vue';
@@ -314,20 +316,28 @@ import PollDialog from './PollDialog.vue';
 import ForwardDialog from './ForwardDialog.vue';
 import AudioRecorder from './AudioRecorder.vue';
 
-const chatSearchQuery = defineModel('chatSearchQuery');
-const dragOverNoteId = defineModel('dragOverNoteId');
-const dragOverPos = defineModel('dragOverPos');
-const draggedNoteId = defineModel('draggedNoteId');
+const uiForm = (key) => computed({
+  get: () => uiStore.getFormField(key),
+  set: (v) => uiStore.setFormField(key, v),
+});
+const uiModal = (key) => computed({
+  get: () => uiStore.getModal(key),
+  set: (v) => uiStore.setModal(key, v),
+});
+const chatSearchQuery = uiForm('chatSearchQuery');
+const dragOverNoteId = uiForm('dragOverNoteId');
+const dragOverPos = uiForm('dragOverPos');
+const draggedNoteId = uiForm('draggedNoteId');
 const forwardTo = defineModel('forwardTo');
-const messageMenu = defineModel('messageMenu');
+const messageMenu = uiForm('messageMenu');
 const pollDialog = defineModel('pollDialog');
 const showAudioRecorder = defineModel('showAudioRecorder');
-const showChatSearch = defineModel('showChatSearch');
-const showEmojiPicker = defineModel('showEmojiPicker');
-const showEphemeralMenu = defineModel('showEphemeralMenu');
-const showExportMenu = defineModel('showExportMenu');
-const showGroupSettings = defineModel('showGroupSettings');
-const showMembersList = defineModel('showMembersList');
+const showChatSearch = uiModal('showChatSearch');
+const showEmojiPicker = uiModal('showEmojiPicker');
+const showEphemeralMenu = uiModal('showEphemeralMenu');
+const showExportMenu = computed({ get: () => !!uiStore.getModal('showExportMenu'), set: (v) => uiStore.setModal('showExportMenu', !!v) });
+const showGroupSettings = uiModal('showGroupSettings');
+const showMembersList = uiModal('showMembersList');
 const showStarredOnly = defineModel('showStarredOnly');
 const newMessage = defineModel('newMessage');
 

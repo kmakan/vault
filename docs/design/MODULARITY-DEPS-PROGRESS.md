@@ -104,3 +104,5 @@
 - `src/bot-catalog.js` — root-модуль каталога ботов (фича-реэкспорт), `BotCatalogPanel.vue` без импорта features; `src/applets-service.js` — root-адаптер панели апплетов, `AppletsPanel.vue` больше не импортирует features/* напрямую; bot-catalog-smoke 24/24, мутации 6/6.
 
 - `src/settings-service.js` — root-адаптер экрана настроек (`api/db/duressApi/accountNamespace/EXP_*/ProPlan/PdnNotice/uiStore`); `SettingsPage.vue` больше не импортирует `api`, `identity` и `features/*`. **Все 9 компонентов из исходного списка переведены** (остались только `CipherTool/KeyManager` → `crypto`, core-модуль).
+
+- `src/ui-store.js` (root-доступ к `uiStore`); `ChatArea.vue` переведён на прямое владение 11 UI-полями (`chatSearchQuery`, `dragOver*`, `draggedNoteId`, `messageMenu`, `showChatSearch/showEmojiPicker/showEphemeralMenu/showExportMenu/showGroupSettings/showMembersList`) — `v-model` из App убраны (16 → 5: forwardTo, pollDialog, showAudioRecorder, showStarredOnly, newMessage).
