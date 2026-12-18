@@ -19,7 +19,7 @@ export default {
       pattern: "    return await invoke('vault_ephemeral_is_expired', { expiresAt, nowMs });",
       replacement: "    return expiresAt > 0 && nowMs > expiresAt;" },
     { name: "звезда не снимается (инволюция ломается)",
-      file: "src/features/stars.js",
+      file: "src/stars.js",
       pattern: "  if (list.has(msg.id)) list.delete(msg.id);",
       replacement: "  if (false) list.delete(msg.id);" },
     { name: "счётчик непрочитанных не обнуляется",

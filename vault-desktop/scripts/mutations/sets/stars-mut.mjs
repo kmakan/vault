@@ -4,7 +4,7 @@
 
 export default {
   id: 'stars-mut',
-  file: 'src/features/stars.js',
+  file: 'src/stars.js',
   smoke: 'stars-smoke.mjs',
   mutations: [
     { name: "звезда не ставится",

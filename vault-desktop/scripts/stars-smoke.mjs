@@ -21,9 +21,9 @@ writeFileSync(MOCKS + '/identity.js',
   'export const accountNamespace = (e) => "ns:" + String(e || "").toLowerCase();\n');
 
 prepareModuleCopy(
-  ROOT + '/src/features/stars.js',
+  ROOT + '/src/stars.js',
   MOCKS + '/stars.mjs',
-  { '../api.js': 'api.js', '../identity.js': 'identity.js' },
+  { './api.js': 'api.js', './identity.js': 'identity.js', './features/session-store.js': ROOT + '/src/features/session-store.js' },
   MOCKS,
 );
 const S = await import(MOCKS + '/stars.mjs');

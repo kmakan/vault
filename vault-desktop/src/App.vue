@@ -127,7 +127,6 @@
       :isBotChat="isBotChat"
       :isIgnored="isIgnored"
       :isMobile="isMobile"
-      :isStarred="isStarred"
       :jumpToBottom="jumpToBottom"
       :membersLabel="membersLabel"
       :msgSenderEmail="msgSenderEmail"

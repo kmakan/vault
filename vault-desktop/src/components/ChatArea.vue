@@ -320,6 +320,7 @@ import { relayState } from '../relay-state.js';
 import { sendingStore } from '../sending-runtime.js';
 import { transportView } from '../transport-service.js';
 import { EPHEMERAL_OPTIONS } from '../ephemeral-options.js';
+import { isStarred } from '../stars.js';
 import Icon from './Icon.vue';
 import ChatHeader from './ChatHeader.vue';
 import MessageList from './MessageList.vue';
@@ -441,7 +442,6 @@ const props = defineProps([
   'isBotChat',
   'isIgnored',
   'isMobile',
-  'isStarred',
   'jumpToBottom',
   'membersLabel',
   'msgSenderEmail',
