@@ -2222,26 +2222,6 @@ export default {
       };
     },
     // Контракт автоочистки (ADR-005 W3, партия 12): зеркала памяти и период.
-    autocleanDeps() {
-      return {
-        isLoggedIn: () => this.isLoggedIn,
-        account: () => this.email,
-        emails: () => this.emails,
-        emailBodyCache: () => this.emailBodyCache,
-        bodyCacheOrder: () => HistoryFeature.getBodyCacheOrder(),
-        loadPeriod: () => db.kvGet('anon', 'autoclean-period'),
-        applyMirrors: (applied) => {
-          this.emails = applied.emails;
-          this.emailBodyCache = applied.emailBodyCache;
-          HistoryFeature.setBodyCacheOrder(applied.bodyCacheOrder);
-        },
-        persistBodyCache: () => this.persistBodyCache(),
-        logPurged: (bodies, msgs, period) => {
-          console.info('[autoclean] purged', bodies, 'bodies /', msgs, 'msgs, period', period);
-        },
-        onError: (e) => console.warn('[autoclean] failed:', e),
-      };
-    },
     // Контракт поиска эскроу-письма (ADR-005 W3, партия 12). Провайдеры
     // кладут эскроу в спам, а Gmail удаляет спам через ~30 дней — поэтому
     // поиск повторяется, а найденное письмо копируется во «Входящие».
@@ -3814,7 +3794,15 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // а письма без идентификатора исключаются — ключ 'INBOX:' в purge удалил бы
     // по префиксу больше, чем задумано.
     async runAutoclean(period) {
-      return Autoclean.runAutocleanFlow(this.autocleanDeps, period);
+      return Autoclean.runAutocleanFlow({
+        bodyCacheOrder: () => HistoryFeature.getBodyCacheOrder(),
+        applyMirrors: (applied) => {
+          mailboxState.setEmails(applied.emails);
+          mailboxState.state.emailBodyCache = applied.emailBodyCache;
+          HistoryFeature.setBodyCacheOrder(applied.bodyCacheOrder);
+        },
+        persistBodyCache: () => this.persistBodyCache(),
+      }, period);
     },
     openChatMenu(target, e) { return ChatUiFeature.openChatMenu(this.chatUiDeps, target, e); },
     closeChatMenu() { return ChatUiFeature.closeChatMenu(this.chatUiDeps); },

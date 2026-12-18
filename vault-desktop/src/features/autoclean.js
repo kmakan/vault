@@ -21,6 +21,25 @@
 // и такая письмо тоже отсеется, потому что ключ кончается на ':'.
 
 import { db } from '../api.js';
+import { sessionStore } from './session-store.js';
+import { mailboxState } from './mailbox-store.js';
+
+export function defaultAutocleanDeps() {
+  return {
+    isLoggedIn: () => sessionStore.state.isLoggedIn,
+    account: () => sessionStore.getCurrentEmail() || 'anon',
+    emails: () => mailboxState.state.emails,
+    emailBodyCache: () => mailboxState.state.emailBodyCache,
+    bodyCacheOrder: () => [],
+    loadPeriod: () => db.kvGet('anon', 'autoclean-period'),
+    applyMirrors: () => {},
+    persistBodyCache: () => {},
+    logPurged: (bodies, msgs, period) => {
+      console.info('[autoclean] purged', bodies, 'bodies /', msgs, 'msgs, period', period);
+    },
+    onError: (e) => console.warn('[autoclean] failed:', e),
+  };
+}
 
 // Период в днях. 'off' и всё неузнанное означают «не чистить».
 export const PERIOD_DAYS = { '1d': 1, '7d': 7, '30d': 30, '365d': 365 };
@@ -89,6 +108,7 @@ export async function runPurge(account, state, cutoff) {
 // оставило бы память в состоянии, которого не существует. UI и хранилище —
 // deps'ами.
 export async function runAutocleanFlow(deps, period) {
+  deps = Object.assign(defaultAutocleanDeps(), deps || {});
   const {
     isLoggedIn, account, emails, emailBodyCache, bodyCacheOrder,
     loadPeriod, applyMirrors, persistBodyCache, logPurged, onError,
