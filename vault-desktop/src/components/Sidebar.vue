@@ -60,8 +60,8 @@
 </template>
 
 <script setup>
-// Сайдбар вынесен из App.vue (Этап 3 модульной изоляции): только props/события,
-// состояние и логика остаются у владельца (App.vue) — фича не знает о других.
+// Сайдбар вынесен из App.vue: ноль пропсов — состояние/списки берутся у root-владельцев
+// и root-сервисов; события остаются на границе с App.vue.
 import { computed } from 'vue';
 import Icon from './Icon.vue';
 import ContactList from './ContactList.vue';
@@ -78,6 +78,7 @@ import { botChatsState } from '../bot-chats-runtime.js';
 import { nameOf, avatarOf } from '../profile-service.js';
 import { chatComposer } from '../chat-runtime.js';
 import { isMuted } from '../unread-service.js';
+import { filteredContacts as filterContacts, filteredGroups as filterGroups, hasArchivedChats as hasArchived, chatFoldersList as foldersList, isRecentlySeen, isOnline } from '../sidebar-service.js';
 
 const uiForm = (key) => computed({ get: () => uiStore.getFormField(key), set: (v) => uiStore.setFormField(key, v) });
 const uiModal = (key) => computed({ get: () => !!uiStore.getModal(key), set: (v) => uiStore.setModal(key, !!v) });
@@ -86,7 +87,7 @@ const isMobile = computed(() => isMobileViewport());
 const mobileChatOpen = uiModal('mobileChatOpen');
 const searchQuery = uiForm('searchQuery');
 const activeChat = computed(() => chatStore.state.activeChat);
-const channels = computed(() => mailboxState.channels || []);
+const channels = computed(() => mailboxState.state.channels || []);
 const channelAvatars = computed(() => channelsStore.state.channelAvatars || {});
 const groupAvatars = computed(() => groupsStore.state.groupAvatars || {});
 const groupIconMap = computed(() => groupsStore.state.groupIcons || {});
@@ -96,19 +97,15 @@ const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
 const channelUnread = (id) => channelsStore.state.channelUnread[id] || 0;
 const unreadOf = (chatKey) => chatComposer.unreadOf(chatKey);
 const botChats = computed(() => botChatsState.chats);
+const appIconUrl = computed(() => `/icons/vault-${uiStore.getFormField('appIconId') || 'letter'}.svg`);
+const filteredContacts = computed(() => filterContacts());
+const filteredGroups = computed(() => filterGroups());
+const chatFoldersList = computed(() => foldersList());
+const hasArchivedChats = computed(() => hasArchived());
+const activeFolder = uiForm('activeFolder');
+const emailError = computed(() => mailboxState.state.emailError || '');
+const showArchived = uiModal('showArchived');
 
-defineProps({
-  appIconUrl: { type: String, default: '' },
-  filteredContacts: { type: Array, default: () => [] },
-  filteredGroups: { type: Array, default: () => [] },
-  chatFoldersList: { type: Array, default: () => [] },
-  activeFolder: { type: String, default: 'all' },
-  emailError: { type: [String, Boolean], default: '' },
-  showArchived: Boolean,
-  hasArchivedChats: { type: [Boolean, Number], default: false },
-  isRecentlySeen: { type: Function, default: () => false },
-  isOnline: { type: Function, default: () => false },
-});
 defineEmits([
   'open-site', 'create-group', 'open-channels', 'open-applets', 'open-bot-catalog',
   'open-qr', 'open-keys', 'open-cipher', 'open-settings', 'search', 'select-chat',

@@ -42,16 +42,6 @@
     <!-- MAIN APP -->
     <Sidebar
       v-else
-      :appIconUrl="appIconUrl"
-      :filteredContacts="filteredContacts"
-      :filteredGroups="filteredGroups"
-      :chatFoldersList="chatFoldersList"
-      :activeFolder="activeFolder"
-      :emailError="emailError"
-      :showArchived="showArchived"
-      :hasArchivedChats="hasArchivedChats"
-      :isRecentlySeen="isRecentlySeen"
-      :isOnline="isOnline"
       @open-site="openAppSite"
       @create-group="showCreateGroup = true"
       @open-channels="showChannelPanel = true"
@@ -1256,7 +1246,6 @@ export default {
       //
       // activeFolder — состояние компонента (выбранная папка в списке), его
       // владелец — сам список, а не фича.
-      activeFolder: '',
       midTombstonesCache: [],
       // IMAP-курсоры: in-memory кэш + sqlite персист.
     }
@@ -1399,6 +1388,7 @@ export default {
     showMembersList: { get() { return uiStore.getModal('showMembersList'); }, set(v) { uiStore.setModal('showMembersList', v); } },
     showCreateGroup: { get() { return uiStore.getModal('showCreateGroup'); }, set(v) { uiStore.setModal('showCreateGroup', v); } },
     showEmojiPicker: { get() { return uiStore.getModal('showEmojiPicker'); }, set(v) { uiStore.setModal('showEmojiPicker', v); } },
+    activeFolder: { get() { return uiStore.getFormField('activeFolder') || ''; }, set(v) { uiStore.setFormField('activeFolder', v || ''); } },
     settingsStartSection: { get() { return uiStore.getFormField('settingsStartSection') || ''; }, set(v) { uiStore.setFormField('settingsStartSection', v || ''); } },
     showSettings: { get() { return uiStore.getModal('showSettings'); }, set(v) { uiStore.setModal('showSettings', v); } },
     showMembers: { get() { return uiStore.getModal('showMembers'); }, set(v) { uiStore.setModal('showMembers', v); } },
