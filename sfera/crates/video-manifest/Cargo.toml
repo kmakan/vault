@@ -1,0 +1,18 @@
+[package]
+name = "video-manifest"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Vault Sfera: подписанный манифест видео (ADR-013)"
+
+[dependencies]
+social-model = { path = "../social-model" }
+storage-api = { path = "../storage-api" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+hex = "0.4"
+
+[dev-dependencies]
+serde_json = "1"
