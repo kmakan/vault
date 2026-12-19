@@ -254,12 +254,13 @@ export function createAppState({
       grant_id: grantId,
     }),
     videoDelete: (videoId) => bridge.videoDelete({ v: state.apiVersion, video_id: videoId }),
-    videoUpdateVisibility: (videoId, visibility, passwordRequired) =>
+    videoUpdateVisibility: (videoId, visibility, passwordRequired, validForSeconds) =>
       bridge.videoUpdateVisibility({
         v: state.apiVersion,
         video_id: videoId,
         visibility,
         ...(typeof passwordRequired === 'boolean' ? { password_required: passwordRequired } : {}),
+        ...(typeof validForSeconds === 'number' ? { valid_for_seconds: validForSeconds } : {}),
         now: Math.floor(Date.now() / 1000),
       }),
     loadPaidChannels: () => load('paidChannels', () => bridge.paidChannels()),

@@ -265,12 +265,15 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
-  async function updateVisibility(videoId, visibility, passwordRequired) {
+  async function updateVisibility(videoId, visibility, passwordRequired, validForSeconds) {
     if (grantBusy.value) return null;
+    const secs = typeof validForSeconds === 'string' && validForSeconds !== ''
+      ? Number(validForSeconds)
+      : validForSeconds;
     grantBusy.value = true;
     status.value = '';
     try {
-      const result = await api.videoUpdateVisibility(videoId, visibility, passwordRequired);
+      const result = await api.videoUpdateVisibility(videoId, visibility, passwordRequired, secs);
       if (accessVideoId.value === videoId) closeAccess();
       if (playing.value?.video_id === videoId) playing.value = null;
       status.value = api.t('video_policy_updated');

@@ -525,4 +525,10 @@ export default {
   video_grant_package_ready: 'Access package is ready',
   video_policy_updated: 'Visibility changed; previous links and grants are no longer valid',
   video_policy_update_fail: 'Could not change visibility',
+  video_expiry: 'Expiry',
+  video_expiry_never: 'Never',
+  video_expiry_1d: '1 day',
+  video_expiry_7d: '7 days',
+  video_expiry_30d: '30 days',
+  video_expires_at: 'until',
 };

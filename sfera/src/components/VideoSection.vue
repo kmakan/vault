@@ -103,6 +103,19 @@ onMounted(loadAll);
             />
             {{ api.t('video_publish_password') }}
           </label>
+          <select
+            class="video-vis-select"
+            :disabled="grantBusy"
+            :aria-label="api.t('video_expiry')"
+            @change="updateVisibility(v.video_id, v.visibility, v.password_required, $event.target.value)"
+          >
+            <option value="" selected>{{ api.t('video_expiry') }}</option>
+            <option value="0">{{ api.t('video_expiry_never') }}</option>
+            <option value="86400">{{ api.t('video_expiry_1d') }}</option>
+            <option value="604800">{{ api.t('video_expiry_7d') }}</option>
+            <option value="2592000">{{ api.t('video_expiry_30d') }}</option>
+          </select>
+          <span v-if="v.expires_at" class="muted">{{ api.t('video_expires_at') }} {{ new Date(v.expires_at * 1000).toLocaleDateString() }}</span>
           <button type="button" :disabled="grantBusy" @click="deleteVideo(v.video_id)">
             {{ api.t('video_delete') }}
           </button>

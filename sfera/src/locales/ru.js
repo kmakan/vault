@@ -526,4 +526,10 @@ export default {
   video_grant_package_ready: 'Пакет доступа готов',
   video_policy_updated: 'Видимость изменена; прежние ссылки и гранты больше не действуют',
   video_policy_update_fail: 'Не удалось изменить видимость',
+  video_expiry: 'Срок действия',
+  video_expiry_never: 'Бессрочно',
+  video_expiry_1d: '1 день',
+  video_expiry_7d: '7 дней',
+  video_expiry_30d: '30 дней',
+  video_expires_at: 'до',
 };

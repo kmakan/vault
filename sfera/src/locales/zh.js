@@ -525,4 +525,10 @@ export default {
   video_grant_package_ready: '访问包已生成',
   video_policy_updated: '可见性已更改；旧链接和授权不再有效',
   video_policy_update_fail: '无法更改可见性',
+  video_expiry: '有效期',
+  video_expiry_never: '永久',
+  video_expiry_1d: '1 天',
+  video_expiry_7d: '7 天',
+  video_expiry_30d: '30 天',
+  video_expires_at: '至',
 };

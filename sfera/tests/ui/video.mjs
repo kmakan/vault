@@ -77,7 +77,7 @@ api.videoUpload = async (id) => { issued.push('upload:' + id); return { v: 1, vi
 api.videoRevokeGrant = async (vid, gid) => { issued.push('revoke:' + gid); return { v: 1, revoked: true }; };
 api.videoExportPackage = async (vid, gid) => { issued.push('export:' + gid); return { v: 1, package_json: '{"pkg":1}' }; };
 api.videoDelete = async (id) => { issued.push('delete:' + id); return { v: 1, video_id: id, deleted: true }; };
-api.videoUpdateVisibility = async (id, vis, pw) => { issued.push('vis:' + id + ':' + vis + ':' + pw); return { v: 1, old_video_id: id, video_id: 'v2', visibility: vis, policy_hash: 'h' }; };
+api.videoUpdateVisibility = async (id, vis, pw, secs) => { issued.push('vis:' + id + ':' + vis + ':' + pw + ':' + secs); return { v: 1, old_video_id: id, video_id: 'v2', visibility: vis, policy_hash: 'h' }; };
 
 await ctrl.openAccess('v1');
 check(ctrl.accessVideoId.value === 'v1' && ctrl.grants.value.length === 1, 'openAccess загружает гранты');
@@ -119,8 +119,8 @@ check(ctrl.exportedPackage.value.includes('pkg'), 'JSON пакета показ�
 const revoked = await ctrl.revokeGrant('g1');
 check(revoked?.revoked === true && issued.includes('revoke:g1'), 'отзыв гранта');
 check(ctrl.grantStatus.value.includes('video_grant_revoked'), 'статус отзыва');
-const upd = await ctrl.updateVisibility('v1', 'unlisted', true);
-check(upd?.video_id === 'v2' && issued.includes('vis:v1:unlisted:true'), 'смена видимости и пароля');
+const upd = await ctrl.updateVisibility('v1', 'unlisted', true, '604800');
+check(upd?.video_id === 'v2' && issued.includes('vis:v1:unlisted:true:604800'), 'смена видимости, пароля и срока');
 check(ctrl.status.value.includes('video_policy_updated'), 'статус смены видимости');
 await ctrl.deleteVideo('v1');
 check(issued.includes('delete:v1'), 'удаление видео вызвано');

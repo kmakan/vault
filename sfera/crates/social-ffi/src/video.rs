@@ -302,6 +302,8 @@ pub struct VideoOwnerItemDto {
     pub visibility: video_policy::VideoVisibility,
     pub capabilities: VideoCapabilities,
     pub password_required: bool,
+    #[serde(default)]
+    pub expires_at: Option<u64>,
     pub imported_at: u64,
     pub grants_count: usize,
     pub locators_count: usize,
@@ -369,6 +371,7 @@ pub fn list_owner_at(keys_dir: &Path) -> Result<Vec<VideoOwnerItemDto>, CommandE
             visibility: r.policy.visibility,
             capabilities: r.policy.capabilities,
             password_required: r.policy.constraints.password_required,
+            expires_at: r.policy.constraints.expires_at,
             imported_at: r.imported_at,
             grants_count: r.grants.len(),
             locators_count: video_store::locators_for(keys_dir, &r.video_id)
@@ -1288,6 +1291,9 @@ pub struct VideoUpdateVisibilityRequest {
     pub visibility: video_policy::VideoVisibility,
     #[serde(default)]
     pub password_required: Option<bool>,
+    /// Срок действия в секундах от `now`: `None` — не менять, `0` — снять срок.
+    #[serde(default)]
+    pub valid_for_seconds: Option<u64>,
     pub now: u64,
 }
 
@@ -1330,6 +1336,13 @@ pub fn update_visibility_at(
     policy.visibility = req.visibility;
     if let Some(pw) = req.password_required {
         policy.constraints.password_required = pw;
+    }
+    if let Some(secs) = req.valid_for_seconds {
+        policy.constraints.expires_at = if secs == 0 {
+            None
+        } else {
+            Some(req.now.saturating_add(secs))
+        };
     }
     if req.visibility == video_policy::VideoVisibility::Private {
         policy.capabilities = VideoCapabilities::none();
@@ -2537,10 +2550,13 @@ mod tests {
             video_id: old_id.clone(),
             visibility: video_policy::VideoVisibility::Unlisted,
             password_required: Some(true),
+            valid_for_seconds: Some(3600),
             now: NOW + 5,
         }).unwrap();
         assert_eq!(dto.visibility, video_policy::VideoVisibility::Unlisted);
-        assert!(video_store::load_record(dir.path(), &dto.video_id).unwrap().unwrap().policy.constraints.password_required);
+        let after = video_store::load_record(dir.path(), &dto.video_id).unwrap().unwrap();
+        assert!(after.policy.constraints.password_required);
+        assert_eq!(after.policy.constraints.expires_at, Some(NOW + 5 + 3600));
         assert_ne!(dto.video_id, old_id);
         assert!(video_store::load_record(dir.path(), &old_id).unwrap().is_none());
         let new = video_store::load_record(dir.path(), &dto.video_id).unwrap().unwrap();
@@ -2559,6 +2575,7 @@ mod tests {
             video_id: dto.video_id.clone(),
             visibility: video_policy::VideoVisibility::Public,
             password_required: None,
+            valid_for_seconds: None,
             now: NOW + 6,
         }).unwrap_err();
         assert!(err.message.contains("only the owner"));
