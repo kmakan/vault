@@ -168,7 +168,6 @@
         <div class="message-input" v-if="activeChat && (activeChatType !== 'channel' || (currentChannel && currentChannel.is_owner))">
         <div class="input-wrapper">
           <EmojiPicker
-            :show="showEmojiPicker"
             @select="insertEmoji"
             @close="showEmojiPicker = false"
           />
@@ -221,21 +220,17 @@
         </div>
       <!-- Голосование: создание — отдельный компонент (состояние формы внутри) -->
         <PollDialog
-          :show="pollDialog"
           @close="pollDialog = false"
           @confirm="(q, opts) => sendPoll(q, opts)"
         />
         <!-- Пересылка: выбор чата — отдельный компонент (список целей
              считает features/forward.js, компонент только отображает) -->
         <ForwardDialog
-          :show="!!forwardTo"
-          :targets="forwardTargets"
           @close="forwardTo = null"
           @select="key => doForward(key)"
         />
         <!-- AudioRecorder: открыт новой mic-кнопкой в ряду (mic↔send) -->
         <AudioRecorder
-          :show="showAudioRecorder"
           @send="sendAudioMessage"
           @close="showAudioRecorder = false"
         />

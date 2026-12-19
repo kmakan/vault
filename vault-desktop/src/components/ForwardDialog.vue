@@ -22,10 +22,15 @@ import { useI18n } from '../i18n.js'
 // события select/close.
 const { t } = useI18n()
 
-defineProps({
-  show: { type: Boolean, default: false },
-  targets: { type: Array, default: () => [] },
+import { computed } from 'vue'
+import { uiStore } from '../ui-store.js'
+import { forwardTargets } from '../forward-service.js'
+
+const show = computed({
+  get: () => !!uiStore.getFormField('forwardTo'),
+  set: (v) => uiStore.setFormField('forwardTo', v || null),
 })
+const targets = computed(() => forwardTargets())
 
 defineEmits(['close', 'select'])
 </script>

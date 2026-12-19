@@ -21,8 +21,12 @@ import { useI18n } from '../i18n.js'
 // App.vue), наружу уходят только события — родитель шифрует и отправляет.
 const { t } = useI18n()
 
-const props = defineProps({
-  show: { type: Boolean, default: false },
+import { computed } from 'vue'
+import { uiStore } from '../ui-store.js'
+
+const show = computed({
+  get: () => !!uiStore.getModal('pollDialog'),
+  set: (v) => uiStore.setModal('pollDialog', !!v),
 })
 
 const emit = defineEmits(['close', 'confirm'])

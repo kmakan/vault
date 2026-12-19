@@ -36,8 +36,11 @@ import { useI18n } from '../i18n.js'
 
 const { t } = useI18n()
 
-const props = defineProps({
-  show: { type: Boolean, default: false },
+import { uiStore } from '../ui-store.js'
+
+const show = computed({
+  get: () => !!uiStore.getModal('showEmojiPicker'),
+  set: (v) => uiStore.setModal('showEmojiPicker', !!v),
 })
 
 const emit = defineEmits(['select', 'close'])
