@@ -17,3 +17,11 @@ export function avatarOf(email) { return profileAvatarOf(owners(), email); }
 
 export async function openContactCard(email) { return featureOpenContactCard(email); }
 export function openContactEdit(email) { return featureOpenContactEdit(email); }
+
+export function mergedProfiles() {
+  const merged = { ...(profilesState.profiles || {}) };
+  for (const [email, lp] of Object.entries(profilesState.localProfiles || {})) {
+    merged[email] = { ...(merged[email] || {}), ...lp };
+  }
+  return merged;
+}

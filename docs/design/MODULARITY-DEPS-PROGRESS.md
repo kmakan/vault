@@ -186,3 +186,5 @@
 - ChatMenuOverlay: 18 пропсов + 2 v-model → 0. Новый root `chat-menu-service.js` (folders/channels/block/unread/sidebar); `chatMenu`, `chatFolderNewName`, `folderDialogOpen` из uiStore; `t`/`isIgnored` внутри; App передаёт только компонент без атрибутов.
 
 - 5 компонентов → 0 пропсов/моделей: ImageViewerModal (viewingImage/close + attachments-service), GroupMembersModal (uiModal/showMembersList, chatStore, profile-service), ChannelPanelModal/CreateChannelModal/JoinChannelModal (uiStore form/modal, mailboxState, channels-service wrappers select/create/join); App передаёт только компоненты.
+
+- CreateGroupModal (5 props + 2 model → 0) и GroupSettings (4 props → 0): root `group-create-service.js` (createGroupFlow/createGroupAndClose/onNewGroupAvatarSelected), `profile-service.mergedProfiles()`, `chatStore`/`groupAccessStore`/`contactsStore`; App передаёт только компоненты.

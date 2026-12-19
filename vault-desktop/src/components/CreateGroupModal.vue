@@ -15,7 +15,7 @@
           />
           <label>{{ t('group_avatar_label') }}</label>
           <div class="new-group-avatar-row">
-            <div class="new-group-avatar" @click="$refs.groupAvatarInput.click()">
+            <div class="new-group-avatar" @click="groupAvatarInput?.click()">
               <img v-if="newGroupAvatar" :src="newGroupAvatar" alt="" />
               <div v-else class="new-group-avatar__placeholder"><Icon name="camera" :size="22" /></div>
             </div>
@@ -35,15 +35,17 @@
 
 <script setup>
 // Вынесено из App.vue (Этап 3, t_48a61a71): только props/события и v-model.
+import { computed, ref } from 'vue';
 import Icon from './Icon.vue';
-const newGroupName = defineModel('newGroupName');
-const showCreateGroup = defineModel('showCreateGroup');
+import { uiStore } from '../ui-store.js';
+import { useI18n } from '../i18n.js';
+import { createGroupAndClose, onNewGroupAvatarSelected } from '../group-create-service.js';
 
-defineProps([
-  '$refs',
-  'createGroupAndClose',
-  'newGroupAvatar',
-  'onNewGroupAvatarSelected',
-  't'
-]);
+const uiForm = (key) => computed({ get: () => uiStore.getFormField(key), set: (v) => uiStore.setFormField(key, v) });
+const uiModal = (key) => computed({ get: () => !!uiStore.getModal(key), set: (v) => uiStore.setModal(key, !!v) });
+const newGroupName = uiForm('newGroupName');
+const newGroupAvatar = uiForm('newGroupAvatar');
+const showCreateGroup = uiModal('showCreateGroup');
+const groupAvatarInput = ref(null);
+const { t } = useI18n();
 </script>

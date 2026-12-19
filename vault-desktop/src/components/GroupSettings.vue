@@ -152,20 +152,19 @@ import Icon from './Icon.vue'
 import { invoke } from '@tauri-apps/api/core'
 import { getStoredGroupAvatar, saveGroupAvatar } from '../avatar-service.js'
 import * as AvatarImage from '../avatar-image.js'
+import { chatStore } from '../chat-state.js'
+import { groupAccessStore } from '../group-access-state.js'
+import { contactsStore } from '../contacts-state.js'
+import { mergedProfiles } from '../profile-service.js'
 
 const { t } = useI18n()
 
-const props = defineProps({
-  group: { type: Object, required: true },
-  // Ответ моста `groups_access` для этой группы: кто я и что можно с каждой
-  // строкой состава (позиции совпадают с `group.members`). Пока ответ не
-  // пришёл — null, и управляющие элементы скрыты.
-  access: { type: Object, default: null },
-  profiles: { type: Object, default: () => ({}) },
-  // Глобальный ignore-лист (App.vue): { email: ts }. Показываем
-  // заблокированных участников группы и состояние кнопки ⊘/✓.
-  ignoredUsers: { type: Object, default: () => ({}) },
-})
+const group = computed(() => chatStore.state.currentGroup)
+const access = computed(() => groupAccessStore.state.access)
+const profiles = computed(() => mergedProfiles())
+const ignoredUsers = computed(() => contactsStore.state.ignoredUsers || {})
+// Локальный псевдоним для существующего кода компонента (props.* ниже).
+const props = { get group() { return group.value; }, get access() { return access.value; }, get profiles() { return profiles.value; }, get ignoredUsers() { return ignoredUsers.value; } }
 
 const emit = defineEmits(['close', 'promote', 'demote', 'remove', 'block', 'unblock', 'leave', 'delete', 'avatar-update', 'add-member', 'role-change', 'rename-group', 'clone'])
 

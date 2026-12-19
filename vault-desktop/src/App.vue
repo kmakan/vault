@@ -350,10 +350,6 @@
       <div v-if="showGroupSettings && currentGroup" class="modal-overlay" @click.self="showGroupSettings = false">
         <div class="group-settings-panel">
           <GroupSettings
-            :group="currentGroup"
-            :access="groupAccess"
-            :profiles="mergedProfiles"
-            :ignoredUsers="ignoredUsers"
             @close="showGroupSettings = false"
             @role-change="changeMemberRole"
             @remove="removeMember"
@@ -382,13 +378,6 @@
 
     <!-- Create Group Modal -->
     <CreateGroupModal
-      :$refs="$refs"
-      :createGroupAndClose="createGroupAndClose"
-      :newGroupAvatar="newGroupAvatar"
-      :onNewGroupAvatarSelected="onNewGroupAvatarSelected"
-      :t="t"
-      v-model:newGroupName="newGroupName"
-      v-model:showCreateGroup="showCreateGroup"
     />
     <!-- CREATE CHANNEL modal (M2): имя + описание, ссылка после создания -->
     <CreateChannelModal
