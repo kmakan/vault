@@ -2366,6 +2366,119 @@ mod tests {
         assert_eq!(remote.bytes.len(), 16);
     }
 
+    #[tokio::test]
+    #[ignore]
+    async fn real_test_accounts_video_link_e2e() {
+        let (Ok(seed_a), Ok(seed_b)) = (
+            std::env::var("VAULT_TEST_SEED_A"),
+            std::env::var("VAULT_TEST_SEED_B"),
+        ) else {
+            return;
+        };
+        if std::process::Command::new("ffmpeg").arg("-version").output().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let clip = dir.path().join("clip.mp4");
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "testsrc=size=320x240:rate=25:duration=1", "-c:v", "libx264",
+                "-pix_fmt", "yuv420p", "-an",
+            ])
+            .arg(&clip)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let keys_a = dir.path().join("keys_a");
+        let keys_b = dir.path().join("keys_b");
+        std::fs::create_dir_all(&keys_a).unwrap();
+        std::fs::create_dir_all(&keys_b).unwrap();
+        let store = std::sync::Arc::new(storage_local::LocalStore::new(dir.path().join("blobs")).unwrap());
+        let owner = account_fp(&seed_a);
+        let dto = publish_at(
+            &keys_a,
+            &seed_a,
+            &owner,
+            VideoPublishRequest {
+                v: API_VERSION,
+                input_path: clip.display().to_string(),
+                work_dir: None,
+                title: "E2E тестовых аккаунтов".into(),
+                description: String::new(),
+                policy: None,
+                visibility: Some(video_policy::VideoVisibility::Unlisted),
+                password_required: false,
+                spheres: Vec::new(),
+                selected_fps: Vec::new(),
+                channel_id: None,
+                now: NOW,
+            },
+        )
+        .unwrap();
+        let locators = upload_video_blobs(&keys_a, store.as_ref(), &dto.video_id).await.unwrap();
+        assert!(!locators.is_empty());
+        let link = issue_link_at(&keys_a, &seed_a, VideoIssueRequest {
+            v: API_VERSION,
+            video_id: dto.video_id.clone(),
+            now: NOW,
+        })
+        .unwrap();
+        let pkg = export_package_at(&keys_a, VideoExportPackageRequest {
+            v: API_VERSION,
+            video_id: dto.video_id.clone(),
+            grant_id: link.grant.grant.grant_id.clone(),
+        })
+        .unwrap();
+        let bob_fp = account_fp(&seed_b);
+        let secret_b = link.link_secret_hex.clone();
+        let imported = import_package_at(
+            &keys_b,
+            &bob_fp,
+            &"00".repeat(32),
+            &"00".repeat(32),
+            VideoImportPackageRequest {
+                v: API_VERSION,
+                package_json: pkg.package_json,
+                now: NOW,
+                password: None,
+                link_secret: Some(secret_b),
+            },
+        )
+        .unwrap();
+        assert_eq!(imported.video_id, dto.video_id);
+        // Получатель открывает пакет по секрету ссылки и читает Range из хранилища.
+        let play = inbox_play_at(
+            &keys_b,
+            &bob_fp,
+            &"00".repeat(32),
+            &"00".repeat(32),
+            VideoInboxPlayRequest {
+                v: API_VERSION,
+                video_id: dto.video_id.clone(),
+                now: NOW,
+                password: None,
+                link_secret: Some(link.link_secret_hex),
+            },
+        )
+        .unwrap();
+        assert!(play.url.contains("/video/"));
+        let saved = video_store::load_record(&keys_b, &dto.video_id).unwrap().unwrap();
+        assert!(saved.received);
+        let opened = video_store::open_video_range_store(
+            &keys_b,
+            store.as_ref(),
+            &dto.video_id,
+            &play.blob_id,
+            storage_api::Range { start: 0, end: Some(32) },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(opened.bytes.len(), 32);
+        assert!(opened.bytes.windows(4).any(|w| w == b"ftyp"));
+    }
+
     #[test]
     fn inbox_play_unlocks_password_grant_and_marks_received() {
         let dir = tempfile::tempdir().unwrap();
