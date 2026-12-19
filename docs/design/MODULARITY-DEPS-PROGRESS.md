@@ -224,3 +224,5 @@
 - Sfera UI: `src/ui/feed-view.js` (160) — контроллер экрана ленты (жалобы/блокировка, избранное, фильтр, типы медиа, openMedia) вынесен из `FeedView.vue`; компонент 258→129; test:contract 14/14, build зелёные.
 
 - Sfera UI: `src/ui/paid-channels.js` (192) — контроллер PaidChannels (платные каналы/подписчики/пакеты/заказы/доставка) вынесен; компонент 333→194; test:contract 14/14, build зелёные.
+
+- Sfera UI: контроллеры `ui/post-discussion.js` (62), `ui/stories-section.js` (36), `ui/stickers-section.js` (61); PostDiscussion 98→59, StoriesSection 44→26, StickersSection 73→33; test:contract 14/14, build зелёные.

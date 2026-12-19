@@ -17,28 +17,10 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
-// Модуль «Истории 24 ч» (P5): только вызовы api.*, вся логика подписи/TTL/доставки — Rust.
+// Модуль «Истории 24 ч»: только вызовы api.*, логика в Rust.
+import { createStoriesSectionController } from '../ui/stories-section.js';
+
 const props = defineProps({ api: { type: Object, required: true } });
-const storyText = ref('');
-const storyBusy = ref(false);
-const storyStatus = ref('');
-const feed = ref([]);
-async function loadStories() {
-  try { feed.value = (await props.api.storiesFeed()) ?? []; } catch { feed.value = []; }
-}
-async function publishStory() {
-  if (storyBusy.value || !storyText.value.trim()) return;
-  storyBusy.value = true; storyStatus.value = '';
-  try {
-    const res = await props.api.publishStory(storyText.value);
-    storyText.value = '';
-    storyStatus.value = props.api.t('profile_story_published') + ' (' + (res?.sealed ?? 0) + ')';
-    await loadStories();
-  } catch (e) {
-    storyStatus.value = props.api.t('profile_story_fail') + ': ' + (e?.message ?? e);
-  }
-  storyBusy.value = false;
-}
-onMounted(loadStories);
+const { storyText, storyBusy, storyStatus, feed, loadStories, publishStory } =
+  createStoriesSectionController(props);
 </script>
