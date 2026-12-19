@@ -20,14 +20,32 @@ pub const MANIFEST_ID_DOMAIN: &[u8] = b"vault-video-manifest-id:v1\0";
 /// Один рендишен (качество) видео. `blob_id` — адрес шифроблоба
 /// (`VAULTBLOB1`), а не открытого файла; провайдер видит только его.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VideoSegment {
+    pub blob_id: BlobId,
+    /// Размер шифрованного сегмента в байтах (не plaintext).
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VideoRendition {
     pub name: String,
     pub mime: String,
-    pub blob_id: BlobId,
+    /// Одиночный шифроблоб (MP4/оригинал). Для HLS-рендишена `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blob_id: Option<BlobId>,
+    /// Зашифрованный HLS `index.m3u8` (для HLS-рендишена).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist_blob_id: Option<BlobId>,
+    /// Зашифрованный fMP4 init-сегмент.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub init_blob_id: Option<BlobId>,
+    /// Зашифрованные сегменты в порядке воспроизведения.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segments: Vec<VideoSegment>,
     pub width: u32,
     pub height: u32,
     pub bitrate_bps: u32,
-    /// Размер шифрованного блоба в байтах (не plaintext).
+    /// Размер шифрованных данных рендишена в байтах (не plaintext).
     pub size: u64,
 }
 
@@ -100,6 +118,10 @@ pub enum ManifestError {
     ZeroRenditionSize(String),
     ZeroRenditionResolution(String),
     ZeroRenditionBitrate(String),
+    NoRenditionBlobs(String),
+    MixedRenditionStorage(String),
+    IncompleteHlsRendition(String),
+    ZeroSegmentSize(String),
     EmptyPolicyHash,
     EmptyCaptionLang,
     EmptyChapterTitle,
@@ -131,6 +153,14 @@ impl std::fmt::Display for ManifestError {
                 write!(f, "rendition {n} width/height must be > 0")
             }
             Self::ZeroRenditionBitrate(n) => write!(f, "rendition {n} bitrate must be > 0"),
+            Self::NoRenditionBlobs(n) => write!(f, "rendition {n} has neither blob nor HLS segments"),
+            Self::MixedRenditionStorage(n) => {
+                write!(f, "rendition {n} mixes single blob and HLS storage")
+            }
+            Self::IncompleteHlsRendition(n) => {
+                write!(f, "rendition {n} HLS must have playlist, init and segments")
+            }
+            Self::ZeroSegmentSize(n) => write!(f, "rendition {n} has zero-size segment"),
             Self::EmptyPolicyHash => f.write_str("policy_hash must not be empty"),
             Self::EmptyCaptionLang => f.write_str("caption language must not be empty"),
             Self::EmptyChapterTitle => f.write_str("chapter title must not be empty"),
@@ -193,6 +223,29 @@ impl VideoManifestV1 {
             }
             if r.bitrate_bps == 0 {
                 return Err(ManifestError::ZeroRenditionBitrate(r.name.clone()));
+            }
+            let single = r.blob_id.is_some();
+            let hls = !r.segments.is_empty()
+                || r.playlist_blob_id.is_some()
+                || r.init_blob_id.is_some();
+            if !single && !hls {
+                return Err(ManifestError::NoRenditionBlobs(r.name.clone()));
+            }
+            if single && hls {
+                return Err(ManifestError::MixedRenditionStorage(r.name.clone()));
+            }
+            if hls {
+                if r.playlist_blob_id.is_none()
+                    || r.init_blob_id.is_none()
+                    || r.segments.is_empty()
+                {
+                    return Err(ManifestError::IncompleteHlsRendition(r.name.clone()));
+                }
+                for seg in &r.segments {
+                    if seg.size == 0 {
+                        return Err(ManifestError::ZeroSegmentSize(r.name.clone()));
+                    }
+                }
             }
         }
         if self.policy_hash.trim().is_empty() {

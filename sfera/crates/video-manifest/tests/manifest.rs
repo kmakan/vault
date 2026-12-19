@@ -4,8 +4,8 @@ use social_model::Author;
 use storage_api::BlobId;
 use video_manifest::{
     canonical_manifest, compose, manifest_id, sign_manifest, verify_manifest, ManifestError,
-    SignedManifest, VideoCaption, VideoChapter, VideoManifestV1, VideoRendition, MANIFEST_KIND,
-    MANIFEST_VERSION,
+    SignedManifest, VideoCaption, VideoChapter, VideoManifestV1, VideoRendition, VideoSegment,
+    MANIFEST_KIND, MANIFEST_VERSION,
 };
 
 const SEED_A: &str = "0100000000000000000000000000000000000000000000000000000000000000";
@@ -24,11 +24,38 @@ fn rendition(name: &str) -> VideoRendition {
     VideoRendition {
         name: name.into(),
         mime: "video/mp4".into(),
-        blob_id: blob('a'),
+        blob_id: Some(blob('a')),
+        playlist_blob_id: None,
+        init_blob_id: None,
+        segments: Vec::new(),
         width: 1280,
         height: 720,
         bitrate_bps: 2_500_000,
         size: 1_000_000,
+    }
+}
+
+fn hls_rendition(name: &str) -> VideoRendition {
+    VideoRendition {
+        name: name.into(),
+        mime: "video/mp4".into(),
+        blob_id: None,
+        playlist_blob_id: Some(blob('e')),
+        init_blob_id: Some(blob('f')),
+        segments: vec![
+            VideoSegment {
+                blob_id: blob('1'),
+                size: 512_000,
+            },
+            VideoSegment {
+                blob_id: blob('2'),
+                size: 128_000,
+            },
+        ],
+        width: 1280,
+        height: 720,
+        bitrate_bps: 2_500_000,
+        size: 640_000,
     }
 }
 
@@ -90,6 +117,9 @@ fn tampering_title_description_policy_or_rendition_breaks_signature() {
     cases.push(m);
     let mut m = signed.manifest.clone();
     m.renditions[0].bitrate_bps += 1;
+    cases.push(m);
+    let mut m = signed.manifest.clone();
+    m.renditions[0] = hls_rendition("720p");
     cases.push(m);
     let mut m = signed.manifest.clone();
     m.chapters[1].title = "Конец".into();
@@ -238,6 +268,76 @@ fn valid_signature_does_not_bypass_validation() {
         .unwrap();
     let signed = SignedManifest { manifest: bad, sig };
     assert!(!verify_manifest(&signed));
+}
+
+#[test]
+fn hls_rendition_is_valid_and_roundtrips() {
+    let mut m = manifest(SEED_A);
+    m.renditions = vec![hls_rendition("720p")];
+    m.validate().unwrap();
+    assert_eq!(m.renditions[0].segments.len(), 2);
+    let signed = sign_manifest(SEED_A, &m).unwrap();
+    assert!(verify_manifest(&signed));
+    let json = serde_json::to_string(&signed).unwrap();
+    let back: SignedManifest = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.manifest, m);
+    assert_ne!(
+        manifest_id(&m).unwrap(),
+        manifest_id(&manifest(SEED_A)).unwrap()
+    );
+}
+
+#[test]
+fn rendition_storage_shape_is_validated() {
+    let mut m = manifest(SEED_A);
+
+    let mut no_blob = rendition("720p");
+    no_blob.blob_id = None;
+    m.renditions = vec![no_blob];
+    assert_eq!(
+        m.validate(),
+        Err(ManifestError::NoRenditionBlobs("720p".into()))
+    );
+
+    let mut mixed = hls_rendition("720p");
+    mixed.blob_id = Some(blob('a'));
+    m.renditions = vec![mixed];
+    assert_eq!(
+        m.validate(),
+        Err(ManifestError::MixedRenditionStorage("720p".into()))
+    );
+
+    let mut no_playlist = hls_rendition("720p");
+    no_playlist.playlist_blob_id = None;
+    m.renditions = vec![no_playlist];
+    assert_eq!(
+        m.validate(),
+        Err(ManifestError::IncompleteHlsRendition("720p".into()))
+    );
+
+    let mut no_init = hls_rendition("720p");
+    no_init.init_blob_id = None;
+    m.renditions = vec![no_init];
+    assert_eq!(
+        m.validate(),
+        Err(ManifestError::IncompleteHlsRendition("720p".into()))
+    );
+
+    let mut no_segments = hls_rendition("720p");
+    no_segments.segments.clear();
+    m.renditions = vec![no_segments];
+    assert_eq!(
+        m.validate(),
+        Err(ManifestError::IncompleteHlsRendition("720p".into()))
+    );
+
+    let mut zero_seg = hls_rendition("720p");
+    zero_seg.segments[1].size = 0;
+    m.renditions = vec![zero_seg];
+    assert_eq!(
+        m.validate(),
+        Err(ManifestError::ZeroSegmentSize("720p".into()))
+    );
 }
 
 #[test]
