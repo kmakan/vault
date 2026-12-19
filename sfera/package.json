@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "node scripts/locale-parity-gate.mjs && node scripts/locale-literals-gate.mjs && vite build",
-    "test:contract": "node scripts/locale-parity-gate.mjs && node scripts/locale-literals-gate.mjs && node scripts/contract-check.mjs && node scripts/blob-contract-check.mjs && node scripts/rights-contract-check.mjs && node scripts/post-contract-check.mjs && node scripts/profile-contract-check.mjs && node scripts/order-contract-check.mjs && node scripts/storefront-contract-check.mjs && node scripts/crate-boundary-check.mjs && node tests/ui/locales-themes.mjs && node tests/ui/shell.mjs && node tests/ui/bridge.mjs && node tests/ui/app.mjs && node tests/ui/rooms.mjs",
+    "test:contract": "node scripts/locale-parity-gate.mjs && node scripts/locale-literals-gate.mjs && node scripts/contract-check.mjs && node scripts/blob-contract-check.mjs && node scripts/rights-contract-check.mjs && node scripts/post-contract-check.mjs && node scripts/profile-contract-check.mjs && node scripts/order-contract-check.mjs && node scripts/storefront-contract-check.mjs && node scripts/crate-boundary-check.mjs && node tests/ui/locales-themes.mjs && node tests/ui/shell.mjs && node tests/ui/bridge.mjs && node tests/ui/app.mjs && node tests/ui/rooms.mjs && node tests/ui/room-audio.mjs",
     "test:order-contract": "node scripts/order-contract-check.mjs",
     "test:storefront-contract": "node scripts/storefront-contract-check.mjs",
     "test:ui": "node tests/ui/locales-themes.mjs",
@@ -20,7 +20,8 @@
     "test:bridge": "node tests/ui/bridge.mjs",
     "test:app": "node tests/ui/app.mjs",
     "tauri": "tauri",
-    "test:rooms": "node tests/ui/rooms.mjs"
+    "test:rooms": "node tests/ui/rooms.mjs",
+    "test:room-audio": "node tests/ui/room-audio.mjs"
   },
   "dependencies": {
     "vue": "^3.5.46"
