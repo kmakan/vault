@@ -111,7 +111,7 @@ mod tests {
     fn detects_languages_by_script() {
         assert_eq!(detect("Привет, как дела?"), Lang::Ru);
         assert_eq!(detect("Hello, how are you?"), Lang::En);
-        assert_eq!(detect("你好世界"), Lang::Zh);
+        assert_eq!(detect("\u{4f60}\u{597d}\u{4e16}\u{754c}"), Lang::Zh);
         assert_eq!(detect("12345 !!!"), Lang::Other);
         // Смесь с явным перевесом — по большинству.
         assert_eq!(detect("Привет hello world"), Lang::En);

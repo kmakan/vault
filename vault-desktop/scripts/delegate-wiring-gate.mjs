@@ -36,6 +36,8 @@ const ALLOW = new Set([
   'openApplet',           // возвращает ответ моста (окно открыто), состояние UI не здесь
   'closeApplet',          // возвращает ответ моста (окно закрыто)
   'setWindowDecorations', // возвращает применённое значение; выбор хранится в kv (kvSet), не во Vue
+  'setBodyCacheOrder',    // module-level порядок body-cache (не состояние Vue; состояние живёт в модуле history.js)
+  'setCursorsCache',      // module-level кэш курсоров синхронизации (не состояние Vue; см. local-store.js)
 ]);
 
 function bodyFrom(srcText, startIdx) {

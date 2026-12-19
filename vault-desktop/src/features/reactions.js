@@ -114,10 +114,6 @@ export function sendReactionEmail(context, msgId, emoji, action) {
 export function toggleReactionPicker(deps, msgId) {
   const chat = chatOwner;
   const current = rPicker(deps);
-  const set = (v) => {
-    rSetPicker(deps, v);
-    return v;
-  };
   // Пилюли звонков — не сообщения: реакции на них не нужны.
   // chat.byId возвращает null/undefined вне активного чата — optional access.
   const m = chat && typeof chat.byId === 'function' ? chat.byId(msgId) : null;
@@ -127,7 +123,14 @@ export function toggleReactionPicker(deps, msgId) {
     const sel = window.getSelection && window.getSelection();
     if (sel && String(sel).length > 0) return current;
   } catch (e) { /* ignore */ }
-  return set(current === msgId ? null : msgId);
+  const next = current === msgId ? null : msgId;
+  // Сеттер вызывается ЗДЕСЬ: обработчик @click отбрасывает возврат функции.
+  if (deps && typeof deps.setReactionPickerMsgId === 'function') {
+    deps.setReactionPickerMsgId(next);
+  } else {
+    uiStore.setFormField('reactionPickerMsgId', next);
+  }
+  return next;
 }
 
 // deps: { email(), chat, activeChat(), sendReactionEmail, setReactionPickerMsgId(v) }
