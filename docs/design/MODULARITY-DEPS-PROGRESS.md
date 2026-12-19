@@ -200,3 +200,5 @@
 - Sfera UI: `src/ui/business.js` (95 строк) — лицензии, бизнес-карточка, витрина-экспорт и каталоги продавцов вынесены из `ui/app.js` (factory `createBusinessApi`); app.js 761→674; `order-contract-check` видит business.js. test:contract 14/14, build зелёные.
 
 - Sfera UI: `src/ui/profile.js` (151 строка) — профиль/контакты/приглашения/сферы/истории вынесены из `ui/app.js` (factory `createProfileApi({state,bridge,clock,load,fetchAudienceMembers})`); app.js 674→532. test:contract 14/14, build зелёные.
+
+- Sfera UI: `src/ui/social.js` (98 строк) — стикеры/избранное/голосовые комнаты/presence вынесены из `ui/app.js` (factory `createSocialApi({state,bridge})`); app.js 532→442. test:contract 14/14, build зелёные.
