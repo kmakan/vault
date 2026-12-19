@@ -216,3 +216,5 @@
 - Sfera UI: `src/ui/profile-view.js` (343) — контроллер экрана профиля (refs/watch/форма/лицензия/бизнес-карточка/истории) вынесен из `ProfileView.vue`; компонент 592→330 (тонкий script + компоненты секций); test:contract 14/14, build зелёные.
 
 - Sfera UI: `src/ui/contacts-view.js` (294) — контроллер экрана контактов (presence-таймер, роли, сферы, приглашения/заявки) вынесен из `ContactsView.vue`; компонент 454→222; test:contract 14/14, build зелёные.
+
+- Sfera UI: `src/ui/channels-view.js` (224) — контроллер экрана публичных каналов (список, планы, посты/медиа, синк, комментарии) вынесен из `ChannelsView.vue`; компонент 360→186; test:contract 14/14, build зелёные.
