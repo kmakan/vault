@@ -1134,6 +1134,37 @@ mod tests {
     }
 
     #[test]
+    fn reopen_keeps_arbitrary_account_data_like_update() {
+        // Обновление приложения не меняет путь app_data_dir: новая версия
+        // открывает ту же vault.db. Проверяем это на произвольном (не нашем
+        // тестовом) аккаунте: контакты/настройки/каналы в kv и история чата
+        // обязаны пережить close → open.
+        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let path = std::env::temp_dir().join(format!("vault-update-{}-{}", std::process::id(), n));
+        let _ = std::fs::remove_file(&path);
+        let account = "stranger+update-check@example.org";
+        {
+            let s = Storage::open(Some(&path)).expect("open before update");
+            s.kv_set(account, "contacts", "[{\"email\":\"peer@example.net\"}]").unwrap();
+            s.kv_set(account, "chat-folders", "{\"folders\":[{\"id\":\"f1\"}]}").unwrap();
+            s.kv_set(account, "channels", "[{\"id\":\"ch1\",\"name\":\"News\"}]").unwrap();
+            s.kv_set(account, "app-settings", "{\"theme\":\"dark\"}").unwrap();
+            s.save_history(account, "peer@example.net", "[{\"id\":\"m1\",\"content\":\"hi\"}]").unwrap();
+        }
+        let reopened = Storage::open(Some(&path)).expect("open after update");
+        assert_eq!(reopened.kv_get(account, "contacts").unwrap().as_deref(), Some("[{\"email\":\"peer@example.net\"}]"));
+        assert_eq!(reopened.kv_get(account, "chat-folders").unwrap().as_deref(), Some("{\"folders\":[{\"id\":\"f1\"}]}"));
+        assert_eq!(reopened.kv_get(account, "channels").unwrap().as_deref(), Some("[{\"id\":\"ch1\",\"name\":\"News\"}]"));
+        assert_eq!(reopened.kv_get(account, "app-settings").unwrap().as_deref(), Some("{\"theme\":\"dark\"}"));
+        assert_eq!(
+            reopened.load_history(account, "peer@example.net").unwrap().as_deref(),
+            Some("[{\"id\":\"m1\",\"content\":\"hi\"}]"),
+            "история чата потерялась при обновлении"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
     fn clear_chat_history_touches_only_that_chat() {
         let s = test_storage();
         s.save_history("acc@x", "old@peer", "[{\"id\":\"a\"}]").unwrap();
