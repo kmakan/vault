@@ -188,3 +188,5 @@
 - 5 компонентов → 0 пропсов/моделей: ImageViewerModal (viewingImage/close + attachments-service), GroupMembersModal (uiModal/showMembersList, chatStore, profile-service), ChannelPanelModal/CreateChannelModal/JoinChannelModal (uiStore form/modal, mailboxState, channels-service wrappers select/create/join); App передаёт только компоненты.
 
 - CreateGroupModal (5 props + 2 model → 0) и GroupSettings (4 props → 0): root `group-create-service.js` (createGroupFlow/createGroupAndClose/onNewGroupAvatarSelected), `profile-service.mergedProfiles()`, `chatStore`/`groupAccessStore`/`contactsStore`; App передаёт только компоненты.
+
+- LoginScreen: 17 пропсов + 11 v-model → 0. Новый root `login-service.js` (PdnNotice/AuthFlow/Recovery/RecoveryUi/SettingsUi/mailProviders); email/password — sessionStore, остальные поля/модалки — uiStore, `t`/pdn-подписи/подсказка провайдера внутри; App передаёт только `v-if`.

@@ -105,37 +105,44 @@
 </template>
 
 <script setup>
-// Экран входа вынесен из App.vue (Этап 3): разметка и формы; логика — в features/recovery-ui.js, auth-flow, ядре.
+import { computed } from 'vue';
 import Icon from './Icon.vue';
-const email = defineModel('email');
-const password = defineModel('password');
-const rememberMe = defineModel('rememberMe');
-const showServerSettings = defineModel('showServerSettings');
-const mailProvider = defineModel('mailProvider');
-const imapServer = defineModel('imapServer');
-const imapPort = defineModel('imapPort');
-const smtpServer = defineModel('smtpServer');
-const smtpPort = defineModel('smtpPort');
-const showRecovery = defineModel('showRecovery');
-const recoveryWordsInput = defineModel('recoveryWordsInput');
+import { useI18n } from '../i18n.js';
+import { uiStore } from '../ui-store.js';
+import { sessionStore } from '../session-state.js';
+import { openExternalUrl } from '../external-links.js';
+import {
+  MAIL_PROVIDERS, CUSTOM_PROVIDER_ID,
+  pdnConsentDocs as pdnDocsFn, pdnConsentItems as pdnItemsFn,
+  mailProviderHint as mailHintFn,
+  login, onMailProviderChange, onPdnConsentChange,
+  onRecoveryFilePicked, loginWithRecovery,
+} from '../login-service.js';
 
-defineProps([
-  't',
-  'restoringSession',
-  'loginLoading',
-  'pdnConsent',
-  'pdnConsentItems',
-  'pdnConsentDocs',
-  'mailProviders',
-  'customProviderId',
-  'mailProviderHint',
-  'loginError',
-  'recoveryFileName',
-  'login',
-  'onMailProviderChange',
-  'openExternalUrl',
-  'onPdnConsentChange',
-  'onRecoveryFilePicked',
-  'loginWithRecovery'
-]);
+const { t } = useI18n();
+const uiForm = (key) => computed({ get: () => uiStore.getFormField(key), set: (v) => uiStore.setFormField(key, v) });
+const uiModal = (key) => computed({ get: () => !!uiStore.getModal(key), set: (v) => uiStore.setModal(key, !!v) });
+
+const email = computed({ get: () => sessionStore.getCurrentEmail(), set: (v) => sessionStore.setCurrentEmail(v) });
+const password = computed({ get: () => sessionStore.getPassword(), set: (v) => sessionStore.setPassword(v) });
+const rememberMe = uiForm('rememberMe');
+const showServerSettings = uiModal('showServerSettings');
+const mailProvider = uiForm('mailProvider');
+const imapServer = uiForm('imapServer');
+const imapPort = uiForm('imapPort');
+const smtpServer = uiForm('smtpServer');
+const smtpPort = uiForm('smtpPort');
+const showRecovery = uiModal('showRecovery');
+const recoveryWordsInput = uiForm('recoveryWordsInput');
+
+const restoringSession = computed(() => sessionStore.state.restoringSession);
+const loginLoading = computed(() => sessionStore.state.loginLoading);
+const pdnConsent = computed({ get: () => !!uiStore.getFormField('pdnConsent'), set: (v) => uiStore.setFormField('pdnConsent', !!v) });
+const mailProviders = MAIL_PROVIDERS;
+const customProviderId = CUSTOM_PROVIDER_ID;
+const loginError = computed(() => sessionStore.state.loginError);
+const recoveryFileName = uiForm('recoveryFileName');
+const mailProviderHint = computed(() => mailHintFn());
+const pdnConsentDocs = computed(() => pdnDocsFn());
+const pdnConsentItems = computed(() => pdnItemsFn());
 </script>
