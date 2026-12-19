@@ -47,7 +47,7 @@ prepareModuleCopy(
   {
     '../api.js': 'api.js',
     '../crypto.js': 'crypto.js',
-    './session-store.js': 'session-store.js',
+    './session-store.js': 'session-store.js', '../session-state.js': 'session-store.js', '../chat-state.js': 'session-store.js',
     '../profiles-runtime.js': path.join(ROOT, 'src/profiles-runtime.js'),
     '../image-tools.js': 'image-tools.js',
     '../message-format.js': 'message-format.js',

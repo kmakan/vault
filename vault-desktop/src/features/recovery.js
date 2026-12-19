@@ -29,7 +29,8 @@
 //   · `publicKey`/`userId` — состояние компонента (deps);
 //   · остальное (initCrypto/load*/startPolling/idleLoop/…) — эффекты.
 import { fail } from '../lib/errors.js';
-import { uiStore, sessionStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
+import { sessionStore } from '../session-state.js';
 import * as RecoverySession from './recovery-session.js';
 
 // Reject an incomplete backup BEFORE import_backup can modify disk stores.

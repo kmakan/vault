@@ -15,7 +15,8 @@ writeFileSync(MOCKS + '/session-store.js', 'export const uiStore = { tr: (k) => 
 writeFileSync(MOCKS + '/sender-email.js', 'export const msgSenderEmail = () => "";\n');
 writeFileSync(MOCKS + '/external-links.js', 'export const openExternalUrl = async () => {};\n');
 rcSrc = rcSrc.replace('from \'../api.js\'', 'from \"./api.js\"')
-  .replace('from \'./session-store.js\'', 'from \"./session-store.js\"')
+  .replace('from \'../ui-store.js\'', 'from \"./session-store.js\"')
+  .replace('from \'../chat-state.js\'', 'from \"./session-store.js\"')
   .replace('from \'../sender-email.js\'', 'from \"./sender-email.js\"')
   .replace('from \'../external-links.js\'', 'from \"./external-links.js\"');
 writeFileSync(MOCKS + '/rc.mjs', rcSrc);

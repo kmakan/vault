@@ -26,7 +26,7 @@
 //   createGroup() / closeCreateGroup() — создание группы (для «создать и закрыть»).
 
 import api from '../api.js';
-import { uiStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
 import { isGroupAdmin, currentGroup } from '../group-admin.js';
 
 const getForm = (deps, k) => (deps && typeof deps.getFormField === 'function' ? deps.getFormField(k) : uiStore.getFormField(k));

@@ -79,7 +79,9 @@ src = src.replace("from '../crypto.js'", 'from "/tmp/channels-smoke-mocks/crypto
 src = src.replace("from '../identity.js'", 'from "/tmp/channels-smoke-mocks/identity.js"');
 src = src.replace("from '../message-format.js'", 'from "' + SRC + '/message-format.js"');
 src = src.replace("from '../chat-runtime.js'", 'from "' + SRC + '/chat-runtime.js"');
-src = src.replace("from './session-store.js'", 'from "' + SRC + '/features/session-store.js"');
+src = src.replace("from '../ui-store.js'", 'from "' + SRC + '/features/session-store.js"')
+  .replace("from '../chat-state.js'", 'from "' + SRC + '/features/session-store.js"')
+  .replace("from '../session-state.js'", 'from "' + SRC + '/features/session-store.js"');
 src = src.replace("from './channels-store.js'", 'from "' + SRC + '/features/channels-store.js"');
 src = src.replace("from './mailbox-store.js'", 'from "' + SRC + '/features/mailbox-store.js"');
 writeFileSync(path.join(MOCKS, 'identity-store.js'), 'export const identityStore = { state: { fingerprint: "" } };\n');

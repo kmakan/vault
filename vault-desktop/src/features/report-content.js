@@ -52,7 +52,8 @@ export function buildReportLines({ type, msg, sender }, t) {
 // исходящая почта (Gmail-псевдоним + DKIM домена), поэтому личный ящик
 // оператора больше не нужен.
 import api from '../api.js';
-import { uiStore, chatStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
+import { chatStore } from '../chat-state.js';
 import { msgSenderEmail as rootMsgSenderEmail } from '../sender-email.js';
 import * as ExtLinks from '../external-links.js';
 

@@ -18,7 +18,9 @@
 // ОШИБКА IMAP НЕ МЕШАЕТ ВЫХОДУ: пользователь нажимает «выйти» — он должен
 // выйти, даже если сервер недоступен. Поэтому logoutApi обёрнут в try/catch.
 import api from '../api.js';
-import { sessionStore, chatStore, uiStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
+import { chatStore } from '../chat-state.js';
+import { uiStore } from '../ui-store.js';
 import { groupsStore } from '../groups-runtime.js';
 import { contactsStore } from './contacts-store.js';
 import { identityStore } from './identity-store.js';

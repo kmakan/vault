@@ -1,6 +1,6 @@
 // ADR-004 J.5a: owner для contacts state (быв. App.vue data this.contacts/contactAliases).
 // relay.js/forward.js/calls.js читают через singleton, а не через App.ctx.
-import { sessionStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
 import { loadContacts as _lc } from './contacts-load.js';
 
 export function createContactsStore() {

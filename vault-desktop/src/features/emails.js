@@ -20,7 +20,7 @@
 
 import api, { db } from '../api.js';
 import { mailboxState } from './mailbox-store.js';
-import { sessionStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
 
 let emailsBindings = {};
 export function setEmailsBindings(b) { emailsBindings = Object.assign({}, emailsBindings, b || {}); }

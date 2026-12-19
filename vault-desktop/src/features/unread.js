@@ -7,7 +7,7 @@ import { db } from '../api.js';
 import { accountNamespace } from '../identity.js';
 import { foldersStore } from './folders-store.js';
 import { chatComposer } from '../chat-runtime.js';
-import { sessionStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
 
 const email = () => sessionStore.getCurrentEmail();
 

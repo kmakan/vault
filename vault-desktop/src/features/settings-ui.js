@@ -15,7 +15,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import api, { db } from '../api.js';
 import { findProvider, CUSTOM_PROVIDER_ID } from '../mailProviders.js';
-import { uiStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
 
 // Имена хранимых тумблеров (один словарь на фронт; правило — в Rust).
 export const EXP_CALLS_FLAG = 'exp-calls';

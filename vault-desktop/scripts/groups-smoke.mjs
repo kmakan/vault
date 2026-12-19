@@ -98,6 +98,8 @@ prepareModuleCopy(
     '../crypto.js': 'crypto.js',
     './presence.js': 'presence.js',
     './session-store.js': 'session-store.js',
+    '../chat-state.js': 'session-store.js',
+    '../ui-store.js': 'session-store.js',
     './mailbox-store.js': 'mailbox-store.js',
     '../message-pin.js': 'message-pin.mjs',
   },

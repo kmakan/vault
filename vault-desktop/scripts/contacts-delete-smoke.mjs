@@ -46,7 +46,8 @@ writeFileSync(MOCKS + '/identity-store.js', 'export const identityStore = { remo
 let src = readFileSync(path.join(ROOT, 'src', 'features', 'contacts-delete.js'), 'utf8');
 src = src.replace("from '../api.js'", `from "${MOCKS}/api.js"`);
 src = src.replace("from '../crypto.js'", `from "${MOCKS}/crypto.js"`);
-src = src.replace("from './session-store.js'", `from "${MOCKS}/session-store.js"`);
+src = src.replace("from '../chat-state.js'", `from "${MOCKS}/session-store.js"`)
+  .replace("from '../ui-store.js'", `from "${MOCKS}/session-store.js"`);
 src = src.replace("from './identity-store.js'", `from "${MOCKS}/identity-store.js"`);
 writeFileSync(MOCKS + '/cd.mjs', src, 'utf8');
 const D = await import(MOCKS + '/cd.mjs');

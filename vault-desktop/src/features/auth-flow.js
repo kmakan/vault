@@ -25,7 +25,8 @@ import api, { db } from '../api.js';
 import { ensureAccountNamespace, resetAccountNamespaceCache } from '../identity.js';
 import * as relay from '../relay-client.js';
 
-import { uiStore, sessionStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
+import { sessionStore } from '../session-state.js';
 
 let authBindings = {};
 export function setAuthFlowBindings(b) { authBindings = Object.assign({}, authBindings, b || {}); }

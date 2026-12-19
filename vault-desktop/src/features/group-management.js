@@ -30,7 +30,8 @@ import { emailsShareFingerprint } from '../fingerprint-rule.js';
 import { invoke } from '@tauri-apps/api/core';
 import api, { db } from '../api.js';
 import * as AvatarImage from '../avatar-image.js';
-import { chatStore, uiStore } from './session-store.js';
+import { chatStore } from '../chat-state.js';
+import { uiStore } from '../ui-store.js';
 import { groupsStore } from '../groups-runtime.js';
 import { identityStore } from './identity-store.js';
 

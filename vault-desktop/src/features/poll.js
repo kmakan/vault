@@ -5,7 +5,9 @@
 
 import api from '../api.js';
 import crypto from '../crypto.js';
-import { sessionStore, chatStore, uiStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
+import { chatStore } from '../chat-state.js';
+import { uiStore } from '../ui-store.js';
 import { groupsStore } from '../groups-runtime.js';
 import { identityStore } from './identity-store.js';
 import { profilesState } from '../profiles-runtime.js';

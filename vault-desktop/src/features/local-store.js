@@ -8,7 +8,7 @@
 // (в Node может отсутствовать). Кэш курсоров — состояние этого модуля:
 // его наполняет initLocalDb (setCursorsCache) и потом читает loadCursors.
 import { db } from '../api.js';
-import { sessionStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
 
 let cursorsCache = {};
 

@@ -59,7 +59,7 @@ export const resetTransportUi = () => {
 prepareModuleCopy(
   ROOT + '/src/features/transport.js',
   MOCKS + '/transport.mjs',
-  { '../api.js': 'api.js', './session-store.js': 'session-store.mjs' },
+  { '../api.js': 'api.js', './session-store.js': 'session-store.mjs', '../session-state.js': 'session-store.mjs', '../ui-store.js': 'session-store.mjs' },
   MOCKS,
 );
 const T = await import(MOCKS + '/transport.mjs');

@@ -21,7 +21,7 @@
 // и такая письмо тоже отсеется, потому что ключ кончается на ':'.
 
 import { db } from '../api.js';
-import { sessionStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
 import { mailboxState } from './mailbox-store.js';
 
 export function defaultAutocleanDeps() {

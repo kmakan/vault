@@ -21,7 +21,8 @@
 // deps (ADR-001 R3): всё, что нужно снаружи, — явными параметрами.
 import api, { db } from '../api.js';
 import crypto from '../crypto.js';
-import { sessionStore, chatStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
+import { chatStore } from '../chat-state.js';
 import { profilesState } from '../profiles-runtime.js';
 import { shrinkAvatar } from '../image-tools.js';
 import { newMessageId } from '../message-format.js';

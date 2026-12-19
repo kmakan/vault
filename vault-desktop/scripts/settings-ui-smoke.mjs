@@ -41,7 +41,7 @@ writeFileSync(MOCKS + '/session-store.js',
 prepareModuleCopy(
   ROOT + '/src/features/settings-ui.js',
   MOCKS + '/settings-ui.mjs',
-  { '../api.js': 'api.js', '@tauri-apps/api/core': 'tauri-core.js', './session-store.js': 'session-store.js' },
+  { '../api.js': 'api.js', '@tauri-apps/api/core': 'tauri-core.js', './session-store.js': 'session-store.js', '../ui-store.js': 'session-store.js' },
   MOCKS,
 );
 const S = await import(MOCKS + '/settings-ui.mjs');

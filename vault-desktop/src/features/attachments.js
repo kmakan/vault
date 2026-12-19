@@ -36,7 +36,8 @@ import { isTextMime, parseEnvelope, senderEmail } from '../message-format.js';
 import { mediaQuality } from '../message-store.js';
 import * as EnvelopeId from './envelope-id.js';
 import * as WireSignalRule from '../wire-signal-rule.js';
-import { chatStore as chatState, sessionStore } from './session-store.js';
+import { chatStore as chatState } from '../chat-state.js';
+import { sessionStore } from '../session-state.js';
 import { identityStore } from './identity-store.js';
 import { mailboxState } from './mailbox-store.js';
 

@@ -4,7 +4,8 @@
 // Единственный эффект App-уровня — перерисовка открытого чата: hooks.loadMessages(chat).
 import { isAddressIgnored, ignoreUser, unignoreUser } from '../ignore-list.js';
 import { msgSenderEmail } from '../sender-email.js';
-import { chatStore, uiStore } from './session-store.js';
+import { chatStore } from '../chat-state.js';
+import { uiStore } from '../ui-store.js';
 
 const activeChat = () => chatStore.state.activeChat;
 const activeChatType = () => chatStore.state.activeChatType;

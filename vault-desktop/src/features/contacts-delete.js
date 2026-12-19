@@ -29,7 +29,8 @@
 
 import api from '../api.js';
 import crypto from '../crypto.js';
-import { chatStore, uiStore } from './session-store.js';
+import { chatStore } from '../chat-state.js';
+import { uiStore } from '../ui-store.js';
 import { identityStore } from './identity-store.js';
 
 export async function deleteContactLocally(email) {

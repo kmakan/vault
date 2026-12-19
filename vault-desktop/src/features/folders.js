@@ -11,7 +11,8 @@
 import { db } from '../api.js';
 import { accountNamespace } from '../identity.js';
 import { foldersStore } from './folders-store.js';
-import { uiStore, sessionStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
+import { sessionStore } from '../session-state.js';
 
 // Состояние фичи — в ./folders/state.js (чистый модуль без импортов: его
 // состояние папок — у владельца folders-store (ADR-004 J.7): спред

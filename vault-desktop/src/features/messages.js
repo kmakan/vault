@@ -31,7 +31,8 @@ import * as MsgFormat from '../message-format.js';
 import * as WireSignalRule from '../wire-signal-rule.js';
 // ADR-004: владельцы состояния — прямые импорты, БЕЗ deps.
 import { identityStore } from './identity-store.js';
-import { chatStore as chatState, sessionStore } from './session-store.js';
+import { chatStore as chatState } from '../chat-state.js';
+import { sessionStore } from '../session-state.js';
 import { mailboxState } from './mailbox-store.js';
 import { contactsStore } from './contacts-store.js';
 

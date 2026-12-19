@@ -101,7 +101,9 @@ async function applyCallState(event) {
   if (next) useSession().setCallState(next);
   return next;
 }
-import { sessionStore, uiStore, chatStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
+import { uiStore } from '../ui-store.js';
+import { chatStore } from '../chat-state.js';
 import { identityStore } from './identity-store.js';
 const terminalSender = createTerminalSender();
 

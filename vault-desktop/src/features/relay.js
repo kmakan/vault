@@ -24,7 +24,10 @@ import { can as callCan } from '../call-state-rule.js';
 import * as relay from '../relay-client.js';
 import { relayTicker, fastFetchCycle, pollingCycle, idleFallback } from './relay-idle.js';
 import { relayState, idleState } from './relay-idle.js';
-import { sessionStore, mailboxStore, chatStore, uiStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
+import { mailboxState as mailboxStore } from '../mailbox-state.js';
+import { chatStore } from '../chat-state.js';
+import { uiStore } from '../ui-store.js';
 import { useSession } from './call-session.js';
 import { mailboxApi } from './mailbox-api.js';
 

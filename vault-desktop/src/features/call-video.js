@@ -10,7 +10,7 @@
 //   getRemoteCanvas() — <canvas> из оверлея звонка ($refs.callOverlay).
 import api from '../api.js';
 import * as Video from './video.js';
-import { uiStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
 import { callSession } from './call-session.js';
 import { nextTick as vueNextTick } from 'vue';
 

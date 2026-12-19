@@ -7,17 +7,39 @@
       "why": "Конверты, крипто, классификация, хранилища, группы и контакты. Сегодня: Rust-ядро (vault-client) + JS-фичи обмена.",
       "primitives": [
         "api.js",
+        "applet-frame.js",
+        "avatar-heal.js",
+        "avatar-image.js",
+        "bot-catalog.js",
+        "chat-runtime.js",
+        "chat-scroll.js",
+        "chat-state.js",
         "crypto.js",
         "envelope-rule.js",
+        "ephemeral-options.js",
         "ephemeral-rule.js",
+        "fingerprint-rule.js",
+        "group-admin.js",
+        "group-flow.js",
+        "groups-runtime.js",
         "history.js",
         "i18n.js",
         "identity.js",
+        "ignore-list.js",
+        "ignore-rules.js",
+        "image-tools.js",
         "message-format.js",
+        "message-pin.js",
         "message-store.js",
         "note-id.js",
+        "notes-runtime.js",
         "notify.js",
+        "profiles-runtime.js",
         "relay-client.js",
+        "sender-email.js",
+        "session-state.js",
+        "stars.js",
+        "ui-store.js",
         "wire-signal-rule.js"
       ],
       "features": [
@@ -95,11 +117,18 @@
       "primitives": [
         "api.js",
         "call-state-rule.js",
+        "chat-runtime.js",
+        "chat-state.js",
         "crypto.js",
         "identity.js",
+        "image-tools.js",
+        "mailbox-state.js",
         "message-format.js",
         "notify.js",
-        "relay-client.js"
+        "profiles-runtime.js",
+        "relay-client.js",
+        "session-state.js",
+        "ui-store.js"
       ],
       "features": [
         "channels.js",
@@ -120,7 +149,8 @@
         "api.js",
         "call-state-rule.js",
         "crypto.js",
-        "message-format.js"
+        "message-format.js",
+        "ui-store.js"
       ],
       "features": [
         "call-video.js",
@@ -134,12 +164,16 @@
       "primitives": [
         "api.js",
         "call-state-rule.js",
+        "chat-runtime.js",
+        "chat-state.js",
         "crypto.js",
         "history.js",
         "identity.js",
         "message-format.js",
         "notify.js",
         "relay-client.js",
+        "session-state.js",
+        "ui-store.js",
         "wire-signal-rule.js"
       ],
       "features": [
@@ -161,17 +195,30 @@
       "primitives": [
         "api.js",
         "call-state-rule.js",
+        "chat-runtime.js",
+        "chat-state.js",
+        "clipboard.js",
         "crypto.js",
+        "duress-runtime.js",
         "envelope-rule.js",
         "ephemeral-rule.js",
+        "external-links.js",
+        "groups-runtime.js",
         "history.js",
         "i18n.js",
         "identity.js",
+        "invites-runtime.js",
         "message-format.js",
         "message-store.js",
         "note-id.js",
         "notify.js",
+        "profiles-runtime.js",
+        "recovery-escrow.js",
         "relay-client.js",
+        "restore-failure.js",
+        "sender-email.js",
+        "session-state.js",
+        "ui-store.js",
         "wire-signal-rule.js"
       ],
       "features": [
@@ -193,7 +240,8 @@
         "recovery.js",
         "report-content.js",
         "restore-failure.js",
-        "settings-ui.js"
+        "settings-ui.js",
+        "translate.js"
       ],
       "owners": [
         "session-store.js"

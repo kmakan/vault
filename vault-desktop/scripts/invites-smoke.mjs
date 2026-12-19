@@ -67,7 +67,7 @@ prepareModuleCopy(
   MOCKS + '/invites.mjs',
   {
     '../api.js': 'api.js',
-    './session-store.js': 'session-store.js',
+    './session-store.js': 'session-store.js', '../ui-store.js': 'session-store.js', '../chat-state.js': 'session-store.js',
   },
   MOCKS,
 );

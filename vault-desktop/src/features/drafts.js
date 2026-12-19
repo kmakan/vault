@@ -11,7 +11,8 @@
 
 import { db } from '../api.js';
 import { accountNamespace } from '../identity.js';
-import { chatStore as chatUi, sessionStore } from './session-store.js';
+import { chatStore as chatUi } from '../chat-state.js';
+import { sessionStore } from '../session-state.js';
 import { chatComposer as chatOwner } from '../chat-runtime.js';
 
 // Сериализует операции с kv-блобом черновиков (гонка save/restore).

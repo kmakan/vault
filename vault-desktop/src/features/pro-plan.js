@@ -36,7 +36,7 @@
 
 import * as relay from '../relay-client.js';
 import { relayState } from './relay-idle.js';
-import { sessionStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
 
 export const PRO_KIND = {
   FREE: 'free',

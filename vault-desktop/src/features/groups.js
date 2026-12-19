@@ -26,7 +26,7 @@ import * as PinWire from './group-pin-wire.js';
 import * as Pin from '../message-pin.js';
 export { setPinnedState, applyPinFromWire, pinGroupMessage, unpinGroupMessage, scrollPinnedToView } from '../message-pin.js';
 import * as MsgFormat from '../message-format.js';
-import { chatStore } from './session-store.js';
+import { chatStore } from '../chat-state.js';
 import { mailboxState } from './mailbox-store.js';
 
 export async function loadGroupMessages(deps, groupId, forceRescan = false) {

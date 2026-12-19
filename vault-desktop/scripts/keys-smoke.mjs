@@ -75,7 +75,7 @@ prepareModuleCopy(
     '../api.js': 'api-mock.mjs',
     '../crypto.js': 'crypto-mock.mjs',
     '../identity.js': 'identity-mock.mjs',
-    './session-store.js': 'session-store.js',
+    './session-store.js': 'session-store.js', '../ui-store.js': 'session-store.js', '../session-state.js': 'session-store.js', '../chat-state.js': 'session-store.js',
     './contacts-store.js': path.join(ROOT, 'src/features/contacts-store.js'),
   },
   MOCKS,

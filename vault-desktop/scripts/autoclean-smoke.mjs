@@ -28,7 +28,7 @@ export default {};
 
 let src = readFileSync(path.join(ROOT, 'src', 'features', 'autoclean.js'), 'utf8');
 src = src.replace("from '../api.js'", `from "${MOCKS}/api.js"`)
-  .replace("from './session-store.js'", `from "${ROOT}/src/features/session-store.js"`)
+  .replace("from '../session-state.js'", `from "${ROOT}/src/features/session-store.js"`)
   .replace("from './mailbox-store.js'", `from "${ROOT}/src/features/mailbox-store.js"`);
 writeFileSync(MOCKS + '/ac.mjs', src, 'utf8');
 const A = await import(MOCKS + '/ac.mjs');

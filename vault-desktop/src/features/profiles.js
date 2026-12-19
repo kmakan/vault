@@ -28,7 +28,8 @@ import crypto from '../crypto.js';
 //   · contactsStore — список контактов;
 //   · identityStore — ключи пиров;
 //   · sessionStore — email аккаунта.
-import { uiStore, sessionStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
+import { sessionStore } from '../session-state.js';
 import { contactsStore } from './contacts-store.js';
 import { identityStore } from './identity-store.js';
 import { profilesState } from '../profiles-runtime.js';

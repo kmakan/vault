@@ -3,7 +3,8 @@
 // Владельцы: sessionStore (email/loginError), uiStore (поля формы/тосты/tr/api
 // не нужен — api.email), root restore-failure, RecoveryEscrow.
 import api from '../api.js';
-import { uiStore, sessionStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
+import { sessionStore } from '../session-state.js';
 import { buildRestoreFailureState } from '../restore-failure.js';
 import * as RecoveryEscrow from '../recovery-escrow.js';
 

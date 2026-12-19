@@ -12,7 +12,7 @@ import * as WireSignalRule from '../wire-signal-rule.js';
 import { invoke } from '@tauri-apps/api/core';
 import api, { db } from '../api.js';
 import crypto from '../crypto.js';
-import { sessionStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
 import { mailboxState } from './mailbox-store.js';
 import { groupsStore } from '../groups-runtime.js';
 import { identityStore } from './identity-store.js';

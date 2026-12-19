@@ -8,7 +8,9 @@ import api from '../api.js';
 import crypto from '../crypto.js';
 import { resetAccountNamespaceCache, ensureAccountNamespace } from '../identity.js';
 import { identityStore } from './identity-store.js';
-import { uiStore, sessionStore, chatStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
+import { sessionStore } from '../session-state.js';
+import { chatStore } from '../chat-state.js';
 import { contactsStore } from './contacts-store.js';
 
 const emailOf = (deps) => (deps && typeof deps.email === 'function' ? deps.email() : sessionStore.getCurrentEmail()) || '';

@@ -19,7 +19,8 @@
 import { chatComposer as chatOwner } from '../chat-runtime.js';
 import crypto from '../crypto.js';
 import api from '../api.js';
-import { chatStore, uiStore } from './session-store.js';
+import { chatStore } from '../chat-state.js';
+import { uiStore } from '../ui-store.js';
 import { messagesStore } from './messages-store.js';
 import { groupsStore } from '../groups-runtime.js';
 import { identityStore } from './identity-store.js';

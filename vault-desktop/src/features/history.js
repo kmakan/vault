@@ -6,7 +6,7 @@ import { saveHistory, loadHistory } from '../history.js';
 import { normalizeHistoryList } from '../history.js';
 import * as EnvelopeId from './envelope-id.js';
 import { mailboxState } from './mailbox-store.js';
-import { sessionStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
 
 // Порядок ключей body-cache и таймер debounce — состояние модуля (не App).
 let bodyCacheOrder = [];

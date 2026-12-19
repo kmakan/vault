@@ -6,7 +6,8 @@
 // showJumpToBottom), DOM и окно — через deps.
 import { open as openExternal } from '@tauri-apps/plugin-shell';
 import * as MsgFormat from '../message-format.js';
-import { uiStore, chatStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
+import { chatStore } from '../chat-state.js';
 
 let chatUiBindings = {};
 export function setChatUiBindings(b) { chatUiBindings = Object.assign({}, chatUiBindings, b || {}); }

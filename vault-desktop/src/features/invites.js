@@ -20,7 +20,8 @@
 
 import { fail } from '../lib/errors.js';
 import api from '../api.js';
-import { uiStore, chatStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
+import { chatStore } from '../chat-state.js';
 
 // Флаги и индексы попапов — UI-состояние в uiStore (ADR-003 §2).
 const showInvitePopup = () => uiStore.getModal('showInvitePopup');

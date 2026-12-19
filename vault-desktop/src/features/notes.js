@@ -3,7 +3,9 @@
 // ADR-005 W3 (`t_b1bdbb99`), партия 6: логика уехала из App.vue. Хранилище —
 // у владельца заметок (notes-store), открытый чат — у chatStore, drag-состояние
 // — у владельца форм (uiStore).
-import { chatStore, sessionStore, uiStore } from './session-store.js';
+import { chatStore } from '../chat-state.js';
+import { sessionStore } from '../session-state.js';
+import { uiStore } from '../ui-store.js';
 import { chatComposer as chatOwner } from '../chat-runtime.js';
 import { notesStore } from '../notes-runtime.js';
 import { openMobileChat, scrollToBottom } from '../chat-scroll.js';

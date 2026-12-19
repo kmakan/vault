@@ -19,7 +19,7 @@ import api, { db } from '../api.js';
 import { accountNamespace } from '../identity.js';
 import crypto from '../crypto.js';
 import { invoke } from '@tauri-apps/api/core';
-import { sessionStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
 import { identityStore } from './identity-store.js';
 
 export const PRESENCE_INTERVAL_MS = 5 * 60 * 1000;   // отправка heartbeat

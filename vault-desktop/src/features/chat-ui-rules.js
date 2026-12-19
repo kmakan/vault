@@ -18,7 +18,7 @@
 
 import { useI18n } from '../i18n.js';
 import { chatComposer } from '../chat-runtime.js';
-import { uiStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
 
 // Правило множественного числа для подписи участников.
 //

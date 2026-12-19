@@ -11,7 +11,8 @@
 // Текущий адрес модуль берёт у владельца сессии, как send.js и calls.js:
 // настройка хранится на аккаунт.
 import api from '../api.js';
-import { sessionStore, uiStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
+import { uiStore } from '../ui-store.js';
 
 const myEmail = () => sessionStore.getCurrentEmail();
 

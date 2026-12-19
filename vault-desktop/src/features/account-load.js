@@ -14,7 +14,8 @@
 // компонент, но состояние — у владельцев; здесь только перенос значений.
 //
 // deps (ADR-001 R3): всё, что нужно снаружи, — явными параметрами.
-import { sessionStore, chatStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
+import { chatStore } from '../chat-state.js';
 import { groupsStore } from '../groups-runtime.js';
 import { identityStore } from './identity-store.js';
 import { contactsStore } from './contacts-store.js';

@@ -37,7 +37,7 @@ export const uiStore = {
 prepareModuleCopy(
   ROOT + '/src/features/block-user.js',
   MOCKS + '/block-user.mjs',
-  { '../ignore-list.js': 'ignore-list.js', '../sender-email.js': 'sender-email.js', './session-store.js': 'session-store.js' },
+  { '../ignore-list.js': 'ignore-list.js', '../sender-email.js': 'sender-email.js', './session-store.js': 'session-store.js', '../ui-store.js': 'session-store.js', '../chat-state.js': 'session-store.js' },
   MOCKS,
 );
 const B = await import(MOCKS + '/block-user.mjs');

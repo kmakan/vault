@@ -16,7 +16,7 @@ writeFileSync(MOCKS + '/session-store.js',
 prepareModuleCopy(
   ROOT + '/src/features/local-store.js',
   MOCKS + '/local-store.mjs',
-  { '../api.js': 'api.js', './session-store.js': 'session-store.js' },
+  { '../api.js': 'api.js', './session-store.js': 'session-store.js', '../session-state.js': 'session-store.js' },
   MOCKS,
 );
 const L = await import(MOCKS + '/local-store.mjs');

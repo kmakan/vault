@@ -25,7 +25,7 @@ prepareModuleCopy(
     '../clipboard.js': 'clipboard.js',
     '../message-format.js': 'message-format.js',
     '../chatExport.js': 'chat-export.js',
-    './session-store.js': 'session-store.js',
+    './session-store.js': 'session-store.js', '../ui-store.js': 'session-store.js', '../chat-state.js': 'session-store.js',
   },
   MOCKS,
 );

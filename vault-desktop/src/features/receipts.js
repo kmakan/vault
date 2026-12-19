@@ -15,7 +15,8 @@ import crypto from '../crypto.js';
 import * as MsgFormat from '../message-format.js';
 import { identityStore } from './identity-store.js';
 import { mailboxState } from './mailbox-store.js';
-import { sessionStore, chatStore } from './session-store.js';
+import { sessionStore } from '../session-state.js';
+import { chatStore } from '../chat-state.js';
 import { groupsStore } from '../groups-runtime.js';
 
 export function defaultReceiptsDeps() {

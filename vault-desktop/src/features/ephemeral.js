@@ -11,7 +11,8 @@
 // 0 — сообщение не исчезает. Имя поля совпадает с полем Rust-моста.
 import { chatComposer as chatOwner } from '../chat-runtime.js';
 import { db } from '../api.js';
-import { uiStore, chatStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
+import { chatStore } from '../chat-state.js';
 import { messagesStore } from './messages-store.js';
 import { isExpired } from '../ephemeral-rule.js';
 import { EPHEMERAL_OPTIONS } from '../ephemeral-options.js';

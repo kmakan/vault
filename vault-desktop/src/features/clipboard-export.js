@@ -10,7 +10,8 @@
 import * as Clipboard from '../clipboard.js';
 import * as MsgFormat from '../message-format.js';
 import { exportChatJSON, exportChatTXT, downloadFile } from '../chatExport.js';
-import { uiStore, chatStore } from './session-store.js';
+import { uiStore } from '../ui-store.js';
+import { chatStore } from '../chat-state.js';
 const showAlert = (m) => { if (typeof alert === 'function') alert(m); };
 const closeMenu = () => uiStore.setModal('showExportMenu', false);
 

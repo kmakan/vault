@@ -25,7 +25,7 @@ prepareModuleCopy(
   MOCKS + '/recovery-ui.mjs',
   {
     '../api.js': 'api.js',
-    './session-store.js': 'session-store.js',
+    './session-store.js': 'session-store.js', '../ui-store.js': 'session-store.js', '../session-state.js': 'session-store.js',
     '../restore-failure.js': 'restore-failure.js',
     '../recovery-escrow.js': 'recovery-escrow.js',
   },

@@ -90,6 +90,12 @@ await stub(
   // ADR-005 W2 (партия 7): calls.js берёт активный чат у владельца chatStore.
   + 'export const chatStore = { state: { activeChat: null, activeChatType: "chat", currentGroup: null } };\n',
 );
+// Корневые фасады (ui-store/chat-state/session-state) появились в features
+// после рефакторинга импорта; копия лежит в MOCKS/features и тянет их как
+// ../ui-store.js → MOCKS/ui-store.js, поэтому даём те же экспорты.
+await stub('ui-store.js', 'export { uiStore } from "./features/session-store.js";\n');
+await stub('chat-state.js', 'export { chatStore } from "./features/session-store.js";\n');
+await stub('session-state.js', 'export { sessionStore } from "./features/session-store.js";\n');
 // ADR-005 W2 (партия 7): ключи пиров — у владельца identity-store.
 await stub(
   'features/identity-store.js',
