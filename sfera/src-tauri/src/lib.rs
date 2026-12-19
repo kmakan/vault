@@ -365,6 +365,23 @@ pub fn run() {
             let state = build_state(app.handle())
                 .map_err(|e| std::io::Error::other(e.to_string()))?;
             app.manage(state);
+            // Фоновая репликация шифроблобов: каждые 30 с догружает
+            // недостающие locators локальных видео; ошибки не роняют UI.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                    let state = handle.state::<SferaState>();
+                    let Ok(store) = state.store_handle() else {
+                        continue;
+                    };
+                    let _ = social_ffi::video::replicate_pending_at(
+                        state.keys_dir(),
+                        store.as_ref(),
+                    )
+                    .await;
+                }
+            });
             Ok(())
         })
         .invoke_handler(dispatch)

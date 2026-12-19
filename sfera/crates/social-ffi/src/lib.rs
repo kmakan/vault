@@ -5093,6 +5093,15 @@ async fn social_video_publish_library(
 }
 
 #[tauri::command]
+async fn social_video_replicate_pending(
+    state: tauri::State<'_, SferaState>,
+) -> Result<video::VideoReplicationReport, CommandError> {
+    let keys_dir = state.keys_dir().to_path_buf();
+    let store = state.store_handle()?;
+    video::replicate_pending_at(&keys_dir, store.as_ref()).await
+}
+
+#[tauri::command]
 async fn social_video_upload(
     state: tauri::State<'_, SferaState>,
     req: video::VideoUploadRequest,
@@ -5362,6 +5371,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_upload"
             | "social_video_revoke_grant"
             | "social_video_delete"
+            | "social_video_replicate_pending"
     )
 }
 
@@ -5536,6 +5546,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_upload,
         social_video_revoke_grant,
         social_video_delete,
+        social_video_replicate_pending,
     ]
 }
 

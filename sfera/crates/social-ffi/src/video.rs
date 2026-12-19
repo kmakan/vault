@@ -532,6 +532,55 @@ pub struct VideoUploadDto {
     pub total: usize,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoReplicationReport {
+    pub v: u8,
+    pub videos: usize,
+    pub uploaded: usize,
+    pub failed: usize,
+}
+
+/// Фоновая репликация: обойти локальные видео с неполными locators и
+/// догрузить недостающие блобы. Ошибка одного видео не останавливает остальные.
+pub async fn replicate_pending_at(
+    keys_dir: &Path,
+    store: &dyn storage_api::BlobStore,
+) -> Result<VideoReplicationReport, CommandError> {
+    let records = video_store::load_records_checked(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let mut report = VideoReplicationReport {
+        v: API_VERSION,
+        videos: 0,
+        uploaded: 0,
+        failed: 0,
+    };
+    for record in records {
+        if record.received {
+            continue;
+        }
+        let ids = video_store::manifest_blob_ids(&record);
+        let locs = match video_store::locators_for(keys_dir, &record.video_id) {
+            Ok(v) => v,
+            Err(_) => {
+                report.failed += 1;
+                continue;
+            }
+        };
+        let complete = ids
+            .iter()
+            .all(|id| locs.iter().any(|l| &l.blob_id.to_hex() == id));
+        if complete {
+            continue;
+        }
+        report.videos += 1;
+        match upload_video_blobs_progress(keys_dir, store, &record.video_id).await {
+            Ok((_, uploaded, _)) => report.uploaded += uploaded,
+            Err(_) => report.failed += 1,
+        }
+    }
+    Ok(report)
+}
+
 /// Загрузить (реплицировать) шифроблобы видео в текущее хранилище по запросу
 /// владельца; возвращает число блобов и сохраняет locators.
 pub async fn upload_at(
@@ -2178,6 +2227,15 @@ mod tests {
         }).await.unwrap();
         assert_eq!(second.uploaded, 0);
         assert_eq!(second.total, locators.len());
+        // Фоновая репликация подхватывает видео с неполными locators.
+        video_store::remove_locators(&keys_dir, &dto.video_id).unwrap();
+        let rep = replicate_pending_at(&keys_dir, store.as_ref()).await.unwrap();
+        assert_eq!(rep.videos, 1);
+        assert_eq!(rep.uploaded, locators.len());
+        assert_eq!(rep.failed, 0);
+        let rep2 = replicate_pending_at(&keys_dir, store.as_ref()).await.unwrap();
+        assert_eq!(rep2.videos, 0);
+        assert_eq!(rep2.uploaded, 0);
         assert_eq!(record.policy.visibility, video_policy::VideoVisibility::Public);
         assert!(record.policy.capabilities.view);
         assert!(record.policy.capabilities.share_link);
