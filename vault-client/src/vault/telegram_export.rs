@@ -118,7 +118,7 @@ mod tests {
     #[test]
     fn skips_service_and_media_only_messages() {
         let json = r#"{"messages": [
-            {"id": 1, "type": "service", "date": "2026-01-01", "action": "phone_call"},
+            {"id": 1, "type": "service", "date": "2026-01-01", "from": "Bob", "action": "phone_call", "text": "служебное"},
             {"id": 2, "type": "message", "date": "2026-01-01", "from": "Bob", "photo": "p.jpg", "text": ""},
             {"id": 3, "type": "message", "date": "2026-01-01", "from": "Bob", "text": "  "},
             {"id": 4, "type": "message", "date": "2026-01-01", "from": "Bob", "text": "осталось"}
