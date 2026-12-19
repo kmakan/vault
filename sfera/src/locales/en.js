@@ -516,4 +516,6 @@ export default {
   video_grant_revoke: 'Revoke',
   video_grant_revoked: 'Grant revoked (already downloaded cannot be revoked)',
   video_grant_revoke_hint: 'Revocation stops future grants; a grant already saved by the recipient remains.',
+  video_publish_channel: 'Subscribers channel',
+  video_publish_need_audience: 'Choose recipients',
 };

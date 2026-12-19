@@ -209,13 +209,16 @@ export function createAppState({
     videoList: () => bridge.videoList(),
     videoInbox: () => bridge.videoInbox(),
     videoPlay: (videoId) => bridge.videoPlay({ v: state.apiVersion, video_id: videoId }),
-    videoPublishFromLibrary: (blobId, title, visibility, passwordRequired = false) => bridge.videoPublishLibrary({
+    videoPublishFromLibrary: (blobId, title, visibility, options = {}) => bridge.videoPublishLibrary({
       v: state.apiVersion,
       blob_id: blobId,
       title,
       description: '',
       visibility,
-      password_required: passwordRequired === true,
+      password_required: options.passwordRequired === true,
+      spheres: options.spheres ?? [],
+      selected_fps: options.selectedFps ?? [],
+      channel_id: options.channelId || null,
       now: clock(),
     }),
     videoGrants: (videoId) => bridge.videoGrants({ v: state.apiVersion, video_id: videoId }),

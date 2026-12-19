@@ -7,9 +7,10 @@ import { createVideoSectionController } from '../ui/video-section.js';
 const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
-  publishing, accessVideoId, grants, password, grantStatus, linkUrl, grantBusy,
-  inboxPassword, inboxLink, packageJson,
-  libraryVideos, loadAll, play, closePlayer, publishFromLibrary, visibilityKey, seconds,
+  selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson,
+  libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
+  visibilityKey, seconds,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
@@ -35,6 +36,25 @@ onMounted(loadAll);
           <option value="public">{{ api.t('video_visibility_public') }}</option>
           <option value="unlisted">{{ api.t('video_visibility_unlisted') }}</option>
           <option value="contacts">{{ api.t('video_visibility_contacts') }}</option>
+          <option value="spheres">{{ api.t('video_visibility_spheres') }}</option>
+          <option value="selected">{{ api.t('video_visibility_selected') }}</option>
+          <option value="subscribers">{{ api.t('video_visibility_subscribers') }}</option>
+        </select>
+        <div v-if="visibility === 'spheres'" class="video-audience">
+          <label v-for="s in spheres" :key="s.id" class="video-check">
+            <input v-model="selectedSpheres" type="checkbox" :value="s.id" />
+            {{ s.id }}
+          </label>
+        </div>
+        <div v-if="visibility === 'selected'" class="video-audience">
+          <label v-for="c in contacts" :key="c.fp" class="video-check">
+            <input v-model="selectedFps" type="checkbox" :value="c.fp" />
+            {{ c.fp }}
+          </label>
+        </div>
+        <select v-if="visibility === 'subscribers'" v-model="channelId" :aria-label="api.t('video_publish_channel')">
+          <option value="">{{ api.t('video_publish_channel') }}</option>
+          <option v-for="ch in paidChannels" :key="ch.id" :value="ch.id">{{ ch.title }}</option>
         </select>
         <label class="video-check">
           <input v-model="passwordRequired" type="checkbox" />
@@ -147,6 +167,7 @@ onMounted(loadAll);
 .video-player { width: 100%; max-height: 420px; border-radius: var(--radius-md); background: #000; }
 .video-actions { display: flex; gap: 6px; }
 .video-check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.video-audience { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
 .video-access { padding: 10px; border-radius: var(--radius-md); background: var(--bg-secondary); display: flex; flex-direction: column; gap: 8px; }
 .video-access-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .video-access-actions input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }

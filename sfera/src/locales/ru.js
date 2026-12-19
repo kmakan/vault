@@ -517,4 +517,6 @@ export default {
   video_grant_revoke: 'Отозвать',
   video_grant_revoked: 'Грант отозван (уже скачанное не отзывается)',
   video_grant_revoke_hint: 'Отзыв закрывает будущие выдачи; уже сохранённый грант у получателя остаётся.',
+  video_publish_channel: 'Канал подписчиков',
+  video_publish_need_audience: 'Выберите получателей',
 };

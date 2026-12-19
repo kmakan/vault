@@ -143,6 +143,12 @@ pub struct VideoPublishRequest {
     pub visibility: Option<video_policy::VideoVisibility>,
     #[serde(default)]
     pub password_required: bool,
+    #[serde(default)]
+    pub spheres: Vec<String>,
+    #[serde(default)]
+    pub selected_fps: Vec<String>,
+    #[serde(default)]
+    pub channel_id: Option<String>,
     pub now: u64,
 }
 
@@ -202,6 +208,9 @@ pub fn publish_at(
                 }
             }
             p.constraints.password_required = req.password_required;
+            p.spheres = req.spheres;
+            p.selected_fps = req.selected_fps;
+            p.channel_id = req.channel_id;
             p
         }
     };
@@ -777,6 +786,12 @@ pub struct VideoPublishLibraryRequest {
     pub visibility: Option<video_policy::VideoVisibility>,
     #[serde(default)]
     pub password_required: bool,
+    #[serde(default)]
+    pub spheres: Vec<String>,
+    #[serde(default)]
+    pub selected_fps: Vec<String>,
+    #[serde(default)]
+    pub channel_id: Option<String>,
     pub now: u64,
 }
 
@@ -879,6 +894,9 @@ pub async fn publish_library_at(
         policy: None,
         visibility: req.visibility,
         password_required: req.password_required,
+        spheres: req.spheres,
+        selected_fps: req.selected_fps,
+        channel_id: req.channel_id,
         now: req.now,
     };
     let seed = seed_hex.to_string();
@@ -1526,6 +1544,9 @@ mod tests {
                 policy: None,
                 visibility: None,
                 password_required: false,
+                spheres: Vec::new(),
+                selected_fps: Vec::new(),
+                channel_id: None,
                 now: NOW,
             },
         )
@@ -1551,6 +1572,9 @@ mod tests {
                 policy: Some(VideoPolicy::private("owner:other", NOW)),
                 visibility: None,
                 password_required: false,
+                spheres: Vec::new(),
+                selected_fps: Vec::new(),
+                channel_id: None,
                 now: NOW,
             },
         )
@@ -1590,6 +1614,9 @@ mod tests {
                 policy: None,
                 visibility: None,
                 password_required: false,
+                spheres: Vec::new(),
+                selected_fps: Vec::new(),
+                channel_id: None,
                 now: NOW,
             },
         )
@@ -2074,6 +2101,9 @@ mod tests {
                 description: "черновик".into(),
                 visibility: Some(video_policy::VideoVisibility::Public),
                 password_required: false,
+                spheres: Vec::new(),
+                selected_fps: Vec::new(),
+                channel_id: None,
                 now: NOW,
             },
         )

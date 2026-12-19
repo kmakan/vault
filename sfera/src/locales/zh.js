@@ -516,4 +516,6 @@ export default {
   video_grant_revoke: '撤销',
   video_grant_revoked: '授权已撤销（已下载内容无法撤销）',
   video_grant_revoke_hint: '撤销会阻止以后发放；接收者已保存的授权仍然有效。',
+  video_publish_channel: '订阅者频道',
+  video_publish_need_audience: '请选择接收者',
 };

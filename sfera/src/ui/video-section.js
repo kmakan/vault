@@ -12,6 +12,9 @@ export function createVideoSectionController({ api, state = null }) {
   const title = ref('');
   const visibility = ref('private');
   const passwordRequired = ref(false);
+  const selectedSpheres = ref([]);
+  const selectedFps = ref([]);
+  const channelId = ref('');
   const publishing = ref(false);
   const accessVideoId = ref('');
   const grants = ref([]);
@@ -65,6 +68,9 @@ export function createVideoSectionController({ api, state = null }) {
 
   const libraryVideos = computed(() =>
     (state?.library ?? []).filter((item) => item.kind === 'Video'));
+  const spheres = computed(() => state?.audiences ?? []);
+  const contacts = computed(() => state?.contacts ?? []);
+  const paidChannels = computed(() => state?.paidChannels ?? []);
 
   function seconds(ms) {
     return Math.round((Number(ms) || 0) / 1000);
@@ -77,12 +83,32 @@ export function createVideoSectionController({ api, state = null }) {
     try {
       if (!selectedBlobId.value) throw new Error(api.t('video_publish_need_file'));
       if (!title.value.trim()) throw new Error(api.t('video_publish_need_title'));
+      if (visibility.value === 'spheres' && !selectedSpheres.value.length) {
+        throw new Error(api.t('video_publish_need_audience'));
+      }
+      if (visibility.value === 'selected' && !selectedFps.value.length) {
+        throw new Error(api.t('video_publish_need_audience'));
+      }
+      if (visibility.value === 'subscribers' && !channelId.value) {
+        throw new Error(api.t('video_publish_need_audience'));
+      }
       const result = await api.videoPublishFromLibrary(
-        selectedBlobId.value, title.value.trim(), visibility.value, passwordRequired.value,
+        selectedBlobId.value,
+        title.value.trim(),
+        visibility.value,
+        {
+          passwordRequired: passwordRequired.value,
+          spheres: [...selectedSpheres.value],
+          selectedFps: [...selectedFps.value],
+          channelId: channelId.value,
+        },
       );
       selectedBlobId.value = '';
       title.value = '';
       passwordRequired.value = false;
+      selectedSpheres.value = [];
+      selectedFps.value = [];
+      channelId.value = '';
       status.value = api.t('video_published') + ': ' + result.video_id;
       await loadVideos();
       return result;
@@ -260,9 +286,9 @@ export function createVideoSectionController({ api, state = null }) {
 
   return {
     videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
-    publishing, accessVideoId, grants, password, grantStatus, linkUrl, grantBusy,
-    inboxPassword, inboxLink, packageJson,
-    libraryVideos, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
+    selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
+    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson,
+    libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, loadGrants, openAccess, closeAccess,
     issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant,
   };

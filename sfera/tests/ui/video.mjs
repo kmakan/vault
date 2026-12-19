@@ -23,9 +23,9 @@ const api = {
 };
 
 let published = null;
-api.videoPublishFromLibrary = async (blobId, title, visibility, passwordRequired) => {
+api.videoPublishFromLibrary = async (blobId, title, visibility, options) => {
   calls.push('publish');
-  published = { blobId, title, visibility, passwordRequired };
+  published = { blobId, title, visibility, ...options };
   return { v: 1, video_id: 'v2', title };
 };
 const state = { library: [{ blob_id: 'b-video', kind: 'Video' }, { blob_id: 'b-image', kind: 'Image' }] };
@@ -53,6 +53,12 @@ ctrl.passwordRequired.value = true;
 const pub = await ctrl.publishFromLibrary();
 check(pub?.video_id === 'v2', 'publishFromLibrary возвращает DTO');
 check(published.blobId === 'b-video' && published.title === 'Новый ролик' && published.visibility === 'public' && published.passwordRequired === true, 'аргументы публикации переданы');
+ctrl.visibility.value = 'selected';
+ctrl.selectedBlobId.value = 'b-video';
+ctrl.title.value = 'Для контакта';
+ctrl.selectedFps.value = ['bob:fp'];
+const pubSel = await ctrl.publishFromLibrary();
+check(pubSel?.video_id === 'v2' && published.visibility === 'selected' && published.selectedFps[0] === 'bob:fp', 'публикация для выбранных контактов');
 check(calls.filter((x) => x === 'list').length >= 2, 'список видео перезагружен после публикации');
 ctrl.selectedBlobId.value = '';
 await ctrl.publishFromLibrary();
