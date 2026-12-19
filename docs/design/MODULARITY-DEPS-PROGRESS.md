@@ -212,3 +212,5 @@
 - Sfera UI: `src/ui/orders-view-helpers.js` — форматирование/разбор форм заказов (price/when/invoiceVerdict/orderFacts/orderHasProblem/invoiceVerdictClass/contactLabel/toKopecks/parseLabels/toSlot/catalogLabel) вынесено из `views/OrdersView.vue` (771→~680?); `order-contract-check` читает helpers вместе с OrdersView; test:contract 14/14, build зелёные.
 
 - Sfera UI: `src/ui/orders-view.js` (374) — контроллер экрана заказов (refs/computed/onMounted/действия) вынесен из `OrdersView.vue`; компонент 703→420 (тонкий script setup + деструктуризация контроллера); test:contract 14/14, build зелёные.
+
+- Sfera UI: `src/ui/profile-view.js` (343) — контроллер экрана профиля (refs/watch/форма/лицензия/бизнес-карточка/истории) вынесен из `ProfileView.vue`; компонент 592→330 (тонкий script + компоненты секций); test:contract 14/14, build зелёные.
