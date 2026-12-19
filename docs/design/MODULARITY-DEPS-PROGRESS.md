@@ -226,3 +226,5 @@
 - Sfera UI: `src/ui/paid-channels.js` (192) — контроллер PaidChannels (платные каналы/подписчики/пакеты/заказы/доставка) вынесен; компонент 333→194; test:contract 14/14, build зелёные.
 
 - Sfera UI: контроллеры `ui/post-discussion.js` (62), `ui/stories-section.js` (36), `ui/stickers-section.js` (61); PostDiscussion 98→59, StoriesSection 44→26, StickersSection 73→33; test:contract 14/14, build зелёные.
+
+- Sfera UI: `src/ui/rooms-section.js` (113) — контроллер голосовых комнат (create/join/leave + адаптер room_audio) вынесен; RoomsSection.vue 136→55. UI-долг Sfera по экранам/компонентам закрыт (остался презентационный MediaPreview). test:contract 14/14, build зелёные.
