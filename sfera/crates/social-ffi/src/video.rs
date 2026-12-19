@@ -2,6 +2,8 @@
 //! `video-policy`/`video-manifest`/`video-grant`/`video-delivery`. Никаких
 //! решений о правах, ключах или форматах здесь нет.
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 use video_delivery::{resolve_video_blob, VideoPart};
 use video_grant::SignedGrant;
@@ -12,6 +14,8 @@ use video_policy::{
 };
 
 use crate::stream::video_media_url;
+use video_pipeline::{produce_video, ProduceRequest};
+use video_transcode::TranscodeOptions;
 use crate::{check, CommandError, SferaState, API_VERSION};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -111,6 +115,134 @@ pub fn policy_evaluate(req: VideoPolicyRequest) -> Result<VideoPolicyAccessDto, 
         role: access.role,
         capabilities: access.capabilities,
         deny: access.deny,
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoPublishRequest {
+    pub v: u8,
+    pub input_path: String,
+    #[serde(default)]
+    pub work_dir: Option<String>,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub policy: Option<VideoPolicy>,
+    pub now: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoRenditionDto {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub bitrate_bps: u32,
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoPublishDto {
+    pub v: u8,
+    pub video_id: String,
+    pub title: String,
+    pub duration_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub renditions: Vec<VideoRenditionDto>,
+    pub policy_hash: String,
+    pub imported_at: u64,
+}
+
+/// Опубликовать локальный файл: сгенерировать ключ (он остаётся в Rust),
+/// прогнать конвейер ffmpeg/HLS/шифрование, подписать манифест seed'ом
+/// владельца и импортировать блобы в `video-store`. В DTO ключ не выходит.
+pub fn check_version(v: u8) -> Result<(), CommandError> {
+    check(v)
+}
+
+pub fn publish_at(
+    keys_dir: &std::path::Path,
+    seed_hex: &str,
+    owner_fp: &str,
+    req: VideoPublishRequest,
+) -> Result<VideoPublishDto, CommandError> {
+    check(req.v)?;
+    let input = PathBuf::from(&req.input_path);
+    if !input.is_file() {
+        return Err(CommandError::input("video input not found"));
+    }
+    let policy = match req.policy {
+        Some(p) => {
+            if p.owner_fp != owner_fp {
+                return Err(CommandError::input("policy owner does not match current identity"));
+            }
+            p
+        }
+        None => VideoPolicy::private(owner_fp, req.now),
+    };
+    let policy_hash = policy.hash();
+    let file_key = social_media::generate_file_key();
+    let work = match req.work_dir {
+        Some(dir) => PathBuf::from(dir).join(format!("publish-{}-{}", req.now, std::process::id())),
+        None => keys_dir
+            .join("video")
+            .join("work")
+            .join(format!("publish-{}-{}", req.now, std::process::id())),
+    };
+    std::fs::create_dir_all(&work).map_err(|e| CommandError::backend(format!("video work dir: {e}")))?;
+    let options = TranscodeOptions::default();
+    let produced = produce_video(
+        "ffmpeg",
+        "ffprobe",
+        &ProduceRequest {
+            input: &input,
+            work_dir: &work,
+            file_key: &file_key,
+            seed_hex,
+            title: &req.title,
+            description: &req.description,
+            policy_hash: &policy_hash,
+            ts: req.now,
+            options: &options,
+        },
+    )
+    .map_err(|e| CommandError::backend(format!("video pipeline: {e}")))?;
+
+    let record = video_store::import_encrypted_dir(
+        keys_dir,
+        &produced.manifest,
+        &policy,
+        &hex::encode(file_key),
+        &produced.encrypted_dir,
+        req.now,
+        Vec::new(),
+    )
+    .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let _ = std::fs::remove_dir_all(&work);
+
+    Ok(VideoPublishDto {
+        v: API_VERSION,
+        video_id: record.video_id,
+        title: produced.manifest.manifest.title,
+        duration_ms: produced.manifest.manifest.duration_ms,
+        width: produced.manifest.manifest.width,
+        height: produced.manifest.manifest.height,
+        renditions: produced
+            .manifest
+            .manifest
+            .renditions
+            .iter()
+            .map(|r| VideoRenditionDto {
+                name: r.name.clone(),
+                width: r.width,
+                height: r.height,
+                bitrate_bps: r.bitrate_bps,
+                size: r.size,
+            })
+            .collect(),
+        policy_hash,
+        imported_at: record.imported_at,
     })
 }
 
@@ -392,5 +524,111 @@ mod tests {
             blob_id: blob('a').to_hex(),
         }).unwrap_err();
         assert_eq!(err.code, "input");
+    }
+
+    #[test]
+    fn publish_rejects_missing_input() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = publish_at(
+            dir.path(),
+            SEED,
+            "owner:me",
+            VideoPublishRequest {
+                v: API_VERSION,
+                input_path: dir.path().join("missing.mp4").display().to_string(),
+                work_dir: None,
+                title: "No file".into(),
+                description: String::new(),
+                policy: None,
+                now: NOW,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, "input");
+    }
+
+    #[test]
+    fn publish_rejects_foreign_policy_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("not-needed.mp4");
+        std::fs::write(&input, b"x").unwrap();
+        let err = publish_at(
+            dir.path(),
+            SEED,
+            "owner:me",
+            VideoPublishRequest {
+                v: API_VERSION,
+                input_path: input.display().to_string(),
+                work_dir: None,
+                title: "Bad owner".into(),
+                description: String::new(),
+                policy: Some(VideoPolicy::private("owner:other", NOW)),
+                now: NOW,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, "input");
+    }
+
+    #[test]
+    fn publish_produces_stored_video_without_leaking_key() {
+        if std::process::Command::new("ffmpeg").arg("-version").output().is_err()
+            || std::process::Command::new("ffprobe").arg("-version").output().is_err()
+        {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("clip.mp4");
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "testsrc=size=640x360:rate=25:duration=1", "-c:v", "libx264",
+                "-pix_fmt", "yuv420p", "-an",
+            ])
+            .arg(&input)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let dto = publish_at(
+            dir.path(),
+            SEED,
+            "owner:me",
+            VideoPublishRequest {
+                v: API_VERSION,
+                input_path: input.display().to_string(),
+                work_dir: Some(dir.path().join("work").display().to_string()),
+                title: "Published clip".into(),
+                description: "from test".into(),
+                policy: None,
+                now: NOW,
+            },
+        )
+        .unwrap();
+        assert_eq!(dto.title, "Published clip");
+        assert_eq!(dto.duration_ms, 1_000);
+        assert_eq!((dto.width, dto.height), (640, 360));
+        assert!(dto.renditions.iter().any(|r| r.name == "360p"));
+        assert_eq!(dto.policy_hash.len(), 64);
+        let json = serde_json::to_string(&dto).unwrap();
+        assert!(!json.contains("file_key"));
+        let record = video_store::load_record(dir.path(), &dto.video_id).unwrap().unwrap();
+        assert_ne!(record.file_key_hex, "00".repeat(32));
+        assert_eq!(record.policy.owner_fp, "owner:me");
+        assert_eq!(record.policy.hash(), dto.policy_hash);
+        assert_eq!(record.manifest.manifest.policy_hash, dto.policy_hash);
+        let playlist_id = record.manifest.manifest.renditions[0]
+            .playlist_blob_id
+            .as_ref()
+            .unwrap()
+            .to_hex();
+        let opened = video_store::open_video_range(
+            dir.path(),
+            &dto.video_id,
+            &playlist_id,
+            storage_api::Range { start: 0, end: Some(7) },
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(opened.bytes, b"#EXTM3U");
     }
 }

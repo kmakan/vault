@@ -5,6 +5,7 @@
 //! результат, а криптографическая часть (выдача ключа) — в `video-grant`.
 
 use serde::{Deserialize, Serialize};
+use sha2::Digest;
 use social_rights::RelationState;
 
 /// Видимость видео. Пароль, оплата и срок — отдельные ограничения, а не
@@ -154,6 +155,14 @@ pub struct VideoPolicy {
 }
 
 impl VideoPolicy {
+    /// Канонический SHA-256 политики (hex). Им подписываются манифест и
+    /// гранты; изменение видимости/прав/ограничений меняет хеш и инвалидирует
+    /// старые гранты. Форма — детерминированная JSON-сериализация полей.
+    pub fn hash(&self) -> String {
+        let bytes = serde_json::to_vec(self).unwrap_or_default();
+        hex::encode(sha2::Sha256::digest(&bytes))
+    }
+
     /// Новая политика «только владелец»: ничего лишнего по умолчанию.
     pub fn private(owner_fp: impl Into<String>, now: u64) -> Self {
         Self {

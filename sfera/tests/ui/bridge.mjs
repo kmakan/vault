@@ -72,6 +72,7 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoManifestId) return { v: 1, video_id: 'vid1' };
   if (name === COMMANDS.videoPolicyEvaluate) return { v: 1, granted: true, role: 'viewer', capabilities: { view: true }, deny: null };
   if (name === COMMANDS.videoMediaUrl) return { v: 1, url: 'sfera-media://localhost/video/v/b' };
+  if (name === COMMANDS.videoPublish) return { v: 1, video_id: 'vid', title: 'T', renditions: [] };
   return null;
 });
 
@@ -194,6 +195,10 @@ check(calls[2].name === COMMANDS.videoPolicyEvaluate && calls[2].args.req.v === 
 const media = await bridge.videoMediaUrl({ v: 1, video_id: 'v', blob_id: 'b' });
 check(media.url === 'sfera-media://localhost/video/v/b', 'video media url from Rust');
 check(calls[3].name === COMMANDS.videoMediaUrl && calls[3].args.req.blob_id === 'b', 'video media url arg');
+const pubReq = { v: 1, input_path: '/tmp/clip.mp4', title: 'T', now: 1 };
+const pub = await bridge.videoPublish(pubReq);
+check(pub.video_id === 'vid' && pub.title === 'T', 'video publish DTO from Rust');
+check(calls[4].name === COMMANDS.videoPublish && calls[4].args.req === pubReq, 'video publish request passed unchanged');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

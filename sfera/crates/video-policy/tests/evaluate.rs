@@ -279,3 +279,15 @@ fn policy_roundtrip_json_keeps_unknown_false_defaults() {
     let back: VideoPolicy = serde_json::from_str(&encoded).unwrap();
     assert_eq!(policy, back);
 }
+
+#[test]
+fn policy_hash_changes_with_visibility_and_caps() {
+    let a = VideoPolicy::private("owner:00", now());
+    let mut b = a.clone();
+    assert_eq!(a.hash(), b.hash());
+    assert_eq!(a.hash().len(), 64);
+    b.visibility = VideoVisibility::Public;
+    assert_ne!(a.hash(), b.hash());
+    let c = public_policy(VideoCapabilities::public_read());
+    assert_ne!(c.hash(), public_policy(VideoCapabilities::none()).hash());
+}

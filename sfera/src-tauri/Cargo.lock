@@ -4662,8 +4662,10 @@ dependencies = [
  "video-delivery",
  "video-grant",
  "video-manifest",
+ "video-pipeline",
  "video-policy",
  "video-store",
+ "video-transcode",
 ]
 
 [[package]]
@@ -6186,11 +6188,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "video-pipeline"
+version = "0.1.0"
+dependencies = [
+ "video-manifest",
+ "video-runner",
+ "video-transcode",
+]
+
+[[package]]
 name = "video-policy"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "serde",
+ "serde_json",
+ "sha2 0.10.9",
  "social-rights",
+]
+
+[[package]]
+name = "video-runner"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "social-media",
+ "storage-api",
+ "video-manifest",
+ "video-transcode",
 ]
 
 [[package]]
@@ -6205,6 +6230,13 @@ dependencies = [
  "video-grant",
  "video-manifest",
  "video-policy",
+]
+
+[[package]]
+name = "video-transcode"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

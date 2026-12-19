@@ -31,6 +31,8 @@ video-manifest = { path = "../video-manifest" }
 video-grant = { path = "../video-grant" }
 video-delivery = { path = "../video-delivery" }
 video-store = { path = "../video-store" }
+video-pipeline = { path = "../video-pipeline" }
+video-transcode = { path = "../video-transcode" }
 storage-api = { path = "../storage-api" }
 base64 = "0.22"
 hex = "0.4"

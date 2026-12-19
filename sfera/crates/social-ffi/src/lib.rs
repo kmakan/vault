@@ -4981,6 +4981,20 @@ fn social_video_media_url(
 }
 
 #[tauri::command]
+async fn social_video_publish(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoPublishRequest,
+) -> Result<video::VideoPublishDto, CommandError> {
+    video::check_version(req.v)?;
+    let keys_dir = state.keys_dir().to_path_buf();
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    tokio::task::spawn_blocking(move || video::publish_at(&keys_dir, &seed, &fp, req))
+        .await
+        .map_err(|e| CommandError::backend(format!("video publish task: {e}")))?
+}
+
+#[tauri::command]
 fn social_video_resolve(
     req: video::VideoResolveRequest,
 ) -> Result<video::ResolvedVideoBlobDto, CommandError> {
@@ -5102,6 +5116,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_manifest_id"
             | "social_video_policy_evaluate"
             | "social_video_media_url"
+            | "social_video_publish"
     )
 }
 
@@ -5259,6 +5274,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_manifest_id,
         social_video_policy_evaluate,
         social_video_media_url,
+        social_video_publish,
     ]
 }
 
