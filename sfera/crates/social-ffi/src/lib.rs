@@ -276,6 +276,26 @@ impl SferaState {
         })?;
         // Пакет доступа приходит тем же адресным конвертом, что пост и
         // профиль: домен payload'а решает, куда его принять.
+        if let Ok(package) = video_inbox::VideoAccessPackage::parse_json(&plaintext) {
+            let own_fp = self.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+            package
+                .check_subject_fp(&own_fp)
+                .map_err(|e| CommandError::input(e.to_string()))?;
+            let outcome = video_inbox::put_at(&self.keys_dir, package, now)
+                .map_err(|e| CommandError::backend(e.to_string()))?;
+            let outcome = match outcome {
+                video_inbox::PutOutcome::Inserted => "inserted",
+                video_inbox::PutOutcome::Updated => "updated",
+            };
+            return self.mutate(|_| {
+                Ok(OutcomeDto {
+                    v: API_VERSION,
+                    kind: Some("video_access".to_string()),
+                    event: Some("video_access".to_string()),
+                    outcome: outcome.to_string(),
+                })
+            });
+        }
         if let Ok(bundle) = social_paid::parse_bundle_wire_json(&plaintext) {
             let (_, replaced) = import_paid_bundle_checked(self, bundle, now)?;
             return self.mutate(|_| Ok(OutcomeDto {
@@ -5058,6 +5078,44 @@ fn social_video_issue_password(
 }
 
 #[tauri::command]
+fn social_video_send_grant(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoSendGrantRequest,
+) -> Result<video::VideoSendGrantDto, CommandError> {
+    video::check_version(req.v)?;
+    let record = video::load_issuable(state.keys_dir(), &req.video_id)?;
+    let sender = state.encryption()?.sender_material();
+    let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+    let (delivery_id, address, wire) = video::prepare_grant_delivery(
+        &record,
+        &req.grant_id,
+        &sender,
+        &linked,
+        req.address.as_deref(),
+    )?;
+    let delivery_id_for_outbox = delivery_id.clone();
+    state.call(|app| {
+        app.enqueue_envelope(delivery_id_for_outbox, address, wire, req.now)?;
+        Ok(())
+    })?;
+    Ok(video::VideoSendGrantDto {
+        v: API_VERSION,
+        video_id: req.video_id,
+        grant_id: req.grant_id,
+        delivery: "queued".into(),
+        delivery_id,
+    })
+}
+
+#[tauri::command]
+fn social_video_inbox(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<video_inbox::VideoInboxItem>, CommandError> {
+    video_inbox::list_at(state.keys_dir())
+        .map_err(|e| CommandError::backend(format!("video inbox: {e}")))
+}
+
+#[tauri::command]
 fn social_video_resolve(
     req: video::VideoResolveRequest,
 ) -> Result<video::ResolvedVideoBlobDto, CommandError> {
@@ -5184,6 +5242,8 @@ pub fn handles(command: &str) -> bool {
             | "social_video_issue_link"
             | "social_video_issue_password"
             | "social_video_issue_audience"
+            | "social_video_send_grant"
+            | "social_video_inbox"
     )
 }
 
@@ -5346,6 +5406,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_issue_link,
         social_video_issue_password,
         social_video_issue_audience,
+        social_video_send_grant,
+        social_video_inbox,
     ]
 }
 

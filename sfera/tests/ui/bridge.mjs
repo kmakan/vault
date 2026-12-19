@@ -76,6 +76,8 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoIssuePublic || name === COMMANDS.videoIssuePassword) return { v: 1, grant: { grant: { grant_id: 'g' }, sig: 's' } };
   if (name === COMMANDS.videoIssueLink) return { v: 1, grant: { grant: { grant_id: 'g' }, sig: 's' }, link_secret_hex: 'sec', link_id: 'lid' };
   if (name === COMMANDS.videoIssueAudience) return { v: 1, video_id: 'v', issued: [], skipped: [] };
+  if (name === COMMANDS.videoSendGrant) return { v: 1, video_id: 'v', grant_id: 'g', delivery: 'queued', delivery_id: 'd' };
+  if (name === COMMANDS.videoInbox) return [{ video_id: 'v', grant_id: 'g', title: 'T' }];
   return null;
 });
 
@@ -214,6 +216,12 @@ calls.length = 0;
 const audience = await bridge.videoIssueAudience({ v: 1, video_id: 'v', now: 1 });
 check(audience.video_id === 'v' && audience.issued.length === 0, 'video audience grant DTO');
 check(calls.length === 1 && calls[0].name === COMMANDS.videoIssueAudience && calls[0].args.req.v === 1, 'audience issue arg');
+calls.length = 0;
+const sent = await bridge.videoSendGrant({ v: 1, video_id: 'v', grant_id: 'g', now: 1 });
+check(sent.delivery === 'queued' && sent.delivery_id === 'd', 'video send grant DTO');
+const inbox = await bridge.videoInbox();
+check(inbox.length === 1 && inbox[0].video_id === 'v', 'video inbox DTO');
+check(calls.length === 2 && calls[0].name === COMMANDS.videoSendGrant && calls[1].name === COMMANDS.videoInbox, 'send/inbox commands');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

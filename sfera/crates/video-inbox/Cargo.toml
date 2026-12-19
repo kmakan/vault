@@ -1,0 +1,23 @@
+[package]
+name = "video-inbox"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Vault Sfera: пакет доступа к видео и входящие гранты получателя (ADR-013)"
+
+[dependencies]
+video-manifest = { path = "../video-manifest" }
+video-policy = { path = "../video-policy" }
+video-grant = { path = "../video-grant" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+social-model = { path = "../social-model" }
+social-keys = { path = "../social-keys" }
+social-delivery = { path = "../social-delivery" }
+social-rights = { path = "../social-rights" }
+video-issue = { path = "../video-issue" }
+storage-api = { path = "../storage-api" }

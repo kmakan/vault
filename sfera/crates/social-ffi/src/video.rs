@@ -16,6 +16,7 @@ use video_policy::{
 
 use crate::stream::video_media_url;
 use video_store::load_record as load_video_record;
+use video_inbox::{VideoAccessPackage};
 use video_pipeline::{produce_video, ProduceRequest};
 use video_issue::{fresh_grant_id, issue_password, issue_public, issue_recipient};
 use social_contacts::ContactBook;
@@ -252,6 +253,86 @@ pub fn publish_at(
         policy_hash,
         imported_at: record.imported_at,
     })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoSendGrantRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub grant_id: String,
+    pub now: u64,
+    #[serde(default)]
+    pub address: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoSendGrantDto {
+    pub v: u8,
+    pub video_id: String,
+    pub grant_id: String,
+    pub delivery: String,
+    pub delivery_id: String,
+}
+
+/// Подготовить адресный конверт с пакетом доступа (манифест+политика+грант).
+/// Автоматическая доставка возможна только для PQ-гранта с ключами и адресом
+/// получателя; ссылка/пароль/public клиент распространяет сам.
+pub fn prepare_grant_delivery(
+    record: &video_store::VideoRecord,
+    grant_id: &str,
+    sender: &SenderKeyMaterial,
+    linked: &[LinkedContact],
+    address_override: Option<&str>,
+) -> Result<(String, String, String), CommandError> {
+    let grant = record
+        .grants
+        .iter()
+        .find(|g| g.grant.grant_id == grant_id)
+        .cloned()
+        .ok_or_else(|| CommandError::input("video grant not found"))?;
+    let package = VideoAccessPackage::new(record.manifest.clone(), record.policy.clone(), grant.clone())
+        .map_err(|e| CommandError::input(format!("video package: {e}")))?;
+    let subject_fp = grant.grant.subject.clone();
+    let lc = match linked
+        .iter()
+        .find(|lc| lc.fp.as_str() == subject_fp)
+        .or_else(|| {
+            address_override
+                .map(str::trim)
+                .filter(|a| !a.is_empty())
+                .and_then(|a| linked.iter().find(|lc| lc.address == a))
+        }) {
+        Some(lc) => lc,
+        None => {
+            return Err(CommandError::input(
+                "recipient has no linked keys for delivered grant",
+            ));
+        }
+    };
+    let address = address_override
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| lc.address.trim().to_string());
+    if address.is_empty() {
+        return Err(CommandError::input("recipient address is unknown"));
+    }
+    let mut material = RecipientKeyMaterial::from_linked(lc);
+    let delivery_fp = Fingerprint::from_public_key_hex(&lc.x25519_pub)
+        .map_err(|_| CommandError::input("recipient delivery key is invalid"))?;
+    material.fp = delivery_fp;
+    if !material.can_seal() {
+        return Err(CommandError::input("recipient has no X25519/PQ public keys"));
+    }
+    let plaintext = package
+        .to_json()
+        .map_err(|e| CommandError::input(format!("video package: {e}")))?;
+    let envelope = social_delivery::seal_payload(&plaintext, sender, &material)
+        .map_err(|e| CommandError::input(e.to_string()))?;
+    let wire = serde_json::to_string(&envelope)
+        .map_err(|e| CommandError::backend(format!("video envelope: {e}")))?;
+    let delivery_id = format!("video-grant:{}:{}", record.video_id, grant_id);
+    Ok((delivery_id, address, wire))
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1267,5 +1348,103 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.code, "input");
+    }
+
+    #[test]
+    fn prepare_delivery_seals_package_and_recipient_receives_it() {
+        use social_delivery::{open_payload, SealedEnvelope};
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let bob_seed = "0400000000000000000000000000000000000000000000000000000000000000";
+        let bob_fp = account_fp(bob_seed);
+        let bob_obj = Fingerprint::from_str(&bob_fp);
+        let bob_enc = social_keys::EncryptionIdentity::generate([41u8; 32]).unwrap();
+        let sender = social_keys::EncryptionIdentity::generate([42u8; 32]).unwrap().sender_material();
+        let mut book = ContactBook::new();
+        book.upsert(social_contacts::ContactRecord::contact(
+            bob_obj, social_rights::Role::Friend, vec![], false,
+        ));
+        let linked = vec![linked_for(bob_seed, &bob_enc, "bob@example.org")];
+        let mut policy = VideoPolicy::private(owner.clone(), NOW);
+        policy.visibility = video_policy::VideoVisibility::Selected;
+        policy.selected_fps = vec![bob_fp.clone()];
+        policy.capabilities = VideoCapabilities::public_read();
+        let id = fixture_record_with_policy(dir.path(), policy.clone());
+        let record = video_store::load_record(dir.path(), &id).unwrap().unwrap();
+        let dto = issue_audience_at(
+            dir.path(), &record, SEED, &owner, &sender, &book, &linked, None,
+            VideoAudienceRequest { v: API_VERSION, video_id: id.clone(), now: NOW },
+        )
+        .unwrap();
+        assert_eq!(dto.issued.len(), 1);
+        let record = video_store::load_record(dir.path(), &id).unwrap().unwrap();
+        let grant_id = record.grants[0].grant.grant_id.clone();
+        let (delivery_id, address, wire) = prepare_grant_delivery(
+            &record, &grant_id, &sender, &linked, None,
+        ).unwrap();
+        assert_eq!(address, "bob@example.org");
+        assert!(delivery_id.starts_with(&format!("video-grant:{id}:")));
+        let envelope: SealedEnvelope = serde_json::from_str(&wire).unwrap();
+        let plaintext = open_payload(
+            &envelope,
+            bob_enc.x25519_private_hex(),
+            &envelope.from_x25519,
+            bob_enc.pq_seed_hex(),
+        ).unwrap();
+        let package = VideoAccessPackage::parse_json(&plaintext).unwrap();
+        assert_eq!(package.grant.grant.grant_id, grant_id);
+        package.check_subject_fp(&bob_fp).unwrap();
+        let viewer = video_policy::ViewerContext {
+            viewer_fp: Some(bob_fp.clone()),
+            role: video_policy::VideoRole::Viewer,
+            relation: social_rights::RelationState::Contact,
+            spheres: Vec::new(),
+            subscribed_channels: Vec::new(),
+            link_access: false,
+            password_unlocked: false,
+            paid_entitlement: false,
+            now: NOW,
+        };
+        package.verify_for_recipient(&viewer).unwrap();
+        let inbox_dir = dir.path().join("bob");
+        assert_eq!(video_inbox::put_at(&inbox_dir, package, NOW).unwrap(), video_inbox::PutOutcome::Inserted);
+        let list: Vec<video_inbox::VideoInboxItem> = video_inbox::list_at(&inbox_dir).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].video_id, id);
+        assert_eq!(list[0].title, "Issue");
+
+        // Публичный грант не адресуется автоматически: только через linked keys.
+        let mut public = VideoPolicy::private(owner.clone(), NOW);
+        public.visibility = video_policy::VideoVisibility::Public;
+        public.capabilities = VideoCapabilities::public_read();
+        let pid = fixture_record_with_policy(dir.path(), public.clone());
+        let pdto = issue_public_at(dir.path(), SEED, VideoIssueRequest {
+            v: API_VERSION, video_id: pid.clone(), now: NOW,
+        }).unwrap();
+        let precord = video_store::load_record(dir.path(), &pid).unwrap().unwrap();
+        let err = prepare_grant_delivery(
+            &precord, &pdto.grant.grant.grant_id, &sender, &linked, None,
+        ).unwrap_err();
+        assert_eq!(err.code, "input");
+
+        // Получатель: конверт открывается его ключом и попадает в inbox.
+        let bob_state_dir = dir.path().join("bob-state");
+        std::fs::create_dir_all(&bob_state_dir).unwrap();
+        social_keys::save_at(&bob_state_dir, &bob_enc).unwrap();
+        let store = std::sync::Arc::new(storage_local::LocalStore::new(dir.path().join("blobs")).unwrap());
+        let app = social_app::SferaApp::new(
+            social_app::Identity::from_seed(bob_seed).unwrap(),
+            store,
+            social_sync::RetryPolicy::default(),
+            social_sync::Quota::new(60, 10_000, 10, 0),
+        );
+        let bstate = SferaState::new(app, None).with_keys_dir(&bob_state_dir);
+        let envelope: SealedEnvelope = serde_json::from_str(&wire).unwrap();
+        let outcome = bstate.receive_envelope_at(&envelope, NOW).unwrap();
+        assert_eq!(outcome.kind.as_deref(), Some("video_access"));
+        assert_eq!(outcome.outcome, "inserted");
+        let inbox = video_inbox::list_at(&bob_state_dir).unwrap();
+        assert_eq!(inbox.len(), 1);
+        assert_eq!(inbox[0].video_id, id);
     }
 }

@@ -32,6 +32,7 @@ video-grant = { path = "../video-grant" }
 video-delivery = { path = "../video-delivery" }
 video-store = { path = "../video-store" }
 video-issue = { path = "../video-issue" }
+video-inbox = { path = "../video-inbox" }
 video-pipeline = { path = "../video-pipeline" }
 video-transcode = { path = "../video-transcode" }
 storage-api = { path = "../storage-api" }
