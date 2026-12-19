@@ -445,6 +445,43 @@ pub fn locators_for(keys_dir: &Path, video_id: &str) -> Result<Vec<Locator>, Sto
     Ok(doc.videos.get(video_id).cloned().unwrap_or_default())
 }
 
+pub fn remove_locators(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError> {
+    let path = locators_path(keys_dir);
+    if !path.exists() {
+        return Ok(false);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let mut doc: StoredLocators =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    let removed = doc.videos.remove(video_id).is_some();
+    if removed {
+        let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+        write_atomic(&path, &body)?;
+    }
+    Ok(removed)
+}
+
+/// Удалить запись видео: манифест/гранты, локальные шифроблобы и locators.
+/// Чужие скачанные копии это не затрагивает (E2E-граница).
+pub fn delete_record(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError> {
+    let mut records = load_records(keys_dir)?;
+    let Some(pos) = records.iter().position(|r| r.video_id == video_id) else {
+        return Ok(false);
+    };
+    let record = records.remove(pos);
+    write_records(keys_dir, &records)?;
+    for id in manifest_blob_ids(&record) {
+        if let Ok(path) = blob_path(keys_dir, &id) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    let _ = remove_locators(keys_dir, video_id);
+    Ok(true)
+}
+
 /// Все blob_id манифеста (playlist/init/segments/single) в детерминированном
 /// порядке — для загрузки в хранилище и проверки locators.
 pub fn manifest_blob_ids(record: &VideoRecord) -> Vec<String> {

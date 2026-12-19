@@ -519,4 +519,7 @@ export default {
   video_grant_revoke_hint: 'Отзыв закрывает будущие выдачи; уже сохранённый грант у получателя остаётся.',
   video_publish_channel: 'Канал подписчиков',
   video_publish_need_audience: 'Выберите получателей',
+  video_delete: 'Удалить',
+  video_deleted: 'Видео удалено',
+  video_delete_fail: 'Не удалось удалить видео',
 };

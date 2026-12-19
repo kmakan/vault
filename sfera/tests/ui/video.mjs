@@ -75,6 +75,7 @@ api.videoInboxPlay = async (id, pw, link) => { issued.push('inbox:' + id + ':' +
 api.videoImportPackage = async (json, pw, link) => { issued.push('import:' + pw + ':' + link); return { video_id: 'v9', title: 'Package' }; };
 api.videoUpload = async (id) => { issued.push('upload:' + id); return { v: 1, video_id: id, uploaded: 4 }; };
 api.videoRevokeGrant = async (vid, gid) => { issued.push('revoke:' + gid); return { v: 1, revoked: true }; };
+api.videoDelete = async (id) => { issued.push('delete:' + id); return { v: 1, video_id: id, deleted: true }; };
 
 await ctrl.openAccess('v1');
 check(ctrl.accessVideoId.value === 'v1' && ctrl.grants.value.length === 1, 'openAccess загружает гранты');
@@ -113,6 +114,10 @@ ctrl.grants.value = [{ grant_id: 'g1' }];
 const revoked = await ctrl.revokeGrant('g1');
 check(revoked?.revoked === true && issued.includes('revoke:g1'), 'отзыв гранта');
 check(ctrl.grantStatus.value.includes('video_grant_revoked'), 'статус отзыва');
+await ctrl.deleteVideo('v1');
+check(issued.includes('delete:v1'), 'удаление видео вызвано');
+check(ctrl.accessVideoId.value === '', 'панель доступа закрыта после удаления');
+check(ctrl.status.value.includes('video_deleted'), 'статус удаления');
 
 const bad = createVideoSectionController({
   api: {

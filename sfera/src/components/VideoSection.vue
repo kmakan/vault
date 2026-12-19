@@ -11,7 +11,7 @@ const {
   grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds,
-  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, deleteVideo,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -82,6 +82,9 @@ onMounted(loadAll);
           </button>
           <button type="button" :disabled="grantBusy" @click="uploadBlobs(v.video_id)">
             {{ api.t('video_upload_store') }}
+          </button>
+          <button type="button" :disabled="grantBusy" @click="deleteVideo(v.video_id)">
+            {{ api.t('video_delete') }}
           </button>
         </div>
       </article>

@@ -518,4 +518,7 @@ export default {
   video_grant_revoke_hint: '撤销会阻止以后发放；接收者已保存的授权仍然有效。',
   video_publish_channel: '订阅者频道',
   video_publish_need_audience: '请选择接收者',
+  video_delete: '删除',
+  video_deleted: '视频已删除',
+  video_delete_fail: '无法删除视频',
 };

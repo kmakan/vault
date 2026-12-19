@@ -87,6 +87,7 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoImportPackage) return { v: 1, video_id: 'v', grant_id: 'g', title: 'T', outcome: 'inserted' };
   if (name === COMMANDS.videoUpload) return { v: 1, video_id: 'v', uploaded: 3 };
   if (name === COMMANDS.videoRevokeGrant) return { v: 1, video_id: 'v', grant_id: 'g', revoked: true };
+  if (name === COMMANDS.videoDelete) return { v: 1, video_id: 'v', deleted: true };
   return null;
 });
 
@@ -263,6 +264,10 @@ calls.length = 0;
 const rev = await bridge.videoRevokeGrant({ v: 1, video_id: 'v', grant_id: 'g' });
 check(rev.revoked === true, 'video revoke grant DTO');
 check(calls[0].name === COMMANDS.videoRevokeGrant && calls[0].args.req.grant_id === 'g', 'revoke grant arg');
+calls.length = 0;
+const del = await bridge.videoDelete({ v: 1, video_id: 'v' });
+check(del.deleted === true, 'video delete DTO');
+check(calls[0].name === COMMANDS.videoDelete && calls[0].args.req.video_id === 'v', 'video delete arg');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

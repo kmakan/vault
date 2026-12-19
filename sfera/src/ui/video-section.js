@@ -226,6 +226,25 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function deleteVideo(videoId) {
+    if (grantBusy.value) return null;
+    grantBusy.value = true;
+    status.value = '';
+    try {
+      const result = await api.videoDelete(videoId);
+      if (accessVideoId.value === videoId) closeAccess();
+      if (playing.value?.video_id === videoId) playing.value = null;
+      status.value = api.t('video_deleted');
+      await Promise.all([loadVideos(), loadInbox()]);
+      return result;
+    } catch (e) {
+      status.value = api.t('video_delete_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      grantBusy.value = false;
+    }
+  }
+
   async function uploadBlobs(videoId) {
     if (grantBusy.value) return null;
     grantBusy.value = true;
@@ -290,6 +309,6 @@ export function createVideoSectionController({ api, state = null }) {
     grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, loadGrants, openAccess, closeAccess,
-    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant,
+    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, deleteVideo,
   };
 }

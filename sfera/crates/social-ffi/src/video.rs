@@ -461,6 +461,34 @@ pub fn grants_at(
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoDeleteRequest {
+    pub v: u8,
+    pub video_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoDeleteDto {
+    pub v: u8,
+    pub video_id: String,
+    pub deleted: bool,
+}
+
+pub fn delete_at(
+    keys_dir: &Path,
+    req: VideoDeleteRequest,
+) -> Result<VideoDeleteDto, CommandError> {
+    check(req.v)?;
+    let deleted = video_store::delete_record(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let _ = video_inbox::remove_at(keys_dir, &req.video_id);
+    Ok(VideoDeleteDto {
+        v: API_VERSION,
+        video_id: req.video_id,
+        deleted,
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VideoRevokeGrantRequest {
     pub v: u8,
     pub video_id: String,
@@ -2313,5 +2341,36 @@ mod tests {
             grant_id: issued.grant.grant.grant_id,
         }).unwrap();
         assert!(!again.revoked);
+    }
+
+    #[test]
+    fn delete_removes_record_blobs_and_locators() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let mut public = VideoPolicy::private(owner.clone(), NOW);
+        public.visibility = video_policy::VideoVisibility::Public;
+        public.capabilities = VideoCapabilities::public_read();
+        let id = fixture_record_with_policy(dir.path(), public);
+        let blob_path = dir.path().join("video/blobs").join(format!("{}.blob", blob('a').to_hex()));
+        std::fs::create_dir_all(blob_path.parent().unwrap()).unwrap();
+        std::fs::write(&blob_path, b"blob").unwrap();
+        video_store::save_locators(dir.path(), &id, &[storage_api::Locator {
+            store_id: "local".into(),
+            uri: "/tmp/x".into(),
+            blob_id: blob('a'),
+        }]).unwrap();
+        let dto = delete_at(dir.path(), VideoDeleteRequest {
+            v: API_VERSION,
+            video_id: id.clone(),
+        }).unwrap();
+        assert!(dto.deleted);
+        assert!(video_store::load_record(dir.path(), &id).unwrap().is_none());
+        assert!(!blob_path.exists());
+        assert!(video_store::locators_for(dir.path(), &id).unwrap().is_empty());
+        let again = delete_at(dir.path(), VideoDeleteRequest {
+            v: API_VERSION,
+            video_id: id,
+        }).unwrap();
+        assert!(!again.deleted);
     }
 }

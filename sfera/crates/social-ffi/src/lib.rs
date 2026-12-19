@@ -5146,6 +5146,14 @@ fn social_video_inbox_play(
 }
 
 #[tauri::command]
+fn social_video_delete(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoDeleteRequest,
+) -> Result<video::VideoDeleteDto, CommandError> {
+    video::delete_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
 fn social_video_revoke_grant(
     state: tauri::State<'_, SferaState>,
     req: video::VideoRevokeGrantRequest,
@@ -5353,6 +5361,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_import_package"
             | "social_video_upload"
             | "social_video_revoke_grant"
+            | "social_video_delete"
     )
 }
 
@@ -5526,6 +5535,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_import_package,
         social_video_upload,
         social_video_revoke_grant,
+        social_video_delete,
     ]
 }
 

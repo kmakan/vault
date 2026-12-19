@@ -168,6 +168,7 @@ export const COMMANDS = Object.freeze({
   videoImportPackage: 'social_video_import_package',
   videoUpload: 'social_video_upload',
   videoRevokeGrant: 'social_video_revoke_grant',
+  videoDelete: 'social_video_delete',
 });
 
 export function createBridge(invoke) {
@@ -840,6 +841,10 @@ export function createBridge(invoke) {
 
     videoRevokeGrant(req) {
       return invoke(COMMANDS.videoRevokeGrant, { req });
+    },
+
+    videoDelete(req) {
+      return invoke(COMMANDS.videoDelete, { req });
     },
 
     // Очередь и факт подключения транспорта — только числа от Rust.

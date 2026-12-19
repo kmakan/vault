@@ -518,4 +518,7 @@ export default {
   video_grant_revoke_hint: 'Revocation stops future grants; a grant already saved by the recipient remains.',
   video_publish_channel: 'Subscribers channel',
   video_publish_need_audience: 'Choose recipients',
+  video_delete: 'Delete',
+  video_deleted: 'Video deleted',
+  video_delete_fail: 'Could not delete video',
 };
