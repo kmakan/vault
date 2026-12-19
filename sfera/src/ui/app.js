@@ -244,6 +244,7 @@ export function createAppState({
       video_id: videoId,
       grant_id: grantId,
     }),
+    videoUpload: (videoId) => bridge.videoUpload({ v: state.apiVersion, video_id: videoId }),
     loadPaidChannels: () => load('paidChannels', () => bridge.paidChannels()),
     loadPaidInbox: () => load('paidInbox', () => bridge.paidInbox(clock())),
     loadLicense: () => load('license', () => bridge.license()),

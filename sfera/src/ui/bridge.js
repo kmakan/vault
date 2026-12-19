@@ -166,6 +166,7 @@ export const COMMANDS = Object.freeze({
   videoInboxPlay: 'social_video_inbox_play',
   videoExportPackage: 'social_video_export_package',
   videoImportPackage: 'social_video_import_package',
+  videoUpload: 'social_video_upload',
 });
 
 export function createBridge(invoke) {
@@ -830,6 +831,10 @@ export function createBridge(invoke) {
 
     videoImportPackage(req) {
       return invoke(COMMANDS.videoImportPackage, { req });
+    },
+
+    videoUpload(req) {
+      return invoke(COMMANDS.videoUpload, { req });
     },
 
     // Очередь и факт подключения транспорта — только числа от Rust.

@@ -183,6 +183,23 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function uploadBlobs(videoId) {
+    if (grantBusy.value) return null;
+    grantBusy.value = true;
+    status.value = '';
+    try {
+      const result = await api.videoUpload(videoId);
+      status.value = api.t('video_uploaded_store', { uploaded: result.uploaded });
+      await loadVideos();
+      return result;
+    } catch (e) {
+      status.value = api.t('video_upload_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      grantBusy.value = false;
+    }
+  }
+
   async function importPackage() {
     if (busy.value) return null;
     busy.value = true;
@@ -230,6 +247,6 @@ export function createVideoSectionController({ api, state = null }) {
     inboxPassword, inboxLink, packageJson,
     libraryVideos, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, loadGrants, openAccess, closeAccess,
-    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage,
+    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs,
   };
 }

@@ -294,6 +294,7 @@ pub struct VideoOwnerItemDto {
     pub capabilities: VideoCapabilities,
     pub imported_at: u64,
     pub grants_count: usize,
+    pub locators_count: usize,
     pub progressive_blob_id: Option<String>,
 }
 
@@ -359,6 +360,9 @@ pub fn list_owner_at(keys_dir: &Path) -> Result<Vec<VideoOwnerItemDto>, CommandE
             capabilities: r.policy.capabilities,
             imported_at: r.imported_at,
             grants_count: r.grants.len(),
+            locators_count: video_store::locators_for(keys_dir, &r.video_id)
+                .map(|v| v.len())
+                .unwrap_or(0),
             progressive_blob_id: progressive_blob(&r),
         });
     }
@@ -445,6 +449,35 @@ pub fn grants_at(
             expires_at: g.grant.expires_at,
         })
         .collect())
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoUploadRequest {
+    pub v: u8,
+    pub video_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoUploadDto {
+    pub v: u8,
+    pub video_id: String,
+    pub uploaded: usize,
+}
+
+/// Загрузить (реплицировать) шифроблобы видео в текущее хранилище по запросу
+/// владельца; возвращает число блобов и сохраняет locators.
+pub async fn upload_at(
+    keys_dir: &Path,
+    store: &dyn storage_api::BlobStore,
+    req: VideoUploadRequest,
+) -> Result<VideoUploadDto, CommandError> {
+    check(req.v)?;
+    let locs = upload_video_blobs(keys_dir, store, &req.video_id).await?;
+    Ok(VideoUploadDto {
+        v: API_VERSION,
+        video_id: req.video_id,
+        uploaded: locs.len(),
+    })
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

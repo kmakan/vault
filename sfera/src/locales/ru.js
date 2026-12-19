@@ -511,4 +511,7 @@ export default {
   video_package_need_json: 'Вставьте пакет доступа',
   video_package_imported: 'Пакет принят',
   video_package_fail: 'Не удалось импортировать пакет',
+  video_upload_store: 'В хранилище',
+  video_uploaded_store: 'Загружено блобов: {uploaded}',
+  video_upload_fail: 'Не удалось загрузить в хранилище',
 };

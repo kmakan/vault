@@ -10,7 +10,7 @@ const {
   publishing, accessVideoId, grants, password, grantStatus, linkUrl, grantBusy,
   inboxPassword, inboxLink, packageJson,
   libraryVideos, loadAll, play, closePlayer, publishFromLibrary, visibilityKey, seconds,
-  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -51,7 +51,7 @@ onMounted(loadAll);
       <article v-for="v in videos" :key="v.video_id" class="video-item">
         <div class="video-meta">
           <strong>{{ v.title }}</strong>
-          <span class="muted">{{ seconds(v.duration_ms) }} · {{ v.width }}×{{ v.height }} · {{ api.t(visibilityKey(v.visibility)) }}</span>
+          <span class="muted">{{ seconds(v.duration_ms) }} · {{ v.width }}×{{ v.height }} · {{ api.t(visibilityKey(v.visibility)) }} · {{ v.locators_count }}</span>
         </div>
         <div class="video-actions">
           <button type="button" class="primary" :disabled="busy" @click="play(v.video_id)">
@@ -59,6 +59,9 @@ onMounted(loadAll);
           </button>
           <button type="button" :disabled="grantBusy" @click="openAccess(v.video_id)">
             {{ api.t('video_access') }}
+          </button>
+          <button type="button" :disabled="grantBusy" @click="uploadBlobs(v.video_id)">
+            {{ api.t('video_upload_store') }}
           </button>
         </div>
       </article>

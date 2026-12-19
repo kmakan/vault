@@ -67,6 +67,7 @@ api.videoIssuePassword = async (id, pw) => { issued.push('pw:' + pw); return { v
 api.videoIssueAudience = async (id) => { issued.push('aud'); return { v: 1, issued: [{ fingerprint: 'bob:fp' }], skipped: [{ fingerprint: 'carol:fp', reason: 'no_keys' }] }; };
 api.videoInboxPlay = async (id, pw, link) => { issued.push('inbox:' + id + ':' + pw + ':' + link); return { video_id: id, url: 'sfera-media://localhost/video/v1/b' }; };
 api.videoImportPackage = async (json, pw, link) => { issued.push('import:' + pw + ':' + link); return { video_id: 'v9', title: 'Package' }; };
+api.videoUpload = async (id) => { issued.push('upload:' + id); return { v: 1, video_id: id, uploaded: 4 }; };
 
 await ctrl.openAccess('v1');
 check(ctrl.accessVideoId.value === 'v1' && ctrl.grants.value.length === 1, 'openAccess загружает гранты');
@@ -97,6 +98,8 @@ const imported = await ctrl.importPackage();
 check(imported?.video_id === 'v9', 'импорт пакета возвращает DTO');
 check(issued.includes('import:pw:'), 'секрет передан в импорт');
 check(ctrl.packageJson.value === '', 'поле пакета очищено');
+const uploaded = await ctrl.uploadBlobs('v1');
+check(uploaded?.uploaded === 4 && issued.includes('upload:v1'), 'загрузка блобов в хранилище');
 
 const bad = createVideoSectionController({
   api: {

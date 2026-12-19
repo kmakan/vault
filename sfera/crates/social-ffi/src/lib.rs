@@ -5093,6 +5093,17 @@ async fn social_video_publish_library(
 }
 
 #[tauri::command]
+async fn social_video_upload(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoUploadRequest,
+) -> Result<video::VideoUploadDto, CommandError> {
+    video::check_version(req.v)?;
+    let keys_dir = state.keys_dir().to_path_buf();
+    let store = state.store_handle()?;
+    video::upload_at(&keys_dir, store.as_ref(), req).await
+}
+
+#[tauri::command]
 fn social_video_export_package(
     state: tauri::State<'_, SferaState>,
     req: video::VideoExportPackageRequest,
@@ -5332,6 +5343,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_inbox_play"
             | "social_video_export_package"
             | "social_video_import_package"
+            | "social_video_upload"
     )
 }
 
@@ -5503,6 +5515,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_inbox_play,
         social_video_export_package,
         social_video_import_package,
+        social_video_upload,
     ]
 }
 

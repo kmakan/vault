@@ -510,4 +510,7 @@ export default {
   video_package_need_json: '请粘贴访问包',
   video_package_imported: '访问包已接收',
   video_package_fail: '无法导入访问包',
+  video_upload_store: '上传到存储',
+  video_uploaded_store: '已上传块：{uploaded}',
+  video_upload_fail: '无法上传到存储',
 };

@@ -510,4 +510,7 @@ export default {
   video_package_need_json: 'Paste an access package',
   video_package_imported: 'Package accepted',
   video_package_fail: 'Could not import package',
+  video_upload_store: 'To storage',
+  video_uploaded_store: 'Blobs uploaded: {uploaded}',
+  video_upload_fail: 'Could not upload to storage',
 };
