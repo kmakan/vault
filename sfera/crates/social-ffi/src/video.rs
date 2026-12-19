@@ -307,6 +307,10 @@ pub struct VideoOwnerItemDto {
     pub imported_at: u64,
     pub grants_count: usize,
     pub locators_count: usize,
+    pub blobs_total: usize,
+    /// `device` — файлы только на устройстве, `partial` — загружены не все,
+    /// `remote` — все блобы лежат в настроенном хранилище.
+    pub storage_state: String,
     pub progressive_blob_id: Option<String>,
 }
 
@@ -377,6 +381,20 @@ pub fn list_owner_at(keys_dir: &Path) -> Result<Vec<VideoOwnerItemDto>, CommandE
             locators_count: video_store::locators_for(keys_dir, &r.video_id)
                 .map(|v| v.len())
                 .unwrap_or(0),
+            blobs_total: video_store::manifest_blob_ids(&r).len(),
+            storage_state: {
+                let have = video_store::locators_for(keys_dir, &r.video_id)
+                    .map(|v| v.len())
+                    .unwrap_or(0);
+                let total = video_store::manifest_blob_ids(&r).len();
+                if have == 0 {
+                    "device".to_string()
+                } else if have < total {
+                    "partial".to_string()
+                } else {
+                    "remote".to_string()
+                }
+            },
             progressive_blob_id: progressive_blob(&r),
         });
     }
@@ -2354,6 +2372,8 @@ mod tests {
         let list = list_owner_at(&keys_dir).unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].visibility, video_policy::VideoVisibility::Public);
+        assert_eq!(list[0].storage_state, "remote");
+        assert_eq!(list[0].blobs_total, list[0].locators_count);
         let play = play_at(&keys_dir, VideoPlayRequest {
             v: API_VERSION,
             video_id: dto.video_id.clone(),

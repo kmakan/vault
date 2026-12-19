@@ -531,4 +531,7 @@ export default {
   video_expiry_7d: '7 天',
   video_expiry_30d: '30 天',
   video_expires_at: '至',
+  video_storage_device: '仅设备',
+  video_storage_partial: '部分已上传',
+  video_storage_remote: '已存入存储',
 };

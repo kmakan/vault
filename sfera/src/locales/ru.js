@@ -532,4 +532,7 @@ export default {
   video_expiry_7d: '7 дней',
   video_expiry_30d: '30 дней',
   video_expires_at: 'до',
+  video_storage_device: 'только на устройстве',
+  video_storage_partial: 'загружено частично',
+  video_storage_remote: 'в хранилище',
 };

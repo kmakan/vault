@@ -531,4 +531,7 @@ export default {
   video_expiry_7d: '7 days',
   video_expiry_30d: '30 days',
   video_expires_at: 'until',
+  video_storage_device: 'device only',
+  video_storage_partial: 'partially uploaded',
+  video_storage_remote: 'in storage',
 };
