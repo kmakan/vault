@@ -301,6 +301,7 @@ pub struct VideoOwnerItemDto {
     pub renditions: Vec<VideoOwnerRenditionDto>,
     pub visibility: video_policy::VideoVisibility,
     pub capabilities: VideoCapabilities,
+    pub password_required: bool,
     pub imported_at: u64,
     pub grants_count: usize,
     pub locators_count: usize,
@@ -367,6 +368,7 @@ pub fn list_owner_at(keys_dir: &Path) -> Result<Vec<VideoOwnerItemDto>, CommandE
                 .collect(),
             visibility: r.policy.visibility,
             capabilities: r.policy.capabilities,
+            password_required: r.policy.constraints.password_required,
             imported_at: r.imported_at,
             grants_count: r.grants.len(),
             locators_count: video_store::locators_for(keys_dir, &r.video_id)
@@ -1284,6 +1286,8 @@ pub struct VideoUpdateVisibilityRequest {
     pub v: u8,
     pub video_id: String,
     pub visibility: video_policy::VideoVisibility,
+    #[serde(default)]
+    pub password_required: Option<bool>,
     pub now: u64,
 }
 
@@ -1324,6 +1328,9 @@ pub fn update_visibility_at(
     policy.previous_policy_hash = Some(old_hash);
     policy.updated_at = req.now;
     policy.visibility = req.visibility;
+    if let Some(pw) = req.password_required {
+        policy.constraints.password_required = pw;
+    }
     if req.visibility == video_policy::VideoVisibility::Private {
         policy.capabilities = VideoCapabilities::none();
     } else {
@@ -2529,9 +2536,11 @@ mod tests {
             v: API_VERSION,
             video_id: old_id.clone(),
             visibility: video_policy::VideoVisibility::Unlisted,
+            password_required: Some(true),
             now: NOW + 5,
         }).unwrap();
         assert_eq!(dto.visibility, video_policy::VideoVisibility::Unlisted);
+        assert!(video_store::load_record(dir.path(), &dto.video_id).unwrap().unwrap().policy.constraints.password_required);
         assert_ne!(dto.video_id, old_id);
         assert!(video_store::load_record(dir.path(), &old_id).unwrap().is_none());
         let new = video_store::load_record(dir.path(), &dto.video_id).unwrap().unwrap();
@@ -2549,6 +2558,7 @@ mod tests {
             v: API_VERSION,
             video_id: dto.video_id.clone(),
             visibility: video_policy::VideoVisibility::Public,
+            password_required: None,
             now: NOW + 6,
         }).unwrap_err();
         assert!(err.message.contains("only the owner"));

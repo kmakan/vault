@@ -94,6 +94,15 @@ onMounted(loadAll);
               {{ api.t(visibilityKey(vis)) }}
             </option>
           </select>
+          <label class="video-pw-toggle">
+            <input
+              type="checkbox"
+              :checked="v.password_required"
+              :disabled="grantBusy"
+              @change="updateVisibility(v.video_id, v.visibility, $event.target.checked)"
+            />
+            {{ api.t('video_publish_password') }}
+          </label>
           <button type="button" :disabled="grantBusy" @click="deleteVideo(v.video_id)">
             {{ api.t('video_delete') }}
           </button>
@@ -190,6 +199,7 @@ onMounted(loadAll);
 .video-access-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .video-access-actions input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-link { font-size: 11px; word-break: break-all; }
+.video-pw-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary); }
 .video-vis-select { font-size: 12px; padding: 4px 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-package-out { width: 100%; box-sizing: border-box; font-size: 10px; padding: 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-grants { margin: 0; padding-left: 18px; font-size: 11px; }
