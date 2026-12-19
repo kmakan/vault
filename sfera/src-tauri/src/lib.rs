@@ -192,8 +192,15 @@ fn register_media_scheme<R: tauri::Runtime>(
                 .map(str::to_string);
             tauri::async_runtime::spawn(async move {
                 let state = app.state::<SferaState>();
-                let blob_id = path.trim_start_matches('/');
-                let res = social_ffi::serve_range(&state, blob_id, range.as_deref()).await;
+                let res = match social_ffi::parse_media_path(&path) {
+                    Some(social_ffi::MediaTarget::Library(blob_id)) => {
+                        social_ffi::serve_range(&state, &blob_id, range.as_deref()).await
+                    }
+                    Some(social_ffi::MediaTarget::Video { video_id, blob_id }) => {
+                        social_ffi::serve_video_range(&state, &video_id, &blob_id, range.as_deref()).await
+                    }
+                    None => social_ffi::serve_range(&state, "", range.as_deref()).await,
+                };
                 responder.respond(media_http_response(res));
             });
         },

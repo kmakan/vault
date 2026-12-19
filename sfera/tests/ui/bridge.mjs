@@ -71,6 +71,7 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoResolve) return { v: 1, blob_id: 'aa', content_type: 'video/mp4', rendition: '720p', part: 'segment' };
   if (name === COMMANDS.videoManifestId) return { v: 1, video_id: 'vid1' };
   if (name === COMMANDS.videoPolicyEvaluate) return { v: 1, granted: true, role: 'viewer', capabilities: { view: true }, deny: null };
+  if (name === COMMANDS.videoMediaUrl) return { v: 1, url: 'sfera-media://localhost/video/v/b' };
   return null;
 });
 
@@ -190,6 +191,9 @@ check(calls[1].name === COMMANDS.videoManifestId && calls[1].args.req.v === 1, '
 const access = await bridge.videoPolicyEvaluate({ v: 1, policy: {}, viewer: {} });
 check(access.granted === true && access.capabilities.view === true, 'video policy access from Rust');
 check(calls[2].name === COMMANDS.videoPolicyEvaluate && calls[2].args.req.v === 1, 'video policy arg');
+const media = await bridge.videoMediaUrl({ v: 1, video_id: 'v', blob_id: 'b' });
+check(media.url === 'sfera-media://localhost/video/v/b', 'video media url from Rust');
+check(calls[3].name === COMMANDS.videoMediaUrl && calls[3].args.req.blob_id === 'b', 'video media url arg');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

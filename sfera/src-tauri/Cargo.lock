@@ -121,6 +121,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
+name = "argon2"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c3610892ee6e0cbce8ae2700349fcf8f98adb0dbfbee85aec3c9179d29cc072"
+dependencies = [
+ "base64ct",
+ "blake2",
+ "cpufeatures 0.2.17",
+ "password-hash",
+]
+
+[[package]]
 name = "arrayvec"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -300,6 +312,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "blake2"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46502ad458c9a52b69d4d4d32775c788b7a1b85e8bc9d482d92250fc0e3f8efe"
+dependencies = [
+ "digest 0.10.7",
 ]
 
 [[package]]
@@ -3298,6 +3319,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "password-hash"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "346f04948ba92c43e8469c1ee6736c7563d71012b17d40745260fe106aac2166"
+dependencies = [
+ "base64ct",
+ "rand_core 0.6.4",
+ "subtle",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4627,6 +4659,11 @@ dependencies = [
  "tauri",
  "tokio",
  "ureq",
+ "video-delivery",
+ "video-grant",
+ "video-manifest",
+ "video-policy",
+ "video-store",
 ]
 
 [[package]]
@@ -6107,6 +6144,68 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "video-delivery"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "storage-api",
+ "video-grant",
+ "video-manifest",
+]
+
+[[package]]
+name = "video-grant"
+version = "0.1.0"
+dependencies = [
+ "aead",
+ "argon2",
+ "chacha20poly1305",
+ "hex",
+ "hkdf",
+ "rand",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "social-delivery",
+ "social-model",
+ "video-policy",
+]
+
+[[package]]
+name = "video-manifest"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "social-model",
+ "storage-api",
+]
+
+[[package]]
+name = "video-policy"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "social-rights",
+]
+
+[[package]]
+name = "video-store"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "social-media",
+ "storage-api",
+ "video-grant",
+ "video-manifest",
+ "video-policy",
+]
 
 [[package]]
 name = "vswhom"

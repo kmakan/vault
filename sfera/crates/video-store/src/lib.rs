@@ -87,6 +87,7 @@ struct StoredRecords {
 pub struct OpenedVideoRange {
     pub video_id: String,
     pub blob_id: String,
+    pub mime: String,
     pub size: u64,
     pub start: u64,
     pub end: u64,
@@ -255,6 +256,24 @@ fn rendition_has_blob(rendition: &VideoRendition, blob_id: &str) -> bool {
         .any(|s| s.blob_id.to_hex() == blob_id)
 }
 
+pub fn blob_mime(manifest: &SignedManifest, blob_id: &str) -> Option<String> {
+    for r in &manifest.manifest.renditions {
+        if r.playlist_blob_id.as_ref().map(|b| b.to_hex()).as_deref() == Some(blob_id) {
+            return Some("application/vnd.apple.mpegurl".into());
+        }
+        if r.init_blob_id.as_ref().map(|b| b.to_hex()).as_deref() == Some(blob_id) {
+            return Some("video/mp4".into());
+        }
+        if r.blob_id.as_ref().map(|b| b.to_hex()).as_deref() == Some(blob_id) {
+            return Some(r.mime.clone());
+        }
+        if r.segments.iter().any(|s| s.blob_id.to_hex() == blob_id) {
+            return Some(r.mime.clone());
+        }
+    }
+    None
+}
+
 pub fn blob_in_manifest(manifest: &SignedManifest, blob_id: &str) -> bool {
     manifest
         .manifest
@@ -365,11 +384,14 @@ pub fn open_video_range(
     if end < start {
         return Err(StoreError::Crypto("range end < start".into()));
     }
+    let mime = blob_mime(&record.manifest, &canonical)
+        .ok_or_else(|| StoreError::NotInManifest(canonical.clone()))?;
     let plain = social_media::decrypt_range(&bytes, &key, range)
         .map_err(|e| StoreError::Crypto(e.to_string()))?;
     Ok(Some(OpenedVideoRange {
         video_id: video_id.to_string(),
         blob_id: canonical,
+        mime,
         size: total,
         start,
         end,

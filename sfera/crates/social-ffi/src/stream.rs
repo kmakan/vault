@@ -10,6 +10,7 @@ use std::str::FromStr;
 use storage_api::{BlobId, Range};
 
 use crate::{CommandError, SferaState};
+use video_store::{open_video_range, StoreError};
 
 /// Имя схемы, зарегистрированной в Tauri. JS не знает ни схемы, ни origin:
 /// URL отдаёт Rust.
@@ -168,6 +169,120 @@ pub async fn serve_range(
     }
 }
 
+/// Разобранный путь запроса `sfera-media://`: либо обычный блоб библиотеки,
+/// либо видео (`/video/<video_id>/<blob_id>`). Разбор живёт в Rust, чтобы JS
+/// не собирал URL и не мог выйти за пределы известных адресов.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MediaTarget {
+    Library(String),
+    Video { video_id: String, blob_id: String },
+}
+
+pub fn parse_media_path(path: &str) -> Option<MediaTarget> {
+    let trimmed = path.trim_start_matches('/');
+    if trimmed.is_empty() || trimmed.ends_with('/') {
+        return None;
+    }
+    let parts: Vec<&str> = trimmed.split('/').collect();
+    match parts.as_slice() {
+        [blob_id] if valid_blob_id(blob_id) => Some(MediaTarget::Library((*blob_id).to_string())),
+        ["video", video_id, blob_id]
+            if valid_blob_id(video_id) && valid_blob_id(blob_id) =>
+        {
+            Some(MediaTarget::Video {
+                video_id: (*video_id).to_string(),
+                blob_id: (*blob_id).to_string(),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Отдать кусок видео из локального `video-store` с проверкой, что блоб
+/// принадлежит подписанному манифесту записи. Ключ и шифротекст не покидают Rust.
+pub async fn serve_video_range(
+    state: &SferaState,
+    video_id: &str,
+    blob_id: &str,
+    range_header: Option<&str>,
+) -> MediaResponse {
+    if !valid_blob_id(video_id) || !valid_blob_id(blob_id) {
+        return MediaResponse::error(404, "video not found");
+    }
+    let probe = match open_video_range(
+        state.keys_dir(),
+        video_id,
+        blob_id,
+        Range { start: 0, end: Some(0) },
+    ) {
+        Ok(Some(v)) => v,
+        Ok(None) => return MediaResponse::error(404, "video not found"),
+        Err(StoreError::NotInManifest(_)) => return MediaResponse::error(404, "video not found"),
+        Err(_) => return MediaResponse::error(500, "video read failed"),
+    };
+    if probe.size == 0 {
+        return MediaResponse {
+            status: 416,
+            mime: probe.mime,
+            content_range: Some("bytes */0".into()),
+            bytes: Vec::new(),
+        };
+    }
+    let spec = match range_header {
+        None => RangeSpec::Full,
+        Some(h) => match parse_http_range(h) {
+            Ok(v) => v,
+            Err(_) => return MediaResponse::error(400, "bad range"),
+        },
+    };
+    let range = match resolve_range(spec, probe.size) {
+        Ok(Some(v)) => v,
+        Ok(None) => return MediaResponse {
+            status: 416,
+            mime: probe.mime,
+            content_range: Some(format!("bytes */{}", probe.size)),
+            bytes: Vec::new(),
+        },
+        Err(_) => return MediaResponse::error(400, "bad range"),
+    };
+    let end = range
+        .end
+        .unwrap_or(probe.size)
+        .min(probe.size)
+        .min(range.start.saturating_add(MAX_STREAM_BYTES));
+    let range = match Range::new(range.start, Some(end)) {
+        Ok(v) if end > range.start => v,
+        _ => return MediaResponse::error(416, "empty range"),
+    };
+    let opened = match open_video_range(state.keys_dir(), video_id, blob_id, range) {
+        Ok(Some(v)) => v,
+        _ => return MediaResponse::error(500, "video read failed"),
+    };
+    MediaResponse {
+        status: 206,
+        mime: opened.mime,
+        content_range: Some(format!(
+            "bytes {}-{}/{}",
+            opened.start,
+            opened.end.saturating_sub(1),
+            opened.size
+        )),
+        bytes: opened.bytes,
+    }
+}
+
+/// Адрес видео для WebView: схема и платформенный origin решаются здесь.
+pub fn video_media_url(video_id: &str, blob_id: &str) -> String {
+    #[cfg(any(windows, target_os = "android"))]
+    {
+        format!("http://{MEDIA_SCHEME}.localhost/video/{video_id}/{blob_id}")
+    }
+    #[cfg(not(any(windows, target_os = "android")))]
+    {
+        format!("{MEDIA_SCHEME}://localhost/video/{video_id}/{blob_id}")
+    }
+}
+
 /// Tauri на Windows/Android мапит кастомную схему на `http://<scheme>.localhost`,
 /// на остальных — на `<scheme>://localhost`. Решение платформенное, живёт в Rust.
 pub fn media_url(blob_id: &str) -> String {
@@ -283,5 +398,101 @@ mod tests {
 
         let info = stream_info(&st, &up.blob_id).await.unwrap().unwrap();
         assert_eq!(info, ("video/mp4".into(), 25));
+    }
+
+    #[test]
+    fn media_paths_are_parsed_without_traversal() {
+        let id = "ab".repeat(32);
+        let vid = "cd".repeat(32);
+        assert_eq!(parse_media_path(&format!("/{id}")), Some(MediaTarget::Library(id.clone())));
+        assert_eq!(
+            parse_media_path(&format!("/video/{vid}/{id}")),
+            Some(MediaTarget::Video { video_id: vid.clone(), blob_id: id.clone() })
+        );
+        assert_eq!(parse_media_path("/../../etc/passwd"), None);
+        assert_eq!(parse_media_path(&format!("/video/{vid}/{id}/")), None);
+        assert_eq!(parse_media_path(&format!("/video/{vid}")), None);
+        assert_eq!(parse_media_path(&format!("/video/{vid}/zz")), None);
+        assert_eq!(parse_media_path(""), None);
+        let url = video_media_url(&vid, &id);
+        assert!(url.ends_with(&format!("/video/{vid}/{id}")));
+        assert!(url.contains(MEDIA_SCHEME));
+        assert!(!url.contains("file://"));
+    }
+
+    fn video_fixture(keys: &std::path::Path) -> (String, String, Vec<u8>) {
+        use video_manifest::{manifest_id, sign_manifest, VideoManifestV1, VideoRendition, MANIFEST_KIND, MANIFEST_VERSION};
+        use video_policy::VideoPolicy;
+        use video_store::{save_blob, save_record, VideoRecord, STORE_VERSION};
+        let key = [3u8; 32];
+        let plain = b"video-range-payload-0123456789".to_vec();
+        let enc = social_media::encrypt_blob(&plain, &key, &[4u8; 16], 1024).unwrap();
+        let blob_id = enc.blob_id.to_hex();
+        save_blob(keys, &blob_id, &enc.bytes).unwrap();
+        let pub_key = social_model::post::public_key_hex(SEED).unwrap();
+        let author = social_model::Author::from_public_key_hex(&pub_key).unwrap();
+        let manifest = VideoManifestV1 {
+            v: MANIFEST_VERSION,
+            kind: MANIFEST_KIND.into(),
+            author,
+            ts: 1,
+            title: "Video".into(),
+            description: String::new(),
+            duration_ms: 1_000,
+            width: 640,
+            height: 360,
+            renditions: vec![VideoRendition {
+                name: "360p".into(),
+                mime: "video/mp4".into(),
+                blob_id: Some(enc.blob_id),
+                playlist_blob_id: None,
+                init_blob_id: None,
+                segments: Vec::new(),
+                width: 640,
+                height: 360,
+                bitrate_bps: 600_000,
+                size: enc.bytes.len() as u64,
+            }],
+            poster_blob_id: None,
+            storyboard_blob_id: None,
+            captions: Vec::new(),
+            chapters: Vec::new(),
+            policy_hash: "policy:stream".into(),
+        };
+        let signed = sign_manifest(SEED, &manifest).unwrap();
+        let video_id = manifest_id(&signed.manifest).unwrap();
+        save_record(keys, &VideoRecord {
+            v: STORE_VERSION,
+            video_id: video_id.clone(),
+            manifest: signed,
+            policy: VideoPolicy::private("owner:00", 1),
+            file_key_hex: hex::encode(key),
+            grants: Vec::new(),
+            imported_at: 1,
+        }).unwrap();
+        (video_id, blob_id, plain)
+    }
+
+    #[tokio::test]
+    async fn video_protocol_serves_ranges_by_video_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(LocalStore::new(dir.path().join("blobs")).unwrap());
+        let st = state_with(dir.path(), store);
+        let (video_id, blob_id, plain) = video_fixture(dir.path());
+
+        let part = serve_video_range(&st, &video_id, &blob_id, Some("bytes=0-4")).await;
+        assert_eq!(part.status, 206);
+        assert_eq!(part.mime, "video/mp4");
+        assert_eq!(part.bytes, plain[..5]);
+        assert_eq!(part.content_range.as_deref(), Some("bytes 0-4/30"));
+
+        let full = serve_video_range(&st, &video_id, &blob_id, None).await;
+        assert_eq!(full.bytes, plain);
+        let past = serve_video_range(&st, &video_id, &blob_id, Some("bytes=999-1000")).await;
+        assert_eq!(past.status, 416);
+        let foreign = serve_video_range(&st, &video_id, &"f".repeat(64), None).await;
+        assert_eq!(foreign.status, 404);
+        let missing = serve_video_range(&st, &"0".repeat(64), &blob_id, None).await;
+        assert_eq!(missing.status, 404);
     }
 }

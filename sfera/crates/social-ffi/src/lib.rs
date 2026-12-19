@@ -32,8 +32,8 @@ mod saved;
 pub mod video;
 
 pub use stream::{
-    media_url, parse_http_range, resolve_range, serve_range, stream_info, valid_blob_id,
-    MediaResponse, RangeSpec, MEDIA_SCHEME,
+    media_url, parse_http_range, parse_media_path, resolve_range, serve_range, serve_video_range,
+    stream_info, valid_blob_id, video_media_url, MediaResponse, MediaTarget, RangeSpec, MEDIA_SCHEME,
 };
 
 /// Версия wire-контракта команд. Поднимать при ломающем изменении DTO.
@@ -4973,6 +4973,14 @@ fn social_publish_public_post_impl(
 }
 
 #[tauri::command]
+fn social_video_media_url(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoMediaUrlRequest,
+) -> Result<video::VideoMediaUrlDto, CommandError> {
+    video::media_url(&state, req)
+}
+
+#[tauri::command]
 fn social_video_resolve(
     req: video::VideoResolveRequest,
 ) -> Result<video::ResolvedVideoBlobDto, CommandError> {
@@ -5093,6 +5101,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_resolve"
             | "social_video_manifest_id"
             | "social_video_policy_evaluate"
+            | "social_video_media_url"
     )
 }
 
@@ -5249,6 +5258,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_resolve,
         social_video_manifest_id,
         social_video_policy_evaluate,
+        social_video_media_url,
     ]
 }
 

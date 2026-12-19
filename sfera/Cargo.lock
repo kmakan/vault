@@ -3588,6 +3588,7 @@ dependencies = [
  "video-grant",
  "video-manifest",
  "video-policy",
+ "video-store",
 ]
 
 [[package]]

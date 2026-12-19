@@ -30,6 +30,7 @@ video-policy = { path = "../video-policy" }
 video-manifest = { path = "../video-manifest" }
 video-grant = { path = "../video-grant" }
 video-delivery = { path = "../video-delivery" }
+video-store = { path = "../video-store" }
 storage-api = { path = "../storage-api" }
 base64 = "0.22"
 hex = "0.4"

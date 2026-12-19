@@ -151,6 +151,7 @@ export const COMMANDS = Object.freeze({
   videoResolve: 'social_video_resolve',
   videoManifestId: 'social_video_manifest_id',
   videoPolicyEvaluate: 'social_video_policy_evaluate',
+  videoMediaUrl: 'social_video_media_url',
 });
 
 export function createBridge(invoke) {
@@ -755,6 +756,10 @@ export function createBridge(invoke) {
 
     videoPolicyEvaluate(req) {
       return invoke(COMMANDS.videoPolicyEvaluate, { req });
+    },
+
+    videoMediaUrl(req) {
+      return invoke(COMMANDS.videoMediaUrl, { req });
     },
 
     // Очередь и факт подключения транспорта — только числа от Rust.

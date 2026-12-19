@@ -11,7 +11,8 @@ use video_policy::{
     ViewerContext,
 };
 
-use crate::{check, CommandError, API_VERSION};
+use crate::stream::video_media_url;
+use crate::{check, CommandError, SferaState, API_VERSION};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VideoResolveRequest {
@@ -110,6 +111,40 @@ pub fn policy_evaluate(req: VideoPolicyRequest) -> Result<VideoPolicyAccessDto, 
         role: access.role,
         capabilities: access.capabilities,
         deny: access.deny,
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoMediaUrlRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub blob_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoMediaUrlDto {
+    pub v: u8,
+    pub url: String,
+}
+
+/// URL для WebView строит Rust; команда заранее проверяет, что видео есть в
+/// локальном хранилище и блоб принадлежит его подписанному манифесту.
+pub fn media_url(
+    state: &SferaState,
+    req: VideoMediaUrlRequest,
+) -> Result<VideoMediaUrlDto, CommandError> {
+    check(req.v)?;
+    let record = video_store::load_record(state.keys_dir(), &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let Some(record) = record else {
+        return Err(CommandError::input("video not found"));
+    };
+    if !video_store::blob_in_manifest(&record.manifest, &req.blob_id) {
+        return Err(CommandError::input("blob is not part of this video"));
+    }
+    Ok(VideoMediaUrlDto {
+        v: API_VERSION,
+        url: video_media_url(&req.video_id, &req.blob_id),
     })
 }
 
@@ -279,5 +314,83 @@ mod tests {
         assert!(dto.capabilities.view);
         assert!(!dto.capabilities.download);
         assert_eq!(dto.deny, None);
+    }
+
+    #[test]
+    fn media_url_requires_stored_video_and_manifest_blob() {
+        use std::sync::Arc;
+        use storage_local::LocalStore;
+        use video_manifest::{manifest_id, sign_manifest, VideoManifestV1, VideoRendition, MANIFEST_KIND, MANIFEST_VERSION};
+        use video_policy::VideoPolicy;
+        use video_store::{save_record, VideoRecord, STORE_VERSION};
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(LocalStore::new(dir.path().join("blobs")).unwrap());
+        let app = social_app::SferaApp::new(
+            social_app::Identity::from_seed(SEED).unwrap(),
+            store,
+            social_sync::RetryPolicy::default(),
+            social_sync::Quota::new(60, 10_000, 10, 0),
+        );
+        let state = SferaState::new(app, None).with_keys_dir(dir.path());
+        let pub_key = social_model::post::public_key_hex(SEED).unwrap();
+        let author = social_model::Author::from_public_key_hex(&pub_key).unwrap();
+        let manifest = VideoManifestV1 {
+            v: MANIFEST_VERSION,
+            kind: MANIFEST_KIND.into(),
+            author,
+            ts: NOW,
+            title: "Media".into(),
+            description: String::new(),
+            duration_ms: 1_000,
+            width: 640,
+            height: 360,
+            renditions: vec![VideoRendition {
+                name: "360p".into(),
+                mime: "video/mp4".into(),
+                blob_id: Some(blob('a')),
+                playlist_blob_id: None,
+                init_blob_id: None,
+                segments: Vec::new(),
+                width: 640,
+                height: 360,
+                bitrate_bps: 600_000,
+                size: 100,
+            }],
+            poster_blob_id: None,
+            storyboard_blob_id: None,
+            captions: Vec::new(),
+            chapters: Vec::new(),
+            policy_hash: POLICY.into(),
+        };
+        let signed = sign_manifest(SEED, &manifest).unwrap();
+        let video_id = manifest_id(&signed.manifest).unwrap();
+        save_record(dir.path(), &VideoRecord {
+            v: STORE_VERSION,
+            video_id: video_id.clone(),
+            manifest: signed,
+            policy: VideoPolicy::private("owner:00", NOW),
+            file_key_hex: "11".repeat(32),
+            grants: Vec::new(),
+            imported_at: NOW,
+        }).unwrap();
+        let dto = media_url(&state, VideoMediaUrlRequest {
+            v: API_VERSION,
+            video_id: video_id.clone(),
+            blob_id: blob('a').to_hex(),
+        }).unwrap();
+        assert_eq!(dto.v, API_VERSION);
+        assert!(dto.url.ends_with(&format!("/video/{video_id}/{}", blob('a').to_hex())));
+        let err = media_url(&state, VideoMediaUrlRequest {
+            v: API_VERSION,
+            video_id,
+            blob_id: blob('b').to_hex(),
+        }).unwrap_err();
+        assert_eq!(err.code, "input");
+        let err = media_url(&state, VideoMediaUrlRequest {
+            v: API_VERSION,
+            video_id: "0".repeat(64),
+            blob_id: blob('a').to_hex(),
+        }).unwrap_err();
+        assert_eq!(err.code, "input");
     }
 }
