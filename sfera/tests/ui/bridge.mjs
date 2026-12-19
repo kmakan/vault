@@ -81,6 +81,7 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoList) return [{ video_id: 'v', title: 'T', progressive_blob_id: 'b' }];
   if (name === COMMANDS.videoPlay) return { v: 1, video_id: 'v', url: 'sfera-media://localhost/video/v/b' };
   if (name === COMMANDS.videoPublishLibrary) return { v: 1, video_id: 'vid', title: 'T', renditions: [] };
+  if (name === COMMANDS.videoGrants) return [{ grant_id: 'g1', subject_kind: 'public', subject: '' }];
   return null;
 });
 
@@ -235,6 +236,10 @@ calls.length = 0;
 const pubLib = await bridge.videoPublishLibrary({ v: 1, blob_id: 'b', title: 'T', now: 1 });
 check(pubLib.video_id === 'vid', 'video publish from library DTO');
 check(calls.length === 1 && calls[0].name === COMMANDS.videoPublishLibrary && calls[0].args.req.blob_id === 'b', 'publish library arg');
+calls.length = 0;
+const grants = await bridge.videoGrants({ v: 1, video_id: 'v' });
+check(grants.length === 1 && grants[0].grant_id === 'g1', 'video grants DTO');
+check(calls[0].name === COMMANDS.videoGrants && calls[0].args.req.video_id === 'v', 'video grants arg');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

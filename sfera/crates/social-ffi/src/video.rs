@@ -140,6 +140,8 @@ pub struct VideoPublishRequest {
     pub policy: Option<VideoPolicy>,
     #[serde(default)]
     pub visibility: Option<video_policy::VideoVisibility>,
+    #[serde(default)]
+    pub password_required: bool,
     pub now: u64,
 }
 
@@ -198,6 +200,7 @@ pub fn publish_at(
                     p.capabilities = VideoCapabilities::public_read();
                 }
             }
+            p.constraints.password_required = req.password_required;
             p
         }
     };
@@ -392,6 +395,45 @@ pub fn play_at(keys_dir: &Path, req: VideoPlayRequest) -> Result<VideoPlayDto, C
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoGrantsRequest {
+    pub v: u8,
+    pub video_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoGrantInfoDto {
+    pub grant_id: String,
+    pub subject_kind: video_grant::GrantSubjectKind,
+    pub subject: String,
+    pub capabilities: VideoCapabilities,
+    pub issued_at: u64,
+    pub expires_at: Option<u64>,
+}
+
+/// Метаданные выданных грантов видео (без ключей/обёрток): для экрана доступа.
+pub fn grants_at(
+    keys_dir: &Path,
+    req: VideoGrantsRequest,
+) -> Result<Vec<VideoGrantInfoDto>, CommandError> {
+    check(req.v)?;
+    let record = load_video_record(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video not found"))?;
+    Ok(record
+        .grants
+        .iter()
+        .map(|g| VideoGrantInfoDto {
+            grant_id: g.grant.grant_id.clone(),
+            subject_kind: g.grant.subject_kind,
+            subject: g.grant.subject.clone(),
+            capabilities: g.grant.capabilities,
+            issued_at: g.grant.issued_at,
+            expires_at: g.grant.expires_at,
+        })
+        .collect())
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VideoSendGrantRequest {
     pub v: u8,
     pub video_id: String,
@@ -480,6 +522,8 @@ pub struct VideoPublishLibraryRequest {
     pub description: String,
     #[serde(default)]
     pub visibility: Option<video_policy::VideoVisibility>,
+    #[serde(default)]
+    pub password_required: bool,
     pub now: u64,
 }
 
@@ -552,6 +596,7 @@ pub async fn publish_library_at(
         description: req.description,
         policy: None,
         visibility: req.visibility,
+        password_required: req.password_required,
         now: req.now,
     };
     let seed = seed_hex.to_string();
@@ -805,6 +850,7 @@ pub struct VideoLinkGrantDto {
     pub grant: video_grant::SignedGrant,
     pub link_secret_hex: String,
     pub link_id: String,
+    pub url: String,
 }
 
 pub(crate) fn load_issuable(
@@ -867,11 +913,13 @@ pub fn issue_link_at(
     .map_err(issue_err)?;
     video_store::add_grant(keys_dir, &record.video_id, issued.grant.clone())
         .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let url = format!("sfera://video/{}#{}", record.video_id, issued.link_secret_hex);
     Ok(VideoLinkGrantDto {
         v: API_VERSION,
         grant: issued.grant,
         link_secret_hex: issued.link_secret_hex,
         link_id: issued.link_id,
+        url,
     })
 }
 
@@ -1194,6 +1242,7 @@ mod tests {
                 description: String::new(),
                 policy: None,
                 visibility: None,
+                password_required: false,
                 now: NOW,
             },
         )
@@ -1218,6 +1267,7 @@ mod tests {
                 description: String::new(),
                 policy: Some(VideoPolicy::private("owner:other", NOW)),
                 visibility: None,
+                password_required: false,
                 now: NOW,
             },
         )
@@ -1256,6 +1306,7 @@ mod tests {
                 description: "from test".into(),
                 policy: None,
                 visibility: None,
+                password_required: false,
                 now: NOW,
             },
         )
@@ -1738,6 +1789,7 @@ mod tests {
                 title: "Из библиотеки".into(),
                 description: "черновик".into(),
                 visibility: Some(video_policy::VideoVisibility::Public),
+                password_required: false,
                 now: NOW,
             },
         )

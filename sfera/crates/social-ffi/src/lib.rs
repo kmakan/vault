@@ -5091,6 +5091,14 @@ async fn social_video_publish_library(
 }
 
 #[tauri::command]
+fn social_video_grants(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoGrantsRequest,
+) -> Result<Vec<video::VideoGrantInfoDto>, CommandError> {
+    video::grants_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
 fn social_video_list(
     state: tauri::State<'_, SferaState>,
 ) -> Result<Vec<video::VideoOwnerItemDto>, CommandError> {
@@ -5275,6 +5283,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_list"
             | "social_video_play"
             | "social_video_publish_library"
+            | "social_video_grants"
     )
 }
 
@@ -5442,6 +5451,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_list,
         social_video_play,
         social_video_publish_library,
+        social_video_grants,
     ]
 }
 

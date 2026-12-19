@@ -209,14 +209,22 @@ export function createAppState({
     videoList: () => bridge.videoList(),
     videoInbox: () => bridge.videoInbox(),
     videoPlay: (videoId) => bridge.videoPlay({ v: state.apiVersion, video_id: videoId }),
-    videoPublishFromLibrary: (blobId, title, visibility) => bridge.videoPublishLibrary({
+    videoPublishFromLibrary: (blobId, title, visibility, passwordRequired = false) => bridge.videoPublishLibrary({
       v: state.apiVersion,
       blob_id: blobId,
       title,
       description: '',
       visibility,
+      password_required: passwordRequired === true,
       now: clock(),
     }),
+    videoGrants: (videoId) => bridge.videoGrants({ v: state.apiVersion, video_id: videoId }),
+    videoIssuePublic: (videoId) => bridge.videoIssuePublic({ v: state.apiVersion, video_id: videoId, now: clock() }),
+    videoIssueLink: (videoId) => bridge.videoIssueLink({ v: state.apiVersion, video_id: videoId, now: clock() }),
+    videoIssuePassword: (videoId, password) => bridge.videoIssuePassword({
+      v: state.apiVersion, video_id: videoId, password, now: clock(),
+    }),
+    videoIssueAudience: (videoId) => bridge.videoIssueAudience({ v: state.apiVersion, video_id: videoId, now: clock() }),
     loadPaidChannels: () => load('paidChannels', () => bridge.paidChannels()),
     loadPaidInbox: () => load('paidInbox', () => bridge.paidInbox(clock())),
     loadLicense: () => load('license', () => bridge.license()),

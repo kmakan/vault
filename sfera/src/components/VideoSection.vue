@@ -6,8 +6,10 @@ import { createVideoSectionController } from '../ui/video-section.js';
 
 const props = defineProps({ state: Object, api: Object });
 const {
-  videos, inbox, playing, status, busy, selectedBlobId, title, visibility, publishing,
+  videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
+  publishing, accessVideoId, grants, password, grantStatus, linkUrl, grantBusy,
   libraryVideos, loadAll, play, closePlayer, publishFromLibrary, visibilityKey, seconds,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -33,6 +35,10 @@ onMounted(loadAll);
           <option value="unlisted">{{ api.t('video_visibility_unlisted') }}</option>
           <option value="contacts">{{ api.t('video_visibility_contacts') }}</option>
         </select>
+        <label class="video-check">
+          <input v-model="passwordRequired" type="checkbox" />
+          {{ api.t('video_publish_password') }}
+        </label>
         <button type="button" class="primary" :disabled="publishing" @click="publishFromLibrary">
           {{ api.t('video_publish_action') }}
         </button>
@@ -46,10 +52,33 @@ onMounted(loadAll);
           <strong>{{ v.title }}</strong>
           <span class="muted">{{ seconds(v.duration_ms) }} · {{ v.width }}×{{ v.height }} · {{ api.t(visibilityKey(v.visibility)) }}</span>
         </div>
-        <button type="button" class="primary" :disabled="busy" @click="play(v.video_id)">
-          {{ api.t('video_watch') }}
-        </button>
+        <div class="video-actions">
+          <button type="button" class="primary" :disabled="busy" @click="play(v.video_id)">
+            {{ api.t('video_watch') }}
+          </button>
+          <button type="button" :disabled="grantBusy" @click="openAccess(v.video_id)">
+            {{ api.t('video_access') }}
+          </button>
+        </div>
       </article>
+      <div v-if="accessVideoId === v.video_id" class="video-access">
+        <div class="video-access-actions">
+          <button type="button" :disabled="grantBusy" @click="issuePublic">{{ api.t('video_grant_public') }}</button>
+          <button type="button" :disabled="grantBusy" @click="issueLink">{{ api.t('video_grant_link') }}</button>
+          <input v-model="password" type="password" :placeholder="api.t('video_grant_password_placeholder')" />
+          <button type="button" :disabled="grantBusy" @click="issuePassword">{{ api.t('video_grant_password') }}</button>
+          <button type="button" :disabled="grantBusy" @click="issueAudience">{{ api.t('video_grant_contacts') }}</button>
+          <button type="button" @click="closeAccess">{{ api.t('video_close') }}</button>
+        </div>
+        <p v-if="grantStatus" class="muted">{{ grantStatus }}</p>
+        <p v-if="linkUrl" class="video-link">{{ linkUrl }}</p>
+        <p v-if="!grants.length" class="muted">{{ api.t('video_grants_empty') }}</p>
+        <ul v-else class="video-grants">
+          <li v-for="g in grants" :key="g.grant_id">
+            {{ g.subject_kind }} · {{ g.grant_id }}
+          </li>
+        </ul>
+      </div>
     </div>
 
     <div v-if="playing" class="video-player-wrap">
@@ -97,4 +126,11 @@ onMounted(loadAll);
 .video-player-wrap { margin: 12px 0; }
 .video-player-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .video-player { width: 100%; max-height: 420px; border-radius: var(--radius-md); background: #000; }
+.video-actions { display: flex; gap: 6px; }
+.video-check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.video-access { padding: 10px; border-radius: var(--radius-md); background: var(--bg-secondary); display: flex; flex-direction: column; gap: 8px; }
+.video-access-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.video-access-actions input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
+.video-link { font-size: 11px; word-break: break-all; }
+.video-grants { margin: 0; padding-left: 18px; font-size: 11px; }
 </style>

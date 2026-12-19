@@ -23,9 +23,9 @@ const api = {
 };
 
 let published = null;
-api.videoPublishFromLibrary = async (blobId, title, visibility) => {
+api.videoPublishFromLibrary = async (blobId, title, visibility, passwordRequired) => {
   calls.push('publish');
-  published = { blobId, title, visibility };
+  published = { blobId, title, visibility, passwordRequired };
   return { v: 1, video_id: 'v2', title };
 };
 const state = { library: [{ blob_id: 'b-video', kind: 'Video' }, { blob_id: 'b-image', kind: 'Image' }] };
@@ -49,13 +49,39 @@ check(ctrl.libraryVideos.value.length === 1 && ctrl.libraryVideos.value[0].blob_
 ctrl.selectedBlobId.value = 'b-video';
 ctrl.title.value = 'Новый ролик';
 ctrl.visibility.value = 'public';
+ctrl.passwordRequired.value = true;
 const pub = await ctrl.publishFromLibrary();
 check(pub?.video_id === 'v2', 'publishFromLibrary возвращает DTO');
-check(published.blobId === 'b-video' && published.title === 'Новый ролик' && published.visibility === 'public', 'аргументы публикации переданы');
+check(published.blobId === 'b-video' && published.title === 'Новый ролик' && published.visibility === 'public' && published.passwordRequired === true, 'аргументы публикации переданы');
 check(calls.filter((x) => x === 'list').length >= 2, 'список видео перезагружен после публикации');
 ctrl.selectedBlobId.value = '';
 await ctrl.publishFromLibrary();
 check(ctrl.status.value.includes('video_publish_fail'), 'без файла публикация не уходит');
+
+let lastGrants = [{ grant_id: 'g1', subject_kind: 'public', subject: '' }];
+let issued = [];
+api.videoGrants = async (id) => { calls.push('grants:' + id); return lastGrants; };
+api.videoIssuePublic = async (id) => { issued.push('pub'); lastGrants = [...lastGrants, { grant_id: 'g2', subject_kind: 'public', subject: '' }]; return { v: 1, grant: { grant: { grant_id: 'g2' } } }; };
+api.videoIssueLink = async (id) => { issued.push('link'); return { v: 1, link_id: 'lid', link_secret_hex: 'sec', url: 'sfera://video/v1#sec' }; };
+api.videoIssuePassword = async (id, pw) => { issued.push('pw:' + pw); return { v: 1, grant: { grant: { grant_id: 'g3' } } }; };
+api.videoIssueAudience = async (id) => { issued.push('aud'); return { v: 1, issued: [{ fingerprint: 'bob:fp' }], skipped: [{ fingerprint: 'carol:fp', reason: 'no_keys' }] }; };
+
+await ctrl.openAccess('v1');
+check(ctrl.accessVideoId.value === 'v1' && ctrl.grants.value.length === 1, 'openAccess загружает гранты');
+await ctrl.issuePublic();
+check(issued.includes('pub') && ctrl.grantStatus.value.includes('video_grant_issued'), 'публичный грант');
+await ctrl.issueLink();
+check(ctrl.linkUrl.value === 'sfera://video/v1#sec', 'ссылка от Rust показана');
+ctrl.password.value = '';
+await ctrl.issuePassword();
+check(ctrl.grantStatus.value.includes('video_grant_need_password'), 'пустой пароль не уходит');
+ctrl.password.value = 'secret';
+await ctrl.issuePassword();
+check(issued.includes('pw:secret') && ctrl.password.value === '', 'парольный грант и очистка поля');
+await ctrl.issueAudience();
+check(ctrl.grantStatus.value.includes('video_grant_audience_issued'), 'итог аудитории issued/skipped');
+ctrl.closeAccess();
+check(ctrl.accessVideoId.value === '' && ctrl.grants.value.length === 0, 'closeAccess очищает панель');
 
 const bad = createVideoSectionController({
   api: {

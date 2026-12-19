@@ -11,7 +11,14 @@ export function createVideoSectionController({ api, state = null }) {
   const selectedBlobId = ref('');
   const title = ref('');
   const visibility = ref('private');
+  const passwordRequired = ref(false);
   const publishing = ref(false);
+  const accessVideoId = ref('');
+  const grants = ref([]);
+  const password = ref('');
+  const grantStatus = ref('');
+  const linkUrl = ref('');
+  const grantBusy = ref(false);
 
   async function loadVideos() {
     try {
@@ -68,10 +75,11 @@ export function createVideoSectionController({ api, state = null }) {
       if (!selectedBlobId.value) throw new Error(api.t('video_publish_need_file'));
       if (!title.value.trim()) throw new Error(api.t('video_publish_need_title'));
       const result = await api.videoPublishFromLibrary(
-        selectedBlobId.value, title.value.trim(), visibility.value,
+        selectedBlobId.value, title.value.trim(), visibility.value, passwordRequired.value,
       );
       selectedBlobId.value = '';
       title.value = '';
+      passwordRequired.value = false;
       status.value = api.t('video_published') + ': ' + result.video_id;
       await loadVideos();
       return result;
@@ -83,9 +91,108 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function loadGrants(videoId) {
+    try {
+      grants.value = await api.videoGrants(videoId);
+    } catch (e) {
+      grantStatus.value = api.t('video_grants_fail') + ': ' + (e?.message ?? e);
+    }
+  }
+
+  async function openAccess(videoId) {
+    accessVideoId.value = videoId;
+    grants.value = [];
+    linkUrl.value = '';
+    password.value = '';
+    grantStatus.value = '';
+    await loadGrants(videoId);
+  }
+
+  function closeAccess() {
+    accessVideoId.value = '';
+    grants.value = [];
+    linkUrl.value = '';
+    password.value = '';
+    grantStatus.value = '';
+  }
+
+  async function withGrant(action, successKey) {
+    if (grantBusy.value || !accessVideoId.value) return null;
+    grantBusy.value = true;
+    grantStatus.value = '';
+    try {
+      const result = await action(accessVideoId.value);
+      grantStatus.value = api.t(successKey);
+      await Promise.all([loadGrants(accessVideoId.value), loadVideos()]);
+      return result;
+    } catch (e) {
+      grantStatus.value = api.t('video_grant_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      grantBusy.value = false;
+    }
+  }
+
+  async function issuePublic() {
+    return withGrant((id) => api.videoIssuePublic(id), 'video_grant_issued');
+  }
+
+  async function issueLink() {
+    if (grantBusy.value || !accessVideoId.value) return null;
+    grantBusy.value = true;
+    grantStatus.value = '';
+    try {
+      const result = await api.videoIssueLink(accessVideoId.value);
+      linkUrl.value = result.url ?? '';
+      grantStatus.value = api.t('video_grant_link_issued');
+      await Promise.all([loadGrants(accessVideoId.value), loadVideos()]);
+      return result;
+    } catch (e) {
+      grantStatus.value = api.t('video_grant_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      grantBusy.value = false;
+    }
+  }
+
+  async function issuePassword() {
+    if (!password.value) {
+      grantStatus.value = api.t('video_grant_need_password');
+      return null;
+    }
+    const result = await withGrant(
+      (id) => api.videoIssuePassword(id, password.value),
+      'video_grant_password_issued',
+    );
+    if (result) password.value = '';
+    return result;
+  }
+
+  async function issueAudience() {
+    if (grantBusy.value || !accessVideoId.value) return null;
+    grantBusy.value = true;
+    grantStatus.value = '';
+    try {
+      const result = await api.videoIssueAudience(accessVideoId.value);
+      grantStatus.value = api.t('video_grant_audience_issued', {
+        issued: result.issued?.length ?? 0,
+        skipped: result.skipped?.length ?? 0,
+      });
+      await Promise.all([loadGrants(accessVideoId.value), loadVideos()]);
+      return result;
+    } catch (e) {
+      grantStatus.value = api.t('video_grant_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      grantBusy.value = false;
+    }
+  }
+
   return {
-    videos, inbox, playing, status, busy, selectedBlobId, title, visibility, publishing,
+    videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
+    publishing, accessVideoId, grants, password, grantStatus, linkUrl, grantBusy,
     libraryVideos, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
-    visibilityKey, seconds,
+    visibilityKey, seconds, loadGrants, openAccess, closeAccess,
+    issuePublic, issueLink, issuePassword, issueAudience,
   };
 }
