@@ -231,3 +231,4 @@
 
 - Vault: добавлен root `src/translate-service.js` (офлайн-перевод через Rust-команды `vault_translate_*`, хранение перевода в uiStore `translations`); в меню сообщения ChatArea — пункт «Перевести/Скрыть перевод», MessageItem показывает перевод под текстом; ключи перевода ru/en/zh; build/boot зелёные.
 - Vault: перевод закрыт тестами — `scripts/translate-service-smoke.mjs` (10 проверок: запись перевода, язык, обрезка текста, глоссарий, скрытие, пустой текст, тост ошибки) + набор `translate-service-mut` (5/5); build/boot зелёные.
+- Sfera: контроллер комнат закрыт гейтом `tests/ui/rooms.mjs` (в `test:contract`): createRoom → joinRoomNow (URL /relay/room-ws, room/token/cap/paid, микрофон), повторный join не открывает второе соединение (guard `joined`), ошибка входа снимает unsub/закрывает audio; `test:contract` и build зелёные.

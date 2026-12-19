@@ -55,7 +55,7 @@ async function createRoom() {
 }
 
 async function joinRoomNow() {
-  if (joining.value) return;
+  if (joining.value || joined.value) return;
   joining.value = true; joinStatus.value = '';
   try {
     const base = joinUrl.value.trim().replace(/\/+$/, '');
@@ -76,8 +76,9 @@ async function joinRoomNow() {
     joinStatus.value = props.api.t('profile_room_joined');
   } catch (e) {
     joinStatus.value = props.api.t('profile_room_join_fail') + ': ' + (e?.message ?? e);
+    try { unsub?.(); } catch { /* ignore */ }
     try { audio?.close(); } catch { /* ignore */ }
-    audio = null; joined.value = false;
+    audio = null; unsub = null; joined.value = false;
   }
   joining.value = false;
 }
