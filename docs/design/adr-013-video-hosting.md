@@ -80,3 +80,7 @@ Sfera уже умеет хранить шифрованные файлы чан�
 
 См. `.hermes/plans/2026-12-19_150224-video-hosting-plan.md` (Phase 0–8, тесты, команды,
 клиентский план привлечения). Текущий срез: Phase 0 (этот ADR) + Phase 1 (`video-policy`).
+
+## Градация доступа (дополнено 19.12)
+
+В `video-policy` есть все уровни: `public` (всем), `unlisted` (по ссылке), `contacts` (все контакты), `spheres` (выбранные сферы), `selected` (выбранные контакты по fp), `subscribers` (подписчики канала `channel_id`, контекст `ViewerContext.subscribed_channels`), `private` (только владелец). Поверх видимости — ограничения: пароль, оплата/entitlement, срок; capability-права view/download/embed/comment/react/share_link; блокировка сильнее любой видимости. `VideoPolicy::hash()` связывает манифест и гранты с точной политикой; смена правил меняет хеш и закрывает старые гранты для будущих выдач.

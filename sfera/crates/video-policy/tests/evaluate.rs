@@ -14,6 +14,7 @@ fn public_policy(caps: VideoCapabilities) -> VideoPolicy {
         visibility: VideoVisibility::Public,
         spheres: Vec::new(),
         selected_fps: Vec::new(),
+        channel_id: None,
         capabilities: caps,
         constraints: VideoConstraints::default(),
         updated_at: now(),
@@ -29,6 +30,7 @@ fn owner_sees_private_and_manages_everything() {
         role: VideoRole::Owner,
         relation: RelationState::Blocked, // даже «заблокирован» не мешает владельцу
         spheres: Vec::new(),
+        subscribed_channels: Vec::new(),
         link_access: false,
         password_unlocked: false,
         paid_entitlement: false,
@@ -101,6 +103,7 @@ fn contacts_require_contact_relation() {
         role: VideoRole::Viewer,
         relation: RelationState::Requested,
         spheres: Vec::new(),
+        subscribed_channels: Vec::new(),
         link_access: true,
         password_unlocked: true,
         paid_entitlement: true,
@@ -126,6 +129,7 @@ fn spheres_require_contact_and_membership() {
         role: VideoRole::Viewer,
         relation: RelationState::None,
         spheres: vec!["family".into()],
+        subscribed_channels: Vec::new(),
         link_access: false,
         password_unlocked: false,
         paid_entitlement: false,
@@ -290,4 +294,33 @@ fn policy_hash_changes_with_visibility_and_caps() {
     assert_ne!(a.hash(), b.hash());
     let c = public_policy(VideoCapabilities::public_read());
     assert_ne!(c.hash(), public_policy(VideoCapabilities::none()).hash());
+}
+
+#[test]
+fn subscribers_visibility_requires_channel_membership() {
+    let mut policy = VideoPolicy::private("owner:00", now());
+    policy.visibility = VideoVisibility::Subscribers;
+    policy.channel_id = Some("cafe".into());
+    policy.capabilities = VideoCapabilities::public_read();
+
+    let mut viewer = ViewerContext::anonymous(now());
+    viewer.subscribed_channels = vec!["cafe".into()];
+    let access = evaluate(&policy, &viewer);
+    assert!(access.granted);
+    assert!(access.allows(VideoAction::View));
+
+    viewer.subscribed_channels = vec!["other".into()];
+    let denied = evaluate(&policy, &viewer);
+    assert!(!denied.granted);
+    assert_eq!(denied.deny, Some(VideoDenyReason::NotSubscriber));
+
+    // Без channel_id подписчики не определяются — доступ закрыт.
+    let mut no_channel = policy.clone();
+    no_channel.channel_id = None;
+    viewer.subscribed_channels = vec!["cafe".into()];
+    assert_eq!(evaluate(&no_channel, &viewer).deny, Some(VideoDenyReason::NotSubscriber));
+
+    // Блокировка сильнее подписки.
+    viewer.relation = RelationState::Blocked;
+    assert_eq!(evaluate(&policy, &viewer).deny, Some(VideoDenyReason::Blocked));
 }

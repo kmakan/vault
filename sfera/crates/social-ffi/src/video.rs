@@ -431,6 +431,7 @@ mod tests {
             visibility: VideoVisibility::Public,
             spheres: Vec::new(),
             selected_fps: Vec::new(),
+            channel_id: None,
             capabilities: VideoCapabilities::public_read(),
             constraints: Default::default(),
             updated_at: NOW,

@@ -18,6 +18,7 @@ pub enum VideoVisibility {
     Contacts,
     Spheres,
     Selected,
+    Subscribers,
     Private,
 }
 
@@ -146,6 +147,9 @@ pub struct VideoPolicy {
     pub spheres: Vec<String>,
     #[serde(default)]
     pub selected_fps: Vec<String>,
+    /// Канал, подписчики которого видны при `visibility = subscribers`.
+    #[serde(default)]
+    pub channel_id: Option<String>,
     pub capabilities: VideoCapabilities,
     #[serde(default)]
     pub constraints: VideoConstraints,
@@ -170,6 +174,7 @@ impl VideoPolicy {
             visibility: VideoVisibility::Private,
             spheres: Vec::new(),
             selected_fps: Vec::new(),
+            channel_id: None,
             capabilities: VideoCapabilities::none(),
             constraints: VideoConstraints::default(),
             updated_at: now,
@@ -186,6 +191,8 @@ pub struct ViewerContext {
     pub role: VideoRole,
     pub relation: RelationState,
     pub spheres: Vec<String>,
+    #[serde(default)]
+    pub subscribed_channels: Vec<String>,
     pub link_access: bool,
     pub password_unlocked: bool,
     pub paid_entitlement: bool,
@@ -200,6 +207,7 @@ impl ViewerContext {
             role: VideoRole::Viewer,
             relation: RelationState::None,
             spheres: Vec::new(),
+                        subscribed_channels: Vec::new(),
             link_access: false,
             password_unlocked: false,
             paid_entitlement: false,
@@ -214,6 +222,7 @@ impl ViewerContext {
             role: VideoRole::Viewer,
             relation: RelationState::Contact,
             spheres,
+            subscribed_channels: Vec::new(),
             link_access: false,
             password_unlocked: false,
             paid_entitlement: false,
@@ -232,6 +241,7 @@ pub enum VideoDenyReason {
     NotContact,
     NotInSpheres,
     NotSelected,
+    NotSubscriber,
     LinkRequired,
     PasswordRequired,
     PaymentRequired,
@@ -338,6 +348,15 @@ pub fn evaluate(policy: &VideoPolicy, viewer: &ViewerContext) -> VideoAccess {
             };
             if !selected {
                 return VideoAccess::deny(VideoDenyReason::NotSelected);
+            }
+            true
+        }
+        VideoVisibility::Subscribers => {
+            let channel = policy.channel_id.as_deref().unwrap_or("");
+            if channel.is_empty()
+                || !viewer.subscribed_channels.iter().any(|c| c == channel)
+            {
+                return VideoAccess::deny(VideoDenyReason::NotSubscriber);
             }
             true
         }
