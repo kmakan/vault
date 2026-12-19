@@ -9,7 +9,10 @@
 use std::path::{Path, PathBuf};
 
 use video_manifest::{compose, manifest_id, ManifestError, SignedManifest};
-use video_runner::{encrypt_hls_rendition, probe_file, run_plan, RunnerError};
+use video_runner::{
+    encrypt_hls_rendition, encrypt_single_rendition, probe_file, progressive_name, run_ffmpeg,
+    run_plan, video_mp4_args, RunnerError,
+};
 use video_transcode::{plan_transcode, PlanError, SourceMedia, TranscodeOptions, TranscodePlan};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,6 +89,25 @@ pub fn produce_video(
     ffprobe: &str,
     req: &ProduceRequest<'_>,
 ) -> Result<ProducedVideo, PipelineError> {
+    produce_internal(ffmpeg, ffprobe, req, false)
+}
+
+/// Полный проход + дополнительный прогрессивный MP4 (`<профиль>-mp4`, один
+/// `blob_id`): его играет обычный `<video>` через Range, без HLS-плеера.
+pub fn produce_video_with_progressive(
+    ffmpeg: &str,
+    ffprobe: &str,
+    req: &ProduceRequest<'_>,
+) -> Result<ProducedVideo, PipelineError> {
+    produce_internal(ffmpeg, ffprobe, req, true)
+}
+
+fn produce_internal(
+    ffmpeg: &str,
+    ffprobe: &str,
+    req: &ProduceRequest<'_>,
+    progressive: bool,
+) -> Result<ProducedVideo, PipelineError> {
     let source = probe_file(ffprobe, req.input)?;
     let plan = plan_transcode(&source, req.options)?;
     if plan.video.is_empty() {
@@ -101,6 +123,25 @@ pub fn produce_video(
         let src_dir = hls_root.join(&profile.name);
         let out_dir = enc_root.join(&profile.name);
         let rendition = encrypt_hls_rendition(&src_dir, &out_dir, profile, req.file_key)?;
+        renditions.push(rendition);
+    }
+    if progressive {
+        let profile = plan
+            .video
+            .last()
+            .cloned()
+            .ok_or(PipelineError::EmptyRenditions)?;
+        let mp4_dir = req.work_dir.join("mp4");
+        std::fs::create_dir_all(&mp4_dir)
+            .map_err(|e| PipelineError::Runner(RunnerError::Io(e.to_string())))?;
+        let name = progressive_name(&profile.name);
+        let mp4_path = mp4_dir.join(format!("{name}.mp4"));
+        let args = video_mp4_args(req.input, &mp4_path, &profile)
+            .map_err(PipelineError::Runner)?;
+        run_ffmpeg(ffmpeg, &args).map_err(PipelineError::Runner)?;
+        let out_dir = enc_root.join(&name);
+        let rendition = encrypt_single_rendition(&mp4_path, &out_dir, &profile, req.file_key)
+            .map_err(PipelineError::Runner)?;
         renditions.push(rendition);
     }
     if renditions.is_empty() {

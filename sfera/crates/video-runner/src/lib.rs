@@ -288,6 +288,54 @@ pub fn video_ffmpeg_args(
     Ok(args)
 }
 
+/// Аргументы `ffmpeg` для прогрессивного MP4 (один файл, faststart):
+/// тот же профиль кодека/размера, что у HLS-рендишена, но без сегментов.
+pub fn video_mp4_args(
+    input: &Path,
+    output: &Path,
+    profile: &VideoProfile,
+) -> Result<Vec<String>, RunnerError> {
+    if output.as_os_str().is_empty() {
+        return Err(RunnerError::EmptyOutputPath);
+    }
+    let encoder = video_encoder(profile.codec)?;
+    let mut args = vec![
+        "-y".into(),
+        "-i".into(),
+        input.to_string_lossy().to_string(),
+        "-vf".into(),
+        format!("scale={}:{}:flags=lanczos", profile.width, profile.height),
+        "-c:v".into(),
+        encoder.into(),
+        "-b:v".into(),
+        profile.bitrate_bps.to_string(),
+        "-pix_fmt".into(),
+        "yuv420p".into(),
+    ];
+    match &profile.audio {
+        Some(audio) => {
+            let aenc = audio_encoder(audio.codec)?;
+            args.extend([
+                "-c:a".into(),
+                aenc.into(),
+                "-b:a".into(),
+                audio.bitrate_bps.to_string(),
+                "-ar".into(),
+                "48000".into(),
+            ]);
+        }
+        None => args.push("-an".into()),
+    }
+    args.extend([
+        "-movflags".into(),
+        "+faststart".into(),
+        "-f".into(),
+        "mp4".into(),
+        output.to_string_lossy().to_string(),
+    ]);
+    Ok(args)
+}
+
 /// Аргументы `ffmpeg` для аудио-только плана.
 pub fn audio_ffmpeg_args(
     input: &Path,
@@ -407,6 +455,41 @@ pub fn run_plan(
         outputs.push((name, dir.join("index.m3u8")));
     }
     Ok(outputs)
+}
+
+/// Имя прогрессивного рендишена по имени HLS-профиля.
+pub fn progressive_name(profile_name: &str) -> String {
+    format!("{profile_name}-mp4")
+}
+
+/// Зашифровать прогрессивный MP4 в `single.blob` и вернуть рендишен манифеста
+/// с `blob_id` (одиночный блоб для обычного `<video>`/Range-плеера).
+pub fn encrypt_single_rendition(
+    mp4_path: &Path,
+    output_dir: &Path,
+    profile: &VideoProfile,
+    file_key: &[u8; 32],
+) -> Result<VideoRendition, RunnerError> {
+    if !mp4_path.is_file() {
+        return Err(RunnerError::MissingSegment(
+            mp4_path.to_string_lossy().to_string(),
+        ));
+    }
+    std::fs::create_dir_all(output_dir).map_err(|e| RunnerError::Io(e.to_string()))?;
+    let (blob_id, size) =
+        encrypt_file_to_blob(mp4_path, &output_dir.join("single.blob"), file_key)?;
+    Ok(VideoRendition {
+        name: progressive_name(&profile.name),
+        mime: "video/mp4".to_string(),
+        blob_id: Some(blob_id),
+        playlist_blob_id: None,
+        init_blob_id: None,
+        segments: Vec::new(),
+        width: profile.width,
+        height: profile.height,
+        bitrate_bps: profile.bitrate_bps,
+        size,
+    })
 }
 
 /// Зашифровать файл рендишена/сегмента в `VAULTBLOB1` и записать рядом.

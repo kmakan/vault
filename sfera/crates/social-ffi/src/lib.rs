@@ -5078,6 +5078,21 @@ fn social_video_issue_password(
 }
 
 #[tauri::command]
+fn social_video_list(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<video::VideoOwnerItemDto>, CommandError> {
+    video::list_owner_at(state.keys_dir())
+}
+
+#[tauri::command]
+fn social_video_play(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoPlayRequest,
+) -> Result<video::VideoPlayDto, CommandError> {
+    video::play_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
 fn social_video_send_grant(
     state: tauri::State<'_, SferaState>,
     req: video::VideoSendGrantRequest,
@@ -5244,6 +5259,8 @@ pub fn handles(command: &str) -> bool {
             | "social_video_issue_audience"
             | "social_video_send_grant"
             | "social_video_inbox"
+            | "social_video_list"
+            | "social_video_play"
     )
 }
 
@@ -5408,6 +5425,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_issue_audience,
         social_video_send_grant,
         social_video_inbox,
+        social_video_list,
+        social_video_play,
     ]
 }
 

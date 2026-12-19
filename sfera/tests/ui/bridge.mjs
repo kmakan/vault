@@ -78,6 +78,8 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoIssueAudience) return { v: 1, video_id: 'v', issued: [], skipped: [] };
   if (name === COMMANDS.videoSendGrant) return { v: 1, video_id: 'v', grant_id: 'g', delivery: 'queued', delivery_id: 'd' };
   if (name === COMMANDS.videoInbox) return [{ video_id: 'v', grant_id: 'g', title: 'T' }];
+  if (name === COMMANDS.videoList) return [{ video_id: 'v', title: 'T', progressive_blob_id: 'b' }];
+  if (name === COMMANDS.videoPlay) return { v: 1, video_id: 'v', url: 'sfera-media://localhost/video/v/b' };
   return null;
 });
 
@@ -222,6 +224,12 @@ check(sent.delivery === 'queued' && sent.delivery_id === 'd', 'video send grant 
 const inbox = await bridge.videoInbox();
 check(inbox.length === 1 && inbox[0].video_id === 'v', 'video inbox DTO');
 check(calls.length === 2 && calls[0].name === COMMANDS.videoSendGrant && calls[1].name === COMMANDS.videoInbox, 'send/inbox commands');
+calls.length = 0;
+const ownerList = await bridge.videoList();
+check(ownerList.length === 1 && ownerList[0].video_id === 'v', 'video owner list DTO');
+const played = await bridge.videoPlay({ v: 1, video_id: 'v' });
+check(played.url.endsWith('/video/v/b'), 'video play URL from Rust');
+check(calls.length === 2 && calls[0].name === COMMANDS.videoList && calls[1].name === COMMANDS.videoPlay, 'list/play command names');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

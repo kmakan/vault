@@ -1,6 +1,7 @@
 <script setup>
 // Хранилище: возможности провайдера приходят из `social_store_caps`.
 import { createStorageViewController } from '../ui/storage-view.js';
+import VideoSection from '../components/VideoSection.vue';
 
 const props = defineProps({ state: Object, api: Object });
 const {
@@ -49,6 +50,8 @@ const {
         </article>
       </div>
     </div>
+
+    <VideoSection :state="state" :api="api" />
 
     <div v-if="!state.caps" class="empty">{{ api.t('storage_none') }}</div>
 

@@ -206,6 +206,9 @@ export function createAppState({
 
     loadPublicChannels: () => load('publicChannels', () => bridge.publicChannels()),
 
+    videoList: () => bridge.videoList(),
+    videoInbox: () => bridge.videoInbox(),
+    videoPlay: (videoId) => bridge.videoPlay({ v: state.apiVersion, video_id: videoId }),
     loadPaidChannels: () => load('paidChannels', () => bridge.paidChannels()),
     loadPaidInbox: () => load('paidInbox', () => bridge.paidInbox(clock())),
     loadLicense: () => load('license', () => bridge.license()),

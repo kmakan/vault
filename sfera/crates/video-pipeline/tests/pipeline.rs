@@ -1,7 +1,7 @@
 use std::process::Command;
 
 use video_manifest::{manifest_id, verify_manifest};
-use video_pipeline::{produce_video, PipelineError, ProduceRequest};
+use video_pipeline::{produce_video, produce_video_with_progressive, PipelineError, ProduceRequest};
 use video_transcode::TranscodeOptions;
 
 fn have_media_tools() -> bool {
@@ -177,4 +177,48 @@ fn pipeline_errors_on_broken_input() {
     };
     let err = produce_video("ffprobe", "ffprobe", &req).unwrap_err();
     assert!(matches!(err, PipelineError::Runner(_)));
+}
+
+
+#[test]
+fn progressive_pipeline_adds_single_mp4_rendition() {
+    if !have_media_tools() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("clip.mp4");
+    make_clip(&input, true);
+    let work = dir.path().join("work");
+    let key = [13u8; 32];
+    let seed = "0100000000000000000000000000000000000000000000000000000000000000";
+    let opts = TranscodeOptions::default();
+    let req = ProduceRequest {
+        input: &input,
+        work_dir: &work,
+        file_key: &key,
+        seed_hex: seed,
+        title: "Прогрессивный ролик",
+        description: "",
+        policy_hash: "policy:prog",
+        ts: 1_800_000_000,
+        options: &opts,
+    };
+    let produced = produce_video_with_progressive("ffmpeg", "ffprobe", &req).unwrap();
+    assert!(verify_manifest(&produced.manifest));
+    let names: Vec<&str> = produced
+        .manifest
+        .manifest
+        .renditions
+        .iter()
+        .map(|r| r.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["240p", "360p", "360p-mp4"]);
+    let prog = produced.manifest.manifest.renditions.last().unwrap();
+    assert!(prog.blob_id.is_some());
+    assert!(prog.playlist_blob_id.is_none());
+    assert!(prog.segments.is_empty());
+    assert_eq!(prog.mime, "video/mp4");
+    let blob = std::fs::read(produced.encrypted_dir.join("360p-mp4/single.blob")).unwrap();
+    let plain = social_media::decrypt_blob(&blob, &key).unwrap();
+    assert!(plain.windows(4).any(|w| w == b"ftyp"));
 }

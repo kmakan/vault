@@ -17,7 +17,7 @@ use video_policy::{
 use crate::stream::video_media_url;
 use video_store::load_record as load_video_record;
 use video_inbox::{VideoAccessPackage};
-use video_pipeline::{produce_video, ProduceRequest};
+use video_pipeline::{produce_video_with_progressive, ProduceRequest};
 use video_issue::{fresh_grant_id, issue_password, issue_public, issue_recipient};
 use social_contacts::ContactBook;
 use social_delivery::{RecipientKeyMaterial, SenderKeyMaterial};
@@ -201,7 +201,7 @@ pub fn publish_at(
     };
     std::fs::create_dir_all(&work).map_err(|e| CommandError::backend(format!("video work dir: {e}")))?;
     let options = TranscodeOptions::default();
-    let produced = produce_video(
+    let produced = produce_video_with_progressive(
         "ffmpeg",
         "ffprobe",
         &ProduceRequest {
@@ -252,6 +252,131 @@ pub fn publish_at(
             .collect(),
         policy_hash,
         imported_at: record.imported_at,
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoOwnerRenditionDto {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub bitrate_bps: u32,
+    pub size: u64,
+    pub progressive: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoOwnerItemDto {
+    pub v: u8,
+    pub video_id: String,
+    pub title: String,
+    pub description: String,
+    pub duration_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub renditions: Vec<VideoOwnerRenditionDto>,
+    pub visibility: video_policy::VideoVisibility,
+    pub capabilities: VideoCapabilities,
+    pub imported_at: u64,
+    pub grants_count: usize,
+    pub progressive_blob_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoPlayRequest {
+    pub v: u8,
+    pub video_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoPlayDto {
+    pub v: u8,
+    pub video_id: String,
+    pub title: String,
+    pub duration_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub mime: String,
+    pub blob_id: String,
+    pub url: String,
+}
+
+fn progressive_blob(record: &video_store::VideoRecord) -> Option<String> {
+    record
+        .manifest
+        .manifest
+        .renditions
+        .iter()
+        .find(|r| r.blob_id.is_some() && (r.name.ends_with("-mp4") || r.playlist_blob_id.is_none()))
+        .and_then(|r| r.blob_id.as_ref().map(|b| b.to_hex()))
+}
+
+/// Список собственных видео из локального `video-store` (без ключа файла).
+pub fn list_owner_at(keys_dir: &Path) -> Result<Vec<VideoOwnerItemDto>, CommandError> {
+    let records = video_store::load_records_checked(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let mut out = Vec::with_capacity(records.len());
+    for r in records {
+        out.push(VideoOwnerItemDto {
+            v: API_VERSION,
+            video_id: r.video_id.clone(),
+            title: r.manifest.manifest.title.clone(),
+            description: r.manifest.manifest.description.clone(),
+            duration_ms: r.manifest.manifest.duration_ms,
+            width: r.manifest.manifest.width,
+            height: r.manifest.manifest.height,
+            renditions: r
+                .manifest
+                .manifest
+                .renditions
+                .iter()
+                .map(|x| VideoOwnerRenditionDto {
+                    name: x.name.clone(),
+                    width: x.width,
+                    height: x.height,
+                    bitrate_bps: x.bitrate_bps,
+                    size: x.size,
+                    progressive: x.blob_id.is_some(),
+                })
+                .collect(),
+            visibility: r.policy.visibility,
+            capabilities: r.policy.capabilities,
+            imported_at: r.imported_at,
+            grants_count: r.grants.len(),
+            progressive_blob_id: progressive_blob(&r),
+        });
+    }
+    out.sort_by(|a, b| b.imported_at.cmp(&a.imported_at).then_with(|| a.video_id.cmp(&b.video_id)));
+    Ok(out)
+}
+
+/// URL прогрессивного MP4 для `<video>`: Rust проверяет, что блоб есть в
+/// локальном хранилище и принадлежит манифесту.
+pub fn play_at(keys_dir: &Path, req: VideoPlayRequest) -> Result<VideoPlayDto, CommandError> {
+    check(req.v)?;
+    let record = load_issuable(keys_dir, &req.video_id)?;
+    let blob_id = progressive_blob(&record)
+        .ok_or_else(|| CommandError::input("progressive rendition not found; republish the video"))?;
+    let probe = video_store::open_video_range(
+        keys_dir,
+        &record.video_id,
+        &blob_id,
+        storage_api::Range { start: 0, end: Some(0) },
+    )
+    .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let Some(probe) = probe else {
+        return Err(CommandError::input("video blob is not stored locally"));
+    };
+    Ok(VideoPlayDto {
+        v: API_VERSION,
+        video_id: record.video_id.clone(),
+        title: record.manifest.manifest.title.clone(),
+        duration_ms: record.manifest.manifest.duration_ms,
+        width: record.manifest.manifest.width,
+        height: record.manifest.manifest.height,
+        mime: probe.mime,
+        blob_id: blob_id.clone(),
+        url: video_media_url(&record.video_id, &blob_id),
     })
 }
 
@@ -1032,7 +1157,26 @@ mod tests {
         assert_eq!(dto.duration_ms, 1_000);
         assert_eq!((dto.width, dto.height), (640, 360));
         assert!(dto.renditions.iter().any(|r| r.name == "360p"));
+        assert!(dto.renditions.iter().any(|r| r.name == "360p-mp4"));
         assert_eq!(dto.policy_hash.len(), 64);
+        let list = list_owner_at(dir.path()).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].video_id, dto.video_id);
+        assert!(list[0].progressive_blob_id.is_some());
+        assert_eq!(list[0].grants_count, 0);
+        let play = play_at(dir.path(), VideoPlayRequest {
+            v: API_VERSION,
+            video_id: dto.video_id.clone(),
+        }).unwrap();
+        assert_eq!(play.mime, "video/mp4");
+        assert!(play.url.ends_with(&format!("/video/{}/{}", dto.video_id, play.blob_id)));
+        let opened = video_store::open_video_range(
+            dir.path(),
+            &dto.video_id,
+            &play.blob_id,
+            storage_api::Range { start: 0, end: Some(16) },
+        ).unwrap().unwrap();
+        assert_eq!(opened.bytes.len(), 16);
         let json = serde_json::to_string(&dto).unwrap();
         assert!(!json.contains("file_key"));
         let record = video_store::load_record(dir.path(), &dto.video_id).unwrap().unwrap();
