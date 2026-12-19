@@ -75,6 +75,7 @@ api.videoInboxPlay = async (id, pw, link) => { issued.push('inbox:' + id + ':' +
 api.videoImportPackage = async (json, pw, link) => { issued.push('import:' + pw + ':' + link); return { video_id: 'v9', title: 'Package' }; };
 api.videoUpload = async (id) => { issued.push('upload:' + id); return { v: 1, video_id: id, uploaded: 4, total: 4 }; };
 api.videoRevokeGrant = async (vid, gid) => { issued.push('revoke:' + gid); return { v: 1, revoked: true }; };
+api.videoExportPackage = async (vid, gid) => { issued.push('export:' + gid); return { v: 1, package_json: '{"pkg":1}' }; };
 api.videoDelete = async (id) => { issued.push('delete:' + id); return { v: 1, video_id: id, deleted: true }; };
 
 await ctrl.openAccess('v1');
@@ -111,6 +112,9 @@ check(uploaded?.uploaded === 4 && issued.includes('upload:v1'), 'загрузк�
 
 await ctrl.openAccess('v1');
 ctrl.grants.value = [{ grant_id: 'g1' }];
+const exported = await ctrl.exportPackage('g1');
+check(exported?.package_json?.includes('pkg') === true && issued.includes('export:g1'), 'экспорт пакета гранта');
+check(ctrl.exportedPackage.value.includes('pkg'), 'JSON пакета показан');
 const revoked = await ctrl.revokeGrant('g1');
 check(revoked?.revoked === true && issued.includes('revoke:g1'), 'отзыв гранта');
 check(ctrl.grantStatus.value.includes('video_grant_revoked'), 'статус отзыва');

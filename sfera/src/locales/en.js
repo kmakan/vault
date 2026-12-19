@@ -521,4 +521,6 @@ export default {
   video_delete: 'Delete',
   video_deleted: 'Video deleted',
   video_delete_fail: 'Could not delete video',
+  video_grant_package: 'Package',
+  video_grant_package_ready: 'Access package is ready',
 };

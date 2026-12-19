@@ -25,6 +25,7 @@ export function createVideoSectionController({ api, state = null }) {
   const inboxPassword = ref('');
   const inboxLink = ref('');
   const packageJson = ref('');
+  const exportedPackage = ref('');
 
   async function loadVideos() {
     try {
@@ -133,6 +134,7 @@ export function createVideoSectionController({ api, state = null }) {
     grants.value = [];
     linkUrl.value = '';
     password.value = '';
+    exportedPackage.value = '';
     grantStatus.value = '';
     await loadGrants(videoId);
   }
@@ -142,6 +144,7 @@ export function createVideoSectionController({ api, state = null }) {
     grants.value = [];
     linkUrl.value = '';
     password.value = '';
+    exportedPackage.value = '';
     grantStatus.value = '';
   }
 
@@ -206,6 +209,23 @@ export function createVideoSectionController({ api, state = null }) {
       status.value = api.t('video_play_fail') + ': ' + (e?.message ?? e);
     } finally {
       busy.value = false;
+    }
+  }
+
+  async function exportPackage(grantId) {
+    if (grantBusy.value || !accessVideoId.value) return null;
+    grantBusy.value = true;
+    grantStatus.value = '';
+    try {
+      const result = await api.videoExportPackage(accessVideoId.value, grantId);
+      exportedPackage.value = result.package_json ?? '';
+      grantStatus.value = api.t('video_grant_package_ready');
+      return result;
+    } catch (e) {
+      grantStatus.value = api.t('video_grant_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      grantBusy.value = false;
     }
   }
 
@@ -306,9 +326,9 @@ export function createVideoSectionController({ api, state = null }) {
   return {
     videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
     selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson,
+    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, loadGrants, openAccess, closeAccess,
-    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, deleteVideo,
+    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo,
   };
 }

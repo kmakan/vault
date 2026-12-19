@@ -8,10 +8,10 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds,
-  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, deleteVideo,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -103,11 +103,15 @@ onMounted(loadAll);
         <ul v-else class="video-grants">
           <li v-for="g in grants" :key="g.grant_id">
             {{ g.subject_kind }} · {{ g.grant_id }}
+            <button type="button" :disabled="grantBusy" @click="exportPackage(g.grant_id)">
+              {{ api.t('video_grant_package') }}
+            </button>
             <button type="button" :disabled="grantBusy" @click="revokeGrant(g.grant_id)">
               {{ api.t('video_grant_revoke') }}
             </button>
           </li>
         </ul>
+        <textarea v-if="exportedPackage" v-model="exportedPackage" readonly rows="4" class="video-package-out"></textarea>
         <p class="muted">{{ api.t('video_grant_revoke_hint') }}</p>
       </div>
     </div>
@@ -175,6 +179,7 @@ onMounted(loadAll);
 .video-access-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .video-access-actions input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-link { font-size: 11px; word-break: break-all; }
+.video-package-out { width: 100%; box-sizing: border-box; font-size: 10px; padding: 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-grants { margin: 0; padding-left: 18px; font-size: 11px; }
 .video-grants li { margin-bottom: 4px; }
 .video-inbox-creds { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }

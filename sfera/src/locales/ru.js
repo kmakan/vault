@@ -522,4 +522,6 @@ export default {
   video_delete: 'Удалить',
   video_deleted: 'Видео удалено',
   video_delete_fail: 'Не удалось удалить видео',
+  video_grant_package: 'Пакет',
+  video_grant_package_ready: 'Пакет доступа готов',
 };
