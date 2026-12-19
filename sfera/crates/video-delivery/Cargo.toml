@@ -1,0 +1,17 @@
+[package]
+name = "video-delivery"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Vault Sfera: выбор блоба видео для воспроизведения по манифесту и гранту (ADR-013)"
+
+[dependencies]
+video-manifest = { path = "../video-manifest" }
+video-grant = { path = "../video-grant" }
+storage-api = { path = "../storage-api" }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+video-policy = { path = "../video-policy" }
+social-model = { path = "../social-model" }
