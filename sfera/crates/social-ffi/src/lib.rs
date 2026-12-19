@@ -5093,6 +5093,17 @@ async fn social_video_publish_library(
 }
 
 #[tauri::command]
+fn social_video_update_visibility(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoUpdateVisibilityRequest,
+) -> Result<video::VideoUpdateVisibilityDto, CommandError> {
+    video::check_version(req.v)?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let owner = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video::update_visibility_at(state.keys_dir(), &seed, &owner, req)
+}
+
+#[tauri::command]
 async fn social_video_replicate_pending(
     state: tauri::State<'_, SferaState>,
 ) -> Result<video::VideoReplicationReport, CommandError> {
@@ -5372,6 +5383,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_revoke_grant"
             | "social_video_delete"
             | "social_video_replicate_pending"
+            | "social_video_update_visibility"
     )
 }
 
@@ -5547,6 +5559,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_revoke_grant,
         social_video_delete,
         social_video_replicate_pending,
+        social_video_update_visibility,
     ]
 }
 

@@ -382,3 +382,75 @@ async fn remote_locators_allow_reading_blob_from_store() {
         Err(StoreError::NotInManifest(_))
     ));
 }
+
+#[test]
+fn rotate_policy_moves_id_keeps_blobs_and_rejects_received() {
+    let dir = tempdir().unwrap();
+    let keys = dir.path().join("keys");
+    let old_manifest = sign(vec![single_rendition(blob('a'), 10)]);
+    let old_id = manifest_id(&old_manifest.manifest).unwrap();
+    let old_policy = VideoPolicy::private("owner:00", NOW);
+    save_record(
+        &keys,
+        &VideoRecord {
+            v: STORE_VERSION,
+            video_id: old_id.clone(),
+            manifest: old_manifest.clone(),
+            policy: old_policy.clone(),
+            file_key_hex: "11".repeat(32),
+            grants: Vec::new(),
+            received: false,
+            imported_at: NOW,
+        },
+    )
+    .unwrap();
+    let loc = storage_api::Locator {
+        store_id: "local".into(),
+        uri: "/tmp/x".into(),
+        blob_id: blob('a'),
+    };
+    save_locators(&keys, &old_id, &[loc.clone()]).unwrap();
+    let new_policy = VideoPolicy::private("owner:00", NOW + 1);
+    let mut body = old_manifest.manifest.clone();
+    body.ts = NOW + 1;
+    body.policy_hash = new_policy.hash();
+    let new_manifest = sign_manifest(SEED, &body).unwrap();
+    let new_id = manifest_id(&new_manifest.manifest).unwrap();
+    let rotated = video_store::rotate_policy_record(&keys, &old_id, new_manifest, new_policy)
+        .unwrap();
+    assert_eq!(rotated.video_id, new_id);
+    assert_ne!(new_id, old_id);
+    assert!(load_record(&keys, &old_id).unwrap().is_none());
+    assert_eq!(load_record(&keys, &new_id).unwrap().unwrap().file_key_hex, "11".repeat(32));
+    assert_eq!(locators_for(&keys, &new_id).unwrap(), vec![loc.clone()]);
+    assert!(locators_for(&keys, &old_id).unwrap().is_empty());
+
+    // Получательская запись не может менять политику.
+    let mut recv_manifest = old_manifest.clone();
+    recv_manifest.manifest.title = "received".into();
+    let recv_manifest = sign_manifest(SEED, &recv_manifest.manifest).unwrap();
+    let recv_id = manifest_id(&recv_manifest.manifest).unwrap();
+    save_record(
+        &keys,
+        &VideoRecord {
+            v: STORE_VERSION,
+            video_id: recv_id.clone(),
+            manifest: recv_manifest,
+            policy: old_policy.clone(),
+            file_key_hex: "11".repeat(32),
+            grants: Vec::new(),
+            received: true,
+            imported_at: NOW,
+        },
+    )
+    .unwrap();
+    let p2 = VideoPolicy::private("owner:00", NOW + 2);
+    let mut body2 = load_record(&keys, &recv_id).unwrap().unwrap().manifest.manifest.clone();
+    body2.ts = NOW + 2;
+    body2.policy_hash = p2.hash();
+    let m2 = sign_manifest(SEED, &body2).unwrap();
+    assert!(matches!(
+        video_store::rotate_policy_record(&keys, &recv_id, m2, p2),
+        Err(StoreError::InvalidManifest(_))
+    ));
+}

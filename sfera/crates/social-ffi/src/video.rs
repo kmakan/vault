@@ -9,7 +9,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use video_delivery::{resolve_video_blob, VideoPart};
 use video_grant::SignedGrant;
-use video_manifest::{manifest_id, verify_manifest, SignedManifest};
+use video_manifest::{manifest_id, sign_manifest, verify_manifest, SignedManifest};
 use video_policy::{
     evaluate, VideoAccess, VideoCapabilities, VideoDenyReason, VideoPolicy, VideoRole,
     ViewerContext,
@@ -1279,6 +1279,75 @@ fn issue_err(e: video_issue::IssueError) -> CommandError {
     CommandError::input(format!("video grant: {e}"))
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoUpdateVisibilityRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub visibility: video_policy::VideoVisibility,
+    pub now: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoUpdateVisibilityDto {
+    pub v: u8,
+    pub old_video_id: String,
+    pub video_id: String,
+    pub visibility: video_policy::VideoVisibility,
+    pub policy_hash: String,
+}
+
+/// Сменить видимость видео владельцем: политика получает предыдущий хеш,
+/// манифест переподписывается, запись переезжает на новый `video_id`,
+/// старые гранты и ссылки перестают действовать; блобы и locators сохраняются.
+pub fn update_visibility_at(
+    keys_dir: &std::path::Path,
+    seed_hex: &str,
+    owner_fp: &str,
+    req: VideoUpdateVisibilityRequest,
+) -> Result<VideoUpdateVisibilityDto, CommandError> {
+    check(req.v)?;
+    let record = load_video_record(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video not found"))?;
+    if record.received || record.policy.owner_fp != owner_fp {
+        return Err(CommandError::input(
+            "only the owner can change video visibility",
+        ));
+    }
+    if record.manifest.manifest.policy_hash != record.policy.hash() {
+        return Err(CommandError::input(
+            "video policy does not match manifest; republish the video",
+        ));
+    }
+    let old_hash = record.policy.hash();
+    let mut policy = record.policy.clone();
+    policy.previous_policy_hash = Some(old_hash);
+    policy.updated_at = req.now;
+    policy.visibility = req.visibility;
+    if req.visibility == video_policy::VideoVisibility::Private {
+        policy.capabilities = VideoCapabilities::none();
+    } else {
+        policy.capabilities = VideoCapabilities::public_read();
+    }
+    let new_hash = policy.hash();
+    let mut body = record.manifest.manifest.clone();
+    body.ts = req.now;
+    body.policy_hash = new_hash.clone();
+    let signed = sign_manifest(seed_hex, &body).map_err(CommandError::input)?;
+    if !verify_manifest(&signed) {
+        return Err(CommandError::input("manifest signature is invalid"));
+    }
+    let rotated = video_store::rotate_policy_record(keys_dir, &req.video_id, signed, policy)
+        .map_err(|e| CommandError::input(format!("video store: {e}")))?;
+    Ok(VideoUpdateVisibilityDto {
+        v: API_VERSION,
+        old_video_id: req.video_id,
+        video_id: rotated.video_id,
+        visibility: rotated.policy.visibility,
+        policy_hash: new_hash,
+    })
+}
+
 /// Выдать публичный грант (политика public без пароля/оплаты).
 pub fn issue_public_at(
     keys_dir: &std::path::Path,
@@ -2440,6 +2509,49 @@ mod tests {
             grant_id: issued.grant.grant.grant_id,
         }).unwrap();
         assert!(!again.revoked);
+    }
+
+    #[test]
+    fn update_visibility_rotates_id_and_invalidates_grants() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let mut public = VideoPolicy::private(owner.clone(), NOW);
+        public.visibility = video_policy::VideoVisibility::Public;
+        public.capabilities = VideoCapabilities::public_read();
+        let old_id = fixture_record_with_policy(dir.path(), public);
+        let old = video_store::load_record(dir.path(), &old_id).unwrap().unwrap();
+        video_store::save_locators(dir.path(), &old_id, &[storage_api::Locator {
+            store_id: "local".into(),
+            uri: "/tmp/x".into(),
+            blob_id: blob('a'),
+        }]).unwrap();
+        let dto = update_visibility_at(dir.path(), SEED, &owner, VideoUpdateVisibilityRequest {
+            v: API_VERSION,
+            video_id: old_id.clone(),
+            visibility: video_policy::VideoVisibility::Unlisted,
+            now: NOW + 5,
+        }).unwrap();
+        assert_eq!(dto.visibility, video_policy::VideoVisibility::Unlisted);
+        assert_ne!(dto.video_id, old_id);
+        assert!(video_store::load_record(dir.path(), &old_id).unwrap().is_none());
+        let new = video_store::load_record(dir.path(), &dto.video_id).unwrap().unwrap();
+        assert_eq!(new.file_key_hex, old.file_key_hex);
+        assert!(new.grants.is_empty());
+        assert_eq!(new.policy.previous_policy_hash.as_deref(), Some(old.policy.hash().as_str()));
+        assert_eq!(new.manifest.manifest.policy_hash, dto.policy_hash);
+        assert_eq!(video_store::locators_for(dir.path(), &old_id).unwrap().len(), 0);
+        assert_eq!(video_store::locators_for(dir.path(), &dto.video_id).unwrap().len(), 1);
+        // Получательская запись не меняет политику.
+        let mut received = new.clone();
+        received.received = true;
+        video_store::save_record(dir.path(), &received).unwrap();
+        let err = update_visibility_at(dir.path(), SEED, &owner, VideoUpdateVisibilityRequest {
+            v: API_VERSION,
+            video_id: dto.video_id.clone(),
+            visibility: video_policy::VideoVisibility::Public,
+            now: NOW + 6,
+        }).unwrap_err();
+        assert!(err.message.contains("only the owner"));
     }
 
     #[test]

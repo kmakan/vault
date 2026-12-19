@@ -524,4 +524,6 @@ export default {
   video_delete_fail: 'Не удалось удалить видео',
   video_grant_package: 'Пакет',
   video_grant_package_ready: 'Пакет доступа готов',
+  video_policy_updated: 'Видимость изменена; прежние ссылки и гранты больше не действуют',
+  video_policy_update_fail: 'Не удалось изменить видимость',
 };

@@ -523,4 +523,6 @@ export default {
   video_delete_fail: 'Could not delete video',
   video_grant_package: 'Package',
   video_grant_package_ready: 'Access package is ready',
+  video_policy_updated: 'Visibility changed; previous links and grants are no longer valid',
+  video_policy_update_fail: 'Could not change visibility',
 };

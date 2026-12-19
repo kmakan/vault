@@ -482,6 +482,85 @@ pub fn delete_record(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError
     Ok(true)
 }
 
+/// Сменить политику локального видео: пересобранный манифест получает новый
+/// `video_id`, запись заменяется (старые гранты и ссылки инвалидируются),
+/// шифроблобы остаются на диске, locators переносятся на новое имя.
+/// Получательские записи (`received`) менять политику не может.
+pub fn rotate_policy_record(
+    keys_dir: &Path,
+    old_video_id: &str,
+    new_manifest: SignedManifest,
+    new_policy: VideoPolicy,
+) -> Result<VideoRecord, StoreError> {
+    let mut records = load_records(keys_dir)?;
+    let old = records
+        .iter()
+        .find(|r| r.video_id == old_video_id)
+        .cloned()
+        .ok_or_else(|| StoreError::InvalidManifest("video not found".into()))?;
+    if old.received {
+        return Err(StoreError::InvalidManifest(
+            "received video policy cannot be changed".into(),
+        ));
+    }
+    if !verify_manifest(&new_manifest) {
+        return Err(StoreError::InvalidManifest(
+            "manifest signature is invalid".into(),
+        ));
+    }
+    if new_manifest.manifest.policy_hash != new_policy.hash() {
+        return Err(StoreError::InvalidManifest(
+            "manifest policy hash does not match policy".into(),
+        ));
+    }
+    let mut old_ids = manifest_blob_ids(&old);
+    old_ids.sort();
+    old_ids.dedup();
+    let mut new_ids: Vec<String> = Vec::new();
+    for r in &new_manifest.manifest.renditions {
+        if let Some(b) = &r.blob_id {
+            new_ids.push(b.to_hex());
+        }
+        if let Some(b) = &r.playlist_blob_id {
+            new_ids.push(b.to_hex());
+        }
+        if let Some(b) = &r.init_blob_id {
+            new_ids.push(b.to_hex());
+        }
+        for s in &r.segments {
+            new_ids.push(s.blob_id.to_hex());
+        }
+    }
+    new_ids.sort();
+    new_ids.dedup();
+    if old_ids != new_ids {
+        return Err(StoreError::InvalidManifest(
+            "policy update cannot change video blobs".into(),
+        ));
+    }
+    let new_video_id = manifest_id(&new_manifest.manifest)
+        .map_err(|e| StoreError::InvalidManifest(e.to_string()))?;
+    let record = VideoRecord {
+        v: STORE_VERSION,
+        video_id: new_video_id.clone(),
+        manifest: new_manifest,
+        policy: new_policy,
+        file_key_hex: old.file_key_hex.clone(),
+        grants: Vec::new(),
+        received: false,
+        imported_at: old.imported_at,
+    };
+    let locators = locators_for(keys_dir, old_video_id)?;
+    records.retain(|r| r.video_id != old_video_id && r.video_id != new_video_id);
+    records.push(record.clone());
+    write_records(keys_dir, &records)?;
+    if new_video_id != old_video_id {
+        save_locators(keys_dir, &new_video_id, &locators)?;
+        let _ = remove_locators(keys_dir, old_video_id);
+    }
+    Ok(record)
+}
+
 /// Все blob_id манифеста (playlist/init/segments/single) в детерминированном
 /// порядке — для загрузки в хранилище и проверки locators.
 pub fn manifest_blob_ids(record: &VideoRecord) -> Vec<String> {

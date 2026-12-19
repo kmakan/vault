@@ -11,7 +11,7 @@ const {
   grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds,
-  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -83,6 +83,17 @@ onMounted(loadAll);
           <button type="button" :disabled="grantBusy" @click="uploadBlobs(v.video_id)">
             {{ api.t('video_upload_store') }}
           </button>
+          <select
+            class="video-vis-select"
+            :disabled="grantBusy"
+            :value="v.visibility"
+            :aria-label="api.t('video_publish_visibility')"
+            @change="updateVisibility(v.video_id, $event.target.value)"
+          >
+            <option v-for="vis in ['private','public','unlisted','contacts','spheres','selected','subscribers']" :key="vis" :value="vis">
+              {{ api.t(visibilityKey(vis)) }}
+            </option>
+          </select>
           <button type="button" :disabled="grantBusy" @click="deleteVideo(v.video_id)">
             {{ api.t('video_delete') }}
           </button>
@@ -179,6 +190,7 @@ onMounted(loadAll);
 .video-access-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .video-access-actions input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-link { font-size: 11px; word-break: break-all; }
+.video-vis-select { font-size: 12px; padding: 4px 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-package-out { width: 100%; box-sizing: border-box; font-size: 10px; padding: 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-grants { margin: 0; padding-left: 18px; font-size: 11px; }
 .video-grants li { margin-bottom: 4px; }

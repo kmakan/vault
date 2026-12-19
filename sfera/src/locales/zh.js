@@ -523,4 +523,6 @@ export default {
   video_delete_fail: '无法删除视频',
   video_grant_package: '访问包',
   video_grant_package_ready: '访问包已生成',
+  video_policy_updated: '可见性已更改；旧链接和授权不再有效',
+  video_policy_update_fail: '无法更改可见性',
 };

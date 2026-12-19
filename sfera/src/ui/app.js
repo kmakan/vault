@@ -254,6 +254,13 @@ export function createAppState({
       grant_id: grantId,
     }),
     videoDelete: (videoId) => bridge.videoDelete({ v: state.apiVersion, video_id: videoId }),
+    videoUpdateVisibility: (videoId, visibility) =>
+      bridge.videoUpdateVisibility({
+        v: state.apiVersion,
+        video_id: videoId,
+        visibility,
+        now: Math.floor(Date.now() / 1000),
+      }),
     loadPaidChannels: () => load('paidChannels', () => bridge.paidChannels()),
     loadPaidInbox: () => load('paidInbox', () => bridge.paidInbox(clock())),
     loadLicense: () => load('license', () => bridge.license()),
