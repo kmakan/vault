@@ -194,3 +194,5 @@
 - Sfera UI: `src/ui/app.js` разгружен — загрузчики (`load`, `loadThumbs`, `loadSync`, `readBase64`, `loadContactProfile`, `loadDiscussion`, `loadAllDiscussions`, `fetchAudienceMembers`) вынесены в `src/ui/loaders.js` (factory над state/bridge/clock); `test:contract` 14/14 и `npm run build` зелёные.
 
 - Sfera UI: `src/ui/orders.js` — заказы/брони/настройки/возвраты/доставка/автоответы вынесены из `ui/app.js` (factory `createOrdersApi({state,bridge,clock,load})`, spread в createAppState); app.js 1267→983. Гейты `order-contract-check` и `storefront-contract-check` расширены читать `app.js + orders.js` (как Vault-гейты); test:contract 14/14, build зелёные.
+
+- Sfera UI: `src/ui/channels.js` (231 строка) — публичные/платные каналы, их публикации/комментарии, реакции на посты, receiveInbox вынесены из `ui/app.js` (factory `createChannelsApi`); app.js 983→761. test:contract 14/14, build зелёные.
