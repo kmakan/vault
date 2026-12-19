@@ -448,6 +448,117 @@ pub fn grants_at(
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoExportPackageRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub grant_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoPackageDto {
+    pub v: u8,
+    pub package_json: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoImportPackageRequest {
+    pub v: u8,
+    pub package_json: String,
+    pub now: u64,
+    #[serde(default)]
+    pub password: Option<String>,
+    #[serde(default)]
+    pub link_secret: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoImportPackageDto {
+    pub v: u8,
+    pub video_id: String,
+    pub grant_id: String,
+    pub title: String,
+    pub outcome: String,
+}
+
+/// Экспорт самодостаточного пакета доступа для выбранного гранта (владелец).
+pub fn export_package_at(
+    keys_dir: &Path,
+    req: VideoExportPackageRequest,
+) -> Result<VideoPackageDto, CommandError> {
+    check(req.v)?;
+    let record = load_video_record(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video not found"))?;
+    let grant = record
+        .grants
+        .iter()
+        .find(|g| g.grant.grant_id == req.grant_id)
+        .cloned()
+        .ok_or_else(|| CommandError::input("video grant not found"))?;
+    let locators = video_store::locators_for(keys_dir, &record.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let package = VideoAccessPackage::new(record.manifest.clone(), record.policy.clone(), grant)
+        .map_err(|e| CommandError::input(format!("video package: {e}")))?
+        .with_locators(locators);
+    let package_json = package
+        .to_json()
+        .map_err(|e| CommandError::input(format!("video package: {e}")))?;
+    Ok(VideoPackageDto {
+        v: API_VERSION,
+        package_json,
+    })
+}
+
+/// Импорт пакета доступа без адресного конверта (получен по ссылке/паролю/
+/// файлу). Проверяет подписи, адресность и разблокирует грант нужным секретом;
+/// только после этого кладёт пакет в inbox.
+#[allow(clippy::too_many_arguments)]
+pub fn import_package_at(
+    keys_dir: &Path,
+    own_fp: &str,
+    x25519_private_hex: &str,
+    pq_seed_hex: &str,
+    req: VideoImportPackageRequest,
+) -> Result<VideoImportPackageDto, CommandError> {
+    check(req.v)?;
+    let package = VideoAccessPackage::parse_json(&req.package_json)
+        .map_err(|e| CommandError::input(format!("video package: {e}")))?;
+    let video_id = package
+        .video_id()
+        .map_err(|e| CommandError::input(format!("video package: {e}")))?;
+    package
+        .check_subject_fp(own_fp)
+        .map_err(|e| CommandError::input(e.to_string()))?;
+    let policy_hash = package.policy.hash();
+    let _key = video_grant::unlock_grant_key(
+        &package.grant,
+        &video_id,
+        &policy_hash,
+        req.now,
+        req.password.as_deref(),
+        req.link_secret.as_deref(),
+        Some(x25519_private_hex),
+        Some(pq_seed_hex),
+    )
+    .map_err(|e| CommandError::input(format!("video grant: {e}")))?;
+    let grant_id = package.grant.grant.grant_id.clone();
+    let title = package.manifest.manifest.title.clone();
+    let outcome = video_inbox::put_at(keys_dir, package, req.now)
+        .map_err(|e| CommandError::backend(format!("video inbox: {e}")))?;
+    let outcome = match outcome {
+        video_inbox::PutOutcome::Inserted => "inserted",
+        video_inbox::PutOutcome::Updated => "updated",
+    };
+    Ok(VideoImportPackageDto {
+        v: API_VERSION,
+        video_id,
+        grant_id,
+        title,
+        outcome: outcome.to_string(),
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VideoInboxPlayRequest {
     pub v: u8,
     pub video_id: String,
@@ -1993,5 +2104,88 @@ mod tests {
         assert_eq!(video_store::locators_for(&bob_dir, &id).unwrap().len(), 1);
         // Полученное не попадает в «мои видео».
         assert!(list_owner_at(&bob_dir).unwrap().is_empty());
+    }
+
+    #[test]
+    fn export_import_package_link_and_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let mut policy = VideoPolicy::private(owner.clone(), NOW);
+        policy.visibility = video_policy::VideoVisibility::Unlisted;
+        policy.capabilities = VideoCapabilities::public_read();
+        let id = fixture_record_with_policy(dir.path(), policy.clone());
+        let link = issue_link_at(dir.path(), SEED, VideoIssueRequest {
+            v: API_VERSION,
+            video_id: id.clone(),
+            now: NOW,
+        }).unwrap();
+        let exported = export_package_at(dir.path(), VideoExportPackageRequest {
+            v: API_VERSION,
+            video_id: id.clone(),
+            grant_id: link.grant.grant.grant_id.clone(),
+        }).unwrap();
+        let bob = dir.path().join("bob-link");
+        let err = import_package_at(
+            &bob, &owner, &"11".repeat(32), &"22".repeat(32),
+            VideoImportPackageRequest {
+                v: API_VERSION,
+                package_json: exported.package_json.clone(),
+                now: NOW,
+                password: None,
+                link_secret: Some("33".repeat(32)),
+            },
+        ).unwrap_err();
+        assert_eq!(err.code, "input");
+        let imported = import_package_at(
+            &bob, &owner, &"11".repeat(32), &"22".repeat(32),
+            VideoImportPackageRequest {
+                v: API_VERSION,
+                package_json: exported.package_json,
+                now: NOW,
+                password: None,
+                link_secret: Some(link.link_secret_hex),
+            },
+        ).unwrap();
+        assert_eq!(imported.video_id, id);
+        assert_eq!(imported.outcome, "inserted");
+        assert_eq!(video_inbox::list_at(&bob).unwrap().len(), 1);
+
+        let mut pw_policy = policy.clone();
+        pw_policy.constraints.password_required = true;
+        let id2 = fixture_record_with_policy(dir.path(), pw_policy);
+        let pw = issue_password_at(dir.path(), SEED, VideoIssuePasswordRequest {
+            v: API_VERSION,
+            video_id: id2.clone(),
+            now: NOW,
+            password: "pw".into(),
+        }).unwrap();
+        let exported = export_package_at(dir.path(), VideoExportPackageRequest {
+            v: API_VERSION,
+            video_id: id2,
+            grant_id: pw.grant.grant.grant_id.clone(),
+        }).unwrap();
+        let bob2 = dir.path().join("bob-pw");
+        let bad = import_package_at(
+            &bob2, &owner, &"11".repeat(32), &"22".repeat(32),
+            VideoImportPackageRequest {
+                v: API_VERSION,
+                package_json: exported.package_json.clone(),
+                now: NOW,
+                password: Some("nope".into()),
+                link_secret: None,
+            },
+        );
+        assert!(bad.is_err());
+        let ok = import_package_at(
+            &bob2, &owner, &"11".repeat(32), &"22".repeat(32),
+            VideoImportPackageRequest {
+                v: API_VERSION,
+                package_json: exported.package_json,
+                now: NOW,
+                password: Some("pw".into()),
+                link_secret: None,
+            },
+        ).unwrap();
+        assert_eq!(ok.outcome, "inserted");
     }
 }

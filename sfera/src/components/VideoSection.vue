@@ -8,9 +8,9 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   publishing, accessVideoId, grants, password, grantStatus, linkUrl, grantBusy,
-  inboxPassword, inboxLink,
+  inboxPassword, inboxLink, packageJson,
   libraryVideos, loadAll, play, closePlayer, publishFromLibrary, visibilityKey, seconds,
-  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -91,9 +91,13 @@ onMounted(loadAll);
     </div>
 
     <h2>{{ api.t('video_inbox_title') }}</h2>
-    <div v-if="inbox.length" class="video-inbox-creds">
+    <div class="video-inbox-creds">
       <input v-model="inboxPassword" type="password" :placeholder="api.t('video_grant_password_placeholder')" />
       <input v-model="inboxLink" type="text" :placeholder="api.t('video_inbox_link_placeholder')" />
+    </div>
+    <div class="video-import">
+      <textarea v-model="packageJson" rows="3" :placeholder="api.t('video_package_placeholder')"></textarea>
+      <button type="button" :disabled="busy" @click="importPackage">{{ api.t('video_package_import') }}</button>
     </div>
     <p v-if="!inbox.length" class="muted">{{ api.t('video_inbox_empty') }}</p>
     <div v-else class="video-list">
@@ -143,4 +147,6 @@ onMounted(loadAll);
 .video-grants { margin: 0; padding-left: 18px; font-size: 11px; }
 .video-inbox-creds { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .video-inbox-creds input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
+.video-import { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.video-import textarea { width: 100%; box-sizing: border-box; padding: 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); font-size: 11px; }
 </style>

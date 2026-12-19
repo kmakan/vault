@@ -21,6 +21,7 @@ export function createVideoSectionController({ api, state = null }) {
   const grantBusy = ref(false);
   const inboxPassword = ref('');
   const inboxLink = ref('');
+  const packageJson = ref('');
 
   async function loadVideos() {
     try {
@@ -182,6 +183,27 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function importPackage() {
+    if (busy.value) return null;
+    busy.value = true;
+    status.value = '';
+    try {
+      if (!packageJson.value.trim()) throw new Error(api.t('video_package_need_json'));
+      const result = await api.videoImportPackage(
+        packageJson.value.trim(), inboxPassword.value, inboxLink.value,
+      );
+      packageJson.value = '';
+      status.value = api.t('video_package_imported') + ': ' + result.title;
+      await loadInbox();
+      return result;
+    } catch (e) {
+      status.value = api.t('video_package_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
   async function issueAudience() {
     if (grantBusy.value || !accessVideoId.value) return null;
     grantBusy.value = true;
@@ -205,9 +227,9 @@ export function createVideoSectionController({ api, state = null }) {
   return {
     videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
     publishing, accessVideoId, grants, password, grantStatus, linkUrl, grantBusy,
-    inboxPassword, inboxLink,
+    inboxPassword, inboxLink, packageJson,
     libraryVideos, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, loadGrants, openAccess, closeAccess,
-    issuePublic, issueLink, issuePassword, issueAudience, playInbox,
+    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage,
   };
 }

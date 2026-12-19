@@ -232,6 +232,18 @@ export function createAppState({
       link_secret: linkSecret || null,
       now: clock(),
     }),
+    videoImportPackage: (packageJson, password = '', linkSecret = '') => bridge.videoImportPackage({
+      v: state.apiVersion,
+      package_json: packageJson,
+      password: password || null,
+      link_secret: linkSecret || null,
+      now: clock(),
+    }),
+    videoExportPackage: (videoId, grantId) => bridge.videoExportPackage({
+      v: state.apiVersion,
+      video_id: videoId,
+      grant_id: grantId,
+    }),
     loadPaidChannels: () => load('paidChannels', () => bridge.paidChannels()),
     loadPaidInbox: () => load('paidInbox', () => bridge.paidInbox(clock())),
     loadLicense: () => load('license', () => bridge.license()),

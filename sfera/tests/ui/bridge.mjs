@@ -83,6 +83,8 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoPublishLibrary) return { v: 1, video_id: 'vid', title: 'T', renditions: [] };
   if (name === COMMANDS.videoGrants) return [{ grant_id: 'g1', subject_kind: 'public', subject: '' }];
   if (name === COMMANDS.videoInboxPlay) return { v: 1, video_id: 'v', url: 'sfera-media://localhost/video/v/b' };
+  if (name === COMMANDS.videoExportPackage) return { v: 1, package_json: '{}' };
+  if (name === COMMANDS.videoImportPackage) return { v: 1, video_id: 'v', grant_id: 'g', title: 'T', outcome: 'inserted' };
   return null;
 });
 
@@ -245,6 +247,12 @@ calls.length = 0;
 const inboxPlay = await bridge.videoInboxPlay({ v: 1, video_id: 'v', now: 1 });
 check(inboxPlay.url.endsWith('/video/v/b'), 'video inbox play URL');
 check(calls[0].name === COMMANDS.videoInboxPlay && calls[0].args.req.video_id === 'v', 'video inbox play arg');
+calls.length = 0;
+const pkg = await bridge.videoExportPackage({ v: 1, video_id: 'v', grant_id: 'g' });
+check(pkg.package_json === '{}', 'video export package DTO');
+const imp = await bridge.videoImportPackage({ v: 1, package_json: '{}', now: 1 });
+check(imp.outcome === 'inserted', 'video import package DTO');
+check(calls.length === 2 && calls[0].name === COMMANDS.videoExportPackage && calls[1].name === COMMANDS.videoImportPackage, 'export/import commands');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

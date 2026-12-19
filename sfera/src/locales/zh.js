@@ -505,4 +505,9 @@ export default {
   video_grant_need_password: '请输入密码',
   video_grant_audience_issued: '已发放：{issued}，跳过：{skipped}',
   video_inbox_link_placeholder: '链接密钥（如有）',
+  video_package_placeholder: '粘贴访问包（JSON）',
+  video_package_import: '导入访问包',
+  video_package_need_json: '请粘贴访问包',
+  video_package_imported: '访问包已接收',
+  video_package_fail: '无法导入访问包',
 };

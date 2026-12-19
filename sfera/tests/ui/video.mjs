@@ -66,6 +66,7 @@ api.videoIssueLink = async (id) => { issued.push('link'); return { v: 1, link_id
 api.videoIssuePassword = async (id, pw) => { issued.push('pw:' + pw); return { v: 1, grant: { grant: { grant_id: 'g3' } } }; };
 api.videoIssueAudience = async (id) => { issued.push('aud'); return { v: 1, issued: [{ fingerprint: 'bob:fp' }], skipped: [{ fingerprint: 'carol:fp', reason: 'no_keys' }] }; };
 api.videoInboxPlay = async (id, pw, link) => { issued.push('inbox:' + id + ':' + pw + ':' + link); return { video_id: id, url: 'sfera-media://localhost/video/v1/b' }; };
+api.videoImportPackage = async (json, pw, link) => { issued.push('import:' + pw + ':' + link); return { video_id: 'v9', title: 'Package' }; };
 
 await ctrl.openAccess('v1');
 check(ctrl.accessVideoId.value === 'v1' && ctrl.grants.value.length === 1, 'openAccess загружает гранты');
@@ -89,6 +90,13 @@ ctrl.inboxLink.value = '';
 await ctrl.playInbox('v1');
 check(issued.includes('inbox:v1:pw:'), 'полученное видео открывается с паролем');
 check(ctrl.playing.value?.url === 'sfera-media://localhost/video/v1/b', 'плеер получил URL из inbox');
+
+ctrl.inboxPassword.value = 'pw';
+ctrl.packageJson.value = '{"v":1}';
+const imported = await ctrl.importPackage();
+check(imported?.video_id === 'v9', 'импорт пакета возвращает DTO');
+check(issued.includes('import:pw:'), 'секрет передан в импорт');
+check(ctrl.packageJson.value === '', 'поле пакета очищено');
 
 const bad = createVideoSectionController({
   api: {
