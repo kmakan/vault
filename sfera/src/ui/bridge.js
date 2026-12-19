@@ -148,6 +148,9 @@ export const COMMANDS = Object.freeze({
   libraryThumb: 'social_library_thumb',
   syncStatus: 'social_sync_status',
   syncOutbox: 'social_sync_outbox',
+  videoResolve: 'social_video_resolve',
+  videoManifestId: 'social_video_manifest_id',
+  videoPolicyEvaluate: 'social_video_policy_evaluate',
 });
 
 export function createBridge(invoke) {
@@ -739,6 +742,19 @@ export function createBridge(invoke) {
     // Маленький JPEG для плитки; None — миниатюры нет.
     libraryThumb(blobId) {
       return invoke(COMMANDS.libraryThumb, { blobId });
+    },
+
+    // Видео: выбор блоба/проверка манифеста/оценка политики — правила в Rust.
+    videoResolve(req) {
+      return invoke(COMMANDS.videoResolve, { req });
+    },
+
+    videoManifestId(req) {
+      return invoke(COMMANDS.videoManifestId, { req });
+    },
+
+    videoPolicyEvaluate(req) {
+      return invoke(COMMANDS.videoPolicyEvaluate, { req });
     },
 
     // Очередь и факт подключения транспорта — только числа от Rust.

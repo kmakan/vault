@@ -68,6 +68,9 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.channelPurchaseOrders) return [{ order_id: 'order-1', status: 'Paid' }];
   if (name === COMMANDS.orderRequireReceipt) return true;
   if (name === COMMANDS.orderPaymentProvider) return 'ab'.repeat(32);
+  if (name === COMMANDS.videoResolve) return { v: 1, blob_id: 'aa', content_type: 'video/mp4', rendition: '720p', part: 'segment' };
+  if (name === COMMANDS.videoManifestId) return { v: 1, video_id: 'vid1' };
+  if (name === COMMANDS.videoPolicyEvaluate) return { v: 1, granted: true, role: 'viewer', capabilities: { view: true }, deny: null };
   return null;
 });
 
@@ -175,6 +178,18 @@ check(calls[0].name === COMMANDS.reportContent, 'reportContent command name');
 check(calls[0].args?.postId === 'p1', 'postId must be forwarded');
 check(calls[0].args?.reporterFp === 'cc:dd', 'reporter fingerprint must be forwarded');
 check(COMMANDS.reportContent === 'sfera_report_content', 'command name must match Rust');
+
+calls.length = 0;
+const videoReq = { v: 1, manifest: { manifest: {} }, grant: { grant: {} }, policy_hash: 'p', now: 1, part: 'auto' };
+const resolved = await bridge.videoResolve(videoReq);
+check(resolved.blob_id === 'aa' && resolved.rendition === '720p', 'video resolve DTO from Rust');
+check(calls[0].name === COMMANDS.videoResolve && calls[0].args.req === videoReq, 'video resolve request passed unchanged');
+const mid = await bridge.videoManifestId({ v: 1, manifest: { manifest: {} } });
+check(mid.video_id === 'vid1', 'video manifest id from Rust');
+check(calls[1].name === COMMANDS.videoManifestId && calls[1].args.req.v === 1, 'video manifest id arg');
+const access = await bridge.videoPolicyEvaluate({ v: 1, policy: {}, viewer: {} });
+check(access.granted === true && access.capabilities.view === true, 'video policy access from Rust');
+check(calls[2].name === COMMANDS.videoPolicyEvaluate && calls[2].args.req.v === 1, 'video policy arg');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

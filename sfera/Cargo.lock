@@ -3584,6 +3584,10 @@ dependencies = [
  "tempfile",
  "tokio",
  "ureq",
+ "video-delivery",
+ "video-grant",
+ "video-manifest",
+ "video-policy",
 ]
 
 [[package]]

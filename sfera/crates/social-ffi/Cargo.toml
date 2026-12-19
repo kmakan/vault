@@ -26,6 +26,10 @@ social-public = { path = "../social-public" }
 social-paid = { path = "../social-paid" }
 sfera-billing = { path = "../sfera-billing" }
 social-rights = { path = "../social-rights" }
+video-policy = { path = "../video-policy" }
+video-manifest = { path = "../video-manifest" }
+video-grant = { path = "../video-grant" }
+video-delivery = { path = "../video-delivery" }
 storage-api = { path = "../storage-api" }
 base64 = "0.22"
 hex = "0.4"

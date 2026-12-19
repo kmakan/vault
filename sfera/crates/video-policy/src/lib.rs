@@ -171,7 +171,7 @@ impl VideoPolicy {
 
 /// Контекст зрителя. `link_access`/`password_unlocked`/`paid_entitlement`
 /// подготовлены слоем грантов: политика не проверяет секреты сама.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewerContext {
     pub viewer_fp: Option<String>,
     pub role: VideoRole,

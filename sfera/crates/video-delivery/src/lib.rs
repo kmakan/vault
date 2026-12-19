@@ -22,6 +22,12 @@ pub enum VideoPart {
     Single,
 }
 
+impl Default for VideoPart {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
 /// Найденный ресурс для чтения из хранилища.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedBlob {

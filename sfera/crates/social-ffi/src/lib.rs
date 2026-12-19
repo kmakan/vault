@@ -29,6 +29,7 @@ mod invites;
 mod requests;
 mod blocked;
 mod saved;
+pub mod video;
 
 pub use stream::{
     media_url, parse_http_range, resolve_range, serve_range, stream_info, valid_blob_id,
@@ -4971,6 +4972,27 @@ fn social_publish_public_post_impl(
     })
 }
 
+#[tauri::command]
+fn social_video_resolve(
+    req: video::VideoResolveRequest,
+) -> Result<video::ResolvedVideoBlobDto, CommandError> {
+    video::resolve(req)
+}
+
+#[tauri::command]
+fn social_video_manifest_id(
+    req: video::VideoManifestIdRequest,
+) -> Result<video::VideoManifestIdDto, CommandError> {
+    video::manifest_id_checked(req)
+}
+
+#[tauri::command]
+fn social_video_policy_evaluate(
+    req: video::VideoPolicyRequest,
+) -> Result<video::VideoPolicyAccessDto, CommandError> {
+    video::policy_evaluate(req)
+}
+
 /// Какие команды обслуживает этот крейт. Оболочке нужно собрать несколько
 /// handler'ов в один `invoke_handler` (tauri допускает только один), поэтому
 /// список имён живёт рядом с командами, а не в оболочке.
@@ -5068,6 +5090,9 @@ pub fn handles(command: &str) -> bool {
             | "social_paid_inbox"
             | "social_open_paid_inbox_post"
             | "social_update_public_channel"
+            | "social_video_resolve"
+            | "social_video_manifest_id"
+            | "social_video_policy_evaluate"
     )
 }
 
@@ -5221,6 +5246,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_order_receive,
         social_order_auto_reply_set,
         social_order_auto_replies,
+        social_video_resolve,
+        social_video_manifest_id,
+        social_video_policy_evaluate,
     ]
 }
 
