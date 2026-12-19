@@ -57,6 +57,7 @@ members = [
     "crates/video-manifest",
     "crates/video-grant",
     "crates/video-transcode",
+    "crates/video-runner",
 ]
 
 [workspace.package]
