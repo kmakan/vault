@@ -5146,6 +5146,14 @@ fn social_video_inbox_play(
 }
 
 #[tauri::command]
+fn social_video_revoke_grant(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoRevokeGrantRequest,
+) -> Result<video::VideoRevokeGrantDto, CommandError> {
+    video::revoke_grant_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
 fn social_video_grants(
     state: tauri::State<'_, SferaState>,
     req: video::VideoGrantsRequest,
@@ -5344,6 +5352,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_export_package"
             | "social_video_import_package"
             | "social_video_upload"
+            | "social_video_revoke_grant"
     )
 }
 
@@ -5516,6 +5525,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_export_package,
         social_video_import_package,
         social_video_upload,
+        social_video_revoke_grant,
     ]
 }
 

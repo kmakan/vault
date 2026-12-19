@@ -68,6 +68,7 @@ api.videoIssueAudience = async (id) => { issued.push('aud'); return { v: 1, issu
 api.videoInboxPlay = async (id, pw, link) => { issued.push('inbox:' + id + ':' + pw + ':' + link); return { video_id: id, url: 'sfera-media://localhost/video/v1/b' }; };
 api.videoImportPackage = async (json, pw, link) => { issued.push('import:' + pw + ':' + link); return { video_id: 'v9', title: 'Package' }; };
 api.videoUpload = async (id) => { issued.push('upload:' + id); return { v: 1, video_id: id, uploaded: 4 }; };
+api.videoRevokeGrant = async (vid, gid) => { issued.push('revoke:' + gid); return { v: 1, revoked: true }; };
 
 await ctrl.openAccess('v1');
 check(ctrl.accessVideoId.value === 'v1' && ctrl.grants.value.length === 1, 'openAccess загружает гранты');
@@ -100,6 +101,12 @@ check(issued.includes('import:pw:'), 'секрет передан в импор�
 check(ctrl.packageJson.value === '', 'поле пакета очищено');
 const uploaded = await ctrl.uploadBlobs('v1');
 check(uploaded?.uploaded === 4 && issued.includes('upload:v1'), 'загрузка блобов в хранилище');
+
+await ctrl.openAccess('v1');
+ctrl.grants.value = [{ grant_id: 'g1' }];
+const revoked = await ctrl.revokeGrant('g1');
+check(revoked?.revoked === true && issued.includes('revoke:g1'), 'отзыв гранта');
+check(ctrl.grantStatus.value.includes('video_grant_revoked'), 'статус отзыва');
 
 const bad = createVideoSectionController({
   api: {

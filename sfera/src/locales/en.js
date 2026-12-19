@@ -513,4 +513,7 @@ export default {
   video_upload_store: 'To storage',
   video_uploaded_store: 'Blobs uploaded: {uploaded}',
   video_upload_fail: 'Could not upload to storage',
+  video_grant_revoke: 'Revoke',
+  video_grant_revoked: 'Grant revoked (already downloaded cannot be revoked)',
+  video_grant_revoke_hint: 'Revocation stops future grants; a grant already saved by the recipient remains.',
 };

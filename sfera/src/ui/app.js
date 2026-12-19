@@ -245,6 +245,11 @@ export function createAppState({
       grant_id: grantId,
     }),
     videoUpload: (videoId) => bridge.videoUpload({ v: state.apiVersion, video_id: videoId }),
+    videoRevokeGrant: (videoId, grantId) => bridge.videoRevokeGrant({
+      v: state.apiVersion,
+      video_id: videoId,
+      grant_id: grantId,
+    }),
     loadPaidChannels: () => load('paidChannels', () => bridge.paidChannels()),
     loadPaidInbox: () => load('paidInbox', () => bridge.paidInbox(clock())),
     loadLicense: () => load('license', () => bridge.license()),

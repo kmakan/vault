@@ -10,7 +10,7 @@ const {
   publishing, accessVideoId, grants, password, grantStatus, linkUrl, grantBusy,
   inboxPassword, inboxLink, packageJson,
   libraryVideos, loadAll, play, closePlayer, publishFromLibrary, visibilityKey, seconds,
-  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -80,8 +80,12 @@ onMounted(loadAll);
         <ul v-else class="video-grants">
           <li v-for="g in grants" :key="g.grant_id">
             {{ g.subject_kind }} · {{ g.grant_id }}
+            <button type="button" :disabled="grantBusy" @click="revokeGrant(g.grant_id)">
+              {{ api.t('video_grant_revoke') }}
+            </button>
           </li>
         </ul>
+        <p class="muted">{{ api.t('video_grant_revoke_hint') }}</p>
       </div>
     </div>
 
@@ -148,6 +152,7 @@ onMounted(loadAll);
 .video-access-actions input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-link { font-size: 11px; word-break: break-all; }
 .video-grants { margin: 0; padding-left: 18px; font-size: 11px; }
+.video-grants li { margin-bottom: 4px; }
 .video-inbox-creds { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .video-inbox-creds input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-import { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }

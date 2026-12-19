@@ -183,6 +183,23 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function revokeGrant(grantId) {
+    if (grantBusy.value || !accessVideoId.value) return null;
+    grantBusy.value = true;
+    grantStatus.value = '';
+    try {
+      const result = await api.videoRevokeGrant(accessVideoId.value, grantId);
+      grantStatus.value = api.t('video_grant_revoked');
+      await Promise.all([loadGrants(accessVideoId.value), loadVideos()]);
+      return result;
+    } catch (e) {
+      grantStatus.value = api.t('video_grant_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      grantBusy.value = false;
+    }
+  }
+
   async function uploadBlobs(videoId) {
     if (grantBusy.value) return null;
     grantBusy.value = true;
@@ -247,6 +264,6 @@ export function createVideoSectionController({ api, state = null }) {
     inboxPassword, inboxLink, packageJson,
     libraryVideos, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, loadGrants, openAccess, closeAccess,
-    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs,
+    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant,
   };
 }

@@ -229,6 +229,26 @@ pub fn add_grant(
     Ok(true)
 }
 
+/// Убрать грант из записи (отзыв будущих выдач; уже выданный и сохранённый
+/// получателем грант не отзывается — честная граница E2E).
+pub fn remove_grant(
+    keys_dir: &Path,
+    video_id: &str,
+    grant_id: &str,
+) -> Result<bool, StoreError> {
+    let mut records = load_records(keys_dir)?;
+    let Some(record) = records.iter_mut().find(|r| r.video_id == video_id) else {
+        return Ok(false);
+    };
+    let before = record.grants.len();
+    record.grants.retain(|g| g.grant.grant_id != grant_id);
+    if record.grants.len() == before {
+        return Ok(false);
+    }
+    write_records(keys_dir, &records)?;
+    Ok(true)
+}
+
 /// Добавить несколько грантов одной записью (без N перезаписей файла).
 pub fn add_grants(
     keys_dir: &Path,

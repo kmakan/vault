@@ -513,4 +513,7 @@ export default {
   video_upload_store: '上传到存储',
   video_uploaded_store: '已上传块：{uploaded}',
   video_upload_fail: '无法上传到存储',
+  video_grant_revoke: '撤销',
+  video_grant_revoked: '授权已撤销（已下载内容无法撤销）',
+  video_grant_revoke_hint: '撤销会阻止以后发放；接收者已保存的授权仍然有效。',
 };

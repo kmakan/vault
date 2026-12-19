@@ -452,6 +452,36 @@ pub fn grants_at(
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoRevokeGrantRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub grant_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoRevokeGrantDto {
+    pub v: u8,
+    pub video_id: String,
+    pub grant_id: String,
+    pub revoked: bool,
+}
+
+pub fn revoke_grant_at(
+    keys_dir: &Path,
+    req: VideoRevokeGrantRequest,
+) -> Result<VideoRevokeGrantDto, CommandError> {
+    check(req.v)?;
+    let revoked = video_store::remove_grant(keys_dir, &req.video_id, &req.grant_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(VideoRevokeGrantDto {
+        v: API_VERSION,
+        video_id: req.video_id,
+        grant_id: req.grant_id,
+        revoked,
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VideoUploadRequest {
     pub v: u8,
     pub video_id: String,
@@ -2220,5 +2250,38 @@ mod tests {
             },
         ).unwrap();
         assert_eq!(ok.outcome, "inserted");
+    }
+
+    #[test]
+    fn revoke_grant_removes_it_from_future_exports() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let mut public = VideoPolicy::private(owner.clone(), NOW);
+        public.visibility = video_policy::VideoVisibility::Public;
+        public.capabilities = VideoCapabilities::public_read();
+        let id = fixture_record_with_policy(dir.path(), public);
+        let issued = issue_public_at(dir.path(), SEED, VideoIssueRequest {
+            v: API_VERSION,
+            video_id: id.clone(),
+            now: NOW,
+        }).unwrap();
+        assert_eq!(grants_at(dir.path(), VideoGrantsRequest {
+            v: API_VERSION, video_id: id.clone(),
+        }).unwrap().len(), 1);
+        let rev = revoke_grant_at(dir.path(), VideoRevokeGrantRequest {
+            v: API_VERSION,
+            video_id: id.clone(),
+            grant_id: issued.grant.grant.grant_id.clone(),
+        }).unwrap();
+        assert!(rev.revoked);
+        assert!(grants_at(dir.path(), VideoGrantsRequest {
+            v: API_VERSION, video_id: id.clone(),
+        }).unwrap().is_empty());
+        let again = revoke_grant_at(dir.path(), VideoRevokeGrantRequest {
+            v: API_VERSION,
+            video_id: id,
+            grant_id: issued.grant.grant.grant_id,
+        }).unwrap();
+        assert!(!again.revoked);
     }
 }

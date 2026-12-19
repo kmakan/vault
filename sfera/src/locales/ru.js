@@ -514,4 +514,7 @@ export default {
   video_upload_store: 'В хранилище',
   video_uploaded_store: 'Загружено блобов: {uploaded}',
   video_upload_fail: 'Не удалось загрузить в хранилище',
+  video_grant_revoke: 'Отозвать',
+  video_grant_revoked: 'Грант отозван (уже скачанное не отзывается)',
+  video_grant_revoke_hint: 'Отзыв закрывает будущие выдачи; уже сохранённый грант у получателя остаётся.',
 };
