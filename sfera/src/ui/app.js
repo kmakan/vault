@@ -4,8 +4,8 @@
 
 import { reactive } from 'vue';
 import { createShell } from './shell.js';
-import { hasLocale, translate } from '../locales/index.js';
 import { THEMES } from '../themes/index.js';
+import { hasLocale } from '../locales/index.js';
 import { createLoaders } from './loaders.js';
 import { createOrdersApi } from './orders.js';
 import { createChannelsApi } from './channels.js';
@@ -15,8 +15,8 @@ import { createSocialApi } from './social.js';
 import { createMediaApi } from './media.js';
 import { createStaffApi } from './staff.js';
 import { createPublishingApi } from './publishing.js';
-
-const DRAFT_KEY = 'sfera.draft';
+import { createModerationApi } from './moderation.js';
+import { createShellApi, DRAFT_KEY } from './shell-api.js';
 
 export function createAppState({
   bridge,
@@ -130,6 +130,8 @@ export function createAppState({
   const mediaApi = createMediaApi({ state, bridge, clock, load, readBase64, loadThumbs, loadSync });
   const staffApi = createStaffApi({ state, bridge, load });
   const publishingApi = createPublishingApi({ state, bridge, clock, load, loadSync });
+  const moderationApi = createModerationApi({ state, bridge });
+  const shellApi = createShellApi({ state, shell });
 
   return {
     state,
@@ -141,83 +143,10 @@ export function createAppState({
     ...mediaApi,
     ...staffApi,
     ...publishingApi,
+    ...moderationApi,
+    ...shellApi,
     loadThumbs,
     loadAudienceMembers: fetchAudienceMembers,
-
-    t(key, params) {
-      return translate(state.locale, key, params);
-    },
-
-    setLocale(code) {
-      if (!hasLocale(code)) return false;
-      state.locale = code;
-      return true;
-    },
-
-    setTheme(id) {
-      if (!THEMES[id]) return false;
-      state.theme = id;
-      return true;
-    },
-
-    themeVars() {
-      return THEMES[state.theme].vars;
-    },
-
-    /// Жалоба на контент (RuStore §3.5).
-    ///
-    /// Текст письма собирает Rust: форма того, что увидит оператор, — контракт,
-    /// а не деталь вёрстки. Здесь только сбор полей из DTO и вызов.
-    async blockAuthor(fp) {
-      return bridge.blockAuthor(fp);
-    },
-
-    async unblockAuthor(fp) {
-      return bridge.unblockAuthor(fp);
-    },
-
-    async reportContent(entry, reason = null) {
-      state.error = null;
-      const post = entry?.post?.post ?? {};
-      const author = post.author ?? {};
-      try {
-        await bridge.reportContent({
-          postId: post.id ?? entry?.id ?? null,
-          authorFp: author.fp ?? null,
-          postTs: post.ts ?? null,
-          body: post.body ?? null,
-          reason: reason ?? null,
-          reporterFp: state.identity?.fp ?? null,
-        });
-        return true;
-      } catch (e) {
-        state.error = String(e?.message ?? e);
-        return false;
-      }
-    },
-
-    openTab(id) {
-      const ok = shell.select(id);
-      if (ok) state.tab = shell.active();
-      return ok;
-    },
-
-    // Сохранение черновика — состояние UI, а не протокол: текст не подписы-
-    // вается и в Rust не уходит до публикации.
-    setDraft(text) {
-      state.draft = String(text ?? '');
-      if (typeof localStorage !== 'undefined') {
-        try {
-          localStorage.setItem(DRAFT_KEY, state.draft);
-        } catch {
-          // Приватный режим или квота: черновик живёт до конца сессии.
-        }
-      }
-    },
-
-    tabs() {
-      return shell.tabs();
-    },
 
     async init() {
       state.error = null;
