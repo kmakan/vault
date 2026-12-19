@@ -612,13 +612,13 @@ pub fn delete_at(
     req: VideoDeleteRequest,
 ) -> Result<VideoDeleteDto, CommandError> {
     check(req.v)?;
-    let deleted = video_store::delete_record(keys_dir, &req.video_id)
+    let store_deleted = video_store::delete_record(keys_dir, &req.video_id)
         .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
-    let _ = video_inbox::remove_at(keys_dir, &req.video_id);
+    let inbox_removed = video_inbox::remove_at(keys_dir, &req.video_id).unwrap_or(false);
     Ok(VideoDeleteDto {
         v: API_VERSION,
         video_id: req.video_id,
-        deleted,
+        deleted: store_deleted || inbox_removed,
     })
 }
 
@@ -2723,6 +2723,15 @@ mod tests {
         assert_eq!(video_store::locators_for(&bob_dir, &id).unwrap().len(), 1);
         // Полученное не попадает в «мои видео».
         assert!(list_owner_at(&bob_dir).unwrap().is_empty());
+        // Удаление у получателя убирает и запись, и пакет из inbox.
+        let removed = delete_at(&bob_dir, VideoDeleteRequest {
+            v: API_VERSION,
+            video_id: id.clone(),
+        })
+        .unwrap();
+        assert!(removed.deleted);
+        assert!(video_inbox::list_at(&bob_dir).unwrap().is_empty());
+        assert!(video_store::load_record(&bob_dir, &id).unwrap().is_none());
     }
 
     #[test]

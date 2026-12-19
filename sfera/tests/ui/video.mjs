@@ -132,6 +132,8 @@ await ctrl.searchCatalog();
 check(ctrl.catalogItems.value.length === 1 && ctrl.catalogItems.value[0].source === 'own', 'каталог находит своё видео');
 check(ctrl.accessVideoId.value === '', 'панель доступа закрыта после удаления');
 check(ctrl.status.value.includes('video_deleted'), 'статус удаления');
+await ctrl.deleteVideo('v2');
+check(issued.includes('delete:v2'), 'удаление полученного видео');
 
 const bad = createVideoSectionController({
   api: {

@@ -192,6 +192,9 @@ onMounted(loadAll);
         <button type="button" class="primary" :disabled="busy" @click="playInbox(item.video_id)">
           {{ api.t('video_watch') }}
         </button>
+        <button type="button" :disabled="grantBusy" @click="deleteVideo(item.video_id)">
+          {{ api.t('video_delete') }}
+        </button>
       </article>
     </div>
   </section>
