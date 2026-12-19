@@ -220,3 +220,5 @@
 - Sfera UI: `src/ui/channels-view.js` (224) — контроллер экрана публичных каналов (список, планы, посты/медиа, синк, комментарии) вынесен из `ChannelsView.vue`; компонент 360→186; test:contract 14/14, build зелёные.
 
 - Sfera UI: `src/ui/create-view.js` (110) + `src/ui/storage-view.js` (59) — контроллеры CreateView (черновик/вложение/сфера/публикация) и StorageView (upload/preview/quota) вынесены; CreateView 220→141, StorageView 147→108; test:contract 14/14, build зелёные.
+
+- Sfera UI: `src/ui/feed-view.js` (160) — контроллер экрана ленты (жалобы/блокировка, избранное, фильтр, типы медиа, openMedia) вынесен из `FeedView.vue`; компонент 258→129; test:contract 14/14, build зелёные.
