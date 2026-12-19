@@ -535,4 +535,10 @@ export default {
   video_storage_device: 'только на устройстве',
   video_storage_partial: 'загружено частично',
   video_storage_remote: 'в хранилище',
+  video_catalog_title: 'Каталог видео в приложении',
+  video_catalog_placeholder: 'Поиск по названию или описанию',
+  video_catalog_search: 'Найти',
+  video_catalog_own: 'моё',
+  video_catalog_inbox: 'получено',
+  video_catalog_empty: 'Ничего не найдено',
 };

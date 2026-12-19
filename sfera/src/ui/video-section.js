@@ -26,6 +26,9 @@ export function createVideoSectionController({ api, state = null }) {
   const inboxLink = ref('');
   const packageJson = ref('');
   const exportedPackage = ref('');
+  const catalogQuery = ref('');
+  const catalogItems = ref([]);
+  const catalogBusy = ref(false);
 
   async function loadVideos() {
     try {
@@ -83,6 +86,19 @@ export function createVideoSectionController({ api, state = null }) {
 
   function closePlayer() {
     playing.value = null;
+  }
+
+  async function searchCatalog() {
+    if (catalogBusy.value) return;
+    catalogBusy.value = true;
+    try {
+      const dto = await api.videoCatalog(catalogQuery.value);
+      catalogItems.value = Array.isArray(dto) ? dto : (dto?.items ?? []);
+    } catch (e) {
+      status.value = api.t('video_load_fail') + ': ' + (e?.message ?? e);
+    } finally {
+      catalogBusy.value = false;
+    }
   }
 
   function visibilityKey(value) {
@@ -373,6 +389,6 @@ export function createVideoSectionController({ api, state = null }) {
     grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, loadGrants, openAccess, closeAccess,
-    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition,
+    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
   };
 }

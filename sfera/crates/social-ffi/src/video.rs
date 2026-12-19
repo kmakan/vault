@@ -402,6 +402,117 @@ pub fn list_owner_at(keys_dir: &Path) -> Result<Vec<VideoOwnerItemDto>, CommandE
     Ok(out)
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoCatalogRequest {
+    pub v: u8,
+    #[serde(default)]
+    pub query: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoCatalogItemDto {
+    pub video_id: String,
+    pub title: String,
+    pub description: String,
+    pub duration_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub visibility: video_policy::VideoVisibility,
+    /// `own` — собственное видео, `inbox` — полученный пакет доступа.
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_state: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locators_count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blobs_total: Option<usize>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoCatalogDto {
+    pub v: u8,
+    pub items: Vec<VideoCatalogItemDto>,
+}
+
+fn storage_state_of(record: &video_store::VideoRecord, keys_dir: &Path) -> (usize, usize, String) {
+    let have = video_store::locators_for(keys_dir, &record.video_id)
+        .map(|v| v.len())
+        .unwrap_or(0);
+    let total = video_store::manifest_blob_ids(record).len();
+    let state = if have == 0 {
+        "device"
+    } else if have < total {
+        "partial"
+    } else {
+        "remote"
+    };
+    (have, total, state.to_string())
+}
+
+/// Каталог доступных в приложении видео (свои + полученные пакеты) с
+/// регистронезависимым поиском по названию/описанию. Веб-каталога нет.
+pub fn catalog_at(
+    keys_dir: &Path,
+    req: VideoCatalogRequest,
+) -> Result<VideoCatalogDto, CommandError> {
+    check(req.v)?;
+    let query = req.query.unwrap_or_default().trim().to_lowercase();
+    let mut items = Vec::new();
+    let records = video_store::load_records_checked(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    for r in records.into_iter().filter(|r| !r.received) {
+        let m = &r.manifest.manifest;
+        let hay = format!("{} {}", m.title, m.description).to_lowercase();
+        if !query.is_empty() && !hay.contains(&query) {
+            continue;
+        }
+        let (have, total, state) = storage_state_of(&r, keys_dir);
+        items.push(VideoCatalogItemDto {
+            video_id: r.video_id.clone(),
+            title: m.title.clone(),
+            description: m.description.clone(),
+            duration_ms: m.duration_ms,
+            width: m.width,
+            height: m.height,
+            visibility: r.policy.visibility,
+            source: "own".into(),
+            storage_state: Some(state),
+            locators_count: Some(have),
+            blobs_total: Some(total),
+        });
+    }
+    let inbox = video_inbox::list_at(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video inbox: {e}")))?;
+    for item in inbox {
+        let hay = format!("{} {}", item.title, item.description).to_lowercase();
+        if !query.is_empty() && !hay.contains(&query) {
+            continue;
+        }
+        items.push(VideoCatalogItemDto {
+            video_id: item.video_id,
+            title: item.title,
+            description: item.description,
+            duration_ms: item.duration_ms,
+            width: item.width,
+            height: item.height,
+            visibility: item.visibility,
+            source: "inbox".into(),
+            storage_state: None,
+            locators_count: None,
+            blobs_total: None,
+        });
+    }
+    items.sort_by(|a, b| {
+        a.source
+            .cmp(&b.source)
+            .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+    });
+    Ok(VideoCatalogDto {
+        v: API_VERSION,
+        items,
+    })
+}
+
 /// URL прогрессивного MP4 для `<video>`: Rust проверяет, что блоб есть в
 /// локальном хранилище и принадлежит манифесту.
 pub fn play_at(keys_dir: &Path, req: VideoPlayRequest) -> Result<VideoPlayDto, CommandError> {
@@ -2809,6 +2920,35 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(err.code, "input");
+    }
+
+    #[test]
+    fn catalog_filters_own_videos_by_title() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let policy = VideoPolicy::private(owner, NOW);
+        let id = fixture_record_with_policy(dir.path(), policy);
+        let all = catalog_at(dir.path(), VideoCatalogRequest {
+            v: API_VERSION,
+            query: None,
+        })
+        .unwrap();
+        assert_eq!(all.items.len(), 1);
+        assert_eq!(all.items[0].video_id, id);
+        assert_eq!(all.items[0].source, "own");
+        assert_eq!(all.items[0].storage_state.as_deref(), Some("device"));
+        let hit = catalog_at(dir.path(), VideoCatalogRequest {
+            v: API_VERSION,
+            query: Some("iss".into()),
+        })
+        .unwrap();
+        assert_eq!(hit.items.len(), 1);
+        let miss = catalog_at(dir.path(), VideoCatalogRequest {
+            v: API_VERSION,
+            query: Some("zzz-not-found".into()),
+        })
+        .unwrap();
+        assert!(miss.items.is_empty());
     }
 
     #[test]

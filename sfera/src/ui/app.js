@@ -254,6 +254,8 @@ export function createAppState({
       grant_id: grantId,
     }),
     videoDelete: (videoId) => bridge.videoDelete({ v: state.apiVersion, video_id: videoId }),
+    videoCatalog: (query) =>
+      bridge.videoCatalog({ v: state.apiVersion, query: query ?? '' }),
     videoPositionGet: (videoId) =>
       bridge.videoPositionGet({ v: state.apiVersion, video_id: videoId }),
     videoPositionSet: (videoId, positionMs) =>

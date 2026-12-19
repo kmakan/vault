@@ -5174,6 +5174,14 @@ fn social_video_delete(
 }
 
 #[tauri::command]
+fn social_video_catalog(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoCatalogRequest,
+) -> Result<video::VideoCatalogDto, CommandError> {
+    video::catalog_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
 fn social_video_position_get(
     state: tauri::State<'_, SferaState>,
     req: video::VideoPositionRequest,
@@ -5402,6 +5410,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_update_visibility"
             | "social_video_position_get"
             | "social_video_position_set"
+            | "social_video_catalog"
     )
 }
 
@@ -5580,6 +5589,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_update_visibility,
         social_video_position_get,
         social_video_position_set,
+        social_video_catalog,
     ]
 }
 

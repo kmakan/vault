@@ -11,7 +11,7 @@ const {
   grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds,
-  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -66,6 +66,22 @@ onMounted(loadAll);
       </div>
     </div>
     <p v-if="status" class="error">{{ status }}</p>
+    <div class="video-catalog">
+      <h3>{{ api.t('video_catalog_title') }}</h3>
+      <input v-model="catalogQuery" type="search" :placeholder="api.t('video_catalog_placeholder')" @keyup.enter="searchCatalog" />
+      <button type="button" :disabled="catalogBusy" @click="searchCatalog">{{ api.t('video_catalog_search') }}</button>
+      <div v-if="catalogItems.length" class="video-list">
+        <article v-for="item in catalogItems" :key="item.source + item.video_id" class="video-item">
+          <div class="video-meta">
+            <strong>{{ item.title }}</strong>
+            <span class="muted">{{ seconds(item.duration_ms) }} · {{ api.t(visibilityKey(item.visibility)) }} · {{ item.source === 'inbox' ? api.t('video_catalog_inbox') : api.t('video_catalog_own') }}</span>
+          </div>
+          <button v-if="item.source === 'own'" type="button" class="primary" :disabled="busy" @click="play(item.video_id)">{{ api.t('video_watch') }}</button>
+          <button v-else type="button" class="primary" :disabled="busy" @click="playInbox(item.video_id)">{{ api.t('video_watch') }}</button>
+        </article>
+      </div>
+      <p v-else class="muted">{{ api.t('video_catalog_empty') }}</p>
+    </div>
     <p v-if="!videos.length" class="muted">{{ api.t('video_empty') }}</p>
     <div v-else class="video-list">
       <article v-for="v in videos" :key="v.video_id" class="video-item">
@@ -183,6 +199,9 @@ onMounted(loadAll);
 
 <style scoped>
 .video-section { margin-bottom: 12px; }
+.video-catalog { margin: 10px 0 14px; }
+.video-catalog h3 { font-size: 13px; margin: 0 0 8px; }
+.video-catalog input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); margin-right: 6px; }
 .video-publish { margin-bottom: 12px; }
 .video-publish h3 { font-size: 13px; margin: 0 0 8px; }
 .video-publish-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

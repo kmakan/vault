@@ -534,4 +534,10 @@ export default {
   video_storage_device: '仅设备',
   video_storage_partial: '部分已上传',
   video_storage_remote: '已存入存储',
+  video_catalog_title: '应用内视频目录',
+  video_catalog_placeholder: '按标题或描述搜索',
+  video_catalog_search: '搜索',
+  video_catalog_own: '我的',
+  video_catalog_inbox: '已接收',
+  video_catalog_empty: '未找到',
 };

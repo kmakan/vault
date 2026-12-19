@@ -534,4 +534,10 @@ export default {
   video_storage_device: 'device only',
   video_storage_partial: 'partially uploaded',
   video_storage_remote: 'in storage',
+  video_catalog_title: 'In-app video catalog',
+  video_catalog_placeholder: 'Search by title or description',
+  video_catalog_search: 'Search',
+  video_catalog_own: 'mine',
+  video_catalog_inbox: 'received',
+  video_catalog_empty: 'Nothing found',
 };
