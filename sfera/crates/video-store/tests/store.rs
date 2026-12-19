@@ -2,6 +2,9 @@ use std::str::FromStr;
 
 use storage_api::{BlobId, Range};
 use tempfile::tempdir;
+use storage_api::BlobStore;
+use storage_local::LocalStore;
+use sha2::{Digest, Sha256};
 use video_grant::{compose_grant, generate_file_key_hex, wrap_key_public, GrantSubjectKind};
 use video_manifest::{
     manifest_id, sign_manifest, SignedManifest, VideoManifestV1, VideoRendition, VideoSegment,
@@ -9,6 +12,7 @@ use video_manifest::{
 };
 use video_policy::{VideoCapabilities, VideoPolicy};
 use video_store::{
+    locators_for, open_video_range_store, save_locators,
     add_grant, blob_in_manifest, import_encrypted_dir, load_record, open_video_range, read_blob,
     save_blob, save_record, StoreError, VideoRecord, STORE_VERSION,
 };
@@ -322,4 +326,53 @@ fn import_encrypted_dir_rejects_missing_file() {
     )
     .unwrap_err();
     assert!(matches!(err, StoreError::MissingBlob(_)));
+}
+
+#[tokio::test]
+async fn remote_locators_allow_reading_blob_from_store() {
+    let dir = tempdir().unwrap();
+    let keys = dir.path().join("keys");
+    let store = LocalStore::new(dir.path().join("blobs")).unwrap();
+    let key = [7u8; 32];
+    let (_content_id, bytes) = encrypted(b"remote-payload-0123456789", &key);
+    let id = storage_api::BlobId::from_bytes(Sha256::digest(&bytes).into());
+    let loc = store
+        .put(&id, Box::new(std::io::Cursor::new(bytes.clone())), bytes.len() as u64)
+        .await
+        .unwrap();
+    let manifest = sign(vec![single_rendition(id, bytes.len() as u64)]);
+    let video_id = manifest_id(&manifest.manifest).unwrap();
+    save_record(
+        &keys,
+        &VideoRecord {
+            v: STORE_VERSION,
+            video_id: video_id.clone(),
+            manifest,
+            policy: VideoPolicy::private("owner:00", NOW),
+            file_key_hex: hex::encode(key),
+            grants: Vec::new(),
+            imported_at: NOW,
+        },
+    )
+    .unwrap();
+    save_locators(&keys, &video_id, &[loc.clone()]).unwrap();
+    assert_eq!(locators_for(&keys, &video_id).unwrap().len(), 1);
+    assert!(read_blob(&keys, &id.to_hex()).unwrap().is_none());
+    let opened = open_video_range_store(
+        &keys,
+        &store,
+        &video_id,
+        &id.to_hex(),
+        Range { start: 7, end: Some(14) },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(opened.bytes, b"payload");
+    assert_eq!(opened.mime, "video/mp4");
+    let foreign = blob('f');
+    assert!(matches!(
+        open_video_range_store(&keys, &store, &video_id, &foreign.to_hex(), Range { start: 0, end: None }).await,
+        Err(StoreError::NotInManifest(_))
+    ));
 }

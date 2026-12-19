@@ -6183,6 +6183,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "storage-api",
  "video-grant",
  "video-manifest",
  "video-policy",
@@ -6235,6 +6236,7 @@ name = "video-runner"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "sha2 0.10.9",
  "social-media",
  "storage-api",
  "video-manifest",
@@ -6250,6 +6252,7 @@ dependencies = [
  "serde_json",
  "social-media",
  "storage-api",
+ "tokio",
  "video-grant",
  "video-manifest",
  "video-policy",

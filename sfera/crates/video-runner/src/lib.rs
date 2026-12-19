@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use video_manifest::{VideoRendition, VideoSegment};
 use video_transcode::{
     AudioCodec, AudioProfile, TranscodePlan, VideoCodec, VideoProfile,
@@ -540,7 +541,10 @@ fn encrypt_file_to_blob(
     }
     let size = blob.bytes.len() as u64;
     std::fs::write(output, &blob.bytes).map_err(|e| RunnerError::Io(e.to_string()))?;
-    Ok((blob.blob_id, size))
+    // Адрес в хранилище — SHA-256 всего файла VAULTBLOB1 (как в social-upload):
+    // по нему провайдер проверяет целостность и отдаёт Range.
+    let storage_id = storage_api::BlobId::from_bytes(Sha256::digest(&blob.bytes).into());
+    Ok((storage_id, size))
 }
 
 fn safe_entry(name: &str) -> Result<(), RunnerError> {

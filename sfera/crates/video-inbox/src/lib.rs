@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use video_grant::{check_grant, verify_grant, GrantError, GrantSubjectKind, SignedGrant};
 use video_manifest::{manifest_id, verify_manifest, SignedManifest};
+use storage_api::Locator;
 use video_policy::{
     evaluate, VideoCapabilities, VideoDenyReason, VideoPolicy, VideoVisibility, ViewerContext,
 };
@@ -81,6 +82,10 @@ pub struct VideoAccessPackage {
     pub manifest: SignedManifest,
     pub policy: VideoPolicy,
     pub grant: SignedGrant,
+    /// Где лежат шифроблобы (заполняет владелец в пакете). Сервер видит
+    /// только шифротекст; целостность пакета защищена конвертом/подписью.
+    #[serde(default)]
+    pub blob_locators: Vec<Locator>,
 }
 
 impl VideoAccessPackage {
@@ -95,9 +100,16 @@ impl VideoAccessPackage {
             manifest,
             policy,
             grant,
+            blob_locators: Vec::new(),
         };
         pkg.validate()?;
         Ok(pkg)
+    }
+
+    /// Приложить локаторы шифроблобов (для потокового чтения у получателя).
+    pub fn with_locators(mut self, locators: Vec<Locator>) -> Self {
+        self.blob_locators = locators;
+        self
     }
 
     pub fn video_id(&self) -> Result<String, PackageError> {
@@ -132,6 +144,11 @@ impl VideoAccessPackage {
             return Err(PackageError::WrongPolicyHash);
         }
         ensure_capabilities_within(&self.grant.grant.capabilities, &self.policy.capabilities)?;
+        for loc in &self.blob_locators {
+            if !manifest_has_blob(&self.manifest, &loc.blob_id.to_hex()) {
+                return Err(PackageError::WrongVideo);
+            }
+        }
         Ok(())
     }
 
@@ -182,6 +199,15 @@ impl VideoAccessPackage {
         )?;
         Ok(())
     }
+}
+
+fn manifest_has_blob(manifest: &SignedManifest, blob_id: &str) -> bool {
+    manifest.manifest.renditions.iter().any(|r| {
+        r.blob_id.as_ref().map(|b| b.to_hex()).as_deref() == Some(blob_id)
+            || r.playlist_blob_id.as_ref().map(|b| b.to_hex()).as_deref() == Some(blob_id)
+            || r.init_blob_id.as_ref().map(|b| b.to_hex()).as_deref() == Some(blob_id)
+            || r.segments.iter().any(|s| s.blob_id.to_hex() == blob_id)
+    })
 }
 
 fn ensure_capabilities_within(

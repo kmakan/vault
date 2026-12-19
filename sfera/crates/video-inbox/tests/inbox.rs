@@ -137,6 +137,7 @@ fn package_roundtrip_and_validation() {
         manifest: m.clone(),
         policy: p.clone(),
         grant: foreign_grant,
+        blob_locators: Vec::new(),
     };
     assert_eq!(foreign_pkg.validate(), Err(PackageError::WrongPolicyHash));
 

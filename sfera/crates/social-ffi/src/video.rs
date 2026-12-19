@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 use video_delivery::{resolve_video_blob, VideoPart};
@@ -456,6 +457,7 @@ pub struct VideoSendGrantDto {
 /// Автоматическая доставка возможна только для PQ-гранта с ключами и адресом
 /// получателя; ссылка/пароль/public клиент распространяет сам.
 pub fn prepare_grant_delivery(
+    keys_dir: &Path,
     record: &video_store::VideoRecord,
     grant_id: &str,
     sender: &SenderKeyMaterial,
@@ -468,8 +470,11 @@ pub fn prepare_grant_delivery(
         .find(|g| g.grant.grant_id == grant_id)
         .cloned()
         .ok_or_else(|| CommandError::input("video grant not found"))?;
+    let locators = video_store::locators_for(keys_dir, &record.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
     let package = VideoAccessPackage::new(record.manifest.clone(), record.policy.clone(), grant.clone())
-        .map_err(|e| CommandError::input(format!("video package: {e}")))?;
+        .map_err(|e| CommandError::input(format!("video package: {e}")))?
+        .with_locators(locators);
     let subject_fp = grant.grant.subject.clone();
     let lc = match linked
         .iter()
@@ -525,6 +530,35 @@ pub struct VideoPublishLibraryRequest {
     #[serde(default)]
     pub password_required: bool,
     pub now: u64,
+}
+
+/// Загрузить все шифроблобы записи в текущее `BlobStore` и запомнить
+/// locators для потокового чтения получателем (сервер видит только шифротекст).
+pub async fn upload_video_blobs(
+    keys_dir: &Path,
+    store: &dyn storage_api::BlobStore,
+    video_id: &str,
+) -> Result<Vec<storage_api::Locator>, CommandError> {
+    let record = load_video_record(keys_dir, video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video not found"))?;
+    let ids = video_store::manifest_blob_ids(&record);
+    let mut locators = Vec::with_capacity(ids.len());
+    for id in ids {
+        let bytes = video_store::read_blob(keys_dir, &id)
+            .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+            .ok_or_else(|| CommandError::input(format!("video blob is missing locally: {id}")))?;
+        let parsed = storage_api::BlobId::from_str(&id).map_err(CommandError::input)?;
+        let size = bytes.len() as u64;
+        let loc = store
+            .put(&parsed, Box::new(std::io::Cursor::new(bytes)), size)
+            .await
+            .map_err(|e| CommandError::backend(format!("store upload: {e}")))?;
+        locators.push(loc);
+    }
+    video_store::save_locators(keys_dir, &record.video_id, &locators)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(locators)
 }
 
 /// Опубликовать видео из уже зашифрованной библиотеки: расшифровать файл
@@ -1682,7 +1716,7 @@ mod tests {
         let record = video_store::load_record(dir.path(), &id).unwrap().unwrap();
         let grant_id = record.grants[0].grant.grant_id.clone();
         let (delivery_id, address, wire) = prepare_grant_delivery(
-            &record, &grant_id, &sender, &linked, None,
+            dir.path(), &record, &grant_id, &sender, &linked, None,
         ).unwrap();
         assert_eq!(address, "bob@example.org");
         assert!(delivery_id.starts_with(&format!("video-grant:{id}:")));
@@ -1725,7 +1759,7 @@ mod tests {
         }).unwrap();
         let precord = video_store::load_record(dir.path(), &pid).unwrap().unwrap();
         let err = prepare_grant_delivery(
-            &precord, &pdto.grant.grant.grant_id, &sender, &linked, None,
+            dir.path(), &precord, &pdto.grant.grant.grant_id, &sender, &linked, None,
         ).unwrap_err();
         assert_eq!(err.code, "input");
 
@@ -1797,6 +1831,9 @@ mod tests {
         .unwrap();
         assert_eq!(dto.title, "Из библиотеки");
         let record = video_store::load_record(&keys_dir, &dto.video_id).unwrap().unwrap();
+        let locators = upload_video_blobs(&keys_dir, store.as_ref(), &dto.video_id).await.unwrap();
+        assert!(!locators.is_empty());
+        assert_eq!(video_store::locators_for(&keys_dir, &dto.video_id).unwrap().len(), locators.len());
         assert_eq!(record.policy.visibility, video_policy::VideoVisibility::Public);
         assert!(record.policy.capabilities.view);
         assert!(record.policy.capabilities.share_link);
@@ -1813,9 +1850,23 @@ mod tests {
         assert_eq!(list[0].visibility, video_policy::VideoVisibility::Public);
         let play = play_at(&keys_dir, VideoPlayRequest {
             v: API_VERSION,
-            video_id: dto.video_id,
+            video_id: dto.video_id.clone(),
         })
         .unwrap();
         assert_eq!(play.mime, "video/mp4");
+        // Без локального файла тот же Range читается из BlobStore по locator.
+        let local_blob = keys_dir.join("video/blobs").join(format!("{}.blob", play.blob_id));
+        std::fs::remove_file(&local_blob).unwrap();
+        let remote = video_store::open_video_range_store(
+            &keys_dir,
+            store.as_ref(),
+            &dto.video_id,
+            &play.blob_id,
+            storage_api::Range { start: 0, end: Some(16) },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(remote.bytes.len(), 16);
     }
 }

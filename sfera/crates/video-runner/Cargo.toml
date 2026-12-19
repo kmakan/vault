@@ -12,6 +12,7 @@ video-manifest = { path = "../video-manifest" }
 social-media = { path = "../social-media" }
 storage-api = { path = "../storage-api" }
 serde_json = "1"
+sha2 = "0.10"
 
 [dev-dependencies]
 serde_json = "1"

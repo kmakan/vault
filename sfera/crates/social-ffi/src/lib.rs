@@ -5087,7 +5087,9 @@ async fn social_video_publish_library(
     let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
     let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
     let store = state.store_handle()?;
-    video::publish_library_at(&keys_dir, &seed, &fp, store.as_ref(), req).await
+    let dto = video::publish_library_at(&keys_dir, &seed, &fp, store.as_ref(), req).await?;
+    let _ = video::upload_video_blobs(&keys_dir, store.as_ref(), &dto.video_id).await;
+    Ok(dto)
 }
 
 #[tauri::command]
@@ -5123,6 +5125,7 @@ fn social_video_send_grant(
     let sender = state.encryption()?.sender_material();
     let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
     let (delivery_id, address, wire) = video::prepare_grant_delivery(
+        state.keys_dir(),
         &record,
         &req.grant_id,
         &sender,

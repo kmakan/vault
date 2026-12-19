@@ -15,7 +15,10 @@ storage-api = { path = "../storage-api" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 hex = "0.4"
+tokio = { version = "1", features = ["io-util", "macros", "rt"] }
 
 [dev-dependencies]
 tempfile = "3"
+storage-local = { path = "../storage-local" }
+sha2 = "0.10"
 social-model = { path = "../social-model" }

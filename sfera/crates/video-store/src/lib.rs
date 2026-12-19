@@ -7,11 +7,12 @@
 
 use std::fmt;
 use std::io::Write;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
-use storage_api::{BlobId, Range};
+use storage_api::{BlobId, BlobStore, Locator, Range};
 use video_grant::SignedGrant;
 use video_manifest::{manifest_id, verify_manifest, SignedManifest, VideoRendition};
 use video_policy::VideoPolicy;
@@ -368,6 +369,135 @@ pub fn import_encrypted_dir(
     };
     save_record(keys_dir, &record)?;
     Ok(record)
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredLocators {
+    v: u8,
+    videos: BTreeMap<String, Vec<Locator>>,
+}
+
+fn locators_path(keys_dir: &Path) -> PathBuf {
+    video_root(keys_dir).join("locators.json")
+}
+
+pub fn save_locators(
+    keys_dir: &Path,
+    video_id: &str,
+    locators: &[Locator],
+) -> Result<(), StoreError> {
+    let path = locators_path(keys_dir);
+    let mut doc = if path.exists() {
+        let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+        let doc: StoredLocators =
+            serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+        if doc.v != STORE_VERSION {
+            return Err(StoreError::UnsupportedVersion(doc.v));
+        }
+        doc
+    } else {
+        StoredLocators {
+            v: STORE_VERSION,
+            videos: BTreeMap::new(),
+        }
+    };
+    doc.videos.insert(video_id.to_string(), locators.to_vec());
+    let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&path, &body)
+}
+
+pub fn locators_for(keys_dir: &Path, video_id: &str) -> Result<Vec<Locator>, StoreError> {
+    let path = locators_path(keys_dir);
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let doc: StoredLocators =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    Ok(doc.videos.get(video_id).cloned().unwrap_or_default())
+}
+
+/// Все blob_id манифеста (playlist/init/segments/single) в детерминированном
+/// порядке — для загрузки в хранилище и проверки locators.
+pub fn manifest_blob_ids(record: &VideoRecord) -> Vec<String> {
+    let mut out = Vec::new();
+    for r in &record.manifest.manifest.renditions {
+        if let Some(b) = &r.blob_id {
+            out.push(b.to_hex());
+        }
+        if let Some(b) = &r.playlist_blob_id {
+            out.push(b.to_hex());
+        }
+        if let Some(b) = &r.init_blob_id {
+            out.push(b.to_hex());
+        }
+        for s in &r.segments {
+            out.push(s.blob_id.to_hex());
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Прочитать диапазон блоба из внешнего `BlobStore` по сохранённому locator
+/// (если локального файла нет). Сначала пробует локальный файл — офлайн и
+/// быстрее; затем тянет шифроблоб из хранилища и расшифровывает Range.
+pub async fn open_video_range_store(
+    keys_dir: &Path,
+    store: &dyn BlobStore,
+    video_id: &str,
+    blob_id: &str,
+    range: Range,
+) -> Result<Option<OpenedVideoRange>, StoreError> {
+    let Some(record) = load_record(keys_dir, video_id)? else {
+        return Ok(None);
+    };
+    let parsed = BlobId::from_str(blob_id)
+        .map_err(|_| StoreError::InvalidBlobId(blob_id.to_string()))?;
+    let canonical = parsed.to_hex();
+    if !blob_in_manifest(&record.manifest, &canonical) {
+        return Err(StoreError::NotInManifest(canonical));
+    }
+    if read_blob(keys_dir, &canonical)?.is_some() {
+        return open_video_range(keys_dir, video_id, blob_id, range);
+    }
+    let locators = locators_for(keys_dir, video_id)?;
+    let Some(loc) = locators.into_iter().find(|l| l.blob_id.to_hex() == canonical) else {
+        return Ok(None);
+    };
+    let mut reader = store.get(&loc, None).await.map_err(|e| match e {
+        storage_api::StorageError::NotFound => StoreError::MissingBlob(canonical.clone()),
+        other => StoreError::Io(other.to_string()),
+    })?;
+    use tokio::io::AsyncReadExt;
+    let mut bytes = Vec::new();
+    reader
+        .read_to_end(&mut bytes)
+        .await
+        .map_err(|e| StoreError::Io(e.to_string()))?;
+    let key_vec = hex::decode(&record.file_key_hex).map_err(|_| StoreError::BadKey)?;
+    let key: [u8; 32] = key_vec.try_into().map_err(|_| StoreError::BadKey)?;
+    let header = social_media::parse_header(&bytes).map_err(|e| StoreError::Crypto(e.to_string()))?;
+    let total = header.total;
+    let start = range.start.min(total);
+    let end = range.end.unwrap_or(total).min(total);
+    let mime = blob_mime(&record.manifest, &canonical)
+        .ok_or_else(|| StoreError::NotInManifest(canonical.clone()))?;
+    let plain = social_media::decrypt_range(&bytes, &key, range)
+        .map_err(|e| StoreError::Crypto(e.to_string()))?;
+    Ok(Some(OpenedVideoRange {
+        video_id: video_id.to_string(),
+        blob_id: canonical,
+        mime,
+        size: total,
+        start,
+        end,
+        bytes: plain,
+    }))
 }
 
 /// Прочитать расшифрованный диапазон блоба видео. Блоб обязан принадлежать

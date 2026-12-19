@@ -10,7 +10,7 @@ use std::str::FromStr;
 use storage_api::{BlobId, Range};
 
 use crate::{CommandError, SferaState};
-use video_store::{open_video_range, StoreError};
+use video_store::{open_video_range, open_video_range_store, StoreError};
 
 /// Имя схемы, зарегистрированной в Tauri. JS не знает ни схемы, ни origin:
 /// URL отдаёт Rust.
@@ -209,12 +209,12 @@ pub async fn serve_video_range(
     if !valid_blob_id(video_id) || !valid_blob_id(blob_id) {
         return MediaResponse::error(404, "video not found");
     }
-    let probe = match open_video_range(
-        state.keys_dir(),
-        video_id,
-        blob_id,
-        Range { start: 0, end: Some(0) },
-    ) {
+    let probe_range = Range { start: 0, end: Some(0) };
+    let probe_result = match state.store_handle() {
+        Ok(store) => open_video_range_store(state.keys_dir(), store.as_ref(), video_id, blob_id, probe_range).await,
+        Err(_) => open_video_range(state.keys_dir(), video_id, blob_id, probe_range),
+    };
+    let probe = match probe_result {
         Ok(Some(v)) => v,
         Ok(None) => return MediaResponse::error(404, "video not found"),
         Err(StoreError::NotInManifest(_)) => return MediaResponse::error(404, "video not found"),
@@ -254,7 +254,11 @@ pub async fn serve_video_range(
         Ok(v) if end > range.start => v,
         _ => return MediaResponse::error(416, "empty range"),
     };
-    let opened = match open_video_range(state.keys_dir(), video_id, blob_id, range) {
+    let opened_result = match state.store_handle() {
+        Ok(store) => open_video_range_store(state.keys_dir(), store.as_ref(), video_id, blob_id, range).await,
+        Err(_) => open_video_range(state.keys_dir(), video_id, blob_id, range),
+    };
+    let opened = match opened_result {
         Ok(Some(v)) => v,
         _ => return MediaResponse::error(500, "video read failed"),
     };
