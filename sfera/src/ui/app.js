@@ -13,6 +13,8 @@ import { createBusinessApi } from './business.js';
 import { createProfileApi } from './profile.js';
 import { createSocialApi } from './social.js';
 import { createMediaApi } from './media.js';
+import { createStaffApi } from './staff.js';
+import { createPublishingApi } from './publishing.js';
 
 const DRAFT_KEY = 'sfera.draft';
 
@@ -126,6 +128,8 @@ export function createAppState({
   const profileApi = createProfileApi({ state, bridge, clock, load, fetchAudienceMembers });
   const socialApi = createSocialApi({ state, bridge });
   const mediaApi = createMediaApi({ state, bridge, clock, load, readBase64, loadThumbs, loadSync });
+  const staffApi = createStaffApi({ state, bridge, load });
+  const publishingApi = createPublishingApi({ state, bridge, clock, load, loadSync });
 
   return {
     state,
@@ -135,6 +139,8 @@ export function createAppState({
     ...profileApi,
     ...socialApi,
     ...mediaApi,
+    ...staffApi,
+    ...publishingApi,
     loadThumbs,
     loadAudienceMembers: fetchAudienceMembers,
 
@@ -276,61 +282,9 @@ export function createAppState({
     loadLicense: () => load('license', () => bridge.license()),
     loadLicenseActive: () => load('licenseActive', () => bridge.licenseActive(clock())),
 
-    // ── Сотрудники и аудит ───────────────────────────────────────────────
-    async grantStaff(staffFp, role, label, ts) {
-      const member = await bridge.staffGrant(staffFp, role, label, ts);
-      await load('staff', () => bridge.staffList());
-      return member;
-    },
-
-    async revokeStaff(staffFp, ts) {
-      await bridge.staffRevoke(staffFp, ts);
-      await load('staff', () => bridge.staffList());
-    },
-
-    async loadStaff() {
-      state.staff = await bridge.staffList();
-      state.staffRole = await bridge.staffRole();
-      return state.staff;
-    },
-
-    async loadAuditLog() {
-      state.auditLog = await bridge.auditLog();
-      return state.auditLog;
-    },
-
     // Роль меняется только у принятого контакта: состояние проверяет Rust.
     // fp и role приходят из формы, версию протокола UI не изобретает.
     loadCaps: () => load('caps', () => bridge.storeCaps()),
 
-    // QR из мессенджера: проверка цепочки — в Rust, UI только передаёт URI.
-    async acceptLink(uri) {
-      state.link = await load('link', () => bridge.linkAccept(uri));
-      return state.link;
-    },
-
-    // Тело, адресат и медиа приходят из формы; форма аудитории — из Rust.
-    // UI не собирает `PostAudience` и не подставляет версию протокола.
-    async publish({ body, audience, media = [] }) {
-      if (!body || !body.trim()) throw new Error('empty post');
-      if (!audience) throw new Error('audience required');
-      if (state.apiVersion == null) throw new Error('bridge not initialized');
-      const now = clock();
-      const post = await bridge.publishPost({
-        v: state.apiVersion,
-        ts: now,
-        body,
-        audience,
-        media,
-        now,
-      });
-      state.feed = await bridge.feed();
-      await loadSync();
-      return post;
-    },
-
-    companion(deepLinkHandled) {
-      return bridge.companionAction(deepLinkHandled);
-    },
   };
 }

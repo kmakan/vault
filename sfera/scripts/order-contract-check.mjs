@@ -50,6 +50,8 @@ const appSrc = [
   readFileSync(join(here, '..', 'src', 'ui', 'app.js'), 'utf8'),
   readFileSync(join(here, '..', 'src', 'ui', 'orders.js'), 'utf8'),
   readFileSync(join(here, '..', 'src', 'ui', 'business.js'), 'utf8'),
+  readFileSync(join(here, '..', 'src', 'ui', 'staff.js'), 'utf8'),
+  readFileSync(join(here, '..', 'src', 'ui', 'publishing.js'), 'utf8'),
 ].join('\n');
 const appMethods = [
   'createOrder(', 'acceptOrder(', 'invoiceOrder(', 'payOrder(',
