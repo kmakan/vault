@@ -60,6 +60,7 @@ members = [
     "crates/video-runner",
     "crates/video-pipeline",
     "crates/video-delivery",
+    "crates/video-store",
 ]
 
 [workspace.package]

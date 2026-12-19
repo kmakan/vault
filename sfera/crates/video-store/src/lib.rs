@@ -1,0 +1,378 @@
+//! Vault Sfera — локальное хранилище видео (ADR-013, Phase 4).
+//!
+//! Записи манифестов/политик/грантов и зашифрованные блобы лежат в
+//! `<keys_dir>/video/` (файлы 0600). Ключ файла хранится рядом, но никогда не
+//! попадает в DTO и не печатается в `Debug`; Range-чтение расшифровывает
+//! только запрошенный кусок и проверяет, что блоб принадлежит манифесту.
+
+use std::fmt;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+
+use serde::{Deserialize, Serialize};
+use storage_api::{BlobId, Range};
+use video_grant::SignedGrant;
+use video_manifest::{manifest_id, verify_manifest, SignedManifest, VideoRendition};
+use video_policy::VideoPolicy;
+
+pub const STORE_VERSION: u8 = 1;
+pub const VIDEO_DIR: &str = "video";
+pub const RECORDS_FILE: &str = "videos.json";
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct VideoRecord {
+    pub v: u8,
+    pub video_id: String,
+    pub manifest: SignedManifest,
+    pub policy: VideoPolicy,
+    /// Локальный ключ файла для собственного воспроизведения (hex, 32 байта).
+    /// В DTO/логи не выходит, файл на диске 0600.
+    pub file_key_hex: String,
+    #[serde(default)]
+    pub grants: Vec<SignedGrant>,
+    pub imported_at: u64,
+}
+
+impl fmt::Debug for VideoRecord {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("VideoRecord")
+            .field("video_id", &self.video_id)
+            .field("file_key_hex", &"<redacted>")
+            .field("grants", &self.grants.len())
+            .field("imported_at", &self.imported_at)
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoreError {
+    Io(String),
+    Json(String),
+    UnsupportedVersion(u8),
+    BadKey,
+    InvalidManifest(String),
+    NotInManifest(String),
+    InvalidBlobId(String),
+    Crypto(String),
+    MissingBlob(String),
+    EmptyEncryptedDir(String),
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(m) => write!(f, "io: {m}"),
+            Self::Json(m) => write!(f, "json: {m}"),
+            Self::UnsupportedVersion(v) => write!(f, "unsupported video store version: {v}"),
+            Self::BadKey => f.write_str("video file key must be 32 bytes hex"),
+            Self::InvalidManifest(m) => write!(f, "invalid video manifest: {m}"),
+            Self::NotInManifest(b) => write!(f, "blob is not part of this video: {b}"),
+            Self::InvalidBlobId(b) => write!(f, "invalid blob id: {b}"),
+            Self::Crypto(m) => write!(f, "crypto: {m}"),
+            Self::MissingBlob(b) => write!(f, "missing encrypted blob file: {b}"),
+            Self::EmptyEncryptedDir(m) => write!(f, "no encrypted files: {m}"),
+        }
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+#[derive(Serialize, Deserialize)]
+struct StoredRecords {
+    v: u8,
+    records: Vec<VideoRecord>,
+}
+
+pub struct OpenedVideoRange {
+    pub video_id: String,
+    pub blob_id: String,
+    pub size: u64,
+    pub start: u64,
+    pub end: u64,
+    pub bytes: Vec<u8>,
+}
+
+impl fmt::Debug for OpenedVideoRange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OpenedVideoRange")
+            .field("video_id", &self.video_id)
+            .field("blob_id", &self.blob_id)
+            .field("size", &self.size)
+            .field("start", &self.start)
+            .field("end", &self.end)
+            .field("bytes_len", &self.bytes.len())
+            .finish()
+    }
+}
+
+fn video_root(keys_dir: &Path) -> PathBuf {
+    keys_dir.join(VIDEO_DIR)
+}
+
+fn records_path(keys_dir: &Path) -> PathBuf {
+    video_root(keys_dir).join(RECORDS_FILE)
+}
+
+fn blobs_dir(keys_dir: &Path) -> PathBuf {
+    video_root(keys_dir).join("blobs")
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| StoreError::Io(e.to_string()))?;
+    }
+    let tmp = path.with_extension("tmp");
+    let mut file = std::fs::File::create(&tmp).map_err(|e| StoreError::Io(e.to_string()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+    }
+    file.write_all(bytes).map_err(|e| StoreError::Io(e.to_string()))?;
+    file.sync_all().map_err(|e| StoreError::Io(e.to_string()))?;
+    drop(file);
+    std::fs::rename(&tmp, path).map_err(|e| StoreError::Io(e.to_string()))
+}
+
+fn load_records(keys_dir: &Path) -> Result<Vec<VideoRecord>, StoreError> {
+    let path = records_path(keys_dir);
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let doc: StoredRecords =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    for r in &doc.records {
+        if r.file_key_hex.len() != 64 || hex::decode(&r.file_key_hex).is_err() {
+            return Err(StoreError::BadKey);
+        }
+    }
+    Ok(doc.records)
+}
+
+fn write_records(keys_dir: &Path, records: &[VideoRecord]) -> Result<(), StoreError> {
+    let doc = StoredRecords {
+        v: STORE_VERSION,
+        records: records.to_vec(),
+    };
+    let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&records_path(keys_dir), &body)
+}
+
+fn check_key(key_hex: &str) -> Result<(), StoreError> {
+    let raw = hex::decode(key_hex).map_err(|_| StoreError::BadKey)?;
+    if raw.len() != 32 {
+        return Err(StoreError::BadKey);
+    }
+    Ok(())
+}
+
+fn blob_path(keys_dir: &Path, blob_id: &str) -> Result<PathBuf, StoreError> {
+    let parsed = BlobId::from_str(blob_id)
+        .map_err(|_| StoreError::InvalidBlobId(blob_id.to_string()))?;
+    Ok(blobs_dir(keys_dir).join(format!("{}.blob", parsed.to_hex())))
+}
+
+/// Сохранить запись видео (заменяет существующую с тем же `video_id`).
+pub fn save_record(keys_dir: &Path, record: &VideoRecord) -> Result<(), StoreError> {
+    if record.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(record.v));
+    }
+    check_key(&record.file_key_hex)?;
+    if !verify_manifest(&record.manifest) {
+        return Err(StoreError::InvalidManifest(
+            "signature or form is invalid".into(),
+        ));
+    }
+    let actual_id = manifest_id(&record.manifest.manifest)
+        .map_err(|e| StoreError::InvalidManifest(e.to_string()))?;
+    if actual_id != record.video_id {
+        return Err(StoreError::InvalidManifest("video_id mismatch".into()));
+    }
+    let mut records = load_records(keys_dir)?;
+    records.retain(|r| r.video_id != record.video_id);
+    records.push(record.clone());
+    write_records(keys_dir, &records)
+}
+
+pub fn load_records_checked(keys_dir: &Path) -> Result<Vec<VideoRecord>, StoreError> {
+    load_records(keys_dir)
+}
+
+pub fn load_record(keys_dir: &Path, video_id: &str) -> Result<Option<VideoRecord>, StoreError> {
+    Ok(load_records(keys_dir)?
+        .into_iter()
+        .find(|r| r.video_id == video_id))
+}
+
+pub fn add_grant(
+    keys_dir: &Path,
+    video_id: &str,
+    grant: SignedGrant,
+) -> Result<bool, StoreError> {
+    let mut records = load_records(keys_dir)?;
+    let Some(record) = records.iter_mut().find(|r| r.video_id == video_id) else {
+        return Ok(false);
+    };
+    record.grants.push(grant);
+    write_records(keys_dir, &records)?;
+    Ok(true)
+}
+
+/// Записать шифроблоб в локальное хранилище видео.
+pub fn save_blob(keys_dir: &Path, blob_id: &str, bytes: &[u8]) -> Result<(), StoreError> {
+    let path = blob_path(keys_dir, blob_id)?;
+    write_atomic(&path, bytes)
+}
+
+pub fn read_blob(keys_dir: &Path, blob_id: &str) -> Result<Option<Vec<u8>>, StoreError> {
+    let path = blob_path(keys_dir, blob_id)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    std::fs::read(&path)
+        .map(Some)
+        .map_err(|e| StoreError::Io(e.to_string()))
+}
+
+fn rendition_has_blob(rendition: &VideoRendition, blob_id: &str) -> bool {
+    if rendition.blob_id.as_ref().map(|b| b.to_hex()) == Some(blob_id.to_string()) {
+        return true;
+    }
+    if rendition.playlist_blob_id.as_ref().map(|b| b.to_hex()) == Some(blob_id.to_string()) {
+        return true;
+    }
+    if rendition.init_blob_id.as_ref().map(|b| b.to_hex()) == Some(blob_id.to_string()) {
+        return true;
+    }
+    rendition
+        .segments
+        .iter()
+        .any(|s| s.blob_id.to_hex() == blob_id)
+}
+
+pub fn blob_in_manifest(manifest: &SignedManifest, blob_id: &str) -> bool {
+    manifest
+        .manifest
+        .renditions
+        .iter()
+        .any(|r| rendition_has_blob(r, blob_id))
+}
+
+fn encrypted_file_name(rendition: &VideoRendition, index: usize) -> String {
+    let _ = rendition;
+    format!("seg_{index:05}.blob")
+}
+
+/// Импортировать зашифрованные файлы из каталога `enc_dir` (его создаёт
+/// `video-pipeline`/`encrypt_hls_rendition`) в локальное хранилище и сохранить
+/// запись. Каждый блоб ищется по manifest'у; отсутствие файла — ошибка.
+pub fn import_encrypted_dir(
+    keys_dir: &Path,
+    manifest: &SignedManifest,
+    policy: &VideoPolicy,
+    file_key_hex: &str,
+    enc_dir: &Path,
+    imported_at: u64,
+    grants: Vec<SignedGrant>,
+) -> Result<VideoRecord, StoreError> {
+    check_key(file_key_hex)?;
+    if !verify_manifest(manifest) {
+        return Err(StoreError::InvalidManifest(
+            "signature or form is invalid".into(),
+        ));
+    }
+    let video_id =
+        manifest_id(&manifest.manifest).map_err(|e| StoreError::InvalidManifest(e.to_string()))?;
+    let mut copied = 0usize;
+    for rendition in &manifest.manifest.renditions {
+        let dir = enc_dir.join(&rendition.name);
+        if let Some(blob_id) = &rendition.blob_id {
+            let path = dir.join("single.blob");
+            let bytes = std::fs::read(&path)
+                .map_err(|_| StoreError::MissingBlob(blob_id.to_hex()))?;
+            save_blob(keys_dir, &blob_id.to_hex(), &bytes)?;
+            copied += 1;
+        }
+        if let Some(blob_id) = &rendition.playlist_blob_id {
+            let path = dir.join("playlist.blob");
+            let bytes = std::fs::read(&path)
+                .map_err(|_| StoreError::MissingBlob(blob_id.to_hex()))?;
+            save_blob(keys_dir, &blob_id.to_hex(), &bytes)?;
+            copied += 1;
+        }
+        if let Some(blob_id) = &rendition.init_blob_id {
+            let path = dir.join("init.blob");
+            let bytes = std::fs::read(&path)
+                .map_err(|_| StoreError::MissingBlob(blob_id.to_hex()))?;
+            save_blob(keys_dir, &blob_id.to_hex(), &bytes)?;
+            copied += 1;
+        }
+        for (idx, seg) in rendition.segments.iter().enumerate() {
+            let path = dir.join(encrypted_file_name(rendition, idx));
+            let bytes = std::fs::read(&path)
+                .map_err(|_| StoreError::MissingBlob(seg.blob_id.to_hex()))?;
+            save_blob(keys_dir, &seg.blob_id.to_hex(), &bytes)?;
+            copied += 1;
+        }
+    }
+    if copied == 0 {
+        return Err(StoreError::EmptyEncryptedDir(enc_dir.display().to_string()));
+    }
+    let record = VideoRecord {
+        v: STORE_VERSION,
+        video_id,
+        manifest: manifest.clone(),
+        policy: policy.clone(),
+        file_key_hex: file_key_hex.to_string(),
+        grants,
+        imported_at,
+    };
+    save_record(keys_dir, &record)?;
+    Ok(record)
+}
+
+/// Прочитать расшифрованный диапазон блоба видео. Блоб обязан принадлежать
+/// манифесту записи; чужой blob_id — ошибка, отсутствующий файл — `None`.
+pub fn open_video_range(
+    keys_dir: &Path,
+    video_id: &str,
+    blob_id: &str,
+    range: Range,
+) -> Result<Option<OpenedVideoRange>, StoreError> {
+    let Some(record) = load_record(keys_dir, video_id)? else {
+        return Ok(None);
+    };
+    let parsed = BlobId::from_str(blob_id)
+        .map_err(|_| StoreError::InvalidBlobId(blob_id.to_string()))?;
+    let canonical = parsed.to_hex();
+    if !blob_in_manifest(&record.manifest, &canonical) {
+        return Err(StoreError::NotInManifest(canonical));
+    }
+    let Some(bytes) = read_blob(keys_dir, &canonical)? else {
+        return Ok(None);
+    };
+    let key_vec = hex::decode(&record.file_key_hex).map_err(|_| StoreError::BadKey)?;
+    let key: [u8; 32] = key_vec.try_into().map_err(|_| StoreError::BadKey)?;
+    let header = social_media::parse_header(&bytes).map_err(|e| StoreError::Crypto(e.to_string()))?;
+    let total = header.total;
+    let start = range.start.min(total);
+    let end = range.end.unwrap_or(total).min(total);
+    if end < start {
+        return Err(StoreError::Crypto("range end < start".into()));
+    }
+    let plain = social_media::decrypt_range(&bytes, &key, range)
+        .map_err(|e| StoreError::Crypto(e.to_string()))?;
+    Ok(Some(OpenedVideoRange {
+        video_id: video_id.to_string(),
+        blob_id: canonical,
+        size: total,
+        start,
+        end,
+        bytes: plain,
+    }))
+}
