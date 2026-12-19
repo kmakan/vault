@@ -972,5 +972,9 @@ export default {
   ephemeral_ttl_1h: '1 hour',
   ephemeral_ttl_1d: '1 day',
   ephemeral_ttl_1w: '1 week',
+  translate_message: 'Translate',
+  translate_hide: 'Hide translation',
+  translate_label: 'Translation',
+  translate_failed: 'Translation failed',
 };
 

@@ -139,6 +139,9 @@
         </div>
       </div>
       </template>
+      <div v-if="translation" class="message-translation">
+        <span class="message-translation-label">{{ t('translate_label') }}</span>{{ translation.text }}
+      </div>
     </div>
     <!-- Reply button (visible on hover) -->
     <button class="reply-btn" :title="t('chat_reply_to')" @click.stop="$emit('reply', msg)"><Icon name="reply" :size="13" /></button>
@@ -213,7 +216,7 @@ function dodSizeLabel(att) {
   return mb >= 1 ? mb.toFixed(1) + 'MB' : ((att.size || 0) / 1024).toFixed(1) + 'KB';
 }
 
-defineProps({
+const props = defineProps({
   msg: { type: Object, required: true },
 })
 const uiForm = (key) => computed({ get: () => uiStore.getFormField(key), set: (v) => uiStore.setFormField(key, v) })
@@ -227,6 +230,8 @@ const reactionPickerId = uiForm('reactionPickerMsgId')
 const quickReactions = computed(() => sessionStore.state.quickReactions)
 const isAndroidClient = /Android/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : '')
 const voicePlayingId = uiForm('voicePlayingId')
+const translations = uiForm('translations')
+const translation = computed(() => (translations.value || {})[props.msg.id] || null)
 const senderOf = (msg) => msgSenderEmail(msg)
 const linkify = (text) => MsgFormat.linkify(text)
 const replyBody = (content) => MsgFormat.replyBody(content)
@@ -321,6 +326,21 @@ defineEmits([
 .miniapp-btn:hover { filter: brightness(1.07); }
 .miniapp-btn.ghost { background: none; border: 1px solid rgba(255, 255, 255, 0.18); color: inherit; }
 .miniapp-broken { border-color: rgba(242, 119, 122, 0.5); }
+ .message-translation {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.35);
+  font-size: 13px;
+  color: var(--text-secondary, #94a3b8);
+  white-space: pre-wrap;
+}
+.message-translation-label {
+  margin-right: 6px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted, #64748b);
+}
 </style>
 
 <!-- Стили карточки (.message*, call-pill, attachment*, reaction*, poll-card

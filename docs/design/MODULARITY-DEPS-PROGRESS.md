@@ -228,3 +228,5 @@
 - Sfera UI: контроллеры `ui/post-discussion.js` (62), `ui/stories-section.js` (36), `ui/stickers-section.js` (61); PostDiscussion 98→59, StoriesSection 44→26, StickersSection 73→33; test:contract 14/14, build зелёные.
 
 - Sfera UI: `src/ui/rooms-section.js` (113) — контроллер голосовых комнат (create/join/leave + адаптер room_audio) вынесен; RoomsSection.vue 136→55. UI-долг Sfera по экранам/компонентам закрыт (остался презентационный MediaPreview). test:contract 14/14, build зелёные.
+
+- Vault: добавлен root `src/translate-service.js` (офлайн-перевод через Rust-команды `vault_translate_*`, хранение перевода в uiStore `translations`); в меню сообщения ChatArea — пункт «Перевести/Скрыть перевод», MessageItem показывает перевод под текстом; ключи перевода ru/en/zh; build/boot зелёные.

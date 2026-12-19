@@ -966,5 +966,9 @@ export default {
   ephemeral_ttl_1h: '1 小时',
   ephemeral_ttl_1d: '1 天',
   ephemeral_ttl_1w: '1 周',
+  translate_message: '翻译',
+  translate_hide: '隐藏翻译',
+  translate_label: '译文',
+  translate_failed: '翻译失败',
 };
 

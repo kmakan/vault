@@ -110,6 +110,7 @@
             <button v-if="!messageMenu.msg.callEvent" @click="setReply(messageMenu.msg); messageMenu = null"><Icon name="reply" :size="14" /> {{ t('chat_reply_to') }}</button>
             <button v-if="!messageMenu.msg.callEvent" @click="copyMessageText(messageMenu.msg); messageMenu = null"><Icon name="copy" :size="14" /> {{ t('copy_text') }}</button>
             <button v-if="!messageMenu.msg.callEvent" @click="copyMessageAll(messageMenu.msg); messageMenu = null"><Icon name="copy" :size="14" /> {{ t('copy_all') }}</button>
+            <button v-if="!messageMenu.msg.callEvent && !messageMenu.msg.deleted && messageMenu.msg.content" @click="toggleTranslate(messageMenu.msg); messageMenu = null"><Icon name="globe" :size="14" /> {{ translationOf(messageMenu.msg) ? t('translate_hide') : t('translate_message') }}</button>
             <!-- Избранное: пометить/снять у любого
                  сообщения (своего, чужого), кроме пилюль звонков.
                  -->
@@ -286,6 +287,7 @@ import { sendGeoMessage } from '../geo.js';
 import { copyChannelLink } from '../channels-service.js';
 import { scrollPinnedToView, pinGroupMessage, unpinGroupMessage } from '../message-pin.js';
 import { relayExplainDelivery } from '../relay-service.js';
+import { translateMessage, hideTranslation } from '../translate-service.js';
 import { openProOffer, startTrial } from '../settings-ui-service.js';
 import { useI18n } from '../i18n.js';
 import { openContactCard, openContactEdit } from '../profile-service.js';
@@ -343,6 +345,13 @@ const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
 const instance = getCurrentInstance();
 const downloadDodAttachment = (msg, attachment) => downloadDodAttachmentOf(msg, attachment, () => instance?.proxy?.$forceUpdate?.());
 const openImageViewer = (attachment) => uiStore.setFormField('viewingImage', attachment);
+const translations = uiForm('translations');
+const translationOf = (msg) => (translations.value || {})[msg.id] || null;
+const toggleTranslate = (msg) => {
+  if (!msg || !msg.content) return;
+  if (translationOf(msg)) hideTranslation(msg.id);
+  else translateMessage(msg.id, replyBody(msg.content));
+};
 const setReply = (msg) => uiStore.setFormField('replyTo', msg);
 const cancelReply = () => uiStore.setFormField('replyTo', null);
 

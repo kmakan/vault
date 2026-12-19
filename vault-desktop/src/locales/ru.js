@@ -974,5 +974,9 @@ export default {
   ephemeral_ttl_1h: '1 час',
   ephemeral_ttl_1d: '1 день',
   ephemeral_ttl_1w: '1 неделя',
+  translate_message: 'Перевести',
+  translate_hide: 'Скрыть перевод',
+  translate_label: 'Перевод',
+  translate_failed: 'Не удалось перевести сообщение',
 };
 
