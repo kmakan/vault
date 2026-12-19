@@ -2,7 +2,8 @@
 //! `video-policy`/`video-manifest`/`video-grant`/`video-delivery`. Никаких
 //! решений о правах, ключах или форматах здесь нет.
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use video_delivery::{resolve_video_blob, VideoPart};
@@ -16,7 +17,12 @@ use video_policy::{
 use crate::stream::video_media_url;
 use video_store::load_record as load_video_record;
 use video_pipeline::{produce_video, ProduceRequest};
-use video_issue::{fresh_grant_id, issue_link, issue_password, issue_public};
+use video_issue::{fresh_grant_id, issue_password, issue_public, issue_recipient};
+use social_contacts::ContactBook;
+use social_delivery::{RecipientKeyMaterial, SenderKeyMaterial};
+use social_link::LinkedContact;
+use social_model::Fingerprint;
+use social_paid::ChannelBook;
 use video_transcode::TranscodeOptions;
 use crate::{check, CommandError, SferaState, API_VERSION};
 
@@ -249,6 +255,216 @@ pub fn publish_at(
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoAudienceRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub now: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoIssuedGrantDto {
+    pub fingerprint: String,
+    pub grant_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoSkippedRecipientDto {
+    pub fingerprint: String,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoAudienceGrantDto {
+    pub v: u8,
+    pub video_id: String,
+    pub issued: Vec<VideoIssuedGrantDto>,
+    pub skipped: Vec<VideoSkippedRecipientDto>,
+}
+
+/// Выдать адресные PQ-гранты всей аудитории политики. Набор получателей
+/// определяется только политикой и книгами Rust: контакты/сферы/выбранные/
+/// подписчики канала; заблокированные и без ключей попадают в `skipped`.
+#[allow(clippy::too_many_arguments)]
+pub fn issue_audience_at(
+    keys_dir: &Path,
+    record: &video_store::VideoRecord,
+    seed_hex: &str,
+    owner_fp: &str,
+    sender: &SenderKeyMaterial,
+    contacts: &ContactBook,
+    linked: &[LinkedContact],
+    paid_book: Option<&ChannelBook>,
+    req: VideoAudienceRequest,
+) -> Result<VideoAudienceGrantDto, CommandError> {
+    check(req.v)?;
+    let policy = &record.policy;
+    if policy.constraints.password_required {
+        return Err(CommandError::input(
+            "password policy: issue a password grant instead of audience grants",
+        ));
+    }
+    let visibility = policy.visibility;
+    let accepted: BTreeMap<String, social_contacts::ContactRecord> = contacts
+        .contacts()
+        .map(|c| (c.fp.as_str().to_string(), c.clone()))
+        .collect();
+    let mut by_fp: BTreeMap<String, &LinkedContact> = BTreeMap::new();
+    let mut by_addr: BTreeMap<String, &LinkedContact> = BTreeMap::new();
+    for lc in linked {
+        by_fp.entry(lc.fp.as_str().to_string()).or_insert(lc);
+        if !lc.address.is_empty() {
+            by_addr.entry(lc.address.clone()).or_insert(lc);
+        }
+    }
+    let subscribers_channel: Option<String> = match visibility {
+        video_policy::VideoVisibility::Contacts
+        | video_policy::VideoVisibility::Spheres
+        | video_policy::VideoVisibility::Selected => None,
+        video_policy::VideoVisibility::Subscribers => {
+            let channel_id = policy
+                .channel_id
+                .clone()
+                .ok_or_else(|| CommandError::input("subscribers policy needs channel_id"))?;
+            let book = paid_book.ok_or_else(|| CommandError::backend("paid channel book unavailable"))?;
+            let channel = book
+                .get(&channel_id)
+                .ok_or_else(|| CommandError::input("subscribers channel not found"))?;
+            if channel.creator().as_str() != owner_fp {
+                return Err(CommandError::input("subscribers channel belongs to another creator"));
+            }
+            Some(channel_id)
+        }
+        _ => {
+            return Err(CommandError::input(
+                "this policy visibility does not use addressed audience grants",
+            ));
+        }
+    };
+
+    let mut candidates: Vec<String> = match visibility {
+        video_policy::VideoVisibility::Contacts => accepted.keys().cloned().collect(),
+        video_policy::VideoVisibility::Spheres => accepted
+            .iter()
+            .filter(|(_, c)| {
+                c.spheres
+                    .iter()
+                    .any(|s| policy.spheres.iter().any(|p| p == s))
+            })
+            .map(|(fp, _)| fp.clone())
+            .collect(),
+        video_policy::VideoVisibility::Selected => {
+            policy.selected_fps.iter().cloned().collect()
+        }
+        video_policy::VideoVisibility::Subscribers => {
+            let channel_id = subscribers_channel.as_deref().unwrap_or("");
+            paid_book
+                .and_then(|b| b.get(channel_id))
+                .map(|ch| {
+                    ch.subscribers()
+                        .filter(|fp| *fp != owner_fp)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default()
+        }
+        _ => Vec::new(),
+    };
+    candidates.sort();
+    candidates.dedup();
+
+    let mut grants = Vec::new();
+    let mut issued = Vec::new();
+    let mut skipped = Vec::new();
+    for fp in candidates {
+        if fp == owner_fp {
+            continue;
+        }
+        let contact_record = accepted.get(&fp);
+        let lc = by_fp.get(&fp).copied().or_else(|| {
+            contact_record
+                .filter(|c| !c.address.is_empty())
+                .and_then(|c| by_addr.get(&c.address).copied())
+        });
+        let Some(lc) = lc else {
+            skipped.push(VideoSkippedRecipientDto {
+                fingerprint: fp,
+                reason: "no_keys".into(),
+            });
+            continue;
+        };
+        let mut material = RecipientKeyMaterial::from_linked(lc);
+        let Ok(delivery_fp) = Fingerprint::from_public_key_hex(&lc.x25519_pub) else {
+            skipped.push(VideoSkippedRecipientDto {
+                fingerprint: fp,
+                reason: "bad_keys".into(),
+            });
+            continue;
+        };
+        material.fp = delivery_fp;
+        if !material.can_seal() {
+            skipped.push(VideoSkippedRecipientDto {
+                fingerprint: fp,
+                reason: "missing_keys".into(),
+            });
+            continue;
+        }
+        let parsed_fp = Fingerprint::from_str(&fp);
+        let relation = contacts.state_of(&parsed_fp);
+        let spheres = contact_record.map(|c| c.spheres.clone()).unwrap_or_default();
+        let subscribed_channels: Vec<String> = subscribers_channel
+            .as_ref()
+            .map(|id| vec![id.clone()])
+            .unwrap_or_default();
+        let paid_entitlement = !subscribed_channels.is_empty();
+        let viewer = video_policy::ViewerContext {
+            viewer_fp: Some(fp.clone()),
+            role: video_policy::VideoRole::Viewer,
+            relation,
+            spheres,
+            subscribed_channels,
+            link_access: false,
+            password_unlocked: false,
+            paid_entitlement,
+            now: req.now,
+        };
+        match issue_recipient(
+            seed_hex,
+            fresh_grant_id("rcp"),
+            &record.video_id,
+            policy,
+            &record.file_key_hex,
+            fp.clone(),
+            &material,
+            sender,
+            &viewer,
+            req.now,
+        ) {
+            Ok(grant) => {
+                issued.push(VideoIssuedGrantDto {
+                    fingerprint: fp,
+                    grant_id: grant.grant.grant_id.clone(),
+                });
+                grants.push(grant);
+            }
+            Err(e) => skipped.push(VideoSkippedRecipientDto {
+                fingerprint: fp,
+                reason: e.to_string(),
+            }),
+        }
+    }
+    if !grants.is_empty() {
+        video_store::add_grants(keys_dir, &record.video_id, &grants)
+            .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    }
+    Ok(VideoAudienceGrantDto {
+        v: API_VERSION,
+        video_id: record.video_id.clone(),
+        issued,
+        skipped,
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VideoIssueRequest {
     pub v: u8,
     pub video_id: String,
@@ -281,7 +497,7 @@ pub struct VideoLinkGrantDto {
     pub link_id: String,
 }
 
-fn load_issuable(
+pub(crate) fn load_issuable(
     keys_dir: &std::path::Path,
     video_id: &str,
 ) -> Result<video_store::VideoRecord, CommandError> {
@@ -410,7 +626,7 @@ pub fn media_url(
 mod tests {
     use super::*;
     use std::str::FromStr;
-    use storage_api::BlobId;
+        use storage_api::BlobId;
     use video_grant::{compose_grant, generate_file_key_hex, wrap_key_public, GrantSubjectKind};
     use video_manifest::{
         sign_manifest, VideoManifestV1, VideoRendition, VideoSegment, MANIFEST_KIND,
@@ -886,6 +1102,170 @@ mod tests {
             video_id: "0".repeat(64),
             now: NOW,
         }).unwrap_err();
+        assert_eq!(err.code, "input");
+    }
+
+    fn account_fp(seed: &str) -> String {
+        let pub_key = social_model::post::public_key_hex(seed).unwrap();
+        social_model::Fingerprint::from_public_key_hex(&pub_key).unwrap().as_str().to_string()
+    }
+
+    fn linked_for(seed: &str, enc: &social_keys::EncryptionIdentity, address: &str) -> LinkedContact {
+        let pub_key = social_model::post::public_key_hex(seed).unwrap();
+        LinkedContact {
+            fp: social_model::Fingerprint::from_public_key_hex(&pub_key).unwrap(),
+            pub_key,
+            label: "Peer".into(),
+            x25519_pub: enc.x25519_public_hex().to_string(),
+            pq_ek: enc.pq_ek_b64().to_string(),
+            address: address.into(),
+        }
+    }
+
+    #[test]
+    fn issue_audience_contacts_selected_and_missing_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let bob_enc = social_keys::EncryptionIdentity::generate([21u8; 32]).unwrap();
+        let bob_fp = account_fp("0200000000000000000000000000000000000000000000000000000000000000");
+        let bob_obj = Fingerprint::from_str(&bob_fp);
+        let mut book = ContactBook::new();
+        book.upsert(social_contacts::ContactRecord::contact(
+            bob_obj.clone(),
+            social_rights::Role::Friend,
+            vec!["family".into()],
+            false,
+        ));
+        let linked = vec![linked_for(
+            "0200000000000000000000000000000000000000000000000000000000000000",
+            &bob_enc,
+            "bob@example.org",
+        )];
+        let sender = social_keys::EncryptionIdentity::generate([31u8; 32]).unwrap().sender_material();
+
+        let mut policy = VideoPolicy::private(owner.clone(), NOW);
+        policy.visibility = video_policy::VideoVisibility::Contacts;
+        policy.capabilities = VideoCapabilities::public_read();
+        let id = fixture_record_with_policy(dir.path(), policy.clone());
+        let record = video_store::load_record(dir.path(), &id).unwrap().unwrap();
+        let dto = issue_audience_at(
+            dir.path(),
+            &record,
+            SEED,
+            &owner,
+            &sender,
+            &book,
+            &linked,
+            None,
+            VideoAudienceRequest { v: API_VERSION, video_id: id.clone(), now: NOW },
+        )
+        .unwrap();
+        assert_eq!(dto.issued.len(), 1);
+        assert_eq!(dto.issued[0].fingerprint, bob_fp);
+        assert!(dto.skipped.is_empty());
+        let stored = video_store::load_record(dir.path(), &id).unwrap().unwrap();
+        assert_eq!(stored.grants.len(), 1);
+        let key = video_grant::unlock_grant_key(
+            &stored.grants[0],
+            &id,
+            &policy.hash(),
+            NOW,
+            None,
+            None,
+            Some(bob_enc.x25519_private_hex()),
+            Some(bob_enc.pq_seed_hex()),
+        )
+        .unwrap();
+        assert_eq!(hex::encode(key), "11".repeat(32));
+
+        // Selected: отсутствующий ключ каролины попадает в skipped.
+        let mut selected = policy.clone();
+        selected.visibility = video_policy::VideoVisibility::Selected;
+        selected.selected_fps = vec![bob_fp.clone(), "carol:fp".into()];
+        let id2 = fixture_record_with_policy(dir.path(), selected.clone());
+        let rec2 = video_store::load_record(dir.path(), &id2).unwrap().unwrap();
+        let dto2 = issue_audience_at(
+            dir.path(), &rec2, SEED, &owner, &sender, &book, &linked, None,
+            VideoAudienceRequest { v: API_VERSION, video_id: id2, now: NOW },
+        )
+        .unwrap();
+        assert_eq!(dto2.issued.len(), 1);
+        assert_eq!(dto2.skipped.len(), 1);
+        assert_eq!(dto2.skipped[0].fingerprint, "carol:fp");
+        assert_eq!(dto2.skipped[0].reason, "no_keys");
+
+        // Сферы: контакт вне сферы не становится получателем.
+        let mut spheres = policy.clone();
+        spheres.visibility = video_policy::VideoVisibility::Spheres;
+        spheres.spheres = vec!["work".into()];
+        let id3 = fixture_record_with_policy(dir.path(), spheres.clone());
+        let rec3 = video_store::load_record(dir.path(), &id3).unwrap().unwrap();
+        let dto3 = issue_audience_at(
+            dir.path(), &rec3, SEED, &owner, &sender, &book, &linked, None,
+            VideoAudienceRequest { v: API_VERSION, video_id: id3, now: NOW },
+        )
+        .unwrap();
+        assert!(dto3.issued.is_empty());
+    }
+
+    #[test]
+    fn issue_audience_subscribers_channel_and_refusals() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let owner_obj = Fingerprint::from_str(&owner);
+        let bob_enc = social_keys::EncryptionIdentity::generate([22u8; 32]).unwrap();
+        let bob_seed = "0300000000000000000000000000000000000000000000000000000000000000";
+        let bob_fp = account_fp(bob_seed);
+        let bob_obj = Fingerprint::from_str(&bob_fp);
+        let mut book = ContactBook::new();
+        book.upsert(social_contacts::ContactRecord::contact(
+            bob_obj.clone(), social_rights::Role::Friend, vec![], false,
+        ));
+        let linked = vec![linked_for(bob_seed, &bob_enc, "bob@example.org")];
+        let sender = social_keys::EncryptionIdentity::generate([32u8; 32]).unwrap().sender_material();
+        let mut channels = ChannelBook::new();
+        let mut channel = social_paid::PaidChannel::create("cafe", owner_obj, "Cafe");
+        channel.subscribe(&bob_obj);
+        channels.insert(channel);
+
+        let mut policy = VideoPolicy::private(owner.clone(), NOW);
+        policy.visibility = video_policy::VideoVisibility::Subscribers;
+        policy.channel_id = Some("cafe".into());
+        policy.capabilities = VideoCapabilities::public_read();
+        policy.constraints.paid_required = true;
+        let id = fixture_record_with_policy(dir.path(), policy.clone());
+        let rec = video_store::load_record(dir.path(), &id).unwrap().unwrap();
+        let dto = issue_audience_at(
+            dir.path(), &rec, SEED, &owner, &sender, &book, &linked, Some(&channels),
+            VideoAudienceRequest { v: API_VERSION, video_id: id.clone(), now: NOW },
+        )
+        .unwrap();
+        assert_eq!(dto.issued.len(), 1);
+        assert_eq!(dto.issued[0].fingerprint, bob_fp);
+        let stored = video_store::load_record(dir.path(), &id).unwrap().unwrap();
+        assert!(video_grant::verify_grant(&stored.grants[0]));
+
+        // Парольная политика и public не используют адресную выдачу.
+        let mut pw = policy.clone();
+        pw.constraints.password_required = true;
+        let id2 = fixture_record_with_policy(dir.path(), pw);
+        let rec2 = video_store::load_record(dir.path(), &id2).unwrap().unwrap();
+        let err = issue_audience_at(
+            dir.path(), &rec2, SEED, &owner, &sender, &book, &linked, Some(&channels),
+            VideoAudienceRequest { v: API_VERSION, video_id: id2, now: NOW },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, "input");
+
+        let mut public = policy.clone();
+        public.visibility = video_policy::VideoVisibility::Public;
+        let id3 = fixture_record_with_policy(dir.path(), public);
+        let rec3 = video_store::load_record(dir.path(), &id3).unwrap().unwrap();
+        let err = issue_audience_at(
+            dir.path(), &rec3, SEED, &owner, &sender, &book, &linked, Some(&channels),
+            VideoAudienceRequest { v: API_VERSION, video_id: id3, now: NOW },
+        )
+        .unwrap_err();
         assert_eq!(err.code, "input");
     }
 }

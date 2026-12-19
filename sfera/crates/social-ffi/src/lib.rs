@@ -4995,6 +4995,36 @@ async fn social_video_publish(
 }
 
 #[tauri::command]
+fn social_video_issue_audience(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoAudienceRequest,
+) -> Result<video::VideoAudienceGrantDto, CommandError> {
+    video::check_version(req.v)?;
+    let record = video::load_issuable(state.keys_dir(), &req.video_id)?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let owner_fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    let contacts = state.call(|app| Ok(app.contacts().clone()))?;
+    let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+    let sender = state.encryption()?.sender_material();
+    let book = if record.policy.visibility == video_policy::VideoVisibility::Subscribers {
+        Some(load_paid_book(&state)?)
+    } else {
+        None
+    };
+    video::issue_audience_at(
+        state.keys_dir(),
+        &record,
+        &seed,
+        &owner_fp,
+        &sender,
+        &contacts,
+        &linked,
+        book.as_ref(),
+        req,
+    )
+}
+
+#[tauri::command]
 fn social_video_issue_public(
     state: tauri::State<'_, SferaState>,
     req: video::VideoIssueRequest,
@@ -5153,6 +5183,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_issue_public"
             | "social_video_issue_link"
             | "social_video_issue_password"
+            | "social_video_issue_audience"
     )
 }
 
@@ -5314,6 +5345,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_issue_public,
         social_video_issue_link,
         social_video_issue_password,
+        social_video_issue_audience,
     ]
 }
 

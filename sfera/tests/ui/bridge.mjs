@@ -75,6 +75,7 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoPublish) return { v: 1, video_id: 'vid', title: 'T', renditions: [] };
   if (name === COMMANDS.videoIssuePublic || name === COMMANDS.videoIssuePassword) return { v: 1, grant: { grant: { grant_id: 'g' }, sig: 's' } };
   if (name === COMMANDS.videoIssueLink) return { v: 1, grant: { grant: { grant_id: 'g' }, sig: 's' }, link_secret_hex: 'sec', link_id: 'lid' };
+  if (name === COMMANDS.videoIssueAudience) return { v: 1, video_id: 'v', issued: [], skipped: [] };
   return null;
 });
 
@@ -208,8 +209,11 @@ const link = await bridge.videoIssueLink({ v: 1, video_id: 'v', now: 1 });
 check(link.link_id === 'lid' && link.link_secret_hex === 'sec', 'video link grant DTO');
 const pw = await bridge.videoIssuePassword({ v: 1, video_id: 'v', now: 1, password: 'p' });
 check(pw.grant.sig === 's', 'video password grant DTO');
-check(calls.length === 3, 'three issue commands called');
 check(calls[0].name === COMMANDS.videoIssuePublic && calls[1].name === COMMANDS.videoIssueLink && calls[2].name === COMMANDS.videoIssuePassword, 'issue command names');
+calls.length = 0;
+const audience = await bridge.videoIssueAudience({ v: 1, video_id: 'v', now: 1 });
+check(audience.video_id === 'v' && audience.issued.length === 0, 'video audience grant DTO');
+check(calls.length === 1 && calls[0].name === COMMANDS.videoIssueAudience && calls[0].args.req.v === 1, 'audience issue arg');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

@@ -224,6 +224,21 @@ pub fn add_grant(
     Ok(true)
 }
 
+/// Добавить несколько грантов одной записью (без N перезаписей файла).
+pub fn add_grants(
+    keys_dir: &Path,
+    video_id: &str,
+    grants: &[SignedGrant],
+) -> Result<bool, StoreError> {
+    let mut records = load_records(keys_dir)?;
+    let Some(record) = records.iter_mut().find(|r| r.video_id == video_id) else {
+        return Ok(false);
+    };
+    record.grants.extend_from_slice(grants);
+    write_records(keys_dir, &records)?;
+    Ok(true)
+}
+
 /// Записать шифроблоб в локальное хранилище видео.
 pub fn save_blob(keys_dir: &Path, blob_id: &str, bytes: &[u8]) -> Result<(), StoreError> {
     let path = blob_path(keys_dir, blob_id)?;
