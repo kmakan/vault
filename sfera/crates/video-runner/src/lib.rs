@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
+use video_manifest::{VideoRendition, VideoSegment};
 use video_transcode::{
     AudioCodec, AudioProfile, TranscodePlan, VideoCodec, VideoProfile,
 };
@@ -32,6 +33,11 @@ pub enum RunnerError {
     FfmpegFailed { status: Option<i32>, stderr: String },
     ProbeFailed(String),
     Encrypt(String),
+    MissingPlaylist,
+    EmptyPlaylist,
+    MissingInit,
+    UnsafePlaylistEntry(String),
+    MissingSegment(String),
 }
 
 impl std::fmt::Display for RunnerError {
@@ -52,6 +58,11 @@ impl std::fmt::Display for RunnerError {
             }
             Self::ProbeFailed(m) => write!(f, "ffprobe failed: {m}"),
             Self::Encrypt(m) => write!(f, "encrypt failed: {m}"),
+            Self::MissingPlaylist => f.write_str("hls: index.m3u8 not found"),
+            Self::EmptyPlaylist => f.write_str("hls: playlist has no media segments"),
+            Self::MissingInit => f.write_str("hls: init segment not found"),
+            Self::UnsafePlaylistEntry(e) => write!(f, "hls: unsafe playlist entry: {e}"),
+            Self::MissingSegment(e) => write!(f, "hls: segment not found: {e}"),
         }
     }
 }
@@ -421,4 +432,143 @@ pub fn encrypt_rendition_file(
     }
     std::fs::write(output, &blob.bytes).map_err(|e| RunnerError::Io(e.to_string()))?;
     Ok(blob.blob_id)
+}
+
+
+/// Зашифровать файл в blob и вернуть `(blob_id, размер шифроблоба)`.
+fn encrypt_file_to_blob(
+    input: &Path,
+    output: &Path,
+    file_key: &[u8; 32],
+) -> Result<(storage_api::BlobId, u64), RunnerError> {
+    let plaintext = std::fs::read(input).map_err(|e| RunnerError::Io(e.to_string()))?;
+    let nonce_prefix = social_media::generate_nonce_prefix();
+    let blob = social_media::encrypt_blob(
+        &plaintext,
+        file_key,
+        &nonce_prefix,
+        social_media::DEFAULT_CHUNK_SIZE,
+    )
+    .map_err(|e| RunnerError::Encrypt(e.to_string()))?;
+    if let Some(parent) = output.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| RunnerError::Io(e.to_string()))?;
+        }
+    }
+    let size = blob.bytes.len() as u64;
+    std::fs::write(output, &blob.bytes).map_err(|e| RunnerError::Io(e.to_string()))?;
+    Ok((blob.blob_id, size))
+}
+
+fn safe_entry(name: &str) -> Result<(), RunnerError> {
+    let trimmed = name.trim();
+    if trimmed.is_empty()
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+    {
+        return Err(RunnerError::UnsafePlaylistEntry(name.to_string()));
+    }
+    Ok(())
+}
+
+/// Разобрать HLS-плейлист: вернуть `(init_name, segment_names)` в порядке
+/// воспроизведения. Комментарии и пустые строки пропускаются; строки-URI
+/// обязаны быть простыми именами файлов (без путей/..).
+fn parse_hls_playlist(text: &str) -> Result<(Option<String>, Vec<String>), RunnerError> {
+    let mut init = None;
+    let mut segments = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with("#EXT-X-MAP:") {
+            if let Some(pos) = line.find("URI=\"") {
+                let rest = &line[pos + 5..];
+                if let Some(end) = rest.find('"') {
+                    let name = &rest[..end];
+                    safe_entry(name)?;
+                    init = Some(name.to_string());
+                }
+            }
+            continue;
+        }
+        if line.starts_with('#') {
+            continue;
+        }
+        safe_entry(line)?;
+        segments.push(line.to_string());
+    }
+    if segments.is_empty() {
+        return Err(RunnerError::EmptyPlaylist);
+    }
+    Ok((init, segments))
+}
+
+/// Зашифровать готовый HLS-каталог рендишена (`index.m3u8`, `init.mp4`,
+/// `seg_*.m4s`) в blob'ы и собрать `VideoRendition` для манифеста.
+///
+/// Один `file_key` на рендишен: каждый сегмент — самостоятельный `VAULTBLOB1`
+/// со своим nonce_prefix; порядок сегментов сохраняется из плейлиста; секрет
+/// ключа не попадает в имена/ошибки/логи.
+pub fn encrypt_hls_rendition(
+    source_dir: &Path,
+    output_dir: &Path,
+    profile: &VideoProfile,
+    file_key: &[u8; 32],
+) -> Result<VideoRendition, RunnerError> {
+    let playlist_path = source_dir.join("index.m3u8");
+    if !playlist_path.is_file() {
+        return Err(RunnerError::MissingPlaylist);
+    }
+    let playlist_text =
+        std::fs::read_to_string(&playlist_path).map_err(|e| RunnerError::Io(e.to_string()))?;
+    let (init_name, segment_names) = parse_hls_playlist(&playlist_text)?;
+    let init_name = init_name.ok_or(RunnerError::MissingInit)?;
+    let init_path = source_dir.join(&init_name);
+    if !init_path.is_file() {
+        return Err(RunnerError::MissingInit);
+    }
+    std::fs::create_dir_all(output_dir).map_err(|e| RunnerError::Io(e.to_string()))?;
+
+    let mut total_size = 0u64;
+    let (playlist_blob_id, playlist_size) = encrypt_file_to_blob(
+        &playlist_path,
+        &output_dir.join("playlist.blob"),
+        file_key,
+    )?;
+    total_size = total_size.saturating_add(playlist_size);
+
+    let (init_blob_id, init_size) =
+        encrypt_file_to_blob(&init_path, &output_dir.join("init.blob"), file_key)?;
+    total_size = total_size.saturating_add(init_size);
+
+    let mut segments = Vec::with_capacity(segment_names.len());
+    for (idx, name) in segment_names.iter().enumerate() {
+        let segment_path = source_dir.join(name);
+        if !segment_path.is_file() {
+            return Err(RunnerError::MissingSegment(name.clone()));
+        }
+        let blob_path = output_dir.join(format!("seg_{idx:05}.blob"));
+        let (blob_id, size) = encrypt_file_to_blob(&segment_path, &blob_path, file_key)?;
+        total_size = total_size.saturating_add(size);
+        segments.push(VideoSegment {
+            blob_id,
+            size,
+        });
+    }
+
+    Ok(VideoRendition {
+        name: profile.name.clone(),
+        mime: "video/mp4".to_string(),
+        blob_id: None,
+        playlist_blob_id: Some(playlist_blob_id),
+        init_blob_id: Some(init_blob_id),
+        segments,
+        width: profile.width,
+        height: profile.height,
+        bitrate_bps: profile.bitrate_bps,
+        size: total_size,
+    })
 }

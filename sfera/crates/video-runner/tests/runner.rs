@@ -328,4 +328,187 @@ fn real_ffprobe_plan_and_ffmpeg_produce_hls_segments() {
     let enc = std::fs::read(&blob).unwrap();
     let dec = social_media::decrypt_blob(&enc, &key).unwrap();
     assert_eq!(dec, std::fs::read(&init).unwrap());
+    let rendition = video_runner::encrypt_hls_rendition(
+        &out_dir.join("240p"),
+        &out_dir.join("240p-enc"),
+        &plan.video[0],
+        &key,
+    )
+    .unwrap();
+    assert_eq!(rendition.name, "240p");
+    assert!(!rendition.segments.is_empty());
+    assert!(rendition.playlist_blob_id.is_some());
+    assert!(rendition.init_blob_id.is_some());
+}
+
+
+fn hls_fixture(dir: &std::path::Path) {
+    std::fs::write(
+        dir.join("index.m3u8"),
+        "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:4.0,\nseg_00000.m4s\n#EXTINF:4.0,\nseg_00001.m4s\n#EXT-X-ENDLIST\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("init.mp4"), b"init-bytes").unwrap();
+    std::fs::write(dir.join("seg_00000.m4s"), b"first-segment").unwrap();
+    std::fs::write(dir.join("seg_00001.m4s"), b"second-segment").unwrap();
+}
+
+fn video_profile_for(name: &str) -> VideoProfile {
+    VideoProfile {
+        name: name.into(),
+        width: 640,
+        height: 360,
+        codec: VideoCodec::H264,
+        bitrate_bps: 600_000,
+        audio: None,
+    }
+}
+
+#[test]
+fn encrypt_hls_rendition_roundtrips_playlist_init_and_segments() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src");
+    let out = dir.path().join("enc");
+    std::fs::create_dir_all(&src).unwrap();
+    hls_fixture(&src);
+    let key = [5u8; 32];
+    let profile = video_profile_for("360p");
+    let rendition = video_runner::encrypt_hls_rendition(&src, &out, &profile, &key).unwrap();
+    assert_eq!(rendition.name, "360p");
+    assert!(rendition.blob_id.is_none());
+    assert!(rendition.playlist_blob_id.is_some());
+    assert!(rendition.init_blob_id.is_some());
+    assert_eq!(rendition.segments.len(), 2);
+    assert_eq!(rendition.width, 640);
+    assert_eq!(rendition.height, 360);
+    let sizes: u64 = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|e| e.unwrap().metadata().unwrap().len())
+        .sum();
+    assert_eq!(rendition.size, sizes);
+
+    let playlist_blob = std::fs::read(out.join("playlist.blob")).unwrap();
+    let playlist_plain = social_media::decrypt_blob(&playlist_blob, &key).unwrap();
+    assert_eq!(playlist_plain, std::fs::read(src.join("index.m3u8")).unwrap());
+    let init_blob = std::fs::read(out.join("init.blob")).unwrap();
+    assert_eq!(
+        social_media::decrypt_blob(&init_blob, &key).unwrap(),
+        b"init-bytes"
+    );
+    let seg0_blob = std::fs::read(out.join("seg_00000.blob")).unwrap();
+    let seg0_plain = social_media::decrypt_blob(&seg0_blob, &key).unwrap();
+    assert_eq!(seg0_plain, b"first-segment");
+    let seg1_blob = std::fs::read(out.join("seg_00001.blob")).unwrap();
+    let seg1_plain = social_media::decrypt_blob(&seg1_blob, &key).unwrap();
+    assert_eq!(seg1_plain, b"second-segment");
+    assert!(social_media::decrypt_blob(&seg0_blob, &[6u8; 32]).is_err());
+    assert_eq!(
+        rendition.blob_id, None,
+        "HLS rendition must not pretend to be a single blob"
+    );
+}
+
+#[test]
+fn hls_playlist_order_is_preserved_and_unsafe_entries_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(
+        src.join("index.m3u8"),
+        "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\nseg_b.m4s\nseg_a.m4s\n",
+    )
+    .unwrap();
+    std::fs::write(src.join("init.mp4"), b"i").unwrap();
+    std::fs::write(src.join("seg_b.m4s"), b"BBB").unwrap();
+    std::fs::write(src.join("seg_a.m4s"), b"AAA").unwrap();
+    let key = [3u8; 32];
+    let out = dir.path().join("out");
+    let rendition = video_runner::encrypt_hls_rendition(
+        &src,
+        &out,
+        &video_profile_for("240p"),
+        &key,
+    )
+    .unwrap();
+    assert_eq!(rendition.segments.len(), 2);
+    let first = social_media::decrypt_blob(
+        &std::fs::read(out.join("seg_00000.blob")).unwrap(),
+        &key,
+    )
+    .unwrap();
+    let second = social_media::decrypt_blob(
+        &std::fs::read(out.join("seg_00001.blob")).unwrap(),
+        &key,
+    )
+    .unwrap();
+    assert_eq!(first, b"BBB");
+    assert_eq!(second, b"AAA");
+
+    let bad = dir.path().join("bad");
+    std::fs::create_dir_all(&bad).unwrap();
+    std::fs::write(
+        bad.join("index.m3u8"),
+        "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n../evil.m4s\n",
+    )
+    .unwrap();
+    std::fs::write(bad.join("init.mp4"), b"i").unwrap();
+    assert!(matches!(
+        video_runner::encrypt_hls_rendition(
+            &bad,
+            &dir.path().join("bad-out"),
+            &video_profile_for("240p"),
+            &key
+        ),
+        Err(RunnerError::UnsafePlaylistEntry(_))
+    ));
+}
+
+#[test]
+fn encrypt_hls_rendition_reports_missing_or_empty_parts() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = [1u8; 32];
+    let profile = video_profile_for("240p");
+    let missing_playlist = dir.path().join("none");
+    std::fs::create_dir_all(&missing_playlist).unwrap();
+    assert_eq!(
+        video_runner::encrypt_hls_rendition(
+            &missing_playlist,
+            &dir.path().join("out1"),
+            &profile,
+            &key
+        ),
+        Err(RunnerError::MissingPlaylist)
+    );
+    let empty = dir.path().join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    std::fs::write(empty.join("index.m3u8"), "#EXTM3U\n#EXT-X-ENDLIST\n").unwrap();
+    assert_eq!(
+        video_runner::encrypt_hls_rendition(&empty, &dir.path().join("out2"), &profile, &key),
+        Err(RunnerError::EmptyPlaylist)
+    );
+    let no_init = dir.path().join("noinit");
+    std::fs::create_dir_all(&no_init).unwrap();
+    std::fs::write(no_init.join("index.m3u8"), "#EXTM3U\nseg_00000.m4s\n").unwrap();
+    std::fs::write(no_init.join("init.mp4"), b"i").unwrap();
+    assert_eq!(
+        video_runner::encrypt_hls_rendition(&no_init, &dir.path().join("out3"), &profile, &key),
+        Err(RunnerError::MissingInit)
+    );
+    let missing_seg = dir.path().join("missingseg");
+    std::fs::create_dir_all(&missing_seg).unwrap();
+    std::fs::write(
+        missing_seg.join("index.m3u8"),
+        "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\nseg_00000.m4s\n",
+    )
+    .unwrap();
+    std::fs::write(missing_seg.join("init.mp4"), b"i").unwrap();
+    assert_eq!(
+        video_runner::encrypt_hls_rendition(
+            &missing_seg,
+            &dir.path().join("out4"),
+            &profile,
+            &key
+        ),
+        Err(RunnerError::MissingSegment("seg_00000.m4s".into()))
+    );
 }

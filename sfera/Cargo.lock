@@ -4985,6 +4985,7 @@ dependencies = [
  "social-media",
  "storage-api",
  "tempfile",
+ "video-manifest",
  "video-transcode",
 ]
 
