@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::process::Command;
 
 use video_runner::{
     audio_ffmpeg_args, ffprobe_args, parse_probe_json, plan_ffmpeg_args, video_ffmpeg_args,
@@ -243,4 +244,88 @@ fn empty_output_and_probe_args_contract() {
             "/in/clip.mov"
         ]
     );
+}
+
+
+#[test]
+fn run_ffmpeg_distinguishes_success_failure_and_missing_program() {
+    assert!(video_runner::run_ffmpeg("true", &[]).is_ok());
+    match video_runner::run_ffmpeg("sh", &["-c".into(), "exit 7".into()]) {
+        Err(RunnerError::FfmpegFailed { status, stderr }) => {
+            assert_eq!(status, Some(7));
+            assert!(stderr.is_empty() || stderr.len() <= 600);
+        }
+        other => panic!("expected FfmpegFailed, got {other:?}"),
+    }
+    assert!(matches!(
+        video_runner::run_ffmpeg("definitely-no-such-program-xyz", &[]),
+        Err(RunnerError::Spawn(_))
+    ));
+}
+
+#[test]
+fn encrypt_rendition_file_roundtrips_and_hides_plaintext() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("plain.bin");
+    let output = dir.path().join("nested/out.blob");
+    let key = [7u8; 32];
+    let plain = b"VAULT video segment plaintext".to_vec();
+    std::fs::write(&input, &plain).unwrap();
+    let blob_id = video_runner::encrypt_rendition_file(&input, &output, &key).unwrap();
+    assert_eq!(blob_id.to_hex().len(), 64);
+    let encrypted = std::fs::read(&output).unwrap();
+    assert_ne!(encrypted, plain);
+    assert!(!encrypted.windows(plain.len()).any(|w| w == plain.as_slice()));
+    assert_eq!(social_media::decrypt_blob(&encrypted, &key).unwrap(), plain);
+    assert!(social_media::decrypt_blob(&encrypted, &[8u8; 32]).is_err());
+}
+
+#[test]
+fn real_ffprobe_plan_and_ffmpeg_produce_hls_segments() {
+    if Command::new("ffmpeg").arg("-version").output().is_err()
+        || Command::new("ffprobe").arg("-version").output().is_err()
+    {
+        return; // инструмент не установлен в окружении — проверяющие тесты ниже остаются
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in.mp4");
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=1",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+        ])
+        .arg(&input)
+        .status()
+        .unwrap();
+    assert!(generated.success(), "ffmpeg must generate the fixture clip");
+
+    let src = video_runner::probe_file("ffprobe", &input).unwrap();
+    assert_eq!((src.width, src.height), (640, 360));
+    assert!(src.has_audio);
+    assert!(src.duration_ms >= 900);
+
+    let plan = plan_transcode(&src, &TranscodeOptions::default()).unwrap();
+    assert_eq!(
+        plan.video.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+        vec!["240p", "360p"]
+    );
+    let out_dir = dir.path().join("out");
+    let outputs = video_runner::run_plan("ffmpeg", &input, &out_dir, &plan).unwrap();
+    assert_eq!(outputs.len(), 2);
+    for (name, playlist) in &outputs {
+        assert!(playlist.exists(), "playlist missing for {name}");
+        let text = std::fs::read_to_string(playlist).unwrap();
+        assert!(text.starts_with("#EXTM3U"));
+        assert!(text.contains("seg_00000.m4s"));
+    }
+    let init = out_dir.join("240p/init.mp4");
+    assert!(init.exists());
+    let blob = out_dir.join("240p/init.blob");
+    let key = [9u8; 32];
+    video_runner::encrypt_rendition_file(&init, &blob, &key).unwrap();
+    let enc = std::fs::read(&blob).unwrap();
+    let dec = social_media::decrypt_blob(&enc, &key).unwrap();
+    assert_eq!(dec, std::fs::read(&init).unwrap());
 }

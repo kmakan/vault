@@ -7,7 +7,8 @@
 //! crate. Так правила размера/битрейта остаются в `video-transcode`, а не
 //! размазываются по строке команды.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use serde_json::Value;
 use video_transcode::{
@@ -26,6 +27,11 @@ pub enum RunnerError {
     BadRotation(String),
     UnsupportedCodec(String),
     EmptyOutputPath,
+    Io(String),
+    Spawn(String),
+    FfmpegFailed { status: Option<i32>, stderr: String },
+    ProbeFailed(String),
+    Encrypt(String),
 }
 
 impl std::fmt::Display for RunnerError {
@@ -39,6 +45,13 @@ impl std::fmt::Display for RunnerError {
             Self::BadRotation(m) => write!(f, "ffprobe: bad rotation: {m}"),
             Self::UnsupportedCodec(m) => write!(f, "unsupported codec: {m}"),
             Self::EmptyOutputPath => f.write_str("output path must not be empty"),
+            Self::Io(m) => write!(f, "io failed: {m}"),
+            Self::Spawn(m) => write!(f, "spawn failed: {m}"),
+            Self::FfmpegFailed { status, stderr } => {
+                write!(f, "ffmpeg failed (status {status:?}): {stderr}")
+            }
+            Self::ProbeFailed(m) => write!(f, "ffprobe failed: {m}"),
+            Self::Encrypt(m) => write!(f, "encrypt failed: {m}"),
         }
     }
 }
@@ -315,4 +328,97 @@ pub fn plan_ffmpeg_args(
         out.push((profile.name.clone(), args));
     }
     Ok(out)
+}
+
+
+fn tail(text: &str, max: usize) -> String {
+    let trimmed = text.trim();
+    if trimmed.len() <= max {
+        trimmed.to_string()
+    } else {
+        trimmed[trimmed.len() - max..].to_string()
+    }
+}
+
+/// Запустить внешнюю программу и вернуть её вывод; ошибка запуска отдельно от
+/// ненулевого кода, чтобы различать «нет ffmpeg» и «ffmpeg упал».
+fn run_command(program: &str, args: &[String]) -> Result<std::process::Output, RunnerError> {
+    Command::new(program)
+        .args(args)
+        .output()
+        .map_err(|e| RunnerError::Spawn(format!("{program}: {e}")))
+}
+
+/// Запустить ffmpeg с аргументами плана; ненулевой код — `FfmpegFailed` с
+/// хвостом stderr (не более 600 символов, чтобы не тащить простыни в UI).
+pub fn run_ffmpeg(program: &str, args: &[String]) -> Result<(), RunnerError> {
+    let out = run_command(program, args)?;
+    if !out.status.success() {
+        return Err(RunnerError::FfmpegFailed {
+            status: out.status.code(),
+            stderr: tail(&String::from_utf8_lossy(&out.stderr), 600),
+        });
+    }
+    Ok(())
+}
+
+/// Прочитать метаданные файла через ffprobe и разобрать в `SourceMedia`.
+pub fn probe_file(
+    ffprobe: &str,
+    input: &Path,
+) -> Result<video_transcode::SourceMedia, RunnerError> {
+    let out = run_command(ffprobe, &ffprobe_args(input))?;
+    if !out.status.success() {
+        return Err(RunnerError::ProbeFailed(tail(
+            &String::from_utf8_lossy(&out.stderr),
+            600,
+        )));
+    }
+    let json = String::from_utf8_lossy(&out.stdout);
+    parse_probe_json(&json)
+}
+
+/// Выполнить весь план ffmpeg в `output_dir`: создаёт каталог на каждый
+/// рендишен и возвращает пути к плейлистам. Шифрование сегментов вызывается
+/// отдельно вызывающей стороной (ключи не пересекают границу раннера).
+pub fn run_plan(
+    ffmpeg: &str,
+    input: &Path,
+    output_dir: &Path,
+    plan: &TranscodePlan,
+) -> Result<Vec<(String, PathBuf)>, RunnerError> {
+    let commands = plan_ffmpeg_args(input, output_dir, plan)?;
+    let mut outputs = Vec::new();
+    for (name, args) in commands {
+        let dir = output_dir.join(&name);
+        std::fs::create_dir_all(&dir).map_err(|e| RunnerError::Io(e.to_string()))?;
+        run_ffmpeg(ffmpeg, &args)?;
+        outputs.push((name, dir.join("index.m3u8")));
+    }
+    Ok(outputs)
+}
+
+/// Зашифровать файл рендишена/сегмента в `VAULTBLOB1` и записать рядом.
+/// Ключ не логируется и не сериализуется; возвращается только `blob_id`.
+pub fn encrypt_rendition_file(
+    input: &Path,
+    output: &Path,
+    file_key: &[u8; 32],
+) -> Result<storage_api::BlobId, RunnerError> {
+    let plaintext = std::fs::read(input).map_err(|e| RunnerError::Io(e.to_string()))?;
+    let nonce_prefix = social_media::generate_nonce_prefix();
+    let blob = social_media::encrypt_blob(
+        &plaintext,
+        file_key,
+        &nonce_prefix,
+        social_media::DEFAULT_CHUNK_SIZE,
+    )
+    .map_err(|e| RunnerError::Encrypt(e.to_string()))?;
+    if let Some(parent) = output.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| RunnerError::Io(e.to_string()))?;
+        }
+    }
+    std::fs::write(output, &blob.bytes).map_err(|e| RunnerError::Io(e.to_string()))?;
+    Ok(blob.blob_id)
 }
