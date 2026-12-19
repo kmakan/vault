@@ -1320,7 +1320,10 @@ pub fn issue_link_at(
     .map_err(issue_err)?;
     video_store::add_grant(keys_dir, &record.video_id, issued.grant.clone())
         .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
-    let url = format!("sfera://video/{}#{}", record.video_id, issued.link_secret_hex);
+    let url = format!(
+        "https://vault-msg.ru/watch.html#{}/{}",
+        record.video_id, issued.link_secret_hex
+    );
     Ok(VideoLinkGrantDto {
         v: API_VERSION,
         grant: issued.grant,
@@ -1852,6 +1855,8 @@ mod tests {
             now: NOW,
         }).unwrap();
         assert_eq!(link.link_id.len(), 64);
+        assert!(link.url.starts_with("https://vault-msg.ru/watch.html#"));
+        assert!(link.url.ends_with(&link.link_secret_hex));
         let opened = video_grant::unlock_grant_key(
             &link.grant, &id2, &unlisted.hash(), NOW, None, Some(&link.link_secret_hex), None, None,
         ).unwrap();
