@@ -182,3 +182,5 @@
 - MessageItem: 22→1 пропс (остался только `msg`). Остальное внутри: `isGroup/isAdmin/notes` из `chatStore`/`groupAccessStore`; `dragOverId/dragOverPos/reactionPickerId/voicePlayingId` из `uiStore`; `quickReactions` из `sessionStore`; `isAndroidClient` по UA; `nameOf/avatarOf` `profile-service`; `senderOf` root `sender-email.js`; `linkify/reply*/hasReplyQuote/statusTitle` `message-format.js`; `isStarred` root `stars.js`; call/poll помощники — root `calls-service.js`/`poll-service.js`.
 
 - Модалки/композер переведены на 0 пропсов: PollDialog (uiModal pollDialog), ForwardDialog (uiForm forwardTo + root forwardTargets), EmojiPicker (uiModal showEmojiPicker), AudioRecorder (uiModal showAudioRecorder); ChatArea передаёт только события.
+
+- ChatMenuOverlay: 18 пропсов + 2 v-model → 0. Новый root `chat-menu-service.js` (folders/channels/block/unread/sidebar); `chatMenu`, `chatFolderNewName`, `folderDialogOpen` из uiStore; `t`/`isIgnored` внутри; App передаёт только компонент без атрибутов.

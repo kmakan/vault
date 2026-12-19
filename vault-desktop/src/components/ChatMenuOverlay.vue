@@ -49,29 +49,16 @@
 </template>
 
 <script setup>
-// Вынесено из App.vue (Этап 3, t_48a61a71): только props/события и v-model.
+import { computed } from 'vue';
 import Icon from './Icon.vue';
-const chatFolderNewName = defineModel('chatFolderNewName');
-const folderDialogOpen = defineModel('folderDialogOpen');
+import { uiStore } from '../ui-store.js';
+import { useI18n } from '../i18n.js';
+import { closeChatMenu, toggleArchive, toggleMute, setChatFolder, createChatFolder, chatFlagOf, flagKey, chatFoldersList, channelById, copyChannelLinkById, deleteChannelConfirmed, renameChannel, toggleIgnoreContact, isIgnored, isMuted } from '../chat-menu-service.js';
 
-defineProps([
-  'channelById',
-  'chatFoldersList',
-  'chatFlagOf',
-  'chatMenu',
-  'closeChatMenu',
-  'copyChannelLinkById',
-  'createChatFolder',
-  'deleteChannelConfirmed',
-  'flagKey',
-  'isIgnored',
-  'isMuted',
-  'renameChannel',
-  'setChatFolder',
-  't',
-  'toggleArchive',
-  'toggleIgnoreContact',
-  'toggleMute',
-  'top'
-]);
+const uiForm = (key) => computed({ get: () => uiStore.getFormField(key), set: (v) => uiStore.setFormField(key, v) });
+const uiModal = (key) => computed({ get: () => uiStore.getModal(key), set: (v) => uiStore.setModal(key, v) });
+const { t } = useI18n();
+const chatMenu = uiForm('chatMenu');
+const chatFolderNewName = uiForm('chatFolderNewName');
+const folderDialogOpen = uiModal('folderDialogOpen');
 </script>

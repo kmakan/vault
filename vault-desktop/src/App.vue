@@ -443,25 +443,6 @@
          мобильном скрыт при экране списка — меню открывалось «за экраном».
          -->
     <ChatMenuOverlay
-      :chatFoldersList="chatFoldersList"
-      :channelById="channelById"
-      :chatFlagOf="chatFlagOf"
-      :chatMenu="chatMenu"
-      :closeChatMenu="closeChatMenu"
-      :copyChannelLinkById="copyChannelLinkById"
-      :createChatFolder="createChatFolder"
-      :deleteChannelConfirmed="deleteChannelConfirmed"
-      :flagKey="flagKey"
-      :isIgnored="isIgnored"
-      :isMuted="isMuted"
-      :renameChannel="renameChannel"
-      :setChatFolder="setChatFolder"
-      :t="t"
-      :toggleArchive="toggleArchive"
-      :toggleIgnoreContact="toggleIgnoreContact"
-      :toggleMute="toggleMute"
-      v-model:chatFolderNewName="chatFolderNewName"
-      v-model:folderDialogOpen="folderDialogOpen"
     />
     <!-- Тост-уведомление (Key Recovery и пр.) -->
     <transition name="fade">
