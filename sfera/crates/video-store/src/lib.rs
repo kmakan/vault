@@ -32,6 +32,10 @@ pub struct VideoRecord {
     pub file_key_hex: String,
     #[serde(default)]
     pub grants: Vec<SignedGrant>,
+    /// Запись получена из inbox (чужая), а не создана локально. В список
+    /// «мои видео» не попадает, но плеер может открыть её по гранту.
+    #[serde(default)]
+    pub received: bool,
     pub imported_at: u64,
 }
 
@@ -365,6 +369,7 @@ pub fn import_encrypted_dir(
         policy: policy.clone(),
         file_key_hex: file_key_hex.to_string(),
         grants,
+        received: false,
         imported_at,
     };
     save_record(keys_dir, &record)?;

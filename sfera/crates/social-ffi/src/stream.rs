@@ -472,6 +472,7 @@ mod tests {
             policy: VideoPolicy::private("owner:00", 1),
             file_key_hex: hex::encode(key),
             grants: Vec::new(),
+            received: false,
             imported_at: 1,
         }).unwrap();
         (video_id, blob_id, plain)

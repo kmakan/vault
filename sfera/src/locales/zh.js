@@ -504,4 +504,5 @@ export default {
   video_grant_password_issued: '已发放密码授权',
   video_grant_need_password: '请输入密码',
   video_grant_audience_issued: '已发放：{issued}，跳过：{skipped}',
+  video_inbox_link_placeholder: '链接密钥（如有）',
 };

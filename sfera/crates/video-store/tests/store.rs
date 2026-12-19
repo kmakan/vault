@@ -100,6 +100,7 @@ fn save_record_roundtrip_and_redacts_key() {
         policy,
         file_key_hex: "11".repeat(32),
         grants: Vec::new(),
+        received: false,
         imported_at: NOW,
     };
     let dbg = format!("{record:?}");
@@ -134,6 +135,7 @@ fn save_record_rejects_tampered_manifest_and_bad_ids() {
         policy: VideoPolicy::private("owner:00", NOW),
         file_key_hex: "11".repeat(32),
         grants: Vec::new(),
+        received: false,
         imported_at: NOW,
     };
     record.video_id = "00".repeat(32);
@@ -170,6 +172,7 @@ fn add_grant_is_persisted() {
         policy: VideoPolicy::private("owner:00", NOW),
         file_key_hex: "11".repeat(32),
         grants: Vec::new(),
+        received: false,
         imported_at: NOW,
     };
     save_record(dir.path(), &record).unwrap();
@@ -212,6 +215,7 @@ fn range_read_returns_only_requested_part_and_rejects_foreign_blob() {
         policy: VideoPolicy::private("owner:00", NOW),
         file_key_hex: hex::encode(key),
         grants: Vec::new(),
+        received: false,
         imported_at: NOW,
     };
     save_record(dir.path(), &record).unwrap();
@@ -255,6 +259,7 @@ fn missing_blob_returns_none_for_range() {
             policy: VideoPolicy::private("owner:00", NOW),
             file_key_hex: "22".repeat(32),
             grants: Vec::new(),
+            received: false,
             imported_at: NOW,
         },
     )
@@ -351,6 +356,7 @@ async fn remote_locators_allow_reading_blob_from_store() {
             policy: VideoPolicy::private("owner:00", NOW),
             file_key_hex: hex::encode(key),
             grants: Vec::new(),
+            received: false,
             imported_at: NOW,
         },
     )

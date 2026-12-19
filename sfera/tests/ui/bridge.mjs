@@ -82,6 +82,7 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoPlay) return { v: 1, video_id: 'v', url: 'sfera-media://localhost/video/v/b' };
   if (name === COMMANDS.videoPublishLibrary) return { v: 1, video_id: 'vid', title: 'T', renditions: [] };
   if (name === COMMANDS.videoGrants) return [{ grant_id: 'g1', subject_kind: 'public', subject: '' }];
+  if (name === COMMANDS.videoInboxPlay) return { v: 1, video_id: 'v', url: 'sfera-media://localhost/video/v/b' };
   return null;
 });
 
@@ -240,6 +241,10 @@ calls.length = 0;
 const grants = await bridge.videoGrants({ v: 1, video_id: 'v' });
 check(grants.length === 1 && grants[0].grant_id === 'g1', 'video grants DTO');
 check(calls[0].name === COMMANDS.videoGrants && calls[0].args.req.video_id === 'v', 'video grants arg');
+calls.length = 0;
+const inboxPlay = await bridge.videoInboxPlay({ v: 1, video_id: 'v', now: 1 });
+check(inboxPlay.url.endsWith('/video/v/b'), 'video inbox play URL');
+check(calls[0].name === COMMANDS.videoInboxPlay && calls[0].args.req.video_id === 'v', 'video inbox play arg');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

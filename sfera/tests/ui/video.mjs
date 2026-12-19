@@ -65,6 +65,7 @@ api.videoIssuePublic = async (id) => { issued.push('pub'); lastGrants = [...last
 api.videoIssueLink = async (id) => { issued.push('link'); return { v: 1, link_id: 'lid', link_secret_hex: 'sec', url: 'sfera://video/v1#sec' }; };
 api.videoIssuePassword = async (id, pw) => { issued.push('pw:' + pw); return { v: 1, grant: { grant: { grant_id: 'g3' } } }; };
 api.videoIssueAudience = async (id) => { issued.push('aud'); return { v: 1, issued: [{ fingerprint: 'bob:fp' }], skipped: [{ fingerprint: 'carol:fp', reason: 'no_keys' }] }; };
+api.videoInboxPlay = async (id, pw, link) => { issued.push('inbox:' + id + ':' + pw + ':' + link); return { video_id: id, url: 'sfera-media://localhost/video/v1/b' }; };
 
 await ctrl.openAccess('v1');
 check(ctrl.accessVideoId.value === 'v1' && ctrl.grants.value.length === 1, 'openAccess загружает гранты');
@@ -82,6 +83,12 @@ await ctrl.issueAudience();
 check(ctrl.grantStatus.value.includes('video_grant_audience_issued'), 'итог аудитории issued/skipped');
 ctrl.closeAccess();
 check(ctrl.accessVideoId.value === '' && ctrl.grants.value.length === 0, 'closeAccess очищает панель');
+
+ctrl.inboxPassword.value = 'pw';
+ctrl.inboxLink.value = '';
+await ctrl.playInbox('v1');
+check(issued.includes('inbox:v1:pw:'), 'полученное видео открывается с паролем');
+check(ctrl.playing.value?.url === 'sfera-media://localhost/video/v1/b', 'плеер получил URL из inbox');
 
 const bad = createVideoSectionController({
   api: {

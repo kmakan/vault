@@ -330,6 +330,7 @@ fn progressive_blob(record: &video_store::VideoRecord) -> Option<String> {
 pub fn list_owner_at(keys_dir: &Path) -> Result<Vec<VideoOwnerItemDto>, CommandError> {
     let records = video_store::load_records_checked(keys_dir)
         .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let records: Vec<_> = records.into_iter().filter(|r| !r.received).collect();
     let mut out = Vec::with_capacity(records.len());
     for r in records {
         out.push(VideoOwnerItemDto {
@@ -372,15 +373,27 @@ pub fn play_at(keys_dir: &Path, req: VideoPlayRequest) -> Result<VideoPlayDto, C
     let record = load_issuable(keys_dir, &req.video_id)?;
     let blob_id = progressive_blob(&record)
         .ok_or_else(|| CommandError::input("progressive rendition not found; republish the video"))?;
-    let probe = video_store::open_video_range(
+    let mime = match video_store::open_video_range(
         keys_dir,
         &record.video_id,
         &blob_id,
         storage_api::Range { start: 0, end: Some(0) },
     )
-    .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
-    let Some(probe) = probe else {
-        return Err(CommandError::input("video blob is not stored locally"));
+    .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+    {
+        Some(probe) => probe.mime,
+        None => {
+            let has_locator = video_store::locators_for(keys_dir, &record.video_id)
+                .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+                .iter()
+                .any(|l| l.blob_id.to_hex() == blob_id);
+            if !has_locator {
+                return Err(CommandError::input(
+                    "video blob is neither local nor has a store locator",
+                ));
+            }
+            "video/mp4".to_string()
+        }
     };
     Ok(VideoPlayDto {
         v: API_VERSION,
@@ -389,7 +402,7 @@ pub fn play_at(keys_dir: &Path, req: VideoPlayRequest) -> Result<VideoPlayDto, C
         duration_ms: record.manifest.manifest.duration_ms,
         width: record.manifest.manifest.width,
         height: record.manifest.manifest.height,
-        mime: probe.mime,
+        mime,
         blob_id: blob_id.clone(),
         url: video_media_url(&record.video_id, &blob_id),
     })
@@ -432,6 +445,67 @@ pub fn grants_at(
             expires_at: g.grant.expires_at,
         })
         .collect())
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoInboxPlayRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub now: u64,
+    #[serde(default)]
+    pub password: Option<String>,
+    #[serde(default)]
+    pub link_secret: Option<String>,
+}
+
+/// Открыть полученное видео из inbox: разблокировать ключ гранта (PQ/пароль/
+/// ссылка/public), материализовать запись в video-store с `received = true` и
+/// вернуть URL плеера (блобы читаются из locators через BlobStore).
+pub fn inbox_play_at(
+    keys_dir: &Path,
+    own_fp: &str,
+    x25519_private_hex: &str,
+    pq_seed_hex: &str,
+    req: VideoInboxPlayRequest,
+) -> Result<VideoPlayDto, CommandError> {
+    check(req.v)?;
+    let entry = video_inbox::entry_at(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video inbox: {e}")))?
+        .ok_or_else(|| CommandError::input("received video not found"))?;
+    let package = entry.package;
+    package
+        .check_subject_fp(own_fp)
+        .map_err(|e| CommandError::input(e.to_string()))?;
+    let policy_hash = package.policy.hash();
+    let key = video_grant::unlock_grant_key(
+        &package.grant,
+        &req.video_id,
+        &policy_hash,
+        req.now,
+        req.password.as_deref(),
+        req.link_secret.as_deref(),
+        Some(x25519_private_hex),
+        Some(pq_seed_hex),
+    )
+    .map_err(|e| CommandError::input(format!("video grant: {e}")))?;
+    let record = video_store::VideoRecord {
+        v: video_store::STORE_VERSION,
+        video_id: req.video_id.clone(),
+        manifest: package.manifest.clone(),
+        policy: package.policy.clone(),
+        file_key_hex: hex::encode(key),
+        grants: vec![package.grant.clone()],
+        received: true,
+        imported_at: req.now,
+    };
+    video_store::save_record(keys_dir, &record)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    video_store::save_locators(keys_dir, &req.video_id, &package.blob_locators)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    play_at(keys_dir, VideoPlayRequest {
+        v: API_VERSION,
+        video_id: req.video_id,
+    })
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1238,6 +1312,7 @@ mod tests {
             policy: VideoPolicy::private("owner:00", NOW),
             file_key_hex: "11".repeat(32),
             grants: Vec::new(),
+            received: false,
             imported_at: NOW,
         }).unwrap();
         let dto = media_url(&state, VideoMediaUrlRequest {
@@ -1435,6 +1510,7 @@ mod tests {
             policy,
             file_key_hex: "11".repeat(32),
             grants: Vec::new(),
+            received: false,
             imported_at: NOW,
         }).unwrap();
         video_id
@@ -1868,5 +1944,54 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(remote.bytes.len(), 16);
+    }
+
+    #[test]
+    fn inbox_play_unlocks_password_grant_and_marks_received() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let mut policy = VideoPolicy::private(owner.clone(), NOW);
+        policy.visibility = video_policy::VideoVisibility::Unlisted;
+        policy.capabilities = VideoCapabilities::public_read();
+        policy.constraints.password_required = true;
+        let id = fixture_record_with_policy(dir.path(), policy.clone());
+        let record = video_store::load_record(dir.path(), &id).unwrap().unwrap();
+        let pw = issue_password_at(dir.path(), SEED, VideoIssuePasswordRequest {
+            v: API_VERSION,
+            video_id: id.clone(),
+            now: NOW,
+            password: "pw".into(),
+        }).unwrap();
+        let loc = storage_api::Locator {
+            store_id: "local".into(),
+            uri: "/tmp/not-used".into(),
+            blob_id: blob('a'),
+        };
+        let package = VideoAccessPackage::new(
+            record.manifest.clone(), policy.clone(), pw.grant.clone(),
+        ).unwrap().with_locators(vec![loc]);
+        let bob_dir = dir.path().join("bob");
+        video_inbox::put_at(&bob_dir, package, NOW).unwrap();
+        let err = inbox_play_at(
+            &bob_dir, &owner, "11".repeat(32).as_str(), "22".repeat(32).as_str(),
+            VideoInboxPlayRequest {
+                v: API_VERSION, video_id: id.clone(), now: NOW,
+                password: Some("wrong".into()), link_secret: None,
+            },
+        ).unwrap_err();
+        assert_eq!(err.code, "input");
+        let play = inbox_play_at(
+            &bob_dir, &owner, &"11".repeat(32), &"22".repeat(32),
+            VideoInboxPlayRequest {
+                v: API_VERSION, video_id: id.clone(), now: NOW,
+                password: Some("pw".into()), link_secret: None,
+            },
+        ).unwrap();
+        assert!(play.url.ends_with(&format!("/video/{}/{}", id, blob('a').to_hex())));
+        let saved = video_store::load_record(&bob_dir, &id).unwrap().unwrap();
+        assert!(saved.received);
+        assert_eq!(video_store::locators_for(&bob_dir, &id).unwrap().len(), 1);
+        // Полученное не попадает в «мои видео».
+        assert!(list_owner_at(&bob_dir).unwrap().is_empty());
     }
 }

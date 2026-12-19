@@ -19,6 +19,8 @@ export function createVideoSectionController({ api, state = null }) {
   const grantStatus = ref('');
   const linkUrl = ref('');
   const grantBusy = ref(false);
+  const inboxPassword = ref('');
+  const inboxLink = ref('');
 
   async function loadVideos() {
     try {
@@ -168,6 +170,18 @@ export function createVideoSectionController({ api, state = null }) {
     return result;
   }
 
+  async function playInbox(videoId) {
+    busy.value = true;
+    status.value = '';
+    try {
+      playing.value = await api.videoInboxPlay(videoId, inboxPassword.value, inboxLink.value);
+    } catch (e) {
+      status.value = api.t('video_play_fail') + ': ' + (e?.message ?? e);
+    } finally {
+      busy.value = false;
+    }
+  }
+
   async function issueAudience() {
     if (grantBusy.value || !accessVideoId.value) return null;
     grantBusy.value = true;
@@ -191,8 +205,9 @@ export function createVideoSectionController({ api, state = null }) {
   return {
     videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
     publishing, accessVideoId, grants, password, grantStatus, linkUrl, grantBusy,
+    inboxPassword, inboxLink,
     libraryVideos, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, loadGrants, openAccess, closeAccess,
-    issuePublic, issueLink, issuePassword, issueAudience,
+    issuePublic, issueLink, issuePassword, issueAudience, playInbox,
   };
 }

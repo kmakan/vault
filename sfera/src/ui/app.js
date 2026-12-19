@@ -225,6 +225,13 @@ export function createAppState({
       v: state.apiVersion, video_id: videoId, password, now: clock(),
     }),
     videoIssueAudience: (videoId) => bridge.videoIssueAudience({ v: state.apiVersion, video_id: videoId, now: clock() }),
+    videoInboxPlay: (videoId, password = '', linkSecret = '') => bridge.videoInboxPlay({
+      v: state.apiVersion,
+      video_id: videoId,
+      password: password || null,
+      link_secret: linkSecret || null,
+      now: clock(),
+    }),
     loadPaidChannels: () => load('paidChannels', () => bridge.paidChannels()),
     loadPaidInbox: () => load('paidInbox', () => bridge.paidInbox(clock())),
     loadLicense: () => load('license', () => bridge.license()),

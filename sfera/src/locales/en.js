@@ -504,4 +504,5 @@ export default {
   video_grant_password_issued: 'Password grant issued',
   video_grant_need_password: 'Enter a password',
   video_grant_audience_issued: 'Issued: {issued}, skipped: {skipped}',
+  video_inbox_link_placeholder: 'Link secret (if any)',
 };

@@ -505,4 +505,5 @@ export default {
   video_grant_password_issued: 'Парольный грант выдан',
   video_grant_need_password: 'Введите пароль',
   video_grant_audience_issued: 'Выдано: {issued}, пропущено: {skipped}',
+  video_inbox_link_placeholder: 'Секрет ссылки (если есть)',
 };

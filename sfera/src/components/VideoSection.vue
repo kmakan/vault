@@ -8,8 +8,9 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   publishing, accessVideoId, grants, password, grantStatus, linkUrl, grantBusy,
+  inboxPassword, inboxLink,
   libraryVideos, loadAll, play, closePlayer, publishFromLibrary, visibilityKey, seconds,
-  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -90,6 +91,10 @@ onMounted(loadAll);
     </div>
 
     <h2>{{ api.t('video_inbox_title') }}</h2>
+    <div v-if="inbox.length" class="video-inbox-creds">
+      <input v-model="inboxPassword" type="password" :placeholder="api.t('video_grant_password_placeholder')" />
+      <input v-model="inboxLink" type="text" :placeholder="api.t('video_inbox_link_placeholder')" />
+    </div>
     <p v-if="!inbox.length" class="muted">{{ api.t('video_inbox_empty') }}</p>
     <div v-else class="video-list">
       <article v-for="item in inbox" :key="item.grant_id" class="video-item">
@@ -97,6 +102,9 @@ onMounted(loadAll);
           <strong>{{ item.title }}</strong>
           <span class="muted">{{ seconds(item.duration_ms) }} · {{ api.t(visibilityKey(item.visibility)) }}</span>
         </div>
+        <button type="button" class="primary" :disabled="busy" @click="playInbox(item.video_id)">
+          {{ api.t('video_watch') }}
+        </button>
       </article>
     </div>
   </section>
@@ -133,4 +141,6 @@ onMounted(loadAll);
 .video-access-actions input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-link { font-size: 11px; word-break: break-all; }
 .video-grants { margin: 0; padding-left: 18px; font-size: 11px; }
+.video-inbox-creds { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.video-inbox-creds input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 </style>
