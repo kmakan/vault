@@ -15,7 +15,7 @@ const root =
 const read = (path) => readFileSync(join(root, path), 'utf8');
 
 const bridge = read('src/ui/bridge.js');
-const app = read('src/ui/app.js');
+const app = read('src/ui/app.js') + '\n' + read('src/ui/orders.js');
 const ffi = read('crates/social-ffi/src/lib.rs');
 
 const problems = [];

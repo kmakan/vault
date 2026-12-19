@@ -45,8 +45,11 @@ for (const method of requiredMethods) {
   }
 }
 
-// 3. app.js содержит вызовы.
-const appSrc = readFileSync(join(here, '..', 'src', 'ui', 'app.js'), 'utf8');
+// 3. app (app.js + доменные ui-модули) содержит вызовы.
+const appSrc = [
+  readFileSync(join(here, '..', 'src', 'ui', 'app.js'), 'utf8'),
+  readFileSync(join(here, '..', 'src', 'ui', 'orders.js'), 'utf8'),
+].join('\n');
 const appMethods = [
   'createOrder(', 'acceptOrder(', 'invoiceOrder(', 'payOrder(',
   'attachPaymentProof(', 'setRequireReceipt(', 'loadOrderSettings(', 'loadReceipt(',

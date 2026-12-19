@@ -192,3 +192,5 @@
 - LoginScreen: 17 пропсов + 11 v-model → 0. Новый root `login-service.js` (PdnNotice/AuthFlow/Recovery/RecoveryUi/SettingsUi/mailProviders); email/password — sessionStore, остальные поля/модалки — uiStore, `t`/pdn-подписи/подсказка провайдера внутри; App передаёт только `v-if`.
 
 - Sfera UI: `src/ui/app.js` разгружен — загрузчики (`load`, `loadThumbs`, `loadSync`, `readBase64`, `loadContactProfile`, `loadDiscussion`, `loadAllDiscussions`, `fetchAudienceMembers`) вынесены в `src/ui/loaders.js` (factory над state/bridge/clock); `test:contract` 14/14 и `npm run build` зелёные.
+
+- Sfera UI: `src/ui/orders.js` — заказы/брони/настройки/возвраты/доставка/автоответы вынесены из `ui/app.js` (factory `createOrdersApi({state,bridge,clock,load})`, spread в createAppState); app.js 1267→983. Гейты `order-contract-check` и `storefront-contract-check` расширены читать `app.js + orders.js` (как Vault-гейты); test:contract 14/14, build зелёные.
