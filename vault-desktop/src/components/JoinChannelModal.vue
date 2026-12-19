@@ -21,12 +21,15 @@
 
 <script setup>
 // Вынесено из App.vue (Этап 3, t_48a61a71): только props/события и v-model.
+import { computed } from 'vue';
 import Icon from './Icon.vue';
-const joinChannelLink = defineModel('joinChannelLink');
-const showJoinChannel = defineModel('showJoinChannel');
+import { uiStore } from '../ui-store.js';
+import { useI18n } from '../i18n.js';
+import { joinChannelAndClose } from '../channels-service.js';
 
-defineProps([
-  'joinChannelAndClose',
-  't'
-]);
+const uiForm = (key) => computed({ get: () => uiStore.getFormField(key), set: (v) => uiStore.setFormField(key, v) });
+const uiModal = (key) => computed({ get: () => !!uiStore.getModal(key), set: (v) => uiStore.setModal(key, !!v) });
+const joinChannelLink = uiForm('joinChannelLink');
+const showJoinChannel = uiModal('showJoinChannel');
+const { t } = useI18n();
 </script>

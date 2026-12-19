@@ -14,12 +14,13 @@
 
 <script setup>
 // Вынесено из App.vue (Этап 3, t_48a61a71): только props/события и v-model.
+import { computed } from 'vue';
 import Icon from './Icon.vue';
+import { uiStore } from '../ui-store.js';
+import { useI18n } from '../i18n.js';
+import { downloadAttachmentFile } from '../attachments-service.js';
 
-defineProps([
-  'closeImageViewer',
-  'downloadAttachmentFile',
-  't',
-  'viewingImage'
-]);
+const { t } = useI18n();
+const viewingImage = computed({ get: () => uiStore.getFormField('viewingImage'), set: (v) => uiStore.setFormField('viewingImage', v) });
+const closeImageViewer = () => uiStore.setFormField('viewingImage', null);
 </script>

@@ -19,15 +19,16 @@
 
 <script setup>
 // Вынесено из App.vue (Этап 3, t_48a61a71): только props/события и v-model.
+import { computed } from 'vue';
 import Icon from './Icon.vue';
 import UserAvatar from './UserAvatar.vue';
-const showMembersList = defineModel('showMembersList');
+import { uiStore } from '../ui-store.js';
+import { chatStore } from '../chat-state.js';
+import { useI18n } from '../i18n.js';
+import { nameOf, avatarOf } from '../profile-service.js';
 
-defineProps([
-  'avatarOf',
-  'currentGroup',
-  'membersLabel',
-  'nameOf',
-  't'
-]);
+const showMembersList = computed({ get: () => !!uiStore.getModal('showMembersList'), set: (v) => uiStore.setModal('showMembersList', !!v) });
+const currentGroup = computed(() => chatStore.state.currentGroup);
+const membersLabel = (n) => useI18n().tnFor(undefined, 'member', n);
+const { t } = useI18n();
 </script>

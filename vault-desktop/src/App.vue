@@ -374,20 +374,10 @@
 
     <!-- Image viewer (полноэкранный просмотр вложения-изображения) -->
     <ImageViewerModal
-      :closeImageViewer="closeImageViewer"
-      :downloadAttachmentFile="downloadAttachmentFile"
-      :t="t"
-      :viewingImage="viewingImage"
     />
 
     <!-- Members list (список участников группы по клику на счётчик) -->
     <GroupMembersModal
-      :avatarOf="avatarOf"
-      :currentGroup="currentGroup"
-      :membersLabel="membersLabel"
-      :nameOf="nameOf"
-      :t="t"
-      v-model:showMembersList="showMembersList"
     />
 
     <!-- Create Group Modal -->
@@ -402,12 +392,6 @@
     />
     <!-- CREATE CHANNEL modal (M2): имя + описание, ссылка после создания -->
     <CreateChannelModal
-      v-model:newChannelAbout="newChannelAbout"
-      :createChannelAndClose="createChannelAndClose"
-      :postingChannel="postingChannel"
-      :t="t"
-      v-model:newChannelName="newChannelName"
-      v-model:showCreateChannel="showCreateChannel"
     />
     <!-- CHANNELS panel (M2): единая точка входа вместо двух кнопок в шапке
          (7 кнопок не влезали в 320px сайдбар и залезали за край). -->
@@ -425,19 +409,9 @@
     />
 
     <ChannelPanelModal
-      :channels="channels"
-      :selectChannel="selectChannel"
-      :t="t"
-      v-model:showChannelPanel="showChannelPanel"
-      v-model:showCreateChannel="showCreateChannel"
-      v-model:showJoinChannel="showJoinChannel"
     />
     <!-- JOIN CHANNEL modal (M2): вставка vault://join-channel ссылки/QR -->
     <JoinChannelModal
-      :joinChannelAndClose="joinChannelAndClose"
-      :t="t"
-      v-model:joinChannelLink="joinChannelLink"
-      v-model:showJoinChannel="showJoinChannel"
     />
     <!-- контекстное меню чата (долгое нажатие / правый клик).
          мобильном скрыт при экране списка — меню открывалось «за экраном».

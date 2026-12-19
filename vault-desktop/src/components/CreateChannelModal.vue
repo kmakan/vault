@@ -24,14 +24,17 @@
 
 <script setup>
 // Вынесено из App.vue (Этап 3, t_48a61a71): только props/события и v-model.
+import { computed } from 'vue';
 import Icon from './Icon.vue';
-const newChannelName = defineModel('newChannelName');
-const showCreateChannel = defineModel('showCreateChannel');
-const newChannelAbout = defineModel('newChannelAbout');
+import { uiStore } from '../ui-store.js';
+import { useI18n } from '../i18n.js';
+import { createChannelAndClose } from '../channels-service.js';
 
-defineProps([
-  'createChannelAndClose',
-  'postingChannel',
-  't'
-]);
+const uiForm = (key) => computed({ get: () => uiStore.getFormField(key), set: (v) => uiStore.setFormField(key, v) });
+const uiModal = (key) => computed({ get: () => !!uiStore.getModal(key), set: (v) => uiStore.setModal(key, !!v) });
+const newChannelName = uiForm('newChannelName');
+const newChannelAbout = uiForm('newChannelAbout');
+const showCreateChannel = uiModal('showCreateChannel');
+const postingChannel = uiModal('postingChannel');
+const { t } = useI18n();
 </script>

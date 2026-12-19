@@ -24,14 +24,17 @@
 
 <script setup>
 // Вынесено из App.vue (Этап 3, t_48a61a71): только props/события и v-model.
+import { computed } from 'vue';
 import Icon from './Icon.vue';
-const showChannelPanel = defineModel('showChannelPanel');
-const showCreateChannel = defineModel('showCreateChannel');
-const showJoinChannel = defineModel('showJoinChannel');
+import { uiStore } from '../ui-store.js';
+import { mailboxState } from '../mailbox-state.js';
+import { useI18n } from '../i18n.js';
+import { selectChannel } from '../channels-service.js';
 
-defineProps([
-  'channels',
-  'selectChannel',
-  't'
-]);
+const uiModal = (key) => computed({ get: () => !!uiStore.getModal(key), set: (v) => uiStore.setModal(key, !!v) });
+const showChannelPanel = uiModal('showChannelPanel');
+const showCreateChannel = uiModal('showCreateChannel');
+const showJoinChannel = uiModal('showJoinChannel');
+const channels = computed(() => mailboxState.state.channels || []);
+const { t } = useI18n();
 </script>
