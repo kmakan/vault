@@ -53,6 +53,7 @@ members = [
     "crates/social-profile",
     "crates/social-app",
     "crates/social-ffi",
+    "crates/video-policy",
 ]
 
 [workspace.package]
