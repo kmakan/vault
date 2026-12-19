@@ -4995,6 +4995,39 @@ async fn social_video_publish(
 }
 
 #[tauri::command]
+fn social_video_issue_public(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoIssueRequest,
+) -> Result<video::VideoGrantDto, CommandError> {
+    video::check_version(req.v)?;
+    let keys_dir = state.keys_dir().to_path_buf();
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    video::issue_public_at(&keys_dir, &seed, req)
+}
+
+#[tauri::command]
+fn social_video_issue_link(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoIssueRequest,
+) -> Result<video::VideoLinkGrantDto, CommandError> {
+    video::check_version(req.v)?;
+    let keys_dir = state.keys_dir().to_path_buf();
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    video::issue_link_at(&keys_dir, &seed, req)
+}
+
+#[tauri::command]
+fn social_video_issue_password(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoIssuePasswordRequest,
+) -> Result<video::VideoGrantDto, CommandError> {
+    video::check_version(req.v)?;
+    let keys_dir = state.keys_dir().to_path_buf();
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    video::issue_password_at(&keys_dir, &seed, req)
+}
+
+#[tauri::command]
 fn social_video_resolve(
     req: video::VideoResolveRequest,
 ) -> Result<video::ResolvedVideoBlobDto, CommandError> {
@@ -5117,6 +5150,9 @@ pub fn handles(command: &str) -> bool {
             | "social_video_policy_evaluate"
             | "social_video_media_url"
             | "social_video_publish"
+            | "social_video_issue_public"
+            | "social_video_issue_link"
+            | "social_video_issue_password"
     )
 }
 
@@ -5275,6 +5311,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_policy_evaluate,
         social_video_media_url,
         social_video_publish,
+        social_video_issue_public,
+        social_video_issue_link,
+        social_video_issue_password,
     ]
 }
 

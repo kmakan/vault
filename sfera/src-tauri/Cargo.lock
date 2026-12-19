@@ -4661,6 +4661,7 @@ dependencies = [
  "ureq",
  "video-delivery",
  "video-grant",
+ "video-issue",
  "video-manifest",
  "video-pipeline",
  "video-policy",
@@ -6172,6 +6173,16 @@ dependencies = [
  "sha2 0.10.9",
  "social-delivery",
  "social-model",
+ "video-policy",
+]
+
+[[package]]
+name = "video-issue"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "social-delivery",
+ "video-grant",
  "video-policy",
 ]
 

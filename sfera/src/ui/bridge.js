@@ -153,6 +153,9 @@ export const COMMANDS = Object.freeze({
   videoPolicyEvaluate: 'social_video_policy_evaluate',
   videoMediaUrl: 'social_video_media_url',
   videoPublish: 'social_video_publish',
+  videoIssuePublic: 'social_video_issue_public',
+  videoIssueLink: 'social_video_issue_link',
+  videoIssuePassword: 'social_video_issue_password',
 });
 
 export function createBridge(invoke) {
@@ -765,6 +768,18 @@ export function createBridge(invoke) {
 
     videoPublish(req) {
       return invoke(COMMANDS.videoPublish, { req });
+    },
+
+    videoIssuePublic(req) {
+      return invoke(COMMANDS.videoIssuePublic, { req });
+    },
+
+    videoIssueLink(req) {
+      return invoke(COMMANDS.videoIssueLink, { req });
+    },
+
+    videoIssuePassword(req) {
+      return invoke(COMMANDS.videoIssuePassword, { req });
     },
 
     // Очередь и факт подключения транспорта — только числа от Rust.

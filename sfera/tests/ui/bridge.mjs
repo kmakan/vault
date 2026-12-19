@@ -73,6 +73,8 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoPolicyEvaluate) return { v: 1, granted: true, role: 'viewer', capabilities: { view: true }, deny: null };
   if (name === COMMANDS.videoMediaUrl) return { v: 1, url: 'sfera-media://localhost/video/v/b' };
   if (name === COMMANDS.videoPublish) return { v: 1, video_id: 'vid', title: 'T', renditions: [] };
+  if (name === COMMANDS.videoIssuePublic || name === COMMANDS.videoIssuePassword) return { v: 1, grant: { grant: { grant_id: 'g' }, sig: 's' } };
+  if (name === COMMANDS.videoIssueLink) return { v: 1, grant: { grant: { grant_id: 'g' }, sig: 's' }, link_secret_hex: 'sec', link_id: 'lid' };
   return null;
 });
 
@@ -199,6 +201,15 @@ const pubReq = { v: 1, input_path: '/tmp/clip.mp4', title: 'T', now: 1 };
 const pub = await bridge.videoPublish(pubReq);
 check(pub.video_id === 'vid' && pub.title === 'T', 'video publish DTO from Rust');
 check(calls[4].name === COMMANDS.videoPublish && calls[4].args.req === pubReq, 'video publish request passed unchanged');
+calls.length = 0;
+const grant = await bridge.videoIssuePublic({ v: 1, video_id: 'v', now: 1 });
+check(grant.grant.sig === 's' && grant.grant.grant.grant_id === 'g', 'video public grant DTO');
+const link = await bridge.videoIssueLink({ v: 1, video_id: 'v', now: 1 });
+check(link.link_id === 'lid' && link.link_secret_hex === 'sec', 'video link grant DTO');
+const pw = await bridge.videoIssuePassword({ v: 1, video_id: 'v', now: 1, password: 'p' });
+check(pw.grant.sig === 's', 'video password grant DTO');
+check(calls.length === 3, 'three issue commands called');
+check(calls[0].name === COMMANDS.videoIssuePublic && calls[1].name === COMMANDS.videoIssueLink && calls[2].name === COMMANDS.videoIssuePassword, 'issue command names');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

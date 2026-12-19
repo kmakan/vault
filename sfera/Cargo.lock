@@ -3586,6 +3586,7 @@ dependencies = [
  "ureq",
  "video-delivery",
  "video-grant",
+ "video-issue",
  "video-manifest",
  "video-pipeline",
  "video-policy",
@@ -4973,6 +4974,20 @@ dependencies = [
  "social-model",
  "video-policy",
  "x25519-dalek",
+]
+
+[[package]]
+name = "video-issue"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "social-delivery",
+ "social-keys",
+ "social-rights",
+ "video-grant",
+ "video-policy",
 ]
 
 [[package]]

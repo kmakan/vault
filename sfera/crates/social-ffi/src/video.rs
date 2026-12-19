@@ -14,7 +14,9 @@ use video_policy::{
 };
 
 use crate::stream::video_media_url;
+use video_store::load_record as load_video_record;
 use video_pipeline::{produce_video, ProduceRequest};
+use video_issue::{fresh_grant_id, issue_link, issue_password, issue_public};
 use video_transcode::TranscodeOptions;
 use crate::{check, CommandError, SferaState, API_VERSION};
 
@@ -244,6 +246,130 @@ pub fn publish_at(
         policy_hash,
         imported_at: record.imported_at,
     })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoIssueRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub now: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoIssuePasswordRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub now: u64,
+    pub password: String,
+}
+
+/// DTO выданного гранта: ключ файла внутри обёртки, но не в открытом виде
+/// (кроме осознанно публичного видео).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoGrantDto {
+    pub v: u8,
+    pub grant: video_grant::SignedGrant,
+}
+
+/// DTO ссылочного гранта: секрет ссылки возвращается владельцу один раз,
+/// в грант и логи не попадает.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct VideoLinkGrantDto {
+    pub v: u8,
+    pub grant: video_grant::SignedGrant,
+    pub link_secret_hex: String,
+    pub link_id: String,
+}
+
+fn load_issuable(
+    keys_dir: &std::path::Path,
+    video_id: &str,
+) -> Result<video_store::VideoRecord, CommandError> {
+    let record = load_video_record(keys_dir, video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video not found"))?;
+    if record.manifest.manifest.policy_hash != record.policy.hash() {
+        return Err(CommandError::input(
+            "video policy does not match manifest; republish the video",
+        ));
+    }
+    Ok(record)
+}
+
+fn issue_err(e: video_issue::IssueError) -> CommandError {
+    CommandError::input(format!("video grant: {e}"))
+}
+
+/// Выдать публичный грант (политика public без пароля/оплаты).
+pub fn issue_public_at(
+    keys_dir: &std::path::Path,
+    seed_hex: &str,
+    req: VideoIssueRequest,
+) -> Result<VideoGrantDto, CommandError> {
+    check(req.v)?;
+    let record = load_issuable(keys_dir, &req.video_id)?;
+    let grant = issue_public(
+        seed_hex,
+        fresh_grant_id("pub"),
+        &record.video_id,
+        &record.policy,
+        &record.file_key_hex,
+        req.now,
+    )
+    .map_err(issue_err)?;
+    video_store::add_grant(keys_dir, &record.video_id, grant.clone())
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(VideoGrantDto { v: API_VERSION, grant })
+}
+
+/// Выдать свежую unlisted-ссылку и грант к ней.
+pub fn issue_link_at(
+    keys_dir: &std::path::Path,
+    seed_hex: &str,
+    req: VideoIssueRequest,
+) -> Result<VideoLinkGrantDto, CommandError> {
+    check(req.v)?;
+    let record = load_issuable(keys_dir, &req.video_id)?;
+    let issued = video_issue::generate_link_grant(
+        seed_hex,
+        fresh_grant_id("link"),
+        &record.video_id,
+        &record.policy,
+        &record.file_key_hex,
+        req.now,
+    )
+    .map_err(issue_err)?;
+    video_store::add_grant(keys_dir, &record.video_id, issued.grant.clone())
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(VideoLinkGrantDto {
+        v: API_VERSION,
+        grant: issued.grant,
+        link_secret_hex: issued.link_secret_hex,
+        link_id: issued.link_id,
+    })
+}
+
+/// Выдать парольный грант; пароль в гранте не сохраняется.
+pub fn issue_password_at(
+    keys_dir: &std::path::Path,
+    seed_hex: &str,
+    req: VideoIssuePasswordRequest,
+) -> Result<VideoGrantDto, CommandError> {
+    check(req.v)?;
+    let record = load_issuable(keys_dir, &req.video_id)?;
+    let grant = issue_password(
+        seed_hex,
+        fresh_grant_id("pw"),
+        &record.video_id,
+        &record.policy,
+        &record.file_key_hex,
+        &req.password,
+        req.now,
+    )
+    .map_err(issue_err)?;
+    video_store::add_grant(keys_dir, &record.video_id, grant.clone())
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(VideoGrantDto { v: API_VERSION, grant })
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -631,5 +757,135 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(opened.bytes, b"#EXTM3U");
+    }
+
+    fn fixture_record_with_policy(keys: &std::path::Path, policy: VideoPolicy) -> String {
+        use video_manifest::{manifest_id, sign_manifest, VideoManifestV1, VideoRendition, MANIFEST_KIND, MANIFEST_VERSION};
+        use video_store::{save_record, VideoRecord, STORE_VERSION};
+        let pub_key = social_model::post::public_key_hex(SEED).unwrap();
+        let author = social_model::Author::from_public_key_hex(&pub_key).unwrap();
+        let policy_hash = policy.hash();
+        let manifest = VideoManifestV1 {
+            v: MANIFEST_VERSION,
+            kind: MANIFEST_KIND.into(),
+            author,
+            ts: NOW,
+            title: "Issue".into(),
+            description: String::new(),
+            duration_ms: 1_000,
+            width: 640,
+            height: 360,
+            renditions: vec![VideoRendition {
+                name: "360p".into(),
+                mime: "video/mp4".into(),
+                blob_id: Some(blob('a')),
+                playlist_blob_id: None,
+                init_blob_id: None,
+                segments: Vec::new(),
+                width: 640,
+                height: 360,
+                bitrate_bps: 600_000,
+                size: 100,
+            }],
+            poster_blob_id: None,
+            storyboard_blob_id: None,
+            captions: Vec::new(),
+            chapters: Vec::new(),
+            policy_hash,
+        };
+        let signed = sign_manifest(SEED, &manifest).unwrap();
+        let video_id = manifest_id(&signed.manifest).unwrap();
+        save_record(keys, &VideoRecord {
+            v: STORE_VERSION,
+            video_id: video_id.clone(),
+            manifest: signed,
+            policy,
+            file_key_hex: "11".repeat(32),
+            grants: Vec::new(),
+            imported_at: NOW,
+        }).unwrap();
+        video_id
+    }
+
+    #[test]
+    fn issue_public_link_password_and_persist_grants() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut public = VideoPolicy::private("owner:00", NOW);
+        public.visibility = video_policy::VideoVisibility::Public;
+        public.capabilities = VideoCapabilities::public_read();
+        let id = fixture_record_with_policy(dir.path(), public.clone());
+        let dto = issue_public_at(dir.path(), SEED, VideoIssueRequest {
+            v: API_VERSION,
+            video_id: id.clone(),
+            now: NOW,
+        }).unwrap();
+        assert!(video_grant::verify_grant(&dto.grant));
+        let key = video_grant::unlock_grant_key(
+            &dto.grant, &id, &public.hash(), NOW, None, None, None, None,
+        ).unwrap();
+        assert_eq!(hex::encode(key), "11".repeat(32));
+        assert_eq!(video_store::load_record(dir.path(), &id).unwrap().unwrap().grants.len(), 1);
+
+        let mut unlisted = public.clone();
+        unlisted.visibility = video_policy::VideoVisibility::Unlisted;
+        let id2 = fixture_record_with_policy(dir.path(), unlisted.clone());
+        let link = issue_link_at(dir.path(), SEED, VideoIssueRequest {
+            v: API_VERSION,
+            video_id: id2.clone(),
+            now: NOW,
+        }).unwrap();
+        assert_eq!(link.link_id.len(), 64);
+        let opened = video_grant::unlock_grant_key(
+            &link.grant, &id2, &unlisted.hash(), NOW, None, Some(&link.link_secret_hex), None, None,
+        ).unwrap();
+        assert_eq!(hex::encode(opened), "11".repeat(32));
+
+        let mut pw = public.clone();
+        pw.visibility = video_policy::VideoVisibility::Unlisted;
+        pw.constraints.password_required = true;
+        let id3 = fixture_record_with_policy(dir.path(), pw.clone());
+        let pwg = issue_password_at(dir.path(), SEED, VideoIssuePasswordRequest {
+            v: API_VERSION,
+            video_id: id3.clone(),
+            now: NOW,
+            password: "pw".into(),
+        }).unwrap();
+        let opened = video_grant::unlock_grant_key(
+            &pwg.grant, &id3, &pw.hash(), NOW, Some("pw"), None, None, None,
+        ).unwrap();
+        assert_eq!(hex::encode(opened), "11".repeat(32));
+    }
+
+    #[test]
+    fn issue_refuses_policy_mismatch_and_wrong_visibility() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = VideoPolicy::private("owner:00", NOW);
+        let id = fixture_record_with_policy(dir.path(), private);
+        let err = issue_public_at(dir.path(), SEED, VideoIssueRequest {
+            v: API_VERSION,
+            video_id: id.clone(),
+            now: NOW,
+        }).unwrap_err();
+        assert_eq!(err.code, "input");
+        // Политика в записи изменена, а манифест подписан под старый хеш.
+        let mut public = VideoPolicy::private("owner:00", NOW);
+        public.visibility = video_policy::VideoVisibility::Public;
+        public.capabilities = VideoCapabilities::public_read();
+        let id2 = fixture_record_with_policy(dir.path(), public);
+        let mut rec = video_store::load_record(dir.path(), &id2).unwrap().unwrap();
+        rec.policy.updated_at += 1;
+        video_store::save_record(dir.path(), &rec).unwrap();
+        let err = issue_public_at(dir.path(), SEED, VideoIssueRequest {
+            v: API_VERSION,
+            video_id: id2,
+            now: NOW,
+        }).unwrap_err();
+        assert_eq!(err.code, "input");
+        let err = issue_public_at(dir.path(), SEED, VideoIssueRequest {
+            v: API_VERSION,
+            video_id: "0".repeat(64),
+            now: NOW,
+        }).unwrap_err();
+        assert_eq!(err.code, "input");
     }
 }
