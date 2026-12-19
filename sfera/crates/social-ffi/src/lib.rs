@@ -5086,9 +5086,10 @@ async fn social_video_publish_library(
     let keys_dir = state.keys_dir().to_path_buf();
     let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
     let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
-    let store = state.store_handle()?;
-    let dto = video::publish_library_at(&keys_dir, &seed, &fp, store.as_ref(), req).await?;
-    let _ = video::upload_video_blobs(&keys_dir, store.as_ref(), &dto.video_id).await;
+    let library_store = state.store_handle()?;
+    let dto = video::publish_library_at(&keys_dir, &seed, &fp, library_store.as_ref(), req).await?;
+    let video_store = video::video_store_handle(&keys_dir)?;
+    let _ = video::upload_video_blobs(&keys_dir, video_store.as_ref(), &dto.video_id).await;
     Ok(dto)
 }
 
@@ -5108,7 +5109,7 @@ async fn social_video_replicate_pending(
     state: tauri::State<'_, SferaState>,
 ) -> Result<video::VideoReplicationReport, CommandError> {
     let keys_dir = state.keys_dir().to_path_buf();
-    let store = state.store_handle()?;
+    let store = video::video_store_handle(&keys_dir)?;
     video::replicate_pending_at(&keys_dir, store.as_ref()).await
 }
 
@@ -5119,7 +5120,7 @@ async fn social_video_upload(
 ) -> Result<video::VideoUploadDto, CommandError> {
     video::check_version(req.v)?;
     let keys_dir = state.keys_dir().to_path_buf();
-    let store = state.store_handle()?;
+    let store = video::video_store_handle(&keys_dir)?;
     video::upload_at(&keys_dir, store.as_ref(), req).await
 }
 
@@ -5179,6 +5180,23 @@ fn social_video_catalog(
     req: video::VideoCatalogRequest,
 ) -> Result<video::VideoCatalogDto, CommandError> {
     video::catalog_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
+fn social_video_storage_get(
+    state: tauri::State<'_, SferaState>,
+    req: serde_json::Value,
+) -> Result<video::VideoStorageDto, CommandError> {
+    let v = req.get("v").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+    video::storage_get_at(state.keys_dir(), v)
+}
+
+#[tauri::command]
+fn social_video_storage_set(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoStorageSetRequest,
+) -> Result<video::VideoStorageDto, CommandError> {
+    video::storage_set_at(state.keys_dir(), req)
 }
 
 #[tauri::command]
@@ -5411,6 +5429,8 @@ pub fn handles(command: &str) -> bool {
             | "social_video_position_get"
             | "social_video_position_set"
             | "social_video_catalog"
+            | "social_video_storage_get"
+            | "social_video_storage_set"
     )
 }
 
@@ -5590,6 +5610,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_position_get,
         social_video_position_set,
         social_video_catalog,
+        social_video_storage_get,
+        social_video_storage_set,
     ]
 }
 

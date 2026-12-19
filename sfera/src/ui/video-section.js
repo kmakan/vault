@@ -29,6 +29,14 @@ export function createVideoSectionController({ api, state = null }) {
   const catalogQuery = ref('');
   const catalogItems = ref([]);
   const catalogBusy = ref(false);
+  const storageSettings = ref(null);
+  const storageBusy = ref(false);
+  const storagePreset = ref('device');
+  const storageUrl = ref('');
+  const storageLogin = ref('');
+  const storageSecret = ref('');
+  const storageBucket = ref('');
+  const storageRegion = ref('');
 
   async function loadVideos() {
     try {
@@ -46,8 +54,49 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function loadStorage() {
+    try {
+      const dto = await api.videoStorageGet();
+      storageSettings.value = dto;
+      storagePreset.value = dto?.preset ?? 'device';
+      storageUrl.value = dto?.url ?? '';
+      storageLogin.value = dto?.login ?? '';
+      storageBucket.value = dto?.bucket ?? '';
+      storageRegion.value = dto?.region ?? '';
+      storageSecret.value = '';
+    } catch (e) {
+      status.value = api.t('video_storage_load_fail') + ': ' + (e?.message ?? e);
+    }
+  }
+
+  async function saveStorage() {
+    if (storageBusy.value) return null;
+    storageBusy.value = true;
+    status.value = '';
+    try {
+      const dto = await api.videoStorageSet({
+        preset: storagePreset.value,
+        url: storageUrl.value,
+        login: storageLogin.value,
+        secret: storageSecret.value,
+        bucket: storageBucket.value,
+        region: storageRegion.value,
+      });
+      storageSettings.value = dto;
+      storageSecret.value = '';
+      storageSettings.value.has_secret = dto?.has_secret ?? storageSettings.value?.has_secret;
+      status.value = api.t('video_storage_saved');
+      return dto;
+    } catch (e) {
+      status.value = api.t('video_storage_save_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      storageBusy.value = false;
+    }
+  }
+
   async function loadAll() {
-    await Promise.all([loadVideos(), loadInbox()]);
+    await Promise.all([loadVideos(), loadInbox(), loadStorage()]);
   }
 
   async function play(videoId) {
@@ -105,6 +154,10 @@ export function createVideoSectionController({ api, state = null }) {
     return 'video_visibility_' + value;
   }
 
+  const storagePresetInfo = computed(() => {
+    const presets = storageSettings.value?.presets ?? [];
+    return presets.find((p) => p.id === storagePreset.value) ?? null;
+  });
   const libraryVideos = computed(() =>
     (state?.library ?? []).filter((item) => item.kind === 'Video'));
   const spheres = computed(() => state?.audiences ?? []);
@@ -386,7 +439,7 @@ export function createVideoSectionController({ api, state = null }) {
   return {
     videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
     selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage,
+    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, loadGrants, openAccess, closeAccess,
     issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,

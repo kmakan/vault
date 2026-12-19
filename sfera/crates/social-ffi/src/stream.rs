@@ -210,7 +210,7 @@ pub async fn serve_video_range(
         return MediaResponse::error(404, "video not found");
     }
     let probe_range = Range { start: 0, end: Some(0) };
-    let probe_result = match state.store_handle() {
+    let probe_result = match crate::video::video_store_handle(state.keys_dir()) {
         Ok(store) => open_video_range_store(state.keys_dir(), store.as_ref(), video_id, blob_id, probe_range).await,
         Err(_) => open_video_range(state.keys_dir(), video_id, blob_id, probe_range),
     };
@@ -254,7 +254,7 @@ pub async fn serve_video_range(
         Ok(v) if end > range.start => v,
         _ => return MediaResponse::error(416, "empty range"),
     };
-    let opened_result = match state.store_handle() {
+    let opened_result = match crate::video::video_store_handle(state.keys_dir()) {
         Ok(store) => open_video_range_store(state.keys_dir(), store.as_ref(), video_id, blob_id, range).await,
         Err(_) => open_video_range(state.keys_dir(), video_id, blob_id, range),
     };

@@ -541,4 +541,11 @@ export default {
   video_catalog_own: 'моё',
   video_catalog_inbox: 'получено',
   video_catalog_empty: 'Ничего не найдено',
+  video_storage_settings_title: 'Хранилище видео в приложении',
+  video_storage_secret_placeholder: 'Секрет (хранится в keychain)',
+  video_storage_secret_set: 'секрет сохранён',
+  video_storage_save: 'Сохранить хранилище',
+  video_storage_saved: 'Хранилище видео сохранено',
+  video_storage_save_fail: 'Не удалось сохранить хранилище',
+  video_storage_load_fail: 'Не удалось загрузить настройки хранилища',
 };

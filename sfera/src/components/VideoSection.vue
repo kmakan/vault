@@ -8,7 +8,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -66,6 +66,22 @@ onMounted(loadAll);
       </div>
     </div>
     <p v-if="status" class="error">{{ status }}</p>
+    <div class="video-storage-settings">
+      <h3>{{ api.t('video_storage_settings_title') }}</h3>
+      <div class="video-publish-form">
+        <select v-model="storagePreset" :aria-label="api.t('video_storage_settings_title')">
+          <option v-for="p in storageSettings?.presets ?? []" :key="p.id" :value="p.id">{{ p.label }}</option>
+        </select>
+        <span class="muted">{{ storagePresetInfo?.hint }}</span>
+        <input v-if="storagePresetInfo?.needs_url" v-model="storageUrl" type="text" placeholder="URL" />
+        <input v-if="storagePresetInfo?.needs_login" v-model="storageLogin" type="text" placeholder="Login" />
+        <input v-if="storagePresetInfo?.needs_secret" v-model="storageSecret" type="password" :placeholder="api.t('video_storage_secret_placeholder')" />
+        <input v-if="storagePresetInfo?.needs_bucket" v-model="storageBucket" type="text" placeholder="Bucket" />
+        <input v-if="storagePresetInfo?.needs_region" v-model="storageRegion" type="text" placeholder="Region" />
+        <button type="button" class="primary" :disabled="storageBusy" @click="saveStorage">{{ api.t('video_storage_save') }}</button>
+        <span v-if="storageSettings?.has_secret" class="muted">{{ api.t('video_storage_secret_set') }}</span>
+      </div>
+    </div>
     <div class="video-catalog">
       <h3>{{ api.t('video_catalog_title') }}</h3>
       <input v-model="catalogQuery" type="search" :placeholder="api.t('video_catalog_placeholder')" @keyup.enter="searchCatalog" />
@@ -202,6 +218,9 @@ onMounted(loadAll);
 
 <style scoped>
 .video-section { margin-bottom: 12px; }
+.video-storage-settings { margin: 10px 0 14px; }
+.video-storage-settings h3 { font-size: 13px; margin: 0 0 8px; }
+.video-storage-settings input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); }
 .video-catalog { margin: 10px 0 14px; }
 .video-catalog h3 { font-size: 13px; margin: 0 0 8px; }
 .video-catalog input { padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary); margin-right: 6px; }

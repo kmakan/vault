@@ -17,6 +17,7 @@ use video_policy::{
 
 use crate::stream::video_media_url;
 use video_store::load_record as load_video_record;
+use video_storage::VideoStorageConfig;
 use video_inbox::{VideoAccessPackage};
 use video_pipeline::{produce_video_with_progressive, ProduceRequest};
 use video_issue::{fresh_grant_id, issue_password, issue_public, issue_recipient};
@@ -27,6 +28,28 @@ use social_model::Fingerprint;
 use social_paid::ChannelBook;
 use video_transcode::TranscodeOptions;
 use crate::{check, CommandError, SferaState, API_VERSION};
+
+pub fn video_local_root(keys_dir: &Path) -> PathBuf {
+    if keys_dir.file_name().map(|n| n == "keys").unwrap_or(false) {
+        keys_dir.parent().unwrap_or(keys_dir).join("blobs")
+    } else {
+        keys_dir.join("blobs")
+    }
+}
+
+/// Видео-специфичный `BlobStore` по настройкам видео (не трогает общий store
+/// Sfera): по умолчанию устройство, иначе выбранный API хранилища.
+pub fn video_store_handle(keys_dir: &Path) -> Result<std::sync::Arc<dyn storage_api::BlobStore>, CommandError> {
+    let cfg = video_storage::load_config(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video storage: {e}")))?;
+    let secret = if cfg.as_ref().map(|c| !c.is_device()).unwrap_or(false) {
+        video_storage::load_secret().ok().flatten()
+    } else {
+        None
+    };
+    video_storage::build_video_store(cfg.as_ref(), video_local_root(keys_dir), secret.as_deref())
+        .map_err(|e| CommandError::input(format!("video storage: {e}")))
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VideoResolveRequest {
@@ -620,6 +643,142 @@ pub fn delete_at(
         video_id: req.video_id,
         deleted: store_deleted || inbox_removed,
     })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoStoragePresetDto {
+    pub id: String,
+    pub label: String,
+    pub hint: String,
+    pub needs_url: bool,
+    pub needs_login: bool,
+    pub needs_secret: bool,
+    pub needs_bucket: bool,
+    pub needs_region: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoStorageDto {
+    pub v: u8,
+    pub preset: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bucket: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    pub has_secret: bool,
+    pub presets: Vec<VideoStoragePresetDto>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct VideoStorageSetRequest {
+    pub v: u8,
+    pub preset: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub login: Option<String>,
+    #[serde(default)]
+    pub secret: Option<String>,
+    #[serde(default)]
+    pub bucket: Option<String>,
+    #[serde(default)]
+    pub region: Option<String>,
+}
+
+impl std::fmt::Debug for VideoStorageSetRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VideoStorageSetRequest")
+            .field("v", &self.v)
+            .field("preset", &self.preset)
+            .field("url", &self.url)
+            .field("login", &self.login)
+            .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
+            .field("bucket", &self.bucket)
+            .field("region", &self.region)
+            .finish()
+    }
+}
+
+fn storage_presets() -> Vec<VideoStoragePresetDto> {
+    ["device", "nextcloud", "webdav", "selectel"]
+        .iter()
+        .filter_map(|id| storage_providers::preset(id))
+        .map(|p| VideoStoragePresetDto {
+            id: p.id.to_string(),
+            label: p.label.to_string(),
+            hint: p.hint.to_string(),
+            needs_url: matches!(p.id, "nextcloud" | "webdav" | "selectel"),
+            needs_login: matches!(p.id, "nextcloud" | "webdav" | "selectel"),
+            needs_secret: matches!(p.id, "nextcloud" | "webdav" | "selectel"),
+            needs_bucket: p.id == "selectel",
+            needs_region: p.id == "selectel",
+        })
+        .collect()
+}
+
+fn video_storage_dto(keys_dir: &Path) -> Result<VideoStorageDto, CommandError> {
+    let cfg = video_storage::load_config(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video storage: {e}")))?
+        .unwrap_or_else(VideoStorageConfig::device);
+    let has_secret = video_storage::load_secret().ok().flatten().is_some();
+    Ok(VideoStorageDto {
+        v: API_VERSION,
+        preset: cfg.preset,
+        url: cfg.url,
+        login: cfg.login,
+        bucket: cfg.bucket,
+        region: cfg.region,
+        has_secret,
+        presets: storage_presets(),
+    })
+}
+
+pub fn storage_get_at(keys_dir: &Path, v: u8) -> Result<VideoStorageDto, CommandError> {
+    check(v)?;
+    video_storage_dto(keys_dir)
+}
+
+pub fn storage_set_at(
+    keys_dir: &Path,
+    req: VideoStorageSetRequest,
+) -> Result<VideoStorageDto, CommandError> {
+    check(req.v)?;
+    let cfg = VideoStorageConfig {
+        v: video_storage::STORAGE_VERSION,
+        preset: req.preset.trim().to_string(),
+        url: req.url.filter(|s| !s.trim().is_empty()),
+        login: req.login.filter(|s| !s.trim().is_empty()),
+        bucket: req.bucket.filter(|s| !s.trim().is_empty()),
+        region: req.region.filter(|s| !s.trim().is_empty()),
+    };
+    cfg.validate()
+        .map_err(|e| CommandError::input(format!("video storage: {e}")))?;
+    let mut secret = None;
+    if cfg.needs_secret() {
+        if let Some(s) = req.secret.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            video_storage::save_secret(s)
+                .map_err(|e| CommandError::backend(format!("video storage: {e}")))?;
+            secret = Some(s.to_string());
+        } else {
+            secret = video_storage::load_secret()
+                .map_err(|e| CommandError::backend(format!("video storage: {e}")))?;
+            if secret.is_none() {
+                return Err(CommandError::input(
+                    "video storage: secret is required for this preset",
+                ));
+            }
+        }
+    }
+    // Проверяем, что провайдер вообще собирается с этими данными.
+    video_storage::build_video_store(Some(&cfg), video_local_root(keys_dir), secret.as_deref())
+        .map_err(|e| CommandError::input(format!("video storage: {e}")))?;
+    video_storage::save_config(keys_dir, &cfg)
+        .map_err(|e| CommandError::backend(format!("video storage: {e}")))?;
+    video_storage_dto(keys_dir)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2901,6 +3060,56 @@ mod tests {
             now: NOW + 6,
         }).unwrap_err();
         assert!(err.message.contains("only the owner"));
+    }
+
+    #[test]
+    fn video_storage_settings_device_roundtrip_and_unknown_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let got = storage_get_at(dir.path(), API_VERSION).unwrap();
+        assert_eq!(got.preset, "device");
+        assert!(!got.presets.is_empty());
+        let saved = storage_set_at(
+            dir.path(),
+            VideoStorageSetRequest {
+                v: API_VERSION,
+                preset: "device".into(),
+                url: None,
+                login: None,
+                secret: None,
+                bucket: None,
+                region: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(saved.preset, "device");
+        let err = storage_set_at(
+            dir.path(),
+            VideoStorageSetRequest {
+                v: API_VERSION,
+                preset: "nope".into(),
+                url: None,
+                login: None,
+                secret: None,
+                bucket: None,
+                region: None,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, "input");
+        let err = storage_set_at(
+            dir.path(),
+            VideoStorageSetRequest {
+                v: API_VERSION,
+                preset: "webdav".into(),
+                url: None,
+                login: None,
+                secret: None,
+                bucket: None,
+                region: None,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, "input");
     }
 
     #[test]

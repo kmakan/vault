@@ -540,4 +540,11 @@ export default {
   video_catalog_own: '我的',
   video_catalog_inbox: '已接收',
   video_catalog_empty: '未找到',
+  video_storage_settings_title: '应用内视频存储',
+  video_storage_secret_placeholder: '密钥（保存在钥匙串）',
+  video_storage_secret_set: '密钥已保存',
+  video_storage_save: '保存存储',
+  video_storage_saved: '视频存储已保存',
+  video_storage_save_fail: '无法保存存储',
+  video_storage_load_fail: '无法加载存储设置',
 };

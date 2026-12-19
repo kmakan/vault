@@ -540,4 +540,11 @@ export default {
   video_catalog_own: 'mine',
   video_catalog_inbox: 'received',
   video_catalog_empty: 'Nothing found',
+  video_storage_settings_title: 'Video storage in the app',
+  video_storage_secret_placeholder: 'Secret (stored in keychain)',
+  video_storage_secret_set: 'secret saved',
+  video_storage_save: 'Save storage',
+  video_storage_saved: 'Video storage saved',
+  video_storage_save_fail: 'Could not save storage',
+  video_storage_load_fail: 'Could not load storage settings',
 };

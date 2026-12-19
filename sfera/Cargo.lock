@@ -3580,6 +3580,7 @@ dependencies = [
  "social-upload",
  "storage-api",
  "storage-local",
+ "storage-providers",
  "tauri",
  "tempfile",
  "tokio",
@@ -3591,6 +3592,7 @@ dependencies = [
  "video-manifest",
  "video-pipeline",
  "video-policy",
+ "video-storage",
  "video-store",
  "video-transcode",
 ]
@@ -5054,6 +5056,21 @@ dependencies = [
  "tempfile",
  "video-manifest",
  "video-transcode",
+]
+
+[[package]]
+name = "video-storage"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "storage-api",
+ "storage-factory",
+ "storage-keychain",
+ "storage-local",
+ "storage-providers",
+ "tempfile",
 ]
 
 [[package]]

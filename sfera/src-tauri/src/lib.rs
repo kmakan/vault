@@ -372,7 +372,7 @@ pub fn run() {
                 loop {
                     tokio::time::sleep(std::time::Duration::from_secs(30)).await;
                     let state = handle.state::<SferaState>();
-                    let Ok(store) = state.store_handle() else {
+                    let Ok(store) = social_ffi::video::video_store_handle(state.keys_dir()) else {
                         continue;
                     };
                     let _ = social_ffi::video::replicate_pending_at(
