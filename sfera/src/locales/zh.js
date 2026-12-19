@@ -511,7 +511,7 @@ export default {
   video_package_imported: '访问包已接收',
   video_package_fail: '无法导入访问包',
   video_upload_store: '上传到存储',
-  video_uploaded_store: '已上传块：{uploaded}',
+  video_uploaded_store: '新上传：{uploaded}/{total}',
   video_upload_fail: '无法上传到存储',
   video_grant_revoke: '撤销',
   video_grant_revoked: '授权已撤销（已下载内容无法撤销）',

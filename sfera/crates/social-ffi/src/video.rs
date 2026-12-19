@@ -529,6 +529,7 @@ pub struct VideoUploadDto {
     pub v: u8,
     pub video_id: String,
     pub uploaded: usize,
+    pub total: usize,
 }
 
 /// Загрузить (реплицировать) шифроблобы видео в текущее хранилище по запросу
@@ -539,11 +540,13 @@ pub async fn upload_at(
     req: VideoUploadRequest,
 ) -> Result<VideoUploadDto, CommandError> {
     check(req.v)?;
-    let locs = upload_video_blobs(keys_dir, store, &req.video_id).await?;
+    let (locs, uploaded, total) = upload_video_blobs_progress(keys_dir, store, &req.video_id).await?;
+    let _ = locs;
     Ok(VideoUploadDto {
         v: API_VERSION,
         video_id: req.video_id,
-        uploaded: locs.len(),
+        uploaded,
+        total,
     })
 }
 
@@ -825,17 +828,29 @@ pub struct VideoPublishLibraryRequest {
 
 /// Загрузить все шифроблобы записи в текущее `BlobStore` и запомнить
 /// locators для потокового чтения получателем (сервер видит только шифротекст).
-pub async fn upload_video_blobs(
+pub async fn upload_video_blobs_progress(
     keys_dir: &Path,
     store: &dyn storage_api::BlobStore,
     video_id: &str,
-) -> Result<Vec<storage_api::Locator>, CommandError> {
+) -> Result<(Vec<storage_api::Locator>, usize, usize), CommandError> {
     let record = load_video_record(keys_dir, video_id)
         .map_err(|e| CommandError::backend(format!("video store: {e}")))?
         .ok_or_else(|| CommandError::input("video not found"))?;
     let ids = video_store::manifest_blob_ids(&record);
-    let mut locators = Vec::with_capacity(ids.len());
+    let total = ids.len();
+    let existing = video_store::locators_for(keys_dir, video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let mut locators: Vec<storage_api::Locator> = existing
+        .into_iter()
+        .filter(|l| ids.iter().any(|id| id == &l.blob_id.to_hex()))
+        .collect();
+    let existing_ids: std::collections::BTreeSet<String> =
+        locators.iter().map(|l| l.blob_id.to_hex()).collect();
+    let mut uploaded = 0usize;
     for id in ids {
+        if existing_ids.contains(&id) {
+            continue;
+        }
         let bytes = video_store::read_blob(keys_dir, &id)
             .map_err(|e| CommandError::backend(format!("video store: {e}")))?
             .ok_or_else(|| CommandError::input(format!("video blob is missing locally: {id}")))?;
@@ -846,9 +861,24 @@ pub async fn upload_video_blobs(
             .await
             .map_err(|e| CommandError::backend(format!("store upload: {e}")))?;
         locators.push(loc);
+        uploaded += 1;
+        // Сохраняем прогресс после каждого блоба: обрыв не требует начинать заново.
+        video_store::save_locators(keys_dir, &record.video_id, &locators)
+            .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
     }
-    video_store::save_locators(keys_dir, &record.video_id, &locators)
-        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    if uploaded == 0 {
+        video_store::save_locators(keys_dir, &record.video_id, &locators)
+            .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    }
+    Ok((locators, uploaded, total))
+}
+
+pub async fn upload_video_blobs(
+    keys_dir: &Path,
+    store: &dyn storage_api::BlobStore,
+    video_id: &str,
+) -> Result<Vec<storage_api::Locator>, CommandError> {
+    let (locators, _, _) = upload_video_blobs_progress(keys_dir, store, video_id).await?;
     Ok(locators)
 }
 
@@ -2142,6 +2172,12 @@ mod tests {
         let locators = upload_video_blobs(&keys_dir, store.as_ref(), &dto.video_id).await.unwrap();
         assert!(!locators.is_empty());
         assert_eq!(video_store::locators_for(&keys_dir, &dto.video_id).unwrap().len(), locators.len());
+        let second = upload_at(&keys_dir, store.as_ref(), VideoUploadRequest {
+            v: API_VERSION,
+            video_id: dto.video_id.clone(),
+        }).await.unwrap();
+        assert_eq!(second.uploaded, 0);
+        assert_eq!(second.total, locators.len());
         assert_eq!(record.policy.visibility, video_policy::VideoVisibility::Public);
         assert!(record.policy.capabilities.view);
         assert!(record.policy.capabilities.share_link);

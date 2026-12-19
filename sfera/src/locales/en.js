@@ -511,7 +511,7 @@ export default {
   video_package_imported: 'Package accepted',
   video_package_fail: 'Could not import package',
   video_upload_store: 'To storage',
-  video_uploaded_store: 'Blobs uploaded: {uploaded}',
+  video_uploaded_store: 'Newly uploaded: {uploaded} of {total}',
   video_upload_fail: 'Could not upload to storage',
   video_grant_revoke: 'Revoke',
   video_grant_revoked: 'Grant revoked (already downloaded cannot be revoked)',

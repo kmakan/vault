@@ -73,7 +73,7 @@ api.videoIssuePassword = async (id, pw) => { issued.push('pw:' + pw); return { v
 api.videoIssueAudience = async (id) => { issued.push('aud'); return { v: 1, issued: [{ fingerprint: 'bob:fp' }], skipped: [{ fingerprint: 'carol:fp', reason: 'no_keys' }] }; };
 api.videoInboxPlay = async (id, pw, link) => { issued.push('inbox:' + id + ':' + pw + ':' + link); return { video_id: id, url: 'sfera-media://localhost/video/v1/b' }; };
 api.videoImportPackage = async (json, pw, link) => { issued.push('import:' + pw + ':' + link); return { video_id: 'v9', title: 'Package' }; };
-api.videoUpload = async (id) => { issued.push('upload:' + id); return { v: 1, video_id: id, uploaded: 4 }; };
+api.videoUpload = async (id) => { issued.push('upload:' + id); return { v: 1, video_id: id, uploaded: 4, total: 4 }; };
 api.videoRevokeGrant = async (vid, gid) => { issued.push('revoke:' + gid); return { v: 1, revoked: true }; };
 api.videoDelete = async (id) => { issued.push('delete:' + id); return { v: 1, video_id: id, deleted: true }; };
 

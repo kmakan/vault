@@ -251,7 +251,7 @@ export function createVideoSectionController({ api, state = null }) {
     status.value = '';
     try {
       const result = await api.videoUpload(videoId);
-      status.value = api.t('video_uploaded_store', { uploaded: result.uploaded });
+      status.value = api.t('video_uploaded_store', { uploaded: result.uploaded, total: result.total ?? result.uploaded });
       await loadVideos();
       return result;
     } catch (e) {
