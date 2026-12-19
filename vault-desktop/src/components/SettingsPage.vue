@@ -1102,10 +1102,21 @@ export default {
         this.updateChecking = false;
       }
     },
-    // «Обновить»: на Android ведём на страницу релизов (пользователь ставит
-    // APK сам — маркетов пока нет); ссылка из latest.json, фолбэк — сайт.
+    // «Обновить»: Android-сборка обновляется из магазина приложений
+    // (RuStore/NashStore/Google Play) — market-ссылка на карточку пакета.
+    // Установка из магазина поверх старой версии сохраняет данные
+    // пользователя (контакты, настройки, чаты, каналы); скачивание APK с
+    // сайта — только запасной путь для десктопа/сборок без магазина.
     async openDownloadPage() {
       const isAndroid = /android/i.test(navigator.userAgent);
+      if (isAndroid) {
+        try {
+          await invoke('android_open_url', { url: 'market://details?id=com.vault.vault' });
+          return;
+        } catch (e) {
+          console.warn('[settings] store update link failed, fallback to release page:', e);
+        }
+      }
       const url = (isAndroid && this.updateInfo.apk_url) ||
         this.updateInfo.desktop_url ||
         'https://vault-msg.ru';

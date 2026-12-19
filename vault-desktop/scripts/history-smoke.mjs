@@ -200,6 +200,10 @@ console.log('\nКэш тел писем: загрузка и отложенно�
   await new Promise((r) => setTimeout(r, 2200));
   const setKeys = dbCalls.filter(c => c[0] === 'bcSet').map(c => c[2]).sort();
   check('кэш: сохранение произошло после паузы', setKeys.includes('k1') && setKeys.includes('k2'), setKeys);
+  // Таймер debounce обязан сбрасываться: два быстрых тела — ОДНА запись
+  // пачки (2 ключа), а не две независимые записи (4 вызова bcSet).
+  const setCalls = dbCalls.filter(c => c[0] === 'bcSet').length;
+  check('кэш: таймер сбрасывается, пачка сохраняется один раз', setCalls === 2, setCalls);
 }
 
 console.log('=== ИТОГО: '+passed+' pass, '+failed+' fail ===');

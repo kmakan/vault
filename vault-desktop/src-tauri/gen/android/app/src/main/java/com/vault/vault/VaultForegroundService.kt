@@ -1149,6 +1149,24 @@ class VaultForegroundService : Service() {
                 android.util.Log.i("VaultRust", "openUrlCompat: opened $url")
             } catch (e: Throwable) {
                 android.util.Log.e("VaultRust", "openUrlCompat failed: " + e.message)
+                // Магазин не установлен/не обработал market:// — открываем
+                // веб-каталог RuStore для того же пакета, чтобы обновление
+                // осталось доступным из магазина (а не вело на ручной APK).
+                if (url.startsWith("market://details?id=")) {
+                    try {
+                        val pkg = url.substringAfter("id=").substringBefore("&")
+                        val web = android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://www.rustore.ru/catalog/app/$pkg")
+                        ).apply {
+                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(web)
+                        android.util.Log.i("VaultRust", "openUrlCompat: store web fallback $pkg")
+                    } catch (e2: Throwable) {
+                        android.util.Log.e("VaultRust", "openUrlCompat store fallback failed: " + e2.message)
+                    }
+                }
             }
         }
 

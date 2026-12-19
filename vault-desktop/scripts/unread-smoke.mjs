@@ -109,6 +109,8 @@ console.log('5. resetUnread');
 {
   reset();
   chatComposer.setUnread({ 'c@x.ru': 4 });
+  await U.saveUnreadCounts();
+  check('до сброса счётчик лежит в kv', JSON.parse(_kv.get('unread-counts') || '{}')['c@x.ru'] === 4, _kv.get('unread-counts'));
   await U.resetUnread('c@x.ru');
   check('счётчик сброшен', chatComposer.unreadOf('c@x.ru') === 0, chatComposer.state.unreadCounts);
   check('счётчики сохранены', JSON.parse(_kv.get('unread-counts') || '{}')['c@x.ru'] === undefined, _kv.get('unread-counts'));
