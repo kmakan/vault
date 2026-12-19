@@ -505,7 +505,7 @@ export default {
   video_grant_password_issued: 'Парольный грант выдан',
   video_grant_need_password: 'Введите пароль',
   video_grant_audience_issued: 'Выдано: {issued}, пропущено: {skipped}',
-  video_inbox_link_placeholder: 'Секрет ссылки (если есть)',
+  video_inbox_link_placeholder: 'Ссылка sfera://video/… или секрет ссылки',
   video_package_placeholder: 'Вставьте пакет доступа (JSON)',
   video_package_import: 'Импортировать пакет',
   video_package_need_json: 'Вставьте пакет доступа',

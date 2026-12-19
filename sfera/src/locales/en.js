@@ -504,7 +504,7 @@ export default {
   video_grant_password_issued: 'Password grant issued',
   video_grant_need_password: 'Enter a password',
   video_grant_audience_issued: 'Issued: {issued}, skipped: {skipped}',
-  video_inbox_link_placeholder: 'Link secret (if any)',
+  video_inbox_link_placeholder: 'sfera://video/… link or link secret',
   video_package_placeholder: 'Paste access package (JSON)',
   video_package_import: 'Import package',
   video_package_need_json: 'Paste an access package',

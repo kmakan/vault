@@ -666,6 +666,18 @@ pub fn export_package_at(
     })
 }
 
+/// Секрет ссылки: принимаем как «голый» секрет, так и полную ссылку
+/// `sfera://video/<video_id>#<secret>` (ссылки открываются внутри приложения).
+pub fn normalize_link_secret(input: &str) -> String {
+    let text = input.trim();
+    if let Some(rest) = text.strip_prefix("sfera://video/") {
+        if let Some((_, secret)) = rest.split_once('#') {
+            return secret.trim().to_string();
+        }
+    }
+    text.to_string()
+}
+
 /// Импорт пакета доступа без адресного конверта (получен по ссылке/паролю/
 /// файлу). Проверяет подписи, адресность и разблокирует грант нужным секретом;
 /// только после этого кладёт пакет в inbox.
@@ -687,13 +699,14 @@ pub fn import_package_at(
         .check_subject_fp(own_fp)
         .map_err(|e| CommandError::input(e.to_string()))?;
     let policy_hash = package.policy.hash();
+    let link_secret = req.link_secret.as_deref().map(normalize_link_secret);
     let _key = video_grant::unlock_grant_key(
         &package.grant,
         &video_id,
         &policy_hash,
         req.now,
         req.password.as_deref(),
-        req.link_secret.as_deref(),
+        link_secret.as_deref(),
         Some(x25519_private_hex),
         Some(pq_seed_hex),
     )
@@ -745,13 +758,14 @@ pub fn inbox_play_at(
         .check_subject_fp(own_fp)
         .map_err(|e| CommandError::input(e.to_string()))?;
     let policy_hash = package.policy.hash();
+    let link_secret = req.link_secret.as_deref().map(normalize_link_secret);
     let key = video_grant::unlock_grant_key(
         &package.grant,
         &req.video_id,
         &policy_hash,
         req.now,
         req.password.as_deref(),
-        req.link_secret.as_deref(),
+        link_secret.as_deref(),
         Some(x25519_private_hex),
         Some(pq_seed_hex),
     )
@@ -1409,10 +1423,7 @@ pub fn issue_link_at(
     .map_err(issue_err)?;
     video_store::add_grant(keys_dir, &record.video_id, issued.grant.clone())
         .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
-    let url = format!(
-        "https://vault-msg.ru/watch.html#{}/{}",
-        record.video_id, issued.link_secret_hex
-    );
+    let url = format!("sfera://video/{}#{}", record.video_id, issued.link_secret_hex);
     Ok(VideoLinkGrantDto {
         v: API_VERSION,
         grant: issued.grant,
@@ -1944,8 +1955,7 @@ mod tests {
             now: NOW,
         }).unwrap();
         assert_eq!(link.link_id.len(), 64);
-        assert!(link.url.starts_with("https://vault-msg.ru/watch.html#"));
-        assert!(link.url.ends_with(&link.link_secret_hex));
+        assert_eq!(link.url, format!("sfera://video/{}#{}", id2, link.link_secret_hex));
         let opened = video_grant::unlock_grant_key(
             &link.grant, &id2, &unlisted.hash(), NOW, None, Some(&link.link_secret_hex), None, None,
         ).unwrap();
@@ -2558,6 +2568,8 @@ mod tests {
             },
         ).unwrap_err();
         assert_eq!(err.code, "input");
+        let link_url = link.url.clone();
+        assert!(link_url.starts_with(&format!("sfera://video/{id}#")));
         let imported = import_package_at(
             &bob, &owner, &"11".repeat(32), &"22".repeat(32),
             VideoImportPackageRequest {
@@ -2565,10 +2577,11 @@ mod tests {
                 package_json: exported.package_json,
                 now: NOW,
                 password: None,
-                link_secret: Some(link.link_secret_hex),
+                link_secret: Some(link_url),
             },
         ).unwrap();
         assert_eq!(imported.video_id, id);
+        assert_eq!(normalize_link_secret(&link.link_secret_hex), link.link_secret_hex);
         assert_eq!(imported.outcome, "inserted");
         assert_eq!(video_inbox::list_at(&bob).unwrap().len(), 1);
 

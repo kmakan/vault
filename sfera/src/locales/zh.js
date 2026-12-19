@@ -504,7 +504,7 @@ export default {
   video_grant_password_issued: '已发放密码授权',
   video_grant_need_password: '请输入密码',
   video_grant_audience_issued: '已发放：{issued}，跳过：{skipped}',
-  video_inbox_link_placeholder: '链接密钥（如有）',
+  video_inbox_link_placeholder: 'sfera://video/… 链接或链接密钥',
   video_package_placeholder: '粘贴访问包（JSON）',
   video_package_import: '导入访问包',
   video_package_need_json: '请粘贴访问包',
