@@ -202,3 +202,5 @@
 - Sfera UI: `src/ui/profile.js` (151 строка) — профиль/контакты/приглашения/сферы/истории вынесены из `ui/app.js` (factory `createProfileApi({state,bridge,clock,load,fetchAudienceMembers})`); app.js 674→532. test:contract 14/14, build зелёные.
 
 - Sfera UI: `src/ui/social.js` (98 строк) — стикеры/избранное/голосовые комнаты/presence вынесены из `ui/app.js` (factory `createSocialApi({state,bridge})`); app.js 532→442. test:contract 14/14, build зелёные.
+
+- Sfera UI: `src/ui/media.js` (114 строк) — загрузка/аватар/библиотека/превью и publishWithMedia вынесены из `ui/app.js` (factory `createMediaApi({state,bridge,clock,load,readBase64,loadThumbs,loadSync})`); app.js 442→336. test:contract 14/14, build зелёные.
