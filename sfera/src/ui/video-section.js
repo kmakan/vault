@@ -51,12 +51,34 @@ export function createVideoSectionController({ api, state = null }) {
     busy.value = true;
     status.value = '';
     try {
-      playing.value = await api.videoPlay(videoId);
+      const dto = await api.videoPlay(videoId);
+      let startMs = 0;
+      try {
+        const pos = await api.videoPositionGet(videoId);
+        startMs = Number(pos?.position_ms) || 0;
+      } catch (_) {}
+      playing.value = { ...dto, start_ms: startMs };
     } catch (e) {
       status.value = api.t('video_play_fail') + ': ' + (e?.message ?? e);
     } finally {
       busy.value = false;
     }
+  }
+
+  function seekStart(event) {
+    const el = event?.target;
+    const ms = Number(playing.value?.start_ms) || 0;
+    if (el && ms > 0 && Number.isFinite(el.duration) && ms / 1000 < el.duration) {
+      el.currentTime = ms / 1000;
+    }
+  }
+
+  async function savePosition(event) {
+    const el = event?.target;
+    if (!el || !playing.value?.video_id) return;
+    try {
+      await api.videoPositionSet(playing.value.video_id, Math.floor((Number(el.currentTime) || 0) * 1000));
+    } catch (_) {}
   }
 
   function closePlayer() {
@@ -351,6 +373,6 @@ export function createVideoSectionController({ api, state = null }) {
     grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, loadGrants, openAccess, closeAccess,
-    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility,
+    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition,
   };
 }

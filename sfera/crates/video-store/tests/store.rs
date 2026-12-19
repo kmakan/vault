@@ -454,3 +454,14 @@ fn rotate_policy_moves_id_keeps_blobs_and_rejects_received() {
         Err(StoreError::InvalidManifest(_))
     ));
 }
+
+#[test]
+fn positions_roundtrip_and_remove() {
+    let dir = tempdir().unwrap();
+    let keys = dir.path().join("keys");
+    assert_eq!(video_store::position_for(&keys, "v").unwrap(), 0);
+    video_store::save_position(&keys, "v", 4200).unwrap();
+    assert_eq!(video_store::position_for(&keys, "v").unwrap(), 4200);
+    assert!(video_store::remove_position(&keys, "v").unwrap());
+    assert_eq!(video_store::position_for(&keys, "v").unwrap(), 0);
+}

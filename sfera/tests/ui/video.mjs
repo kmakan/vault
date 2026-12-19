@@ -77,6 +77,8 @@ api.videoUpload = async (id) => { issued.push('upload:' + id); return { v: 1, vi
 api.videoRevokeGrant = async (vid, gid) => { issued.push('revoke:' + gid); return { v: 1, revoked: true }; };
 api.videoExportPackage = async (vid, gid) => { issued.push('export:' + gid); return { v: 1, package_json: '{"pkg":1}' }; };
 api.videoDelete = async (id) => { issued.push('delete:' + id); return { v: 1, video_id: id, deleted: true }; };
+api.videoPositionGet = async (id) => ({ v: 1, video_id: id, position_ms: 1200 });
+api.videoPositionSet = async (id, ms) => { issued.push('pos:' + id + ':' + ms); return { v: 1, video_id: id, position_ms: ms }; };
 api.videoUpdateVisibility = async (id, vis, pw, secs) => { issued.push('vis:' + id + ':' + vis + ':' + pw + ':' + secs); return { v: 1, old_video_id: id, video_id: 'v2', visibility: vis, policy_hash: 'h' }; };
 
 await ctrl.openAccess('v1');

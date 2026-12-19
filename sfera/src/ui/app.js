@@ -254,6 +254,14 @@ export function createAppState({
       grant_id: grantId,
     }),
     videoDelete: (videoId) => bridge.videoDelete({ v: state.apiVersion, video_id: videoId }),
+    videoPositionGet: (videoId) =>
+      bridge.videoPositionGet({ v: state.apiVersion, video_id: videoId }),
+    videoPositionSet: (videoId, positionMs) =>
+      bridge.videoPositionSet({
+        v: state.apiVersion,
+        video_id: videoId,
+        position_ms: Math.max(0, Math.floor(Number(positionMs) || 0)),
+      }),
     videoUpdateVisibility: (videoId, visibility, passwordRequired, validForSeconds) =>
       bridge.videoUpdateVisibility({
         v: state.apiVersion,

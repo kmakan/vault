@@ -20,6 +20,7 @@ use video_policy::VideoPolicy;
 pub const STORE_VERSION: u8 = 1;
 pub const VIDEO_DIR: &str = "video";
 pub const RECORDS_FILE: &str = "videos.json";
+pub const POSITIONS_FILE: &str = "positions.json";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct VideoRecord {
@@ -406,6 +407,72 @@ fn locators_path(keys_dir: &Path) -> PathBuf {
     video_root(keys_dir).join("locators.json")
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct StoredPositions {
+    v: u8,
+    #[serde(default)]
+    videos: BTreeMap<String, u64>,
+}
+
+fn positions_path(keys_dir: &Path) -> PathBuf {
+    video_root(keys_dir).join(POSITIONS_FILE)
+}
+
+/// Позиция просмотра видео (мс от начала); 0 — не сохранена.
+pub fn position_for(keys_dir: &Path, video_id: &str) -> Result<u64, StoreError> {
+    let path = positions_path(keys_dir);
+    if !path.exists() {
+        return Ok(0);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let doc: StoredPositions =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    Ok(doc.videos.get(video_id).copied().unwrap_or(0))
+}
+
+pub fn save_position(keys_dir: &Path, video_id: &str, position_ms: u64) -> Result<(), StoreError> {
+    let path = positions_path(keys_dir);
+    let mut doc = if path.exists() {
+        let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+        let doc: StoredPositions =
+            serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+        if doc.v != STORE_VERSION {
+            return Err(StoreError::UnsupportedVersion(doc.v));
+        }
+        doc
+    } else {
+        StoredPositions {
+            v: STORE_VERSION,
+            videos: BTreeMap::new(),
+        }
+    };
+    doc.videos.insert(video_id.to_string(), position_ms);
+    let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&path, &body)
+}
+
+pub fn remove_position(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError> {
+    let path = positions_path(keys_dir);
+    if !path.exists() {
+        return Ok(false);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let mut doc: StoredPositions =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    let removed = doc.videos.remove(video_id).is_some();
+    if removed {
+        let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+        write_atomic(&path, &body)?;
+    }
+    Ok(removed)
+}
+
 pub fn save_locators(
     keys_dir: &Path,
     video_id: &str,
@@ -479,6 +546,7 @@ pub fn delete_record(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError
         }
     }
     let _ = remove_locators(keys_dir, video_id);
+    let _ = remove_position(keys_dir, video_id);
     Ok(true)
 }
 

@@ -512,6 +512,62 @@ pub fn delete_at(
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoPositionRequest {
+    pub v: u8,
+    pub video_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoPositionSetRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub position_ms: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoPositionDto {
+    pub v: u8,
+    pub video_id: String,
+    pub position_ms: u64,
+}
+
+pub fn position_get_at(
+    keys_dir: &Path,
+    req: VideoPositionRequest,
+) -> Result<VideoPositionDto, CommandError> {
+    check(req.v)?;
+    let record = load_video_record(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video not found"))?;
+    let position = video_store::position_for(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(VideoPositionDto {
+        v: API_VERSION,
+        video_id: req.video_id,
+        position_ms: position.min(record.manifest.manifest.duration_ms),
+    })
+}
+
+pub fn position_set_at(
+    keys_dir: &Path,
+    req: VideoPositionSetRequest,
+) -> Result<VideoPositionDto, CommandError> {
+    check(req.v)?;
+    let record = load_video_record(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video not found"))?;
+    let duration = record.manifest.manifest.duration_ms;
+    let position = req.position_ms.min(duration);
+    video_store::save_position(keys_dir, &req.video_id, position)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(VideoPositionDto {
+        v: API_VERSION,
+        video_id: req.video_id,
+        position_ms: position,
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VideoRevokeGrantRequest {
     pub v: u8,
     pub video_id: String,
@@ -2725,6 +2781,34 @@ mod tests {
             now: NOW + 6,
         }).unwrap_err();
         assert!(err.message.contains("only the owner"));
+    }
+
+    #[test]
+    fn position_clamps_to_duration_and_delete_removes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let policy = VideoPolicy::private(owner, NOW);
+        let id = fixture_record_with_policy(dir.path(), policy);
+        let dto = position_set_at(dir.path(), VideoPositionSetRequest {
+            v: API_VERSION,
+            video_id: id.clone(),
+            position_ms: 99_999,
+        })
+        .unwrap();
+        assert_eq!(dto.position_ms, 1000);
+        let got = position_get_at(dir.path(), VideoPositionRequest {
+            v: API_VERSION,
+            video_id: id.clone(),
+        })
+        .unwrap();
+        assert_eq!(got.position_ms, 1000);
+        delete_at(dir.path(), VideoDeleteRequest { v: API_VERSION, video_id: id.clone() }).unwrap();
+        let err = position_get_at(dir.path(), VideoPositionRequest {
+            v: API_VERSION,
+            video_id: id,
+        })
+        .unwrap_err();
+        assert_eq!(err.code, "input");
     }
 
     #[test]

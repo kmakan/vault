@@ -5174,6 +5174,22 @@ fn social_video_delete(
 }
 
 #[tauri::command]
+fn social_video_position_get(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoPositionRequest,
+) -> Result<video::VideoPositionDto, CommandError> {
+    video::position_get_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
+fn social_video_position_set(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoPositionSetRequest,
+) -> Result<video::VideoPositionDto, CommandError> {
+    video::position_set_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
 fn social_video_revoke_grant(
     state: tauri::State<'_, SferaState>,
     req: video::VideoRevokeGrantRequest,
@@ -5384,6 +5400,8 @@ pub fn handles(command: &str) -> bool {
             | "social_video_delete"
             | "social_video_replicate_pending"
             | "social_video_update_visibility"
+            | "social_video_position_get"
+            | "social_video_position_set"
     )
 }
 
@@ -5560,6 +5578,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_delete,
         social_video_replicate_pending,
         social_video_update_visibility,
+        social_video_position_get,
+        social_video_position_set,
     ]
 }
 

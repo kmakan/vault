@@ -11,7 +11,7 @@ const {
   grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds,
-  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -154,7 +154,7 @@ onMounted(loadAll);
         <strong>{{ playing.title }}</strong>
         <button type="button" @click="closePlayer">{{ api.t('video_close') }}</button>
       </div>
-      <video class="video-player" :src="playing.url" controls playsinline></video>
+      <video class="video-player" :src="playing.url" controls playsinline @loadedmetadata="seekStart" @pause="savePosition" @ended="savePosition"></video>
     </div>
 
     <h2>{{ api.t('video_inbox_title') }}</h2>
