@@ -138,6 +138,8 @@ pub struct VideoPublishRequest {
     pub description: String,
     #[serde(default)]
     pub policy: Option<VideoPolicy>,
+    #[serde(default)]
+    pub visibility: Option<video_policy::VideoVisibility>,
     pub now: u64,
 }
 
@@ -188,7 +190,16 @@ pub fn publish_at(
             }
             p
         }
-        None => VideoPolicy::private(owner_fp, req.now),
+        None => {
+            let mut p = VideoPolicy::private(owner_fp, req.now);
+            if let Some(vis) = req.visibility {
+                p.visibility = vis;
+                if vis != video_policy::VideoVisibility::Private {
+                    p.capabilities = VideoCapabilities::public_read();
+                }
+            }
+            p
+        }
     };
     let policy_hash = policy.hash();
     let file_key = social_media::generate_file_key();
@@ -458,6 +469,99 @@ pub fn prepare_grant_delivery(
         .map_err(|e| CommandError::backend(format!("video envelope: {e}")))?;
     let delivery_id = format!("video-grant:{}:{}", record.video_id, grant_id);
     Ok((delivery_id, address, wire))
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoPublishLibraryRequest {
+    pub v: u8,
+    pub blob_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub visibility: Option<video_policy::VideoVisibility>,
+    pub now: u64,
+}
+
+/// Опубликовать видео из уже зашифрованной библиотеки: расшифровать файл
+/// кусками Range в потоковый temp, прогнать конвейер и импортировать в
+/// `video-store`. Ключ файла остаётся в Rust, исходник удаляется.
+#[allow(clippy::too_many_arguments)]
+pub async fn publish_library_at(
+    keys_dir: &Path,
+    seed_hex: &str,
+    owner_fp: &str,
+    store: &dyn storage_api::BlobStore,
+    req: VideoPublishLibraryRequest,
+) -> Result<VideoPublishDto, CommandError> {
+    check(req.v)?;
+    let entry = social_library::load_at(keys_dir)
+        .map_err(|e| CommandError::backend(format!("library: {e}")))?
+        .into_iter()
+        .find(|e| e.blob_id == req.blob_id)
+        .ok_or_else(|| CommandError::input("library file not found"))?;
+    if !entry.mime.starts_with("video/") {
+        return Err(CommandError::input("library file is not a video"));
+    }
+    let probe = social_library::open_range_at(
+        keys_dir,
+        store,
+        &req.blob_id,
+        storage_api::Range { start: 0, end: Some(0) },
+    )
+    .await
+    .map_err(|e| CommandError::backend(format!("library: {e}")))?
+    .ok_or_else(|| CommandError::input("library file not found"))?;
+    let total = probe.size;
+    if total == 0 {
+        return Err(CommandError::input("library video is empty"));
+    }
+    let work_root = keys_dir
+        .join("video")
+        .join("work")
+        .join(format!("publish-lib-{}-{}", req.now, std::process::id()));
+    std::fs::create_dir_all(&work_root)
+        .map_err(|e| CommandError::backend(format!("video work dir: {e}")))?;
+    let source_path = work_root.join("source.mp4");
+    let mut source = std::fs::File::create(&source_path)
+        .map_err(|e| CommandError::backend(format!("video source: {e}")))?;
+    use std::io::Write as _;
+    let chunk = social_library::MAX_RANGE_BYTES.max(1);
+    let mut start = 0u64;
+    while start < total {
+        let end = (start + chunk).min(total);
+        let range = storage_api::Range::new(start, Some(end)).map_err(CommandError::input)?;
+        let opened = social_library::open_range_at(keys_dir, store, &req.blob_id, range)
+            .await
+            .map_err(|e| CommandError::backend(format!("library: {e}")))?
+            .ok_or_else(|| CommandError::input("library file not found"))?;
+        source
+            .write_all(&opened.bytes)
+            .map_err(|e| CommandError::backend(format!("video source: {e}")))?;
+        if opened.bytes.is_empty() {
+            return Err(CommandError::backend("library stream returned no bytes"));
+        }
+        start = end;
+    }
+    drop(source);
+    let publish_req = VideoPublishRequest {
+        v: API_VERSION,
+        input_path: source_path.display().to_string(),
+        work_dir: Some(work_root.display().to_string()),
+        title: req.title,
+        description: req.description,
+        policy: None,
+        visibility: req.visibility,
+        now: req.now,
+    };
+    let seed = seed_hex.to_string();
+    let owner = owner_fp.to_string();
+    let keys = keys_dir.to_path_buf();
+    let result = tokio::task::spawn_blocking(move || publish_at(&keys, &seed, &owner, publish_req))
+        .await
+        .map_err(|e| CommandError::backend(format!("video publish task: {e}")))?;
+    let _ = std::fs::remove_dir_all(&work_root);
+    result
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1089,6 +1193,7 @@ mod tests {
                 title: "No file".into(),
                 description: String::new(),
                 policy: None,
+                visibility: None,
                 now: NOW,
             },
         )
@@ -1112,6 +1217,7 @@ mod tests {
                 title: "Bad owner".into(),
                 description: String::new(),
                 policy: Some(VideoPolicy::private("owner:other", NOW)),
+                visibility: None,
                 now: NOW,
             },
         )
@@ -1149,6 +1255,7 @@ mod tests {
                 title: "Published clip".into(),
                 description: "from test".into(),
                 policy: None,
+                visibility: None,
                 now: NOW,
             },
         )
@@ -1590,5 +1697,73 @@ mod tests {
         let inbox = video_inbox::list_at(&bob_state_dir).unwrap();
         assert_eq!(inbox.len(), 1);
         assert_eq!(inbox[0].video_id, id);
+    }
+
+    #[tokio::test]
+    async fn publish_from_library_video_with_public_visibility() {
+        if std::process::Command::new("ffmpeg").arg("-version").output().is_err()
+            || std::process::Command::new("ffprobe").arg("-version").output().is_err()
+        {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let clip = dir.path().join("clip.mp4");
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "testsrc=size=320x240:rate=25:duration=1", "-c:v", "libx264",
+                "-pix_fmt", "yuv420p", "-an",
+            ])
+            .arg(&clip)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let bytes = std::fs::read(&clip).unwrap();
+        let keys_dir = dir.path().join("keys");
+        std::fs::create_dir_all(&keys_dir).unwrap();
+        let store = std::sync::Arc::new(storage_local::LocalStore::new(dir.path().join("blobs")).unwrap());
+        let uploaded = social_upload::upload_encrypted(store.as_ref(), "video/mp4", &bytes)
+            .await
+            .unwrap();
+        social_library::remember_at(&keys_dir, &uploaded, NOW).unwrap();
+        let owner = account_fp(SEED);
+        let dto = publish_library_at(
+            &keys_dir,
+            SEED,
+            &owner,
+            store.as_ref(),
+            VideoPublishLibraryRequest {
+                v: API_VERSION,
+                blob_id: uploaded.blob_id.clone(),
+                title: "Из библиотеки".into(),
+                description: "черновик".into(),
+                visibility: Some(video_policy::VideoVisibility::Public),
+                now: NOW,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(dto.title, "Из библиотеки");
+        let record = video_store::load_record(&keys_dir, &dto.video_id).unwrap().unwrap();
+        assert_eq!(record.policy.visibility, video_policy::VideoVisibility::Public);
+        assert!(record.policy.capabilities.view);
+        assert!(record.policy.capabilities.share_link);
+        // Публичный грант теперь выдаётся без дополнительных настроек.
+        let grant = issue_public_at(&keys_dir, SEED, VideoIssueRequest {
+            v: API_VERSION,
+            video_id: dto.video_id.clone(),
+            now: NOW,
+        })
+        .unwrap();
+        assert!(video_grant::verify_grant(&grant.grant));
+        let list = list_owner_at(&keys_dir).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].visibility, video_policy::VideoVisibility::Public);
+        let play = play_at(&keys_dir, VideoPlayRequest {
+            v: API_VERSION,
+            video_id: dto.video_id,
+        })
+        .unwrap();
+        assert_eq!(play.mime, "video/mp4");
     }
 }

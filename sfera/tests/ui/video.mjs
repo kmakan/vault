@@ -22,7 +22,14 @@ const api = {
   },
 };
 
-const ctrl = createVideoSectionController({ api });
+let published = null;
+api.videoPublishFromLibrary = async (blobId, title, visibility) => {
+  calls.push('publish');
+  published = { blobId, title, visibility };
+  return { v: 1, video_id: 'v2', title };
+};
+const state = { library: [{ blob_id: 'b-video', kind: 'Video' }, { blob_id: 'b-image', kind: 'Image' }] };
+const ctrl = createVideoSectionController({ api, state });
 await ctrl.loadAll();
 check(calls.includes('list') && calls.includes('inbox'), 'loadAll вызывает оба списка');
 check(ctrl.videos.value.length === 1 && ctrl.videos.value[0].video_id === 'v1', 'видео из Rust в списке');
@@ -37,6 +44,18 @@ check(ctrl.busy.value === false, 'busy сбрасывается');
 
 ctrl.closePlayer();
 check(ctrl.playing.value === null, 'closePlayer закрывает плеер');
+
+check(ctrl.libraryVideos.value.length === 1 && ctrl.libraryVideos.value[0].blob_id === 'b-video', 'в форме только видео из библиотеки');
+ctrl.selectedBlobId.value = 'b-video';
+ctrl.title.value = 'Новый ролик';
+ctrl.visibility.value = 'public';
+const pub = await ctrl.publishFromLibrary();
+check(pub?.video_id === 'v2', 'publishFromLibrary возвращает DTO');
+check(published.blobId === 'b-video' && published.title === 'Новый ролик' && published.visibility === 'public', 'аргументы публикации переданы');
+check(calls.filter((x) => x === 'list').length >= 2, 'список видео перезагружен после публикации');
+ctrl.selectedBlobId.value = '';
+await ctrl.publishFromLibrary();
+check(ctrl.status.value.includes('video_publish_fail'), 'без файла публикация не уходит');
 
 const bad = createVideoSectionController({
   api: {

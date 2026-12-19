@@ -80,6 +80,7 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoInbox) return [{ video_id: 'v', grant_id: 'g', title: 'T' }];
   if (name === COMMANDS.videoList) return [{ video_id: 'v', title: 'T', progressive_blob_id: 'b' }];
   if (name === COMMANDS.videoPlay) return { v: 1, video_id: 'v', url: 'sfera-media://localhost/video/v/b' };
+  if (name === COMMANDS.videoPublishLibrary) return { v: 1, video_id: 'vid', title: 'T', renditions: [] };
   return null;
 });
 
@@ -230,6 +231,10 @@ check(ownerList.length === 1 && ownerList[0].video_id === 'v', 'video owner list
 const played = await bridge.videoPlay({ v: 1, video_id: 'v' });
 check(played.url.endsWith('/video/v/b'), 'video play URL from Rust');
 check(calls.length === 2 && calls[0].name === COMMANDS.videoList && calls[1].name === COMMANDS.videoPlay, 'list/play command names');
+calls.length = 0;
+const pubLib = await bridge.videoPublishLibrary({ v: 1, blob_id: 'b', title: 'T', now: 1 });
+check(pubLib.video_id === 'vid', 'video publish from library DTO');
+check(calls.length === 1 && calls[0].name === COMMANDS.videoPublishLibrary && calls[0].args.req.blob_id === 'b', 'publish library arg');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

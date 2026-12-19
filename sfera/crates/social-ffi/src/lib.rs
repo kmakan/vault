@@ -5078,6 +5078,19 @@ fn social_video_issue_password(
 }
 
 #[tauri::command]
+async fn social_video_publish_library(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoPublishLibraryRequest,
+) -> Result<video::VideoPublishDto, CommandError> {
+    video::check_version(req.v)?;
+    let keys_dir = state.keys_dir().to_path_buf();
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    let store = state.store_handle()?;
+    video::publish_library_at(&keys_dir, &seed, &fp, store.as_ref(), req).await
+}
+
+#[tauri::command]
 fn social_video_list(
     state: tauri::State<'_, SferaState>,
 ) -> Result<Vec<video::VideoOwnerItemDto>, CommandError> {
@@ -5261,6 +5274,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_inbox"
             | "social_video_list"
             | "social_video_play"
+            | "social_video_publish_library"
     )
 }
 
@@ -5427,6 +5441,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_inbox,
         social_video_list,
         social_video_play,
+        social_video_publish_library,
     ]
 }
 

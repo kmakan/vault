@@ -1,13 +1,17 @@
 // Sfera UI: контроллер раздела видео. Только вызовы Rust-команд и
 // отображение DTO: права, ключи и формат плеера решает Rust.
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
-export function createVideoSectionController({ api }) {
+export function createVideoSectionController({ api, state = null }) {
   const videos = ref([]);
   const inbox = ref([]);
   const playing = ref(null);
   const status = ref('');
   const busy = ref(false);
+  const selectedBlobId = ref('');
+  const title = ref('');
+  const visibility = ref('private');
+  const publishing = ref(false);
 
   async function loadVideos() {
     try {
@@ -45,16 +49,43 @@ export function createVideoSectionController({ api }) {
     playing.value = null;
   }
 
-  function visibilityKey(visibility) {
-    return 'video_visibility_' + visibility;
+  function visibilityKey(value) {
+    return 'video_visibility_' + value;
   }
+
+  const libraryVideos = computed(() =>
+    (state?.library ?? []).filter((item) => item.kind === 'Video'));
 
   function seconds(ms) {
     return Math.round((Number(ms) || 0) / 1000);
   }
 
+  async function publishFromLibrary() {
+    if (publishing.value) return null;
+    publishing.value = true;
+    status.value = '';
+    try {
+      if (!selectedBlobId.value) throw new Error(api.t('video_publish_need_file'));
+      if (!title.value.trim()) throw new Error(api.t('video_publish_need_title'));
+      const result = await api.videoPublishFromLibrary(
+        selectedBlobId.value, title.value.trim(), visibility.value,
+      );
+      selectedBlobId.value = '';
+      title.value = '';
+      status.value = api.t('video_published') + ': ' + result.video_id;
+      await loadVideos();
+      return result;
+    } catch (e) {
+      status.value = api.t('video_publish_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      publishing.value = false;
+    }
+  }
+
   return {
-    videos, inbox, playing, status, busy,
-    loadVideos, loadInbox, loadAll, play, closePlayer, visibilityKey, seconds,
+    videos, inbox, playing, status, busy, selectedBlobId, title, visibility, publishing,
+    libraryVideos, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
+    visibilityKey, seconds,
   };
 }

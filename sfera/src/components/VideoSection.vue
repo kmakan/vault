@@ -6,9 +6,9 @@ import { createVideoSectionController } from '../ui/video-section.js';
 
 const props = defineProps({ state: Object, api: Object });
 const {
-  videos, inbox, playing, status, busy, loadAll, play, closePlayer,
-  visibilityKey, seconds,
-} = createVideoSectionController({ api: props.api });
+  videos, inbox, playing, status, busy, selectedBlobId, title, visibility, publishing,
+  libraryVideos, loadAll, play, closePlayer, publishFromLibrary, visibilityKey, seconds,
+} = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
 </script>
@@ -16,6 +16,28 @@ onMounted(loadAll);
 <template>
   <section class="card video-section">
     <h2>{{ api.t('video_owner_title') }}</h2>
+    <div class="video-publish">
+      <h3>{{ api.t('video_publish_title') }}</h3>
+      <p v-if="!libraryVideos.length" class="muted">{{ api.t('video_publish_empty') }}</p>
+      <div v-else class="video-publish-form">
+        <select v-model="selectedBlobId" :aria-label="api.t('video_publish_file')">
+          <option value="">{{ api.t('video_publish_file') }}</option>
+          <option v-for="item in libraryVideos" :key="item.blob_id" :value="item.blob_id">
+            {{ item.blob_id.slice(0, 12) }}…
+          </option>
+        </select>
+        <input v-model="title" type="text" :placeholder="api.t('video_publish_name')" />
+        <select v-model="visibility" :aria-label="api.t('video_publish_visibility')">
+          <option value="private">{{ api.t('video_visibility_private') }}</option>
+          <option value="public">{{ api.t('video_visibility_public') }}</option>
+          <option value="unlisted">{{ api.t('video_visibility_unlisted') }}</option>
+          <option value="contacts">{{ api.t('video_visibility_contacts') }}</option>
+        </select>
+        <button type="button" class="primary" :disabled="publishing" @click="publishFromLibrary">
+          {{ api.t('video_publish_action') }}
+        </button>
+      </div>
+    </div>
     <p v-if="status" class="error">{{ status }}</p>
     <p v-if="!videos.length" class="muted">{{ api.t('video_empty') }}</p>
     <div v-else class="video-list">
@@ -53,6 +75,13 @@ onMounted(loadAll);
 
 <style scoped>
 .video-section { margin-bottom: 12px; }
+.video-publish { margin-bottom: 12px; }
+.video-publish h3 { font-size: 13px; margin: 0 0 8px; }
+.video-publish-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.video-publish-form input, .video-publish-form select {
+  padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);
+  background: var(--bg-primary); color: var(--text-primary);
+}
 .video-section h2 { font-size: 15px; margin: 0 0 10px; }
 .video-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .video-item {
