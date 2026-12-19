@@ -4969,6 +4969,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "video-pipeline"
+version = "0.1.0"
+dependencies = [
+ "social-media",
+ "tempfile",
+ "video-manifest",
+ "video-runner",
+ "video-transcode",
+]
+
+[[package]]
 name = "video-policy"
 version = "0.1.0"
 dependencies = [

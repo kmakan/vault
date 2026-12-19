@@ -1,0 +1,16 @@
+[package]
+name = "video-pipeline"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Vault Sfera: сквозной конвейер видео — ffprobe/ffmpeg → шифрорендишены → подписанный манифест (ADR-013)"
+
+[dependencies]
+video-transcode = { path = "../video-transcode" }
+video-manifest = { path = "../video-manifest" }
+video-runner = { path = "../video-runner" }
+
+[dev-dependencies]
+tempfile = "3"
+social-media = { path = "../social-media" }

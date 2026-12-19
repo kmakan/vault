@@ -1,0 +1,33 @@
+// Набор мутаций: video-pipeline — сквозной конвейер видео (ADR-013).
+// Проверяется тестами sfera/crates/video-pipeline/tests/pipeline.rs.
+export default {
+  id: 'rust-video-pipeline',
+  file: 'sfera/crates/video-pipeline/src/lib.rs',
+  smoke: 'cargo test -p video-pipeline',
+  crate: 'sfera',
+  pkg: 'video-pipeline',
+  kind: 'all',
+  mutations: [
+    { name: 'аудио-только исходник не отвергается в начале',
+      pattern: '    if plan.video.is_empty() {\n        return Err(PipelineError::AudioOnlyUnsupported);\n    }',
+      replacement: '    if false {\n        return Err(PipelineError::AudioOnlyUnsupported);\n    }' },
+    { name: 'шифруется только первый рендишен',
+      pattern: '    for profile in &plan.video {',
+      replacement: '    for profile in plan.video.iter().take(1) {' },
+    { name: 'video_id манифеста не вычисляется',
+      pattern: '    let video_id = manifest_id(&signed.manifest)?;',
+      replacement: '    let video_id = String::new();' },
+    { name: 'время публикации в манифесте обнуляется',
+      pattern: '        req.ts,',
+      replacement: '        0,' },
+    { name: 'заголовок в манифест не передаётся',
+      pattern: '        req.title,',
+      replacement: '        "",' },
+    { name: 'policy_hash в манифест не передаётся',
+      pattern: '        req.policy_hash,',
+      replacement: '        "",' },
+    { name: 'рендишены шифруются нулевым ключом вместо ключа файла',
+      pattern: '        let rendition = encrypt_hls_rendition(&src_dir, &out_dir, profile, req.file_key)?;',
+      replacement: '        let rendition = encrypt_hls_rendition(&src_dir, &out_dir, profile, &[0u8; 32])?;' },
+  ],
+};
