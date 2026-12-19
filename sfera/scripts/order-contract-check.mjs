@@ -182,6 +182,9 @@ for (const method of [
 const ordersViewSrc = readFileSync(
   join(here, '..', 'src', 'views', 'OrdersView.vue'),
   'utf8',
+) + '\n' + readFileSync(
+  join(here, '..', 'src', 'ui', 'orders-view-helpers.js'),
+  'utf8',
 );
 for (const field of [
   'quote',

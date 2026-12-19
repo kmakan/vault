@@ -2,8 +2,20 @@
 // Заказы: очередь, шаги и настройки. Какие шаги доступны, решает Rust
 // (`allowed` в DTO); здесь только выбор заказа и передача введённых данных.
 import { computed, onMounted, ref } from 'vue';
+import * as OrdersRules from '../ui/orders-view-helpers.js';
 
 const props = defineProps({ state: Object, api: Object });
+const price = (kopecks) => OrdersRules.price(kopecks);
+const when = (ts) => OrdersRules.when(ts);
+const invoiceVerdict = (order) => OrdersRules.invoiceVerdict(order, props.api);
+const orderFacts = (order) => OrdersRules.orderFacts(order, props.api);
+const orderHasProblem = (order) => OrdersRules.orderHasProblem(order);
+const invoiceVerdictClass = (order) => OrdersRules.invoiceVerdictClass(order);
+const contactLabel = (fp) => OrdersRules.contactLabel(fp, props.state);
+const toKopecks = (text) => OrdersRules.toKopecks(text);
+const parseLabels = (text) => OrdersRules.parseLabels(text);
+const toSlot = (startText, endText) => OrdersRules.toSlot(startText, endText);
+const catalogLabel = (item) => OrdersRules.catalogLabel(item, props.api);
 
 const selected = ref('');
 const filter = ref('');
@@ -63,91 +75,8 @@ function can(step) {
   return Boolean(current.value?.allowed?.includes(step));
 }
 
-function price(kopecks) {
-  return kopecks == null ? '—' : `${(kopecks / 100).toFixed(2)} ₽`;
-}
-
-function when(ts) {
-  return ts ? new Date(ts * 1000).toLocaleString() : '—';
-}
-
-// Счёт против каталога. Текст считает ядро (`quote`/`invoice_difference_kopecks`
-// в DTO), экран только переводит разницу в слова: покупатель должен видеть,
-// что счёт выше или ниже каталога, ещё до оплаты.
-function invoiceVerdict(order) {
-  if (!order?.quote || order.invoice_difference_kopecks == null) return '';
-  const diff = order.invoice_difference_kopecks;
-  if (diff === 0 && order.invoice_matches_catalog) {
-    return props.api.t('orders_invoice_matches');
-  }
-  if (diff > 0) {
-    return props.api.t('orders_invoice_above', { amount: price(diff) });
-  }
-  if (diff < 0) {
-    return props.api.t('orders_invoice_below', { amount: price(-diff) });
-  }
-  return '';
-}
-
-// Короткие факты для очереди: недоплата, счёт ≠ каталог, состав ≠ заявка,
-// возврат. Считает ядро — здесь только слова, поэтому JS не решает, «плохо»
-// это или нет.
-function orderFacts(order) {
-  const facts = [];
-  const diff = order?.payment_difference_kopecks;
-  if (diff != null && diff < 0) {
-    facts.push(props.api.t('orders_fact_short', { amount: price(-diff) }));
-  }
-  const catalogGap = order?.invoice_difference_kopecks;
-  if (catalogGap) {
-    facts.push(
-      props.api.t(
-        catalogGap > 0 ? 'orders_fact_catalog_above' : 'orders_fact_catalog_below',
-        { amount: price(Math.abs(catalogGap)) },
-      ),
-    );
-  }
-  if (order?.invoice_items_changed) facts.push(props.api.t('orders_fact_items'));
-  if (order?.refunded_kopecks > 0) {
-    facts.push(props.api.t('orders_fact_refunded', { amount: price(order.refunded_kopecks) }));
-  }
-  return facts;
-}
-
-function orderHasProblem(order) {
-  const diff = order?.payment_difference_kopecks;
-  return Boolean((diff != null && diff < 0) || order?.invoice_difference_kopecks || order?.invoice_items_changed);
-}
-
-function invoiceVerdictClass(order) {
-  const diff = order?.invoice_difference_kopecks;
-  if (diff == null) return 'muted';
-  return diff === 0 && order.invoice_matches_catalog ? 'order-ok' : 'order-warn';
-}
-
 // Имя второй стороны берём из своей книги контактов; отпечаток остаётся
 // запасным вариантом, чтобы заказ не стал безымянным.
-function contactLabel(fp) {
-  if (!fp) return '';
-  const name = props.state.contactProfiles?.[fp]?.profile?.display_name;
-  return name ? `${name} (${fp})` : fp;
-}
-
-// Ввод цены — граница формы: человек пишет рубли, Rust получает копейки.
-// Решение о допустимой сумме принимает ядро (сверка со счётом).
-function toKopecks(text) {
-  const value = Number(String(text).replace(',', '.').trim());
-  if (!Number.isFinite(value) || value < 0) throw new Error('amount required');
-  return Math.round(value * 100);
-}
-
-function parseLabels(text) {
-  return String(text)
-    .split(',')
-    .map((label) => label.trim())
-    .filter(Boolean);
-}
-
 function resetDrafts() {
   labelsDraft.value = '';
   autoReplyDraft.value = '';
@@ -201,15 +130,6 @@ function now() {
 
 // datetime-local → unix-секунды. Это граница формы: допустимость интервала
 // (start < end) проверяет ядро.
-function toSlot(startText, endText) {
-  if (!startText && !endText) return null;
-  if (!startText || !endText) return null;
-  const start = Math.floor(new Date(startText).getTime() / 1000);
-  const end = Math.floor(new Date(endText).getTime() / 1000);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-  return { start, end };
-}
-
 // Заявка уходит выбранному контакту. SKU и количество — данные формы; цена и
 // допустимость шага остаются за ядром.
 function createRequest() {
@@ -379,10 +299,6 @@ function shareCard() {
   });
 }
 
-function catalogLabel(item) {
-  const stock = item.in_stock ? '' : ` · ${props.api.t('orders_catalog_out_of_stock')}`;
-  return `${item.title} · ${price(item.price_kopecks)} · ${item.sku}${stock}`;
-}
 </script>
 
 <template>
