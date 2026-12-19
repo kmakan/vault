@@ -196,3 +196,5 @@
 - Sfera UI: `src/ui/orders.js` — заказы/брони/настройки/возвраты/доставка/автоответы вынесены из `ui/app.js` (factory `createOrdersApi({state,bridge,clock,load})`, spread в createAppState); app.js 1267→983. Гейты `order-contract-check` и `storefront-contract-check` расширены читать `app.js + orders.js` (как Vault-гейты); test:contract 14/14, build зелёные.
 
 - Sfera UI: `src/ui/channels.js` (231 строка) — публичные/платные каналы, их публикации/комментарии, реакции на посты, receiveInbox вынесены из `ui/app.js` (factory `createChannelsApi`); app.js 983→761. test:contract 14/14, build зелёные.
+
+- Sfera UI: `src/ui/business.js` (95 строк) — лицензии, бизнес-карточка, витрина-экспорт и каталоги продавцов вынесены из `ui/app.js` (factory `createBusinessApi`); app.js 761→674; `order-contract-check` видит business.js. test:contract 14/14, build зелёные.
