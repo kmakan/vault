@@ -793,6 +793,27 @@ pub fn add_report(keys_dir: &Path, report: &VideoReportV1) -> Result<bool, Store
     Ok(true)
 }
 
+pub fn remove_reports_for(keys_dir: &Path, video_id: &str) -> Result<usize, StoreError> {
+    let path = reports_path(keys_dir);
+    if !path.exists() {
+        return Ok(0);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let mut doc: StoredReports =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    let before = doc.reports.len();
+    doc.reports.retain(|r| r.video_id != video_id);
+    let removed = before - doc.reports.len();
+    if removed > 0 {
+        let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+        write_atomic(&path, &body)?;
+    }
+    Ok(removed)
+}
+
 pub fn remove_report(keys_dir: &Path, sig: &str) -> Result<bool, StoreError> {
     let path = reports_path(keys_dir);
     if !path.exists() {
@@ -1033,6 +1054,8 @@ pub fn delete_record(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError
     let _ = remove_position(keys_dir, video_id);
     let _ = remove_sku(keys_dir, video_id);
     let _ = remove_replica(keys_dir, video_id);
+    let _ = remove_replica_offer(keys_dir, video_id);
+    let _ = remove_reports_for(keys_dir, video_id);
     Ok(true)
 }
 
