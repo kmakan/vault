@@ -1,0 +1,91 @@
+# Vault Sfera — протокол видео (Phase 8 docs)
+
+Дата: 20.12.2026. Источник правды: крейты `sfera/crates/video-*` и FFI
+`sfera/crates/social-ffi/src/video.rs`.
+
+## 1. Принципы
+
+- Логика и ключи — только Rust; JS получает DTO без ключей, путей и секретов.
+- Сервер видит только шифроблобы `VAULTBLOB1` и минимум транспортных метаданных;
+  ключ файла генерируется на устройстве и не покидает Rust.
+- Доступ — криптографический: грант подписан владельцем и содержит ключ файла,
+  завёрнутый под право/получателя/пароль/ссылку/публичный доступ.
+- Видео смотрится только в приложении (`sfera://video/<video_id>[#secret]`),
+  веб-просмотр не предоставляется.
+- Юридическая модель: разработчик даёт техническую возможность, не модерирует
+  контент централизованно и не хранит его открытым; жалобы и blocklist локальны.
+
+## 2. Крейты и границы
+
+| Крейт | Ответственность |
+|---|---|
+| `video-policy` | `VideoVisibility` (Public/Unlisted/Contacts/Spheres/Selected/Subscribers/Private), `VideoCapabilities`, ограничения (пароль/оплата/срок/канал), `evaluate`, `hash()` |
+| `video-manifest` | подписанный манифест (`vault-video-manifest:v1\0`), `video_id` (`vault-video-manifest-id:v1\0`) |
+| `video-grant` | подпись гранта (`vault-video-grant:v1\0`), wrap/unwrap ключа (public/link/password/PQ/entitlement), проверка срока |
+| `video-issue` | выдача грантов (public/link/password/recipient/entitlement), срок аренды/подписки |
+| `video-transcode` | лестница качеств 240p–2160p, no-upscale, чётные размеры, портрет/поворот 90/270, прогрессивный MP4 + HLS-сегменты |
+| `video-runner` | локальный прогон ffmpeg по плану, шифрование блобов |
+| `video-pipeline` | оркестрация план → FFmpeg → блобы |
+| `video-delivery` | чтение диапазона, MIME, HLS/MP4, проверка прав |
+| `video-store` | записи `videos.json`, гранты, позиции `positions.json`, locators, SKU `skus.json`, blocklist, reports, replicas, grant_recipients; всё 0600 |
+| `video-inbox` | входящие пакеты доступа `video-inbox.json`, фильтр blocklist |
+| `video-storage` | настройки хранилища видео (`storage.json`, секрет в keychain) |
+| `video-sku` | подписанный SKU цены/срока (`vault-video-sku:v1\0`) |
+| `video-moderation` | локальный blocklist и подписанные жалобы (`vault-video-report:v1\0`) |
+| `video-replica` | подписанное разрешение реплик шифроблобов (`vault-video-replica:v1\0`) |
+
+Граница проверяется `scripts/video-boundary-check.mjs` в `npm run test:contract`.
+
+## 3. Форматы и домены подписи
+
+- Манифест: `MANIFEST_VERSION=1`, `KIND="vault_video_manifest"`, домен `vault-video-manifest:v1\0`.
+- `video_id`: SHA-256 канонического манифеста с доменом `vault-video-manifest-id:v1\0` (усечён для ссылок).
+- Грант: `GrantSubjectKind` = Public | UnlistedLink | Password | Fingerprint | Entitlement; `subject` для адресных — fp или id права/заказа; `expires_at` — минимум политики и срока аренды/подписки.
+- `BlobId` = SHA-256 всего зашифрованного файла `VAULTBLOB1`.
+- Пакет доступа: `VideoAccessPackage { manifest, policy, grant, locators }`, `PACKAGE_KIND="vault_video_access"`.
+- Ссылка: `sfera://video/<video_id>#<link_secret>`.
+- Оффер покупки: `sfera://video/<video_id>?offer=<owner_fp>:<price_kopecks>:<days>`; цену/срок всё равно сверяет владелец по SKU.
+- Медиа-протокол: `sfera-media://localhost/video/<video_id>/<blob_id>` (Range 206/416/404).
+- `VAULTBLOB1`: зашифрованный блоб; расшифровывается только Range-диапазон в Rust.
+
+## 4. Права
+
+- `Public` — грант `Public` (ключ открыт осознанно); `Unlisted` — link grant; `Password` — Argon2id-обёртка; `Contacts/Spheres/Selected/Subscribers` — адресные PQ-гранты.
+- `paid_required`/`Subscribers` — paid entitlement: грант выдаётся только по действующему праву или оплаченному заказу; ключ упаковывается адресно.
+- Смена видимости/пароля/срока после публикации → новый `video_id` (`previous_policy_hash`), старые гранты/ссылки инвалидируются, блобы остаются, SKU и locators переносятся.
+- Политика полученной записи неизменяема (`received video policy cannot be changed`).
+- Отзыв: `revoke_grant`/`revoke_subject` убирает будущие выдачи; уже скачанное не отзывается (честная граница E2E).
+
+## 5. Платный доступ (Phase 5.3)
+
+1. Владелец задаёт SKU (`social_video_sku_set`): цена в копейках, срок в днях (0 — навсегда).
+2. Витрина (`social_video_offers`) отдаёт свои видео с активным SKU и offer-ссылку.
+3. Покупатель создаёт заказ по ссылке (`social_video_order_from_offer`): позиция `video:<id>:<days>`, заказ доставляется владельцу.
+4. Фоновая задача владельца раз в 30 с (`auto_grant_video_orders`): принимает и выставляет счёт по цене SKU; после `Paid` + принятой квитанции выдаёт адресный PQ-грант (`subject=order_id`, срок `now + days*86400`) и ставит доставку в outbox.
+5. Повторный claim идемпотентен (`grant_by_subject`): один платёж/право — один грант.
+6. Отзыв/возврат: `social_video_revoke_order` убирает гранты с `subject=order_id`; возвращённый заказ не признаётся покупкой.
+
+## 6. Модерация и закон
+
+- Blocklist авторов/видео — локально (`blocklist.json`), входящие от заблокированных скрываются.
+- Жалоба `VideoReportV1` подписывается репортёром и уходит владельцу шифрованным конвертом (или JSON вручную); общий inbox проверяет подпись и владельца.
+- Владелец может отклонить жалобу или удалить своё видео (`social_video_report_moderate`).
+- Централизованной очереди жалоб, сканирования контента и серверного удаления чужих видео нет.
+
+## 7. Реплики (Phase 6.3)
+
+- Владелец подписывает `ReplicaPermissionV1` (список fp/`sfera-storage`); разрешение уходит контактам шифрованным конвертом, реплика сохраняет его в `replicas.json`.
+- Реплика получает только шифротекст; ключ и права — через обычный грант.
+
+## 8. Хранение и офлайн
+
+- Настройки видео-хранилища отдельно от общего store (`video-storage`): устройство / API пользователя / Sfera Storage.
+- Фоновая репликация раз в 30 с догружает недостающие блобы и locators; удаление видео удаляет запись, блобы, locators, позицию, SKU, реплики.
+- Прогрессивный MP4 (`<профиль>-mp4`) играется через Range; позиция просмотра сохраняется на `pause`/`ended`.
+
+## 9. Проверки
+
+- `cd sfera && npm run test:contract` (включая `video-boundary-check.mjs`, UI-смоуки `tests/ui/video*.mjs`).
+- `cd sfera && npm run build`.
+- Rust: `cargo test -p video-*`, `cargo test -p social-ffi video::`.
+- Наборы мутаций Vault: `node scripts/rust-mutation-gate.mjs --set rust-video-<name>`.
