@@ -174,9 +174,13 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   Rust/Node-тулчейн (и NDK-переменные), а сборка — быть проверена на настоящем
   buildserver. Это главный технический риск F-Droid-канала, а не лицензия.
 - Tauri Gradle-проект содержит rust-плагин (`id("rust")`), но версия
-  `tauri.properties` и фронтенд-ассеты должны быть собраны до `assembleRelease`;
-  черновик рецепта Sfera (`sfera/fdroid/`) задаёт `prebuild` с `npm ci`/`npm run
-  build` и `assembleUniversalRelease`.
+  `tauri.properties` и фронтенд-ассеты должны быть собраны до `assembleRelease`.
+  **Локальная проверка 21.12:** прямой `./gradlew :app:assembleUniversalRelease`
+  падает: плагин запускает `npm run tauri android android-studio-script ...` и
+  требует `.tauri/cli-options-server.json`, т.е. активный `tauri android build`.
+  Черновик рецепта Sfera теперь использует `build: npx tauri android build --apk
+  --target aarch64` (не `gradle:`), `subdir: sfera`; на buildserver остаётся
+  проверить Rust/Node/NDK и `@tauri-apps/cli`.
 - F-Droid Reproducible Builds поддерживает `Binaries`/`binary` и
   `AllowedAPKSigningKeys`: можно публиковать upstream-signed APK (или оба
   варианта), если сборка воспроизводима бит-в-бит. Это единственный способ

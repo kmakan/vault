@@ -4,8 +4,12 @@
 требует проверки на сборочном сервере F-Droid:
 
 1. Доступны ли там Rust/cargo, Node/npm и Android NDK для Tauri-сборки.
-2. Собирается ли `assembleUniversalRelease` с нашим `tauri.build.gradle.kts` и
-   окружением NDK; при необходимости — `prebuild`/`build` с явными путями.
+2. **Проверено локально 21.12:** прямой `./gradlew :app:assembleUniversalRelease`
+   не работает: rust-плагин Tauri вызывает `tauri android android-studio-script`
+   и требует запущенный `tauri android build` (`.tauri/cli-options-server.json`).
+   Поэтому рецепт использует `build: npx tauri android build --apk --target aarch64`,
+   а не `gradle: [assembleUniversalRelease]`. На buildserver нужно проверить
+   наличие `@tauri-apps/cli` после `npm ci` и NDK-переменных.
 3. Базовый образ buildserver (Debian trixie) не содержит Rust/Node; при
    необходимости установить их через `sudo`/`prebuild` и проверить, что сборка
    разрешена политикой F-Droid.

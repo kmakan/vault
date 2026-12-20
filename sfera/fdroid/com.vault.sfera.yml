@@ -27,12 +27,11 @@ Repo: https://github.com/kmakan/vault.git
 Builds:
   - versionName: 0.2.0
     versionCode: 2000
-    commit: 34ef710611b2c9aee5c480b7bee580f512e3f8c3
-    subdir: sfera/src-tauri/gen/android
-    prebuild: cd ../../.. && npm ci --no-audit --no-fund && npm run build
-    gradle:
-      - assembleUniversalRelease
-    output: app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+    commit: 29954684
+    subdir: sfera
+    prebuild: npm ci --no-audit --no-fund
+    build: npx tauri android build --apk --target aarch64
+    output: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
     # TODO: pin Rust/NDK env and add reproducible-build flags after testing
     # on the F-Droid buildserver (CARGO_TARGET_DIR, SOURCE_DATE_EPOCH, cargo
     # config, vendored OpenSSL).
