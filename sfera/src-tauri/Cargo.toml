@@ -6,7 +6,7 @@ edition = "2021"
 # `src/bin/live_discussion.rs`. Без `default-run` Tauri не знает, какой из них
 # главный, и сборка падает с «failed to find main binary».
 default-run = "sfera"
-license = "Proprietary"
+license = "AGPL-3.0-or-later"
 publish = false
 description = "Vault Sfera — оболочка Tauri: десктоп и мобильные, логика в Rust"
 

@@ -40,9 +40,9 @@
 
 - Firebase/Play Services в Android-части **не обнаружены** (Material Components —
   Apache-2.0).
-- **Блокер лицензии**: `sfera/Cargo.toml` сейчас `license = "Proprietary"`;
-  для F-Droid нужно сменить на FLOSS (например, `AGPL-3.0-or-later`, как корневой
-  `LICENSE`) и проверить отсутствие проприетарных crate/плагинов.
+- **Лицензия**: `sfera/Cargo.toml` и `sfera/src-tauri/Cargo.toml` переведены с
+  `Proprietary` на `AGPL-3.0-or-later` (как корневой `LICENSE`); осталось проверить
+  отсутствие проприетарных crate/плагинов и подготовить `fdroiddata`.
 - Сборка: Tauri 2 + Rust/NDK (`openssl` vendored), Gradle; нужен рецепт
   `fdroiddata` и проверка на сборочном сервере F-Droid (в т.ч. доступен ли там
   Rust/cargo для Tauri; при необходимости — шаг `prebuild` с cargo/NDK). Метаданные:
@@ -52,7 +52,7 @@
 
 ## Практический порядок (как дополнительный канал)
 
-1. Sfera: решить лицензию (AGPL-3.0-or-later), собрать чистый релиз и подготовить
+1. Sfera: лицензия обновлена (AGPL-3.0-or-later), `fastlane/metadata/android/{ru-RU,en-US}` добавлены; собрать чистый релиз и подготовить
    `fdroiddata`-метаданные; после проверки — заявка в F-Droid.
 2. Vault: сделать `foss` flavor без Firebase/Google Services, затем рецепт
    `fdroiddata`.

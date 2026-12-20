@@ -71,5 +71,5 @@ members = [
 
 [workspace.package]
 edition = "2021"
-license = "Proprietary"
+license = "AGPL-3.0-or-later"
 publish = false
