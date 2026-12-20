@@ -60,6 +60,17 @@
    кнопки «Установить Sfera»/«Установить Vault» со ссылками на сайт/магазины.
    F-Droid добавляется рядом, когда будет готова FOSS-сборка.
 
+## Проверка артефактов 21.12.2026
+
+- Sfera 0.2.0 APK (`sfera-0.2.0.apk`) не содержит классов/строк
+  `firebase`, `gms`, `play-services`, `mlkit` — по этому признаку FOSS-сборка
+  чистая (Metal/Material — Apache-2.0).
+- Vault Android использует `google-services` + `firebase-messaging`; без
+  отдельного `foss` flavor APK для F-Droid не подходит.
+- Точка отката до F-Droid-экспериментов: tag `pre-fdroid-2026-12-21`,
+  ветка `backup/pre-fdroid-2026-12-21`, notice
+  `~/Notes/Projects/mailcipher/ROLLBACK-PRE-FDROID-2026-12-21.md`.
+
 ## Решение 21.12.2026: монетизация, усилия, обновления
 
 ### Поможет ли монетизации
