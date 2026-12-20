@@ -305,9 +305,34 @@ impl SferaState {
                 outcome: if replaced { "updated" } else { "inserted" }.to_string(),
             }));
         }
+        if let Ok(offer) = serde_json::from_str::<video_replica::ReplicaOfferV1>(&plaintext) {
+            if !offer.verify() {
+                return Err(CommandError::input("invalid video replica offer"));
+            }
+            video_store::save_replica(&self.keys_dir, &offer.permission)
+                .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+            video_store::save_replica_offer(&self.keys_dir, &offer)
+                .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+            return Ok(OutcomeDto {
+                v: API_VERSION,
+                kind: Some("video_replica".to_string()),
+                event: Some("video_replica_offer".to_string()),
+                outcome: "inserted".to_string(),
+            });
+        }
         if let Ok(replica) = serde_json::from_str::<video_replica::ReplicaPermissionV1>(&plaintext) {
             if !video_replica::verify_replica(&replica) {
                 return Err(CommandError::input("invalid video replica permission signature"));
+            }
+            if !replica.active {
+                let _ = video_store::remove_replica(&self.keys_dir, &replica.video_id);
+                let _ = video_store::remove_replica_offer(&self.keys_dir, &replica.video_id);
+                return Ok(OutcomeDto {
+                    v: API_VERSION,
+                    kind: Some("video_replica".to_string()),
+                    event: Some("video_replica_revoked".to_string()),
+                    outcome: "removed".to_string(),
+                });
             }
             video_store::save_replica(&self.keys_dir, &replica)
                 .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
@@ -318,23 +343,7 @@ impl SferaState {
                 outcome: "inserted".to_string(),
             });
         }
-        if let Ok(report) = serde_json::from_str::<video_moderation::VideoReportV1>(&plaintext) {
-            if !video_moderation::verify_report(&report) {
-                return Err(CommandError::input("invalid video report signature"));
-            }
-            let own_fp = self.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
-            if report.owner_fp != own_fp {
-                return Err(CommandError::input("report belongs to another owner"));
-            }
-            let inserted = video_store::add_report(&self.keys_dir, &report)
-                .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
-            return Ok(OutcomeDto {
-                v: API_VERSION,
-                kind: Some("video_report".to_string()),
-                event: Some("video_report".to_string()),
-                outcome: if inserted { "inserted" } else { "duplicate" }.to_string(),
-            });
-        }
+
         let (kind, event, outcome, profile_id, manifest) = self.call(|app| {
             if let Ok(post) = social_post::parse_post_envelope_json(&plaintext) {
                 let outcome = app.receive_post_payload(post, now)?;
@@ -5369,6 +5378,11 @@ fn social_video_replica_set(
     let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
     let video_id = req.video_id.clone();
     let now = req.now;
+    let old_allowed = video_store::load_replica(state.keys_dir(), &video_id)
+        .ok()
+        .flatten()
+        .map(|d| d.allowed)
+        .unwrap_or_default();
     let dto = video::set_replica_at(state.keys_dir(), &seed, &own, req)?;
     let doc = video_store::load_replica(state.keys_dir(), &video_id)
         .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
@@ -5376,10 +5390,59 @@ fn social_video_replica_set(
         if doc.active {
             let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
             let sender = state.encryption()?.sender_material();
-            for fp in &doc.allowed {
-                if fp == "sfera-storage" {
-                    continue;
+            let record = video::load_issuable(state.keys_dir(), &video_id)?;
+            let locators = video_store::locators_for(state.keys_dir(), &video_id)
+                .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+            let offer = video_replica::ReplicaOfferV1 {
+                v: video_replica::OFFER_VERSION,
+                kind: video_replica::OFFER_KIND.into(),
+                permission: doc.clone(),
+                manifest: record.manifest.clone(),
+                policy: record.policy.clone(),
+                locators,
+            };
+            if offer.verify() {
+                let plaintext = serde_json::to_string(&offer)
+                    .map_err(|e| CommandError::backend(format!("replica json: {e}")))?;
+                for fp in &doc.allowed {
+                    if fp == "sfera-storage" {
+                        continue;
+                    }
+                    let Some(lc) = linked.iter().find(|lc| lc.fp.as_str() == fp) else {
+                        continue;
+                    };
+                    let mut material = social_delivery::RecipientKeyMaterial::from_linked(lc);
+                    if let Ok(delivery_fp) =
+                        social_model::Fingerprint::from_public_key_hex(&lc.x25519_pub)
+                    {
+                        material.fp = delivery_fp;
+                        let address = lc.address.trim().to_string();
+                        if material.can_seal() && !address.is_empty() {
+                            let envelope = social_delivery::seal_payload(&plaintext, &sender, &material)
+                                .map_err(|e| CommandError::input(e.to_string()))?;
+                            let wire = serde_json::to_string(&envelope)
+                                .map_err(|e| CommandError::backend(format!("replica envelope: {e}")))?;
+                            let delivery_id = format!("video-replica:{}:{}", doc.video_id, fp);
+                            let _ = state.call(|app| {
+                                app.enqueue_envelope(delivery_id, address, wire, now)?;
+                                Ok(())
+                            });
+                        }
+                    }
                 }
+            }
+        }
+    }
+    // Отозванным репликам шлём неактивное разрешение — они удаляют оффер.
+    let removed: Vec<String> = old_allowed
+        .into_iter()
+        .filter(|fp| fp != "sfera-storage" && !dto.allowed.contains(fp))
+        .collect();
+    if !removed.is_empty() {
+        if let Ok(revoke) = video_replica::sign_replica(&seed, &video_id, &[], now, false) {
+            let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+            let sender = state.encryption()?.sender_material();
+            for fp in removed {
                 let Some(lc) = linked.iter().find(|lc| lc.fp.as_str() == fp) else {
                     continue;
                 };
@@ -5390,17 +5453,19 @@ fn social_video_replica_set(
                     material.fp = delivery_fp;
                     let address = lc.address.trim().to_string();
                     if material.can_seal() && !address.is_empty() {
-                        let plaintext = serde_json::to_string(&doc)
-                            .map_err(|e| CommandError::backend(format!("replica json: {e}")))?;
-                        let envelope = social_delivery::seal_payload(&plaintext, &sender, &material)
-                            .map_err(|e| CommandError::input(e.to_string()))?;
-                        let wire = serde_json::to_string(&envelope)
-                            .map_err(|e| CommandError::backend(format!("replica envelope: {e}")))?;
-                        let delivery_id = format!("video-replica:{}:{}", doc.video_id, fp);
-                        let _ = state.call(|app| {
-                            app.enqueue_envelope(delivery_id, address, wire, now)?;
-                            Ok(())
-                        });
+                        if let Ok(plaintext) = serde_json::to_string(&revoke) {
+                            if let Ok(envelope) =
+                                social_delivery::seal_payload(&plaintext, &sender, &material)
+                            {
+                                if let Ok(wire) = serde_json::to_string(&envelope) {
+                                    let delivery_id = format!("video-replica-revoke:{}:{}", video_id, fp);
+                                    let _ = state.call(|app| {
+                                        app.enqueue_envelope(delivery_id, address, wire, now)?;
+                                        Ok(())
+                                    });
+                                }
+                            }
+                        }
                     }
                 }
             }
