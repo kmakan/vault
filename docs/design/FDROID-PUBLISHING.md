@@ -180,7 +180,8 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   требует `.tauri/cli-options-server.json`, т.е. активный `tauri android build`.
   Черновик рецепта Sfera теперь использует `build: npx tauri android build --apk
   --target aarch64` (не `gradle:`), `subdir: sfera`; на buildserver остаётся
-  проверить Rust/Node/NDK и `@tauri-apps/cli`.
+  проверить Rust/Node/NDK и `@tauri-apps/cli`. Локально эта команда рецепта уже
+  проверена 21.12: EXIT=0, собран `app-universal-release-unsigned.apk` (36 МБ).
 - F-Droid Reproducible Builds поддерживает `Binaries`/`binary` и
   `AllowedAPKSigningKeys`: можно публиковать upstream-signed APK (или оба
   варианта), если сборка воспроизводима бит-в-бит. Это единственный способ

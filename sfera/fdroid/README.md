@@ -13,6 +13,10 @@
 3. Базовый образ buildserver (Debian trixie) не содержит Rust/Node; при
    необходимости установить их через `sudo`/`prebuild` и проверить, что сборка
    разрешена политикой F-Droid.
+   **Локально команда рецепта проверена 21.12:** в окружении `android-env.sh`
+   `npx tauri android build --apk --target aarch64` завершилась EXIT=0 и собрала
+   `app-universal-release-unsigned.apk` (36 МБ). Остаётся проверить на самом
+   buildserver.
 4. Воспроизводимость: `CARGO_TARGET_DIR`, `SOURCE_DATE_EPOCH`, pinned Rust/NDK,
    флаги vendored OpenSSL; цель — upstream-signed APK (см.
    `docs/design/FDROID-PUBLISHING.md`).

@@ -358,3 +358,4 @@
 - 21.12: решение по выбору пользователя: основная сборка (FCM + переключатель ntfy/без Google), F-Droid FOSS flavor только ntfy/UnifiedPush; package/подпись/пути данных общие; F-Droid — дополнительный канал, не замена FCM.
 - 21.12: глубокое исследование F-Droid: buildserver не содержит Rust/Node в базовом образе (риск Tauri-рецепта), Reproducible Builds поддерживает upstream-signed APK/AllowedAPKSigningKeys; матрица FCM/ntfy/UnifiedPush; FCM остаётся в коммерческих сборках, FOSS flavor — только ntfy/UnifiedPush.
 - 21.12: проверка рецепта Sfera: gradle assembleUniversalRelease не работает для Tauri (нужен активный tauri android build); черновик fdroiddata переведён на build: npx tauri android build --apk --target aarch64, subdir sfera.
+- 21.12: локально проверена команда рецепта Sfera `npx tauri android build --apk --target aarch64` — EXIT=0, unsigned APK 36 МБ; buildserver-проверка остаётся.
