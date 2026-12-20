@@ -5241,7 +5241,53 @@ fn social_video_delete(
     state: tauri::State<'_, SferaState>,
     req: video::VideoDeleteRequest,
 ) -> Result<video::VideoDeleteDto, CommandError> {
-    video::delete_at(state.keys_dir(), req)
+    let video_id = req.video_id.clone();
+    let replica = video_store::load_replica(state.keys_dir(), &video_id).ok().flatten();
+    let dto = video::delete_at(state.keys_dir(), req)?;
+    // Удаление видео отзывает разрешения реплик у связанных контактов.
+    if let Some(doc) = replica.filter(|d| d.active) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+        if let Ok(revoke) = video_replica::sign_replica(&seed, &video_id, &[], now, false) {
+            let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+            let sender = state.encryption()?.sender_material();
+            for fp in &doc.allowed {
+                if fp == "sfera-storage" {
+                    continue;
+                }
+                let Some(lc) = linked.iter().find(|lc| lc.fp.as_str() == fp.as_str()) else {
+                    continue;
+                };
+                let mut material = social_delivery::RecipientKeyMaterial::from_linked(lc);
+                if let Ok(delivery_fp) =
+                    social_model::Fingerprint::from_public_key_hex(&lc.x25519_pub)
+                {
+                    material.fp = delivery_fp;
+                    let address = lc.address.trim().to_string();
+                    if material.can_seal() && !address.is_empty() {
+                        if let Ok(plaintext) = serde_json::to_string(&revoke) {
+                            if let Ok(envelope) =
+                                social_delivery::seal_payload(&plaintext, &sender, &material)
+                            {
+                                if let Ok(wire) = serde_json::to_string(&envelope) {
+                                    let delivery_id =
+                                        format!("video-replica-revoke:{}:{}", video_id, fp);
+                                    let _ = state.call(|app| {
+                                        app.enqueue_envelope(delivery_id, address, wire, now)?;
+                                        Ok(())
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(dto)
 }
 
 #[tauri::command]
