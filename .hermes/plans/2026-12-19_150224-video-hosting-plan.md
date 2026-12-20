@@ -477,10 +477,12 @@
 - **Task 7.4:** экспорт/импорт локальной резервной копии видео-метаданных
   (записи, SKU, права, blocklist) без ключей/блобов — для переноса устройства.
 
-- **Task 8.2:** F-Droid-публикация: Sfera после смены лицензии на FLOSS и проверки
-  сборки; Vault — отдельный `foss` flavor без Firebase/Google Services (push через
-  UnifiedPush/ntfy); метаданные `fdroiddata`, воспроизводимая сборка. Детали и
-  первоисточники — `docs/design/FDROID-PUBLISHING.md`.
+- **Task 8.2:** F-Droid-публикация как дополнительный канал (не замена RuStore/
+  NashStore/сайту): Sfera первой — лицензия FLOSS (AGPL-3.0-or-later), `fdroiddata`
+  и проверка Tauri/Rust-сборки; Vault вторым — `foss` flavor без Firebase/GMS
+  (UnifiedPush/ntfy). Обновления: сначала F-Droid-подпись (переустановка при смене
+  канала), затем reproducible upstream-signed APK для единых обновлений со всеми
+  магазинами. Решение/риски — `docs/design/FDROID-PUBLISHING.md` §«Решение».
 - **Task 7.5:** кросс-приложение: если пользователь хочет открыть Sfera/Vault, но
   второго приложения нет — предложить установку со страницы сайта или магазина
   (кнопки «Установить Sfera» в Vault и «Установить Vault» в Sfera; страница
