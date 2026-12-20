@@ -1815,6 +1815,29 @@ pub fn prepare_grant_delivery(
     linked: &[LinkedContact],
     address_override: Option<&str>,
 ) -> Result<(String, String, String), CommandError> {
+    prepare_grant_delivery_to(
+        keys_dir,
+        record,
+        grant_id,
+        None,
+        sender,
+        linked,
+        address_override,
+    )
+}
+
+/// Вариант с явным отпечатком получателя: у entitlement-гранта subject — id
+/// права/заказа, а не fp, и по нему связанный контакт не найти.
+#[allow(clippy::too_many_arguments)]
+pub fn prepare_grant_delivery_to(
+    keys_dir: &Path,
+    record: &video_store::VideoRecord,
+    grant_id: &str,
+    recipient_fp: Option<&str>,
+    sender: &SenderKeyMaterial,
+    linked: &[LinkedContact],
+    address_override: Option<&str>,
+) -> Result<(String, String, String), CommandError> {
     let grant = record
         .grants
         .iter()
@@ -1826,7 +1849,9 @@ pub fn prepare_grant_delivery(
     let package = VideoAccessPackage::new(record.manifest.clone(), record.policy.clone(), grant.clone())
         .map_err(|e| CommandError::input(format!("video package: {e}")))?
         .with_locators(locators);
-    let subject_fp = grant.grant.subject.clone();
+    let subject_fp = recipient_fp
+        .map(str::to_string)
+        .unwrap_or_else(|| grant.grant.subject.clone());
     let lc = match linked
         .iter()
         .find(|lc| lc.fp.as_str() == subject_fp)

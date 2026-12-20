@@ -5518,10 +5518,11 @@ fn video_grant_for_order_impl(
             Some(now.saturating_add(u64::from(purchase.days) * 86_400))
         },
     )?;
-    let (delivery_id, address, wire) = video::prepare_grant_delivery(
+    let (delivery_id, address, wire) = video::prepare_grant_delivery_to(
         state.keys_dir(),
         &record,
         &grant.grant.grant_id,
+        Some(purchase.buyer.as_str()),
         &sender,
         &linked,
         None,

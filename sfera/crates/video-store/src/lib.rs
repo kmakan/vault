@@ -521,7 +521,7 @@ pub fn save_replica(keys_dir: &Path, doc: &ReplicaPermissionV1) -> Result<(), St
     let path = replicas_path(keys_dir);
     let mut stored = if path.exists() {
         let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
-        let mut doc: StoredReplicas =
+        let doc: StoredReplicas =
             serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
         if doc.v != STORE_VERSION {
             return Err(StoreError::UnsupportedVersion(doc.v));
