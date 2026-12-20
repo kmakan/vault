@@ -75,6 +75,7 @@ api.videoInboxPlay = async (id, pw, link) => { issued.push('inbox:' + id + ':' +
 api.videoImportPackage = async (json, pw, link) => { issued.push('import:' + pw + ':' + link); return { video_id: 'v9', title: 'Package' }; };
 api.videoUpload = async (id) => { issued.push('upload:' + id); return { v: 1, video_id: id, uploaded: 4, total: 4 }; };
 api.videoRevokeGrant = async (vid, gid) => { issued.push('revoke:' + gid); return { v: 1, revoked: true }; };
+api.videoIssueEntitlement = async (vid, fp, eid, token, now) => { issued.push('ent:' + eid + ':' + fp); return { v: 1, grant: { sig: 's', grant: { grant_id: 'ent-g' } } }; };
 api.videoSendGrant = async (vid, gid) => { issued.push('send:' + gid); return { v: 1, video_id: vid, grant_id: gid, delivery: 'queued', delivery_id: 'd' }; };
 api.videoExportPackage = async (vid, gid) => { issued.push('export:' + gid); return { v: 1, package_json: '{"pkg":1}' }; };
 api.videoDelete = async (id) => { issued.push('delete:' + id); return { v: 1, video_id: id, deleted: true }; };
@@ -119,6 +120,12 @@ check(uploaded?.uploaded === 4 && issued.includes('upload:v1'), 'загрузк�
 
 await ctrl.openAccess('v1');
 ctrl.grants.value = [{ grant_id: 'g1' }];
+ctrl.entitlementRecipient.value = 'aa:bb';
+ctrl.entitlementId.value = 'ent-1';
+ctrl.entitlementJson.value = '{"v":1}';
+const ent = await ctrl.issueEntitlement();
+check(ent?.grant?.grant?.grant_id === 'ent-g' && issued.includes('ent:ent-1:aa:bb'), 'выдача гранта по праву');
+check(ctrl.grantStatus.value.includes('video_entitlement_issued'), 'статус выдачи по праву');
 const sent = await ctrl.sendGrant('g1');
 check(sent?.delivery === 'queued' && issued.includes('send:g1'), 'отправка гранта в очередь');
 check(ctrl.grantStatus.value.includes('video_grant_sent'), 'статус отправки гранта');

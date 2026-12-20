@@ -558,4 +558,10 @@ export default {
   video_catalog_sort_size: 'By size',
   video_play_error: 'Could not play the video: the file is unavailable in the selected storage or damaged',
   video_storage_stats: 'My videos: {videos} · {bytes} · device {device} · partial {partial} · in storage {remote}',
+  video_entitlement_recipient: 'Recipient fingerprint',
+  video_entitlement_id: 'Entitlement ID',
+  video_entitlement_token: 'Entitlement (JSON)',
+  video_entitlement_issue: 'Issue by entitlement',
+  video_entitlement_issued: 'Entitlement grant issued',
+  video_entitlement_bad_json: 'Entitlement must be valid JSON',
 };

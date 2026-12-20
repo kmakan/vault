@@ -26,6 +26,9 @@ export function createVideoSectionController({ api, state = null }) {
   const inboxLink = ref('');
   const packageJson = ref('');
   const exportedPackage = ref('');
+  const entitlementRecipient = ref('');
+  const entitlementId = ref('');
+  const entitlementJson = ref('');
   const catalogQuery = ref('');
   const catalogItems = ref([]);
   const catalogBusy = ref(false);
@@ -338,6 +341,33 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function issueEntitlement() {
+    if (grantBusy.value || !accessVideoId.value) return null;
+    grantBusy.value = true;
+    grantStatus.value = '';
+    try {
+      let token;
+      try { token = JSON.parse(entitlementJson.value); }
+      catch (_) { throw new Error(api.t('video_entitlement_bad_json')); }
+      const result = await api.videoIssueEntitlement(
+        accessVideoId.value,
+        entitlementRecipient.value.trim(),
+        entitlementId.value.trim(),
+        token,
+        Math.floor(Date.now() / 1000),
+      );
+      grantStatus.value = api.t('video_entitlement_issued');
+      entitlementJson.value = '';
+      await Promise.all([loadGrants(accessVideoId.value), loadVideos()]);
+      return result;
+    } catch (e) {
+      grantStatus.value = api.t('video_grant_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      grantBusy.value = false;
+    }
+  }
+
   async function revokeGrant(grantId) {
     if (grantBusy.value || !accessVideoId.value) return null;
     grantBusy.value = true;
@@ -457,7 +487,7 @@ export function createVideoSectionController({ api, state = null }) {
   return {
     videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
     selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, bytes, loadGrants, openAccess, closeAccess,
     issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,

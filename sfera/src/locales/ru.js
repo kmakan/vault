@@ -559,4 +559,10 @@ export default {
   video_catalog_sort_size: 'По размеру',
   video_play_error: 'Не удалось воспроизвести видео: файл недоступен в выбранном хранилище или повреждён',
   video_storage_stats: 'Мои видео: {videos} · {bytes} · на устройстве {device} · частично {partial} · в хранилище {remote}',
+  video_entitlement_recipient: 'Отпечаток получателя',
+  video_entitlement_id: 'ID права',
+  video_entitlement_token: 'Право (JSON)',
+  video_entitlement_issue: 'Выдать по праву',
+  video_entitlement_issued: 'Грант по праву выдан',
+  video_entitlement_bad_json: 'Право должно быть корректным JSON',
 };
