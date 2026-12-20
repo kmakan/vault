@@ -353,3 +353,4 @@
 - 21.12: исследование F-Droid (Inclusion Policy, Anti-Features, Reproducible Builds): решение — дополнительный канал, Sfera первой, Vault foss flavor позже; предпочтительные бесшовные обновления через reproducible upstream-signed APK (F-Droid поддерживает Binaries/AllowedAPKSigningKeys); иначе F-Droid-подпись = переустановка при смене канала; записано в docs/design/FDROID-PUBLISHING.md и Task 8.2.
 - 21.12: F-Droid подготовка Sfera: лицензия рабочего пространства и src-tauri Cargo → AGPL-3.0-or-later; добавлены fastlane-метаданные ru-RU/en-US (title/short/full/changelog 2000); docs обновлены.
 - 21.12: F-Droid проверка: Sfera 0.2.0 APK без firebase/gms/play-services/mlkit; точка отката pre-fdroid-2026-12-21/backup ветка/bundle + заметка ROLLBACK-PRE-FDROID.
+- 21.12: Sfera foss-check (лицензия FLOSS, нет Firebase/GMS/MLKit в Android-конфиге/исходниках, fastlane есть) + npm script; contract/build зелёные.

@@ -23,7 +23,8 @@
     "test:rooms": "node tests/ui/rooms.mjs",
     "test:room-audio": "node tests/ui/room-audio.mjs",
     "gate:update-compat": "node scripts/update-compat-gate.mjs",
-    "test:video": "node tests/ui/video.mjs"
+    "test:video": "node tests/ui/video.mjs",
+    "foss-check": "node scripts/foss-check.mjs"
   },
   "dependencies": {
     "vue": "^3.5.46"
