@@ -305,6 +305,19 @@ impl SferaState {
                 outcome: if replaced { "updated" } else { "inserted" }.to_string(),
             }));
         }
+        if let Ok(replica) = serde_json::from_str::<video_replica::ReplicaPermissionV1>(&plaintext) {
+            if !video_replica::verify_replica(&replica) {
+                return Err(CommandError::input("invalid video replica permission signature"));
+            }
+            video_store::save_replica(&self.keys_dir, &replica)
+                .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+            return Ok(OutcomeDto {
+                v: API_VERSION,
+                kind: Some("video_replica".to_string()),
+                event: Some("video_replica".to_string()),
+                outcome: "inserted".to_string(),
+            });
+        }
         if let Ok(report) = serde_json::from_str::<video_moderation::VideoReportV1>(&plaintext) {
             if !video_moderation::verify_report(&report) {
                 return Err(CommandError::input("invalid video report signature"));
@@ -5354,7 +5367,46 @@ fn social_video_replica_set(
     video::check_version(req.v)?;
     let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
     let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
-    video::set_replica_at(state.keys_dir(), &seed, &own, req)
+    let video_id = req.video_id.clone();
+    let now = req.now;
+    let dto = video::set_replica_at(state.keys_dir(), &seed, &own, req)?;
+    let doc = video_store::load_replica(state.keys_dir(), &video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    if let Some(doc) = doc {
+        if doc.active {
+            let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+            let sender = state.encryption()?.sender_material();
+            for fp in &doc.allowed {
+                if fp == "sfera-storage" {
+                    continue;
+                }
+                let Some(lc) = linked.iter().find(|lc| lc.fp.as_str() == fp) else {
+                    continue;
+                };
+                let mut material = social_delivery::RecipientKeyMaterial::from_linked(lc);
+                if let Ok(delivery_fp) =
+                    social_model::Fingerprint::from_public_key_hex(&lc.x25519_pub)
+                {
+                    material.fp = delivery_fp;
+                    let address = lc.address.trim().to_string();
+                    if material.can_seal() && !address.is_empty() {
+                        let plaintext = serde_json::to_string(&doc)
+                            .map_err(|e| CommandError::backend(format!("replica json: {e}")))?;
+                        let envelope = social_delivery::seal_payload(&plaintext, &sender, &material)
+                            .map_err(|e| CommandError::input(e.to_string()))?;
+                        let wire = serde_json::to_string(&envelope)
+                            .map_err(|e| CommandError::backend(format!("replica envelope: {e}")))?;
+                        let delivery_id = format!("video-replica:{}:{}", doc.video_id, fp);
+                        let _ = state.call(|app| {
+                            app.enqueue_envelope(delivery_id, address, wire, now)?;
+                            Ok(())
+                        });
+                    }
+                }
+            }
+        }
+    }
+    Ok(dto)
 }
 
 #[tauri::command]
