@@ -572,7 +572,7 @@ export default {
   video_order_grant: '按订单发放',
   video_order_granted: '订单访问已发放并排队',
   video_orders_grant: '为已付款订单发放',
-  video_orders_granted: '已开票 / 已发放 / 已有 / 失败',
+  video_orders_granted: '已开票 / 已发放 / 已撤销 / 已有 / 失败',
   video_offers_title: '付费视频橱窗',
   video_offers_days: '天',
   video_offers_forever: '永久',

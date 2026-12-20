@@ -5438,6 +5438,7 @@ pub struct VideoAutoGrantReport {
     pub v: u8,
     pub invoiced: usize,
     pub granted: usize,
+    pub revoked: usize,
     pub already: usize,
     pub failed: usize,
 }
@@ -5482,6 +5483,7 @@ pub fn auto_grant_video_orders(
         v: API_VERSION,
         invoiced: 0,
         granted: 0,
+        revoked: 0,
         already: 0,
         failed: 0,
     };
@@ -5494,6 +5496,13 @@ pub fn auto_grant_video_orders(
                 Ok(_) => report.invoiced += 1,
                 Err(_) => report.failed += 1,
             }
+            continue;
+        }
+        let refunded = state.call(|app| Ok(app.refunded_kopecks(&order_id) > 0))?;
+        if refunded {
+            let n = video_store::revoke_subject(state.keys_dir(), &order_id)
+                .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+            report.revoked += n;
             continue;
         }
         let purchase = state.call(|app| Ok(app.video_purchase(&order_id)))?;

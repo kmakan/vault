@@ -554,7 +554,7 @@ export function createVideoSectionController({ api, state = null }) {
     try {
       const report = await api.videoGrantPaidOrders(Math.floor(Date.now() / 1000));
       autoGrantStatus.value =
-        api.t('video_orders_granted') + `: ${report.invoiced ?? 0} / ${report.granted} / ${report.already} / ${report.failed}`;
+        api.t('video_orders_granted') + `: ${report.invoiced ?? 0} / ${report.granted} / ${report.revoked ?? 0} / ${report.already} / ${report.failed}`;
       await loadAll();
       return report;
     } catch (e) {

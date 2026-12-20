@@ -322,3 +322,4 @@
 - 20.12: fix повторной отправки entitlement-гранта: `video-store/grant_recipients.json` (0600) хранит fp получателя по grant_id; `prepare_grant_delivery` для entitlement-гранта берёт fp оттуда, если subject — id права/заказа; ручная «Отправить» работает и после перезапуска; тест Rust/cargo check зелёные.
 - 20.12: Phase 6.3 реплики: при `social_video_replica_set` подписанное разрешение уходит связанным контактам шифрованным конвертом; `receive_envelope_at` проверяет подпись и сохраняет `replicas.json` на устройстве-реплике (kind video_replica); cargo check зелёный.
 - 20.12: Phase 8 docs: `docs/design/video-protocol.md` — крейты/границы, форматы и домены подписи, права, платный доступ, модерация/юр. модель, реплики, хранение, проверки.
+- 20.12: Phase 5.3 возврат: фоновая обработка заказов сама отзывает гранты по возвращённому видео-заказу (`refunded_kopecks>0` → `revoke_subject`), счётчик `revoked` в отчёте UI; тест UI; contract/build/cargo check зелёные.

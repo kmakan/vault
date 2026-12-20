@@ -572,7 +572,7 @@ export default {
   video_order_grant: 'Issue by order',
   video_order_granted: 'Order access issued and queued',
   video_orders_grant: 'Grant paid orders',
-  video_orders_granted: 'Invoiced / granted / already / failed',
+  video_orders_granted: 'Invoiced / granted / revoked / already / failed',
   video_offers_title: 'Paid video offers',
   video_offers_days: 'days',
   video_offers_forever: 'forever',
