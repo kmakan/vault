@@ -1293,11 +1293,11 @@ pub fn parse_offer_link(link: &str) -> Result<VideoOfferLink, CommandError> {
     let offer = params
         .get("offer")
         .ok_or_else(|| CommandError::input("offer link has no offer"))?;
-    let (owner_fp, tail) = offer
+    let (head, days) = offer
         .rsplit_once(':')
         .ok_or_else(|| CommandError::input("offer link has invalid offer"))?;
-    let (price, days) = tail
-        .split_once(':')
+    let (owner_fp, price) = head
+        .rsplit_once(':')
         .ok_or_else(|| CommandError::input("offer link has invalid offer"))?;
     let price_kopecks: u64 = price
         .parse()
@@ -2271,8 +2271,20 @@ pub fn update_visibility_at(
     if !verify_manifest(&signed) {
         return Err(CommandError::input("manifest signature is invalid"));
     }
+    let old_sku = video_store::load_sku(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
     let rotated = video_store::rotate_policy_record(keys_dir, &req.video_id, signed, policy)
         .map_err(|e| CommandError::input(format!("video store: {e}")))?;
+    if let Some(old_sku) = old_sku {
+        let moved = sign_sku(
+            seed_hex,
+            VideoSkuV1 { video_id: rotated.video_id.clone(), ..old_sku },
+        )
+        .map_err(CommandError::input)?;
+        video_store::save_sku(keys_dir, &moved)
+            .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+        let _ = video_store::remove_sku(keys_dir, &req.video_id);
+    }
     Ok(VideoUpdateVisibilityDto {
         v: API_VERSION,
         old_video_id: req.video_id,
@@ -3747,6 +3759,24 @@ mod tests {
         assert_eq!(offers[0].price_kopecks, 14900);
         assert_eq!(offers[0].period_days, 30);
         assert_eq!(offers[0].link, format!("sfera://video/{id}"));
+        let rotated = update_visibility_at(
+            dir.path(),
+            SEED,
+            &owner,
+            VideoUpdateVisibilityRequest {
+                v: API_VERSION,
+                video_id: id.clone(),
+                visibility: video_policy::VideoVisibility::Public,
+                password_required: None,
+                valid_for_seconds: None,
+                now: NOW + 1,
+            },
+        )
+        .unwrap();
+        let moved_sku = video_store::load_sku(dir.path(), &rotated.video_id).unwrap().unwrap();
+        assert_eq!(moved_sku.price_kopecks, 14900);
+        assert_eq!(moved_sku.period_days, 30);
+        assert!(video_store::load_sku(dir.path(), &id).unwrap().is_none());
         assert_eq!(offers[0].offer_link, format!("sfera://video/{id}?offer={owner}:14900:30"));
         let parsed = parse_offer_link(&offers[0].offer_link).unwrap();
         assert_eq!(parsed.video_id, id);
