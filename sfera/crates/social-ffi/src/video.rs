@@ -1593,6 +1593,11 @@ pub async fn replica_fetch_at(
             .read_to_end(&mut bytes)
             .await
             .map_err(|e| CommandError::backend(format!("replica read: {e}")))?;
+        if !video_store::verify_blob_bytes(&bytes, &blob_id) {
+            return Err(CommandError::input(format!(
+                "replica blob hash mismatch: {blob_id}"
+            )));
+        }
         video_store::save_blob(keys_dir, &blob_id, &bytes)
             .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
         fetched += 1;

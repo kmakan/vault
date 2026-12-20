@@ -187,6 +187,16 @@ fn check_key(key_hex: &str) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// SHA-256 содержимого блоба (hex) — адрес блоба по контракту.
+pub fn blob_id_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(bytes))
+}
+
+pub fn verify_blob_bytes(bytes: &[u8], expected_blob_id: &str) -> bool {
+    blob_id_hex(bytes) == expected_blob_id.to_ascii_lowercase()
+}
+
 fn blob_path(keys_dir: &Path, blob_id: &str) -> Result<PathBuf, StoreError> {
     let parsed = BlobId::from_str(blob_id)
         .map_err(|_| StoreError::InvalidBlobId(blob_id.to_string()))?;
