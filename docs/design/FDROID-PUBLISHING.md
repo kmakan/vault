@@ -60,6 +60,15 @@
    кнопки «Установить Sfera»/«Установить Vault» со ссылками на сайт/магазины.
    F-Droid добавляется рядом, когда будет готова FOSS-сборка.
 
+## Черновик метаданных fdroiddata
+
+- `sfera/fdroid/com.vault.sfera.yml` — черновик рецепта для `fdroiddata`
+  (`RepoType: git`, `subdir: sfera/src-tauri/gen/android`,
+  `gradle: [assembleUniversalRelease]`, `prebuild` ставит npm-зависимости и
+  собирает фронт). Требует проверки на сборочном сервере F-Droid: наличие
+  Rust/cargo, Node/npm, Android NDK и воспроизводимость.
+- `sfera/fdroid/README.md` — что проверить до отправки.
+
 ## Автопроверка Sfera
 
 - `cd sfera && npm run foss-check` — проверяет FLOSS-лицензию, отсутствие

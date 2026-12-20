@@ -354,3 +354,4 @@
 - 21.12: F-Droid подготовка Sfera: лицензия рабочего пространства и src-tauri Cargo → AGPL-3.0-or-later; добавлены fastlane-метаданные ru-RU/en-US (title/short/full/changelog 2000); docs обновлены.
 - 21.12: F-Droid проверка: Sfera 0.2.0 APK без firebase/gms/play-services/mlkit; точка отката pre-fdroid-2026-12-21/backup ветка/bundle + заметка ROLLBACK-PRE-FDROID.
 - 21.12: Sfera foss-check (лицензия FLOSS, нет Firebase/GMS/MLKit в Android-конфиге/исходниках, fastlane есть) + npm script; contract/build зелёные.
+- 21.12: черновик fdroiddata-рецепта Sfera (sfera/fdroid/com.vault.sfera.yml + README): gradle assembleUniversalRelease, prebuild npm ci+build, TODO проверка Rust/NDK/воспроизводимости на сборочном сервере.

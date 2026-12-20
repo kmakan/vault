@@ -1,0 +1,43 @@
+# DRAFT for fdroiddata (not submitted yet).
+# Validate against the F-Droid buildserver before opening a merge request.
+Categories:
+  - Social Network
+License: AGPL-3.0-or-later
+AuthorName: Maksim Kozlov
+AuthorEmail: support@vault-msg.tech
+WebSite: https://vault-msg.ru
+SourceCode: https://github.com/kmakan/vault
+IssueTracker: https://github.com/kmakan/vault/issues
+Changelog: https://github.com/kmakan/vault/releases
+
+AutoName: Sfera
+
+Summary: Соцсеть без обязательного сервера
+Description: |
+  Sfera — распределённая социальная сеть: лента, сферы, публичные страницы,
+  обсуждения и видео. Данные и ключи хранятся на устройстве пользователя;
+  обмен идёт через почту и зашифрованные конверты, без обязательного
+  центрального сервера. Приложение можно связать с Vault по QR-коду.
+  Видео шифруется на устройстве, права доступа задаёт владелец; жалобы и
+  блокировки локальны, сервис не модерирует контент и не хранит ключи.
+
+RepoType: git
+Repo: https://github.com/kmakan/vault.git
+
+Builds:
+  - versionName: 0.2.0
+    versionCode: 2000
+    commit: 34ef710611b2c9aee5c480b7bee580f512e3f8c3
+    subdir: sfera/src-tauri/gen/android
+    prebuild: cd ../../.. && npm ci --no-audit --no-fund && npm run build
+    gradle:
+      - assembleUniversalRelease
+    output: app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+    # TODO: pin Rust/NDK env and add reproducible-build flags after testing
+    # on the F-Droid buildserver (CARGO_TARGET_DIR, SOURCE_DATE_EPOCH, cargo
+    # config, vendored OpenSSL).
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.2.0
+CurrentVersionCode: 2000
