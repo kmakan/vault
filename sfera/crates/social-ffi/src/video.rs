@@ -331,6 +331,8 @@ pub struct VideoOwnerItemDto {
     pub grants_count: usize,
     pub locators_count: usize,
     pub blobs_total: usize,
+    /// Суммарный размер шифрованных данных рендишенов в байтах.
+    pub size_bytes: u64,
     /// `device` — файлы только на устройстве, `partial` — загружены не все,
     /// `remote` — все блобы лежат в настроенном хранилище.
     pub storage_state: String,
@@ -405,6 +407,7 @@ pub fn list_owner_at(keys_dir: &Path) -> Result<Vec<VideoOwnerItemDto>, CommandE
                 .map(|v| v.len())
                 .unwrap_or(0),
             blobs_total: video_store::manifest_blob_ids(&r).len(),
+            size_bytes: r.manifest.manifest.renditions.iter().map(|x| x.size).sum(),
             storage_state: {
                 let have = video_store::locators_for(keys_dir, &r.video_id)
                     .map(|v| v.len())
@@ -2729,6 +2732,7 @@ mod tests {
         assert_eq!(list[0].visibility, video_policy::VideoVisibility::Public);
         assert_eq!(list[0].storage_state, "remote");
         assert_eq!(list[0].blobs_total, list[0].locators_count);
+        assert!(list[0].size_bytes > 0);
         let play = play_at(&keys_dir, VideoPlayRequest {
             v: API_VERSION,
             video_id: dto.video_id.clone(),

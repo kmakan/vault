@@ -176,6 +176,14 @@ export function createVideoSectionController({ api, state = null }) {
     return Math.round((Number(ms) || 0) / 1000);
   }
 
+  function bytes(value) {
+    const n = Number(value) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  }
+
   async function publishFromLibrary() {
     if (publishing.value) return null;
     publishing.value = true;
@@ -465,7 +473,7 @@ export function createVideoSectionController({ api, state = null }) {
     selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
     grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
-    visibilityKey, seconds, loadGrants, openAccess, closeAccess,
+    visibilityKey, seconds, bytes, loadGrants, openAccess, closeAccess,
     issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
   };
 }

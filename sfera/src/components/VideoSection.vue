@@ -10,7 +10,7 @@ const {
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
   grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
-  visibilityKey, seconds,
+  visibilityKey, seconds, bytes,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
@@ -118,7 +118,7 @@ onMounted(loadAll);
       <article v-for="v in videos" :key="v.video_id" class="video-item">
         <div class="video-meta">
           <strong>{{ v.title }}</strong>
-          <span class="muted">{{ seconds(v.duration_ms) }} · {{ v.width }}×{{ v.height }} · {{ api.t(visibilityKey(v.visibility)) }} · {{ api.t('video_storage_' + v.storage_state) }} · {{ v.locators_count }}/{{ v.blobs_total }}</span>
+          <span class="muted">{{ seconds(v.duration_ms) }} · {{ v.width }}×{{ v.height }} · {{ api.t(visibilityKey(v.visibility)) }} · {{ api.t('video_storage_' + v.storage_state) }} · {{ v.locators_count }}/{{ v.blobs_total }} · {{ bytes(v.size_bytes) }}</span>
         </div>
         <div class="video-actions">
           <button type="button" class="primary" :disabled="busy" @click="play(v.video_id)">

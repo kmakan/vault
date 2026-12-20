@@ -286,3 +286,4 @@
 - 19.12: гейт границы видео-фичи `scripts/video-boundary-check.mjs` (в `test:contract`): 11 video-* крейтов не зависят от чужих social-фич (только video-*, storage-*, social-model/rights/keys/delivery/media), VideoSection.vue/video-section.js импортируют только Vue и свой контроллер; зелёный.
 - 19.12: фильтры каталога видео: `VideoCatalogRequest.source` (own/inbox) и `visibility` (Rust-фильтрация), UI-селекты источника и видимости; тесты Rust/UI; test:contract/build/cargo check зелёные.
 - 19.12: UI-отправка адресного гранта: кнопка «Отправить» у гранта (`videoSendGrant` → `social_video_send_grant` ставит конверт в outbox), статус, локали; тест video; test:contract/build/cargo check зелёные.
+- 19.12: размер видео в списке владельца: `VideoOwnerItemDto.size_bytes` (сумма размеров шифрованных рендишенов), подпись размера в карточке; тест/сборка зелёные.
