@@ -28,6 +28,7 @@ pub const SKUS_FILE: &str = "skus.json";
 pub const BLOCKLIST_FILE: &str = "blocklist.json";
 pub const REPORTS_FILE: &str = "reports.json";
 pub const REPLICAS_FILE: &str = "replicas.json";
+pub const GRANT_RECIPIENTS_FILE: &str = "grant_recipients.json";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct VideoRecord {
@@ -501,6 +502,46 @@ pub fn unblock_author(keys_dir: &Path, fp: &str) -> Result<BlockList, StoreError
     list.unblock_author(fp);
     save_blocklist(keys_dir, &list)?;
     Ok(list)
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct StoredGrantRecipients {
+    #[serde(default)]
+    recipients: BTreeMap<String, String>,
+}
+
+fn grant_recipients_path(keys_dir: &Path) -> PathBuf {
+    video_root(keys_dir).join(GRANT_RECIPIENTS_FILE)
+}
+
+/// Запомнить получателя entitlement-гранта локально (subject — id права/заказа,
+/// а не fp, поэтому доставка/повторная отправка не могут найти его по гранту).
+pub fn remember_grant_recipient(
+    keys_dir: &Path,
+    grant_id: &str,
+    recipient_fp: &str,
+) -> Result<(), StoreError> {
+    let path = grant_recipients_path(keys_dir);
+    let mut doc = if path.exists() {
+        let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?
+    } else {
+        StoredGrantRecipients::default()
+    };
+    doc.recipients.insert(grant_id.to_string(), recipient_fp.to_string());
+    let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&path, &body)
+}
+
+pub fn grant_recipient(keys_dir: &Path, grant_id: &str) -> Result<Option<String>, StoreError> {
+    let path = grant_recipients_path(keys_dir);
+    if !path.exists() {
+        return Ok(None);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let doc: StoredGrantRecipients =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    Ok(doc.recipients.get(grant_id).cloned())
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

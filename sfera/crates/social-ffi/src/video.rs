@@ -1743,6 +1743,7 @@ pub fn issue_paid_grant_for(
     .map_err(issue_err)?;
     video_store::add_grant(keys_dir, &record.video_id, grant.clone())
         .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let _ = video_store::remember_grant_recipient(keys_dir, &grant.grant.grant_id, recipient_fp);
     Ok(grant)
 }
 
@@ -1849,9 +1850,18 @@ pub fn prepare_grant_delivery_to(
     let package = VideoAccessPackage::new(record.manifest.clone(), record.policy.clone(), grant.clone())
         .map_err(|e| CommandError::input(format!("video package: {e}")))?
         .with_locators(locators);
-    let subject_fp = recipient_fp
-        .map(str::to_string)
-        .unwrap_or_else(|| grant.grant.subject.clone());
+    let subject_fp = match recipient_fp {
+        Some(fp) => fp.to_string(),
+        None => {
+            if grant.grant.subject_kind == video_grant::GrantSubjectKind::Entitlement {
+                video_store::grant_recipient(keys_dir, &grant.grant.grant_id)
+                    .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+                    .unwrap_or_else(|| grant.grant.subject.clone())
+            } else {
+                grant.grant.subject.clone()
+            }
+        }
+    };
     let lc = match linked
         .iter()
         .find(|lc| lc.fp.as_str() == subject_fp)
