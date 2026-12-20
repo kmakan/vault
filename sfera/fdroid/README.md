@@ -15,8 +15,10 @@
    разрешена политикой F-Droid.
    **Локально команда рецепта проверена 21.12:** в окружении `android-env.sh`
    `npx tauri android build --apk --target aarch64` завершилась EXIT=0 и собрала
-   `app-universal-release-unsigned.apk` (36 МБ). Остаётся проверить на самом
-   buildserver.
+   `app-universal-release-unsigned.apk` (36 МБ). Два последовательных запуска
+   дали одинаковый SHA-256 unsigned-APK (`f81bc40a…f00524`) — хороший сигнал
+   воспроизводимости, но нужна проверка на чистом кэше/buildserver. Остаётся
+   проверить на самом buildserver.
 4. Воспроизводимость: `CARGO_TARGET_DIR`, `SOURCE_DATE_EPOCH`, pinned Rust/NDK,
    флаги vendored OpenSSL; цель — upstream-signed APK (см.
    `docs/design/FDROID-PUBLISHING.md`).
