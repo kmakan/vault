@@ -5205,6 +5205,15 @@ fn social_video_order_invoice(
     order_id: String,
     now: u64,
 ) -> Result<OrderEventDto, CommandError> {
+    video_invoice_order_impl(&state, &order_id, now)
+}
+
+fn video_invoice_order_impl(
+    state: &SferaState,
+    order_id: &str,
+    now: u64,
+) -> Result<OrderEventDto, CommandError> {
+    let order_id = order_id.to_string();
     let info = state.call(|app| {
         let history = app.orders().history(&order_id);
         let sku = history
@@ -5298,13 +5307,15 @@ fn social_video_grant_for_order(
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VideoAutoGrantReport {
     pub v: u8,
+    pub invoiced: usize,
     pub granted: usize,
     pub already: usize,
     pub failed: usize,
 }
 
-/// Автовыдача доступа по всем оплаченным video-заказам, по которым ещё нет
-/// гранта. Ручное действие не нужно: продавец получает доступ покупателю сам.
+/// Фоновая обработка video-заказов: новые заявки принимаются и получают счёт
+/// по SKU, оплаченные — адресный грант. Ручное действие не нужно; ошибка
+/// одного заказа не останавливает остальные.
 #[tauri::command]
 fn social_video_grant_paid_orders(
     state: tauri::State<'_, SferaState>,
@@ -5313,23 +5324,53 @@ fn social_video_grant_paid_orders(
     auto_grant_video_orders(&state, now)
 }
 
-/// Фоновый вход автовыдачи: тот же путь, что и у команды, без Tauri-обёртки.
+/// Фоновый вход обработки video-заказов (тот же путь, что у команды).
 pub fn auto_grant_video_orders(
     state: &SferaState,
     now: u64,
 ) -> Result<VideoAutoGrantReport, CommandError> {
-    let purchases = state.call(|app| {
+    let orders = state.call(|app| {
         let mut ids = std::collections::BTreeSet::new();
         for event in app.orders().snapshot() {
             ids.insert(event.event.order_id.clone());
         }
-        Ok(ids
-            .into_iter()
-            .filter_map(|id| app.video_purchase(&id).map(|p| (id, p)))
-            .collect::<Vec<_>>())
+        let mut out = Vec::new();
+        for id in ids {
+            let history = app.orders().history(&id);
+            if !history
+                .iter()
+                .flat_map(|event| event.event.items.clone())
+                .any(|item| social_app::parse_video_sku(&item.sku).is_some())
+            {
+                continue;
+            }
+            let latest = app.orders().latest(&id).map(|e| e.event.status);
+            out.push((id, latest));
+        }
+        Ok(out)
     })?;
-    let mut report = VideoAutoGrantReport { v: API_VERSION, granted: 0, already: 0, failed: 0 };
-    for (order_id, purchase) in purchases {
+    let mut report = VideoAutoGrantReport {
+        v: API_VERSION,
+        invoiced: 0,
+        granted: 0,
+        already: 0,
+        failed: 0,
+    };
+    for (order_id, status) in orders {
+        if matches!(
+            status,
+            Some(social_orders::OrderStatus::Requested | social_orders::OrderStatus::Accepted)
+        ) {
+            match video_invoice_order_impl(state, &order_id, now) {
+                Ok(_) => report.invoiced += 1,
+                Err(_) => report.failed += 1,
+            }
+            continue;
+        }
+        let purchase = state.call(|app| Ok(app.video_purchase(&order_id)))?;
+        let Some(purchase) = purchase else {
+            continue;
+        };
         let exists = video::load_issuable(state.keys_dir(), &purchase.video_id)
             .map(|record| {
                 record.grants.iter().any(|g| {
