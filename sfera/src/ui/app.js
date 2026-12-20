@@ -260,6 +260,15 @@ export function createAppState({
       grant_id: grantId,
     }),
     videoDelete: (videoId) => bridge.videoDelete({ v: state.apiVersion, video_id: videoId }),
+    videoIssueEntitlement: (videoId, recipientFp, entitlementId, entitlement, now) =>
+      bridge.videoIssueEntitlement({
+        v: state.apiVersion,
+        video_id: videoId,
+        recipient_fp: recipientFp,
+        entitlement_id: entitlementId,
+        entitlement,
+        now,
+      }),
     videoStorageGet: () => bridge.videoStorageGet({ v: state.apiVersion }),
     videoStorageSet: (payload) =>
       bridge.videoStorageSet({ v: state.apiVersion, ...payload }),

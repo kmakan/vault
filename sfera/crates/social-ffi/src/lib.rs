@@ -5183,6 +5183,26 @@ fn social_video_catalog(
 }
 
 #[tauri::command]
+fn social_video_issue_entitlement(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoIssueEntitlementRequest,
+) -> Result<video::VideoGrantDto, CommandError> {
+    video::check_version(req.v)?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let owner = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+    let sender = state.encryption()?.sender_material();
+    video::issue_entitlement_grant_at(
+        state.keys_dir(),
+        &seed,
+        &owner,
+        &linked,
+        &sender,
+        req,
+    )
+}
+
+#[tauri::command]
 fn social_video_storage_get(
     state: tauri::State<'_, SferaState>,
     req: serde_json::Value,
@@ -5431,6 +5451,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_catalog"
             | "social_video_storage_get"
             | "social_video_storage_set"
+            | "social_video_issue_entitlement"
     )
 }
 
@@ -5612,6 +5633,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_catalog,
         social_video_storage_get,
         social_video_storage_set,
+        social_video_issue_entitlement,
     ]
 }
 

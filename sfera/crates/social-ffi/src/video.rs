@@ -23,6 +23,7 @@ use video_pipeline::{produce_video_with_progressive, ProduceRequest};
 use video_issue::{fresh_grant_id, issue_password, issue_public, issue_recipient};
 use social_contacts::ContactBook;
 use social_delivery::{RecipientKeyMaterial, SenderKeyMaterial};
+use sfera_billing::creator::{check_entitlement, CreatorEntitlement};
 use social_link::LinkedContact;
 use social_model::Fingerprint;
 use social_paid::ChannelBook;
@@ -1201,6 +1202,93 @@ pub fn inbox_play_at(
         v: API_VERSION,
         video_id: req.video_id,
     })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoIssueEntitlementRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub recipient_fp: String,
+    pub entitlement_id: String,
+    pub entitlement: CreatorEntitlement,
+    pub now: u64,
+}
+
+/// Выдать грант на видео по действующему подписочному праву (paid channel
+/// entitlement): владелец проверяет подпись/срок/получателя права и упаковывает
+/// ключ видео адресно получателю. Сам платёж/выдача права живут в платёжном слое.
+#[allow(clippy::too_many_arguments)]
+pub fn issue_entitlement_grant_at(
+    keys_dir: &Path,
+    seed_hex: &str,
+    owner_fp: &str,
+    linked: &[LinkedContact],
+    sender: &SenderKeyMaterial,
+    req: VideoIssueEntitlementRequest,
+) -> Result<VideoGrantDto, CommandError> {
+    check(req.v)?;
+    let record = load_issuable(keys_dir, &req.video_id)?;
+    if !record.policy.constraints.paid_required
+        && record.policy.visibility != video_policy::VideoVisibility::Subscribers
+    {
+        return Err(CommandError::input(
+            "this video policy is not paid/subscribers-only",
+        ));
+    }
+    let pub_key = social_model::post::public_key_hex(seed_hex).map_err(CommandError::input)?;
+    let issuer = social_model::Author::from_public_key_hex(&pub_key)
+        .map_err(|e| CommandError::input(e.to_string()))?;
+    let creator = Fingerprint::from_str(req.entitlement.creator.as_str());
+    let subject = Fingerprint::from_str(req.entitlement.subject.as_str());
+    check_entitlement(&req.entitlement, &issuer, &creator, &subject, req.now)
+        .map_err(|e| CommandError::input(format!("entitlement: {e}")))?;
+    if creator.as_str() != owner_fp {
+        return Err(CommandError::input("entitlement belongs to another creator"));
+    }
+    if subject.as_str() != req.recipient_fp {
+        return Err(CommandError::input("entitlement belongs to another recipient"));
+    }
+    let lc = linked
+        .iter()
+        .find(|lc| lc.fp.as_str() == req.recipient_fp)
+        .ok_or_else(|| CommandError::input("recipient has no linked keys"))?;
+    let mut material = RecipientKeyMaterial::from_linked(lc);
+    let delivery_fp = Fingerprint::from_public_key_hex(&lc.x25519_pub)
+        .map_err(|_| CommandError::input("recipient delivery key is invalid"))?;
+    material.fp = delivery_fp;
+    if !material.can_seal() {
+        return Err(CommandError::input("recipient has no X25519/PQ public keys"));
+    }
+    let mut subscribed_channels = Vec::new();
+    if let Some(ch) = record.policy.channel_id.clone() {
+        subscribed_channels.push(ch);
+    }
+    let viewer = video_policy::ViewerContext {
+        viewer_fp: Some(req.recipient_fp.clone()),
+        role: video_policy::VideoRole::Viewer,
+        relation: social_rights::RelationState::Contact,
+        spheres: Vec::new(),
+        subscribed_channels,
+        link_access: false,
+        password_unlocked: false,
+        paid_entitlement: true,
+        now: req.now,
+    };
+    let grant = video_issue::issue_entitlement(
+        seed_hex,
+        fresh_grant_id("ent"),
+        &record.video_id,
+        &record.policy,
+        &record.file_key_hex,
+        req.entitlement_id,
+        &material,
+        sender,
+        &viewer,
+        req.now,
+    ).map_err(issue_err)?;
+    video_store::add_grant(keys_dir, &record.video_id, grant.clone())
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(VideoGrantDto { v: API_VERSION, grant })
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -3212,6 +3300,83 @@ mod tests {
             v: API_VERSION,
             video_id: id,
         })
+        .unwrap_err();
+        assert_eq!(err.code, "input");
+    }
+
+    #[test]
+    fn entitlement_grant_unlocks_subscriber_video_for_recipient() {
+        use sfera_billing::creator::{sign_entitlement, EntitlementKind, ENTITLEMENT_VERSION};
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let bob_seed = "0200000000000000000000000000000000000000000000000000000000000000";
+        let bob_fp = account_fp(bob_seed);
+        let bob_enc = social_keys::EncryptionIdentity::generate([21u8; 32]).unwrap();
+        let linked = vec![linked_for(bob_seed, &bob_enc, "bob@example.org")];
+        let mut policy = VideoPolicy::private(owner.clone(), NOW);
+        policy.visibility = video_policy::VideoVisibility::Subscribers;
+        policy.channel_id = Some("cafe".into());
+        policy.capabilities = VideoCapabilities::public_read();
+        policy.constraints.paid_required = true;
+        let id = fixture_record_with_policy(dir.path(), policy.clone());
+        let record = video_store::load_record(dir.path(), &id).unwrap().unwrap();
+        let token = CreatorEntitlement {
+            v: ENTITLEMENT_VERSION,
+            kind: EntitlementKind::Channel,
+            creator: Fingerprint::from_str(&owner),
+            subject: Fingerprint::from_str(&bob_fp),
+            plan: "pro".into(),
+            key_id: "aa".repeat(32),
+            period_start: NOW - 1,
+            period_end: NOW + 100,
+            issued_at: NOW,
+            payment_id: "pay-1".into(),
+            sig: String::new(),
+        };
+        let signed = sign_entitlement(token.clone(), SEED).unwrap();
+        let sender = social_keys::EncryptionIdentity::generate([55u8; 32]).unwrap().sender_material();
+        let grant = issue_entitlement_grant_at(
+            dir.path(), SEED, &owner, &linked, &sender,
+            VideoIssueEntitlementRequest {
+                v: API_VERSION,
+                video_id: id.clone(),
+                recipient_fp: bob_fp.clone(),
+                entitlement_id: "ent-1".into(),
+                entitlement: signed.clone(),
+                now: NOW,
+            },
+        )
+        .unwrap();
+        assert!(video_grant::verify_grant(&grant.grant));
+        assert_eq!(grant.grant.grant.subject_kind, video_grant::GrantSubjectKind::Entitlement);
+        assert_eq!(grant.grant.grant.subject, "ent-1");
+        let key = video_grant::unlock_grant_key(
+            &grant.grant,
+            &id,
+            &policy.hash(),
+            NOW,
+            None,
+            None,
+            Some(bob_enc.x25519_private_hex()),
+            Some(bob_enc.pq_seed_hex()),
+        )
+        .unwrap();
+        assert_eq!(hex::encode(key), record.file_key_hex);
+        // Просроченное право отвергается до выдачи гранта.
+        let mut expired = token;
+        expired.period_end = NOW - 1;
+        let expired = sign_entitlement(expired, SEED).unwrap();
+        let err = issue_entitlement_grant_at(
+            dir.path(), SEED, &owner, &linked, &sender,
+            VideoIssueEntitlementRequest {
+                v: API_VERSION,
+                video_id: id,
+                recipient_fp: bob_fp,
+                entitlement_id: "ent-2".into(),
+                entitlement: expired,
+                now: NOW,
+            },
+        )
         .unwrap_err();
         assert_eq!(err.code, "input");
     }
