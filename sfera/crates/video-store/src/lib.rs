@@ -347,6 +347,15 @@ fn rendition_has_blob(rendition: &VideoRendition, blob_id: &str) -> bool {
         .any(|s| s.blob_id.to_hex() == blob_id)
 }
 
+pub fn remove_blob(keys_dir: &Path, blob_id: &str) -> Result<bool, StoreError> {
+    let path = blob_path(keys_dir, blob_id)?;
+    if !path.exists() {
+        return Ok(false);
+    }
+    std::fs::remove_file(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    Ok(true)
+}
+
 pub fn blob_mime(manifest: &SignedManifest, blob_id: &str) -> Option<String> {
     for r in &manifest.manifest.renditions {
         if r.playlist_blob_id.as_ref().map(|b| b.to_hex()).as_deref() == Some(blob_id) {
@@ -1053,8 +1062,13 @@ pub fn rotate_policy_record(
 /// Все blob_id манифеста (playlist/init/segments/single) в детерминированном
 /// порядке — для загрузки в хранилище и проверки locators.
 pub fn manifest_blob_ids(record: &VideoRecord) -> Vec<String> {
+    manifest_blob_ids_for(&record.manifest)
+}
+
+/// Все blob_id подписанного манифеста в детерминированном порядке.
+pub fn manifest_blob_ids_for(manifest: &SignedManifest) -> Vec<String> {
     let mut out = Vec::new();
-    for r in &record.manifest.manifest.renditions {
+    for r in &manifest.manifest.renditions {
         if let Some(b) = &r.blob_id {
             out.push(b.to_hex());
         }

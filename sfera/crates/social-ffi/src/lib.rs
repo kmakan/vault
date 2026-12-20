@@ -325,6 +325,14 @@ impl SferaState {
                 return Err(CommandError::input("invalid video replica permission signature"));
             }
             if !replica.active {
+                if let Ok(Some(offer)) =
+                    video_store::load_replica_offer(&self.keys_dir, &replica.video_id)
+                {
+                    for blob_id in video_store::manifest_blob_ids_for(&offer.manifest) {
+                        let _ = video_store::remove_blob(&self.keys_dir, &blob_id);
+                    }
+                    let _ = video_store::remove_locators(&self.keys_dir, &replica.video_id);
+                }
                 let _ = video_store::remove_replica(&self.keys_dir, &replica.video_id);
                 let _ = video_store::remove_replica_offer(&self.keys_dir, &replica.video_id);
                 return Ok(OutcomeDto {
