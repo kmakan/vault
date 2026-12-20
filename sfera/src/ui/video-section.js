@@ -31,6 +31,7 @@ export function createVideoSectionController({ api, state = null }) {
   const skuPeriodDays = ref('0');
   const skuStatus = ref('');
   const grantOrderId = ref('');
+  const autoGrantStatus = ref('');
   const entitlementId = ref('');
   const entitlementJson = ref('');
   const catalogQuery = ref('');
@@ -382,6 +383,24 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function autoGrantOrders() {
+    if (grantBusy.value) return null;
+    grantBusy.value = true;
+    autoGrantStatus.value = '';
+    try {
+      const report = await api.videoGrantPaidOrders(Math.floor(Date.now() / 1000));
+      autoGrantStatus.value =
+        api.t('video_orders_granted') + `: ${report.granted} / ${report.already} / ${report.failed}`;
+      await loadAll();
+      return report;
+    } catch (e) {
+      autoGrantStatus.value = api.t('video_grant_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      grantBusy.value = false;
+    }
+  }
+
   async function grantForOrder() {
     if (grantBusy.value || !grantOrderId.value.trim()) return null;
     grantBusy.value = true;
@@ -546,7 +565,7 @@ export function createVideoSectionController({ api, state = null }) {
   return {
     videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
     selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, bytes, loadGrants, openAccess, closeAccess,
     issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,

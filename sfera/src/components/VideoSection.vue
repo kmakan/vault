@@ -9,7 +9,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds, bytes,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -67,6 +67,10 @@ onMounted(loadAll);
       </div>
     </div>
     <p v-if="status" class="error">{{ status }}</p>
+    <div class="video-order-auto">
+      <button type="button" :disabled="grantBusy" @click="autoGrantOrders">{{ api.t('video_orders_grant') }}</button>
+      <span v-if="autoGrantStatus">{{ autoGrantStatus }}</span>
+    </div>
     <div class="video-storage-settings">
       <h3>{{ api.t('video_storage_settings_title') }}</h3>
       <div class="video-publish-form">

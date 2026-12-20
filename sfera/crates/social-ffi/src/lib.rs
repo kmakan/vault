@@ -5188,8 +5188,63 @@ fn social_video_grant_for_order(
     order_id: String,
     now: u64,
 ) -> Result<video::VideoOrderGrantDto, CommandError> {
+    video_grant_for_order_impl(&state, &order_id, now)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoAutoGrantReport {
+    pub v: u8,
+    pub granted: usize,
+    pub already: usize,
+    pub failed: usize,
+}
+
+/// Автовыдача доступа по всем оплаченным video-заказам, по которым ещё нет
+/// гранта. Ручное действие не нужно: продавец получает доступ покупателю сам.
+#[tauri::command]
+fn social_video_grant_paid_orders(
+    state: tauri::State<'_, SferaState>,
+    now: u64,
+) -> Result<VideoAutoGrantReport, CommandError> {
+    let purchases = state.call(|app| {
+        let mut ids = std::collections::BTreeSet::new();
+        for event in app.orders().snapshot() {
+            ids.insert(event.event.order_id.clone());
+        }
+        Ok(ids
+            .into_iter()
+            .filter_map(|id| app.video_purchase(&id).map(|p| (id, p)))
+            .collect::<Vec<_>>())
+    })?;
+    let mut report = VideoAutoGrantReport { v: API_VERSION, granted: 0, already: 0, failed: 0 };
+    for (order_id, purchase) in purchases {
+        let exists = video::load_issuable(state.keys_dir(), &purchase.video_id)
+            .map(|record| {
+                record.grants.iter().any(|g| {
+                    g.grant.subject_kind == video_grant::GrantSubjectKind::Entitlement
+                        && g.grant.subject == order_id
+                })
+            })
+            .unwrap_or(false);
+        if exists {
+            report.already += 1;
+            continue;
+        }
+        match video_grant_for_order_impl(&state, &order_id, now) {
+            Ok(_) => report.granted += 1,
+            Err(_) => report.failed += 1,
+        }
+    }
+    Ok(report)
+}
+
+fn video_grant_for_order_impl(
+    state: &SferaState,
+    order_id: &str,
+    now: u64,
+) -> Result<video::VideoOrderGrantDto, CommandError> {
     let purchase = state
-        .call(|app| Ok(app.video_purchase(&order_id)))?
+        .call(|app| Ok(app.video_purchase(order_id)))?
         .ok_or_else(|| {
             CommandError::input(
                 "order is not a paid video purchase (needs Paid + accepted receipt + video sku)",
@@ -5212,7 +5267,7 @@ fn social_video_grant_for_order(
         &sender,
         &record,
         purchase.buyer.as_str(),
-        &order_id,
+        order_id,
         now,
     )?;
     let (delivery_id, address, wire) = video::prepare_grant_delivery(
@@ -5230,7 +5285,7 @@ fn social_video_grant_for_order(
     })?;
     Ok(video::VideoOrderGrantDto {
         v: API_VERSION,
-        order_id,
+        order_id: order_id.to_string(),
         video_id: purchase.video_id,
         recipient_fp: purchase.buyer.as_str().to_string(),
         grant_id: grant.grant.grant_id,
@@ -5531,6 +5586,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_sku_set"
             | "social_video_sku_get"
             | "social_video_grant_for_order"
+            | "social_video_grant_paid_orders"
     )
 }
 
@@ -5716,6 +5772,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_sku_set,
         social_video_sku_get,
         social_video_grant_for_order,
+        social_video_grant_paid_orders,
     ]
 }
 

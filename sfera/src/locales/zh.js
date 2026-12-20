@@ -571,4 +571,6 @@ export default {
   video_order_id: '已付款订单 ID',
   video_order_grant: '按订单发放',
   video_order_granted: '订单访问已发放并排队',
+  video_orders_grant: '为已付款订单发放',
+  video_orders_granted: '已发放 / 已有 / 失败',
 };
