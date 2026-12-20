@@ -5183,6 +5183,24 @@ fn social_video_catalog(
 }
 
 #[tauri::command]
+fn social_video_order_from_offer(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoOfferOrderRequest,
+) -> Result<OrderEventDto, CommandError> {
+    video::check_version(req.v)?;
+    let parsed = video::parse_offer_link(&req.link)?;
+    let dto = OrderRequestDto {
+        v: API_VERSION,
+        ts: req.now,
+        items: vec![social_orders::OrderItem { sku: parsed.sku, quantity: 1 }],
+        slot: None,
+        note: Some(format!("video offer {}", parsed.video_id)),
+        to: Some(parsed.owner_fp),
+    };
+    state.mutate(|app| create_order_from_dto(app, dto))
+}
+
+#[tauri::command]
 fn social_video_offers(
     state: tauri::State<'_, SferaState>,
 ) -> Result<Vec<video::VideoOfferDto>, CommandError> {
@@ -5603,6 +5621,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_grant_for_order"
             | "social_video_grant_paid_orders"
             | "social_video_offers"
+            | "social_video_order_from_offer"
     )
 }
 
@@ -5790,6 +5809,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_grant_for_order,
         social_video_grant_paid_orders,
         social_video_offers,
+        social_video_order_from_offer,
     ]
 }
 

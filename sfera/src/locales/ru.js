@@ -577,4 +577,7 @@ export default {
   video_offers_title: 'Витрина платных видео',
   video_offers_days: 'дн.',
   video_offers_forever: 'навсегда',
+  video_offer_order_link: 'Ссылка на платное видео (sfera://video/…?offer=…)',
+  video_offer_order_action: 'Заказать',
+  video_offer_order_created: 'Заказ создан',
 };

@@ -1231,6 +1231,13 @@ pub struct VideoSkuDto {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoOfferOrderRequest {
+    pub v: u8,
+    pub link: String,
+    pub now: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VideoOrderGrantDto {
     pub v: u8,
     pub order_id: String,
@@ -1251,6 +1258,63 @@ pub struct VideoOfferDto {
     pub currency: String,
     pub period_days: u32,
     pub link: String,
+    /// Ссылка для покупки: содержит владельца, цену и срок (их всё равно
+    /// проверяет продавец по SKU при оплате).
+    pub offer_link: String,
+}
+
+/// Распознанная ссылка-оффер для заказа.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VideoOfferLink {
+    pub video_id: String,
+    pub owner_fp: String,
+    pub price_kopecks: u64,
+    pub days: u32,
+    pub sku: String,
+}
+
+/// `sfera://video/<id>?offer=<owner>:<price>:<days>` — ссылка покупки.
+pub fn parse_offer_link(link: &str) -> Result<VideoOfferLink, CommandError> {
+    let rest = link
+        .trim()
+        .strip_prefix("sfera://video/")
+        .ok_or_else(|| CommandError::input("offer link must start with sfera://video/"))?;
+    let (id, query) = rest
+        .split_once('?')
+        .ok_or_else(|| CommandError::input("offer link has no offer parameters"))?;
+    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(CommandError::input("offer link has invalid video id"));
+    }
+    let params = query
+        .split('&')
+        .filter_map(|kv| kv.split_once('='))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let offer = params
+        .get("offer")
+        .ok_or_else(|| CommandError::input("offer link has no offer"))?;
+    let (owner_fp, tail) = offer
+        .rsplit_once(':')
+        .ok_or_else(|| CommandError::input("offer link has invalid offer"))?;
+    let (price, days) = tail
+        .split_once(':')
+        .ok_or_else(|| CommandError::input("offer link has invalid offer"))?;
+    let price_kopecks: u64 = price
+        .parse()
+        .map_err(|_| CommandError::input("offer link has invalid price"))?;
+    let days: u32 = days
+        .parse()
+        .map_err(|_| CommandError::input("offer link has invalid period"))?;
+    if owner_fp.trim().is_empty() || price_kopecks == 0 || days > 3650 {
+        return Err(CommandError::input("offer link has invalid offer values"));
+    }
+    let video_id = id.to_ascii_lowercase();
+    Ok(VideoOfferLink {
+        sku: format!("video:{video_id}:{days}"),
+        video_id,
+        owner_fp: owner_fp.to_string(),
+        price_kopecks,
+        days,
+    })
 }
 
 /// Витрина владельца: свои видео с активным SKU. Покупатель видит цену и
@@ -1280,6 +1344,13 @@ pub fn offers_at(keys_dir: &Path) -> Result<Vec<VideoOfferDto>, CommandError> {
             currency: sku.currency.clone(),
             period_days: sku.period_days,
             link: format!("sfera://video/{}", record.video_id),
+            offer_link: format!(
+                "sfera://video/{}?offer={}:{}:{}",
+                record.video_id,
+                record.policy.owner_fp,
+                sku.price_kopecks,
+                sku.period_days
+            ),
         });
     }
     out.sort_by(|a, b| a.title.cmp(&b.title).then(a.video_id.cmp(&b.video_id)));
@@ -3539,6 +3610,13 @@ mod tests {
         assert_eq!(offers[0].price_kopecks, 14900);
         assert_eq!(offers[0].period_days, 30);
         assert_eq!(offers[0].link, format!("sfera://video/{id}"));
+        assert_eq!(offers[0].offer_link, format!("sfera://video/{id}?offer={owner}:14900:30"));
+        let parsed = parse_offer_link(&offers[0].offer_link).unwrap();
+        assert_eq!(parsed.video_id, id);
+        assert_eq!(parsed.days, 30);
+        assert_eq!(parsed.price_kopecks, 14900);
+        assert_eq!(parsed.sku, format!("video:{id}:30"));
+        assert!(parse_offer_link("sfera://video/short?offer=x:1:1").is_err());
         let other = account_fp("0200000000000000000000000000000000000000000000000000000000000000");
         let err = set_sku_at(
             dir.path(),

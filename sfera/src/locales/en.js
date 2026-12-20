@@ -576,4 +576,7 @@ export default {
   video_offers_title: 'Paid video offers',
   video_offers_days: 'days',
   video_offers_forever: 'forever',
+  video_offer_order_link: 'Paid video link (sfera://video/…?offer=…)',
+  video_offer_order_action: 'Order',
+  video_offer_order_created: 'Order created',
 };

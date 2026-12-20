@@ -263,6 +263,7 @@ export function createAppState({
     videoGrantForOrder: (orderId, now) => bridge.videoGrantForOrder(orderId, now),
     videoGrantPaidOrders: (now) => bridge.videoGrantPaidOrders(now),
     videoOffers: () => bridge.videoOffers(),
+    videoOrderFromOffer: (link, now) => bridge.videoOrderFromOffer({ v: state.apiVersion, link, now }),
     videoSkuSet: (videoId, priceKopecks, periodDays, now) =>
       bridge.videoSkuSet({ v: state.apiVersion, video_id: videoId, price_kopecks: priceKopecks, period_days: periodDays, now }),
     videoSkuGet: (videoId) => bridge.videoSkuGet({ v: state.apiVersion, video_id: videoId }),

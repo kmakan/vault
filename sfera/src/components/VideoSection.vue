@@ -9,7 +9,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds, bytes,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -75,8 +75,16 @@ onMounted(loadAll);
           — {{ (offer.price_kopecks / 100).toFixed(2) }} ₽
           / {{ offer.period_days ? offer.period_days + ' ' + api.t('video_offers_days') : api.t('video_offers_forever') }}
           <code>{{ offer.link }}</code>
+          <code>{{ offer.offer_link }}</code>
         </li>
       </ul>
+      <div class="video-offer-order">
+        <input v-model="offerOrderLink" type="text" :placeholder="api.t('video_offer_order_link')" />
+        <button type="button" :disabled="busy || !offerOrderLink.trim()" @click="orderFromOffer">
+          {{ api.t('video_offer_order_action') }}
+        </button>
+        <span v-if="offerOrderStatus">{{ offerOrderStatus }}</span>
+      </div>
     </div>
     <div class="video-order-auto">
       <button type="button" :disabled="grantBusy" @click="autoGrantOrders">{{ api.t('video_orders_grant') }}</button>

@@ -576,4 +576,7 @@ export default {
   video_offers_title: '付费视频橱窗',
   video_offers_days: '天',
   video_offers_forever: '永久',
+  video_offer_order_link: '付费视频链接（sfera://video/…?offer=…）',
+  video_offer_order_action: '下单',
+  video_offer_order_created: '订单已创建',
 };
