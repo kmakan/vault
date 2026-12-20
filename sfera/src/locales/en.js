@@ -642,4 +642,5 @@ export default {
   video_backup_import: 'Import metadata',
   video_backup_exported: 'Metadata exported',
   video_backup_imported: 'Imported (SKU/replicas/authors/videos)',
+  profile_vault_install: 'Vault not installed yet? Open vault-msg.ru — install from RuStore, NashStore or the website.',
 };

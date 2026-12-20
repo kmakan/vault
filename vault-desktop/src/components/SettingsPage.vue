@@ -55,6 +55,10 @@
             <a :href="sferaLinkUri" target="_blank" rel="noopener">{{ sferaLinkUri }}</a>
           </p>
           <p v-if="sferaLinkError" class="sfera-link-error">{{ sferaLinkError }}</p>
+          <p class="sfera-link-hint">{{ t('sfera_install_hint') }}</p>
+          <button @click="openExternalLink('https://vault-msg.ru/install-sfera.html')" class="btn">
+            {{ t('sfera_install_button') }}
+          </button>
         </div>
       </div>
 

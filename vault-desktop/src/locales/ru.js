@@ -979,5 +979,6 @@ export default {
   translate_hide: 'Скрыть перевод',
   translate_label: 'Перевод',
   translate_failed: 'Не удалось перевести сообщение',
+  sfera_install_hint: 'Sfera ещё не установлена? Установите из RuStore, NashStore или с сайта.',
+  sfera_install_button: 'Установить Sfera',
 };
-

@@ -971,5 +971,6 @@ export default {
   translate_hide: '隐藏翻译',
   translate_label: '译文',
   translate_failed: '翻译失败',
+  sfera_install_hint: '尚未安装 Sfera？可从 RuStore、NashStore 或官网安装。',
+  sfera_install_button: '安装 Sfera',
 };
-

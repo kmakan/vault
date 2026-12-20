@@ -136,6 +136,7 @@ const {
         {{ importBusy ? api.t('create_encrypting') : api.t('profile_import_btn') }}
       </button>
       <p v-if="importStatus" class="muted">{{ importStatus }}</p>
+      <p class="muted"><a href="https://vault-msg.ru/" target="_blank" rel="noopener">{{ api.t('profile_vault_install') }}</a></p>
     </div>
 
     <div class="card">

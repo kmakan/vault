@@ -642,4 +642,5 @@ export default {
   video_backup_import: '导入元数据',
   video_backup_exported: '元数据已导出',
   video_backup_imported: '已导入（SKU/副本/作者/视频）',
+  profile_vault_install: '尚未安装 Vault？打开 vault-msg.ru — 可从 RuStore、NashStore 或官网安装。',
 };
