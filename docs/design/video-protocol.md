@@ -89,3 +89,18 @@
 - `cd sfera && npm run build`.
 - Rust: `cargo test -p video-*`, `cargo test -p social-ffi video::`.
 - Наборы мутаций Vault: `node scripts/rust-mutation-gate.mjs --set rust-video-<name>`.
+
+
+## 10. Реплики: детали реализации
+
+- Владелец: `social_video_replica_set` подписывает `ReplicaPermissionV1`, собирает
+  `ReplicaOfferV1` (разрешение + манифест + политика + locators) и отправляет
+  конвертом каждому разрешённому связанному контакту; `sfera-storage` — без конверта.
+- Реплика принимает оффер только если её отпечаток есть в `allowed` (или
+  `sfera-storage`), проверяет подписи/политику/manifest_id, сохраняет
+  `replica_offers.json`.
+- `social_video_replica_fetch` тянет только шифроблобы через `BlobStore`,
+  проверяет `SHA-256(bytes) == blob_id`, складывает в локальные `video/blobs`,
+  сохраняет locators; ключа и прав не получает.
+- Отзыв: владелец шлёт неактивное `ReplicaPermissionV1`; реплика удаляет
+  скачанные шифроблобы, locators, оффер и разрешение.

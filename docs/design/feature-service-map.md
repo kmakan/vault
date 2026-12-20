@@ -112,3 +112,20 @@ ADR-005 закрыл четыре из пяти условий, без кото�
 * Долг границы (32) — это измеримая величина «связанности оболочки и ядра».
   Каждое вынесение состояния из `session-store` в доменного владельца её
   уменьшает, и гейт не даст ей вырасти обратно.
+
+
+---
+
+## 6. Фактическое состояние видеодомена (20.12.2026)
+
+Видео уже выделено в отдельные Rust-крейты (`video-policy`, `video-manifest`,
+`video-grant`, `video-transcode`, `video-runner`, `video-pipeline`,
+`video-delivery`, `video-store`, `video-issue`, `video-inbox`, `video-storage`,
+`video-sku`, `video-moderation`, `video-replica`), UI — только
+`VideoSection.vue` + `video-section.js` (плюс `VideoPlayer.vue`/`video-player.js`).
+Граница закреплена `scripts/video-boundary-check.mjs` в `npm run test:contract`.
+
+Сервисная граница для будущего `videohost`/`streaming`: контент и ключи
+остаются у пользователя; сервер (если появится) видит только шифроблобы и
+транспортные метаданные; централизованной модерации нет — жалобы/блокировки
+локальны и доставляются адресными конвертами. Детали — `docs/design/video-protocol.md`.
