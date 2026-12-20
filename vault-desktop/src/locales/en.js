@@ -716,6 +716,7 @@ export default {
   pro_pay_pending: 'The payment is not confirmed yet. Finish it and press “Check payment”',
   pro_check_payment: 'Check payment',
   pro_web_hint: 'Payment is handled on our site, vault-msg.ru. Enter this code on the payment page: the subscription turns on in the app by itself.',
+  pro_web_open: 'Open payment page',
   pro_web_copy: 'Copy code',
   pro_web_copied: 'Code copied',
   pro_web_copy_fail: 'Could not copy — select the code manually',

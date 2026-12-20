@@ -710,6 +710,7 @@ export default {
   pro_pay_pending: '付款尚未确认。完成付款后请点击“检查支付”',
   pro_check_payment: '检查支付',
   pro_web_hint: '付款在官网 vault-msg.ru。在付款页输入此码,订阅会在应用中自动开通。',
+  pro_web_open: '打开付款页面',
   pro_web_copy: '复制代码',
   pro_web_copied: '代码已复制',
   pro_web_copy_fail: '复制失败,请手动选中代码',

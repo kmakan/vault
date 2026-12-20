@@ -384,6 +384,9 @@
             <button class="btn-secondary"
                     style="padding:4px 10px;border-radius:6px;cursor:pointer;white-space:nowrap"
                     @click="copyProPayCode">{{ t('pro_web_copy') }}</button>
+            <button class="btn-secondary"
+                    style="padding:4px 10px;border-radius:6px;cursor:pointer;white-space:nowrap"
+                    @click="openProPayPage">{{ t('pro_web_open') }}</button>
           </div>
         </div>
       </div>
@@ -862,6 +865,12 @@ export default {
     async copyProPayCode() {
       const ok = await copyTextToClipboard(this.proPayCode);
       uiStore.toast(ok ? this.t('pro_web_copied') : this.t('pro_web_copy_fail'));
+    },
+    async openProPayPage() {
+      const base = this.currentLocale === 'en'
+        ? 'https://vault-msg.tech/pay.html'
+        : 'https://vault-msg.ru/pay.html';
+      await this.openExternalLink(base + '?fp=' + encodeURIComponent(this.proPayCode || ''));
     },
     // ── M2.2: релеи (список с фолбэком) ─────────────────────
     async relayRefreshPeersView() {
