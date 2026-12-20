@@ -341,3 +341,4 @@
 - 20.12: Phase 7.3 локальная сводка владельца: агрегаты видео/входящих/офферов/заказов/доступов/жалоб (без ПДн и сервера) в UI; тест UI; contract/build зелёные.
 - 20.12: Phase 7.2 blocklist видео: FFI `social_video_block/unblock/blocked_videos`, `inbox_at` скрывает скрытые видео, UI кнопка «Скрыть видео» и список скрытых с «Показать»; тесты UI; contract/build/cargo check зелёные.
 - 20.12: Phase 5.3 убрать цену: FFI `social_video_sku_clear` (только владелец, удаляет SKU/витрину), UI кнопка «Убрать цену»; тест UI; contract/build/cargo check зелёные.
+- 21.12: video-protocol §9 — локальная статистика/обслуживание (active_grants, сводка, авто-обновление, очистка удаления, SKU clear, blocklist видео); полный `cargo test -p social-ffi` 82/82 (2 ignored).
