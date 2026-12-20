@@ -81,6 +81,15 @@ onMounted(loadAll);
         <button type="button" class="primary" :disabled="storageBusy" @click="saveStorage">{{ api.t('video_storage_save') }}</button>
         <span v-if="storageSettings?.has_secret" class="muted">{{ api.t('video_storage_secret_set') }}</span>
       </div>
+      <p v-if="storageSettings" class="muted">
+        {{ api.t('video_storage_stats', {
+          videos: storageSettings.videos_count,
+          bytes: bytes(storageSettings.total_bytes),
+          device: storageSettings.device_count,
+          partial: storageSettings.partial_count,
+          remote: storageSettings.remote_count,
+        }) }}
+      </p>
     </div>
     <div class="video-catalog">
       <h3>{{ api.t('video_catalog_title') }}</h3>

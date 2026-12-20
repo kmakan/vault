@@ -708,6 +708,11 @@ pub struct VideoStorageDto {
     pub has_secret: bool,
     #[serde(default)]
     pub locators_cleared: usize,
+    pub videos_count: usize,
+    pub total_bytes: u64,
+    pub device_count: usize,
+    pub partial_count: usize,
+    pub remote_count: usize,
     pub presets: Vec<VideoStoragePresetDto>,
 }
 
@@ -763,6 +768,20 @@ fn video_storage_dto(keys_dir: &Path) -> Result<VideoStorageDto, CommandError> {
         .map_err(|e| CommandError::backend(format!("video storage: {e}")))?
         .unwrap_or_else(VideoStorageConfig::device);
     let has_secret = video_storage::load_secret().ok().flatten().is_some();
+    let (mut total_bytes, mut device_count, mut partial_count, mut remote_count) = (0u64, 0usize, 0usize, 0usize);
+    let mut videos_count = 0usize;
+    if let Ok(records) = video_store::load_records_checked(keys_dir) {
+        for r in records.into_iter().filter(|r| !r.received) {
+            videos_count += 1;
+            total_bytes += r.manifest.manifest.renditions.iter().map(|x| x.size).sum::<u64>();
+            let (_, _, state) = storage_state_of(&r, keys_dir);
+            match state.as_str() {
+                "device" => device_count += 1,
+                "partial" => partial_count += 1,
+                _ => remote_count += 1,
+            }
+        }
+    }
     Ok(VideoStorageDto {
         v: API_VERSION,
         preset: cfg.preset,
@@ -772,6 +791,11 @@ fn video_storage_dto(keys_dir: &Path) -> Result<VideoStorageDto, CommandError> {
         region: cfg.region,
         has_secret,
         locators_cleared: 0,
+        videos_count,
+        total_bytes,
+        device_count,
+        partial_count,
+        remote_count,
         presets: storage_presets(),
     })
 }
@@ -3111,9 +3135,15 @@ mod tests {
     #[test]
     fn video_storage_settings_device_roundtrip_and_unknown_rejected() {
         let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let policy = VideoPolicy::private(owner, NOW);
+        let _id = fixture_record_with_policy(dir.path(), policy);
         let got = storage_get_at(dir.path(), API_VERSION).unwrap();
         assert_eq!(got.preset, "device");
         assert!(!got.presets.is_empty());
+        assert_eq!(got.videos_count, 1);
+        assert_eq!(got.device_count, 1);
+        assert!(got.total_bytes > 0);
         let saved = storage_set_at(
             dir.path(),
             VideoStorageSetRequest {

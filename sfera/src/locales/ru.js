@@ -558,4 +558,5 @@ export default {
   video_catalog_sort_newest: 'Сначала новые',
   video_catalog_sort_size: 'По размеру',
   video_play_error: 'Не удалось воспроизвести видео: файл недоступен в выбранном хранилище или повреждён',
+  video_storage_stats: 'Мои видео: {videos} · {bytes} · на устройстве {device} · частично {partial} · в хранилище {remote}',
 };

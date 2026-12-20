@@ -557,4 +557,5 @@ export default {
   video_catalog_sort_newest: 'Newest first',
   video_catalog_sort_size: 'By size',
   video_play_error: 'Could not play the video: the file is unavailable in the selected storage or damaged',
+  video_storage_stats: 'My videos: {videos} · {bytes} · device {device} · partial {partial} · in storage {remote}',
 };

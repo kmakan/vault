@@ -557,4 +557,5 @@ export default {
   video_catalog_sort_newest: '最新优先',
   video_catalog_sort_size: '按大小',
   video_play_error: '无法播放视频：文件在所选存储中不可用或已损坏',
+  video_storage_stats: '我的视频：{videos} · {bytes} · 设备 {device} · 部分 {partial} · 存储 {remote}',
 };
