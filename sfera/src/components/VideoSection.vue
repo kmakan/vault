@@ -3,6 +3,7 @@
 // Rust и входящие пакеты доступа. Никаких ключей и решений о правах здесь нет.
 import { onMounted } from 'vue';
 import { createVideoSectionController } from '../ui/video-section.js';
+import VideoPlayer from './VideoPlayer.vue';
 
 const props = defineProps({ state: Object, api: Object });
 const {
@@ -10,8 +11,8 @@ const {
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
   grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
-  visibilityKey, seconds, bytes, playerError, onPlayerError,
-  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
+  visibilityKey, seconds, bytes,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -213,14 +214,7 @@ onMounted(loadAll);
       </div>
     </div>
 
-    <div v-if="playing" class="video-player-wrap">
-      <div class="video-player-head">
-        <strong>{{ playing.title }}</strong>
-        <button type="button" @click="closePlayer">{{ api.t('video_close') }}</button>
-      </div>
-      <video class="video-player" :src="playing.url" controls playsinline @loadedmetadata="seekStart" @pause="savePosition" @ended="savePosition" @error="onPlayerError"></video>
-      <p v-if="playerError" class="error">{{ playerError }}</p>
-    </div>
+    <VideoPlayer v-if="playing" :playing="playing" :api="api" @close="closePlayer" />
 
     <h2>{{ api.t('video_inbox_title') }}</h2>
     <div class="video-inbox-creds">

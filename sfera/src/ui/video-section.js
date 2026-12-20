@@ -6,7 +6,6 @@ export function createVideoSectionController({ api, state = null }) {
   const videos = ref([]);
   const inbox = ref([]);
   const playing = ref(null);
-  const playerError = ref('');
   const status = ref('');
   const busy = ref(false);
   const selectedBlobId = ref('');
@@ -108,7 +107,6 @@ export function createVideoSectionController({ api, state = null }) {
   async function play(videoId) {
     busy.value = true;
     status.value = '';
-    playerError.value = '';
     try {
       const dto = await api.videoPlay(videoId);
       let startMs = 0;
@@ -124,29 +122,8 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
-  function seekStart(event) {
-    const el = event?.target;
-    const ms = Number(playing.value?.start_ms) || 0;
-    if (el && ms > 0 && Number.isFinite(el.duration) && ms / 1000 < el.duration) {
-      el.currentTime = ms / 1000;
-    }
-  }
-
-  async function savePosition(event) {
-    const el = event?.target;
-    if (!el || !playing.value?.video_id) return;
-    try {
-      await api.videoPositionSet(playing.value.video_id, Math.floor((Number(el.currentTime) || 0) * 1000));
-    } catch (_) {}
-  }
-
-  function onPlayerError() {
-    playerError.value = api.t('video_play_error');
-  }
-
   function closePlayer() {
     playing.value = null;
-    playerError.value = '';
   }
 
   async function searchCatalog() {
@@ -482,7 +459,7 @@ export function createVideoSectionController({ api, state = null }) {
     selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
     grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
-    visibilityKey, seconds, bytes, playerError, onPlayerError, loadGrants, openAccess, closeAccess,
-    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
+    visibilityKey, seconds, bytes, loadGrants, openAccess, closeAccess,
+    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
   };
 }

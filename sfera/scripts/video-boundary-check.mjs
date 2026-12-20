@@ -55,17 +55,25 @@ for (const entry of readdirSync(cratesDir, { withFileTypes: true })) {
 }
 
 const vue = readFileSync(join(root, 'src/components/VideoSection.vue'), 'utf8');
+const playerVue = readFileSync(join(root, 'src/components/VideoPlayer.vue'), 'utf8');
 const script = vue.slice(0, vue.indexOf('</script>'));
 const vueImports = [...script.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
-const allowedVue = new Set(['vue', '../ui/video-section.js']);
+const allowedVue = new Set(['vue', '../ui/video-section.js', './VideoPlayer.vue']);
 for (const imp of vueImports) {
   if (!allowedVue.has(imp)) fail(`VideoSection.vue импортирует ${imp}`);
 }
 
+for (const imp of [...playerVue.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1])) {
+  if (imp !== '../ui/video-player.js') fail(`VideoPlayer.vue импортирует ${imp}`);
+}
 const ctrl = readFileSync(join(root, 'src/ui/video-section.js'), 'utf8');
 const ctrlImports = [...ctrl.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
 for (const imp of ctrlImports) {
   if (imp !== 'vue') fail(`video-section.js импортирует ${imp}`);
+}
+const playerJs = readFileSync(join(root, 'src/ui/video-player.js'), 'utf8');
+for (const imp of [...playerJs.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1])) {
+  if (imp !== 'vue') fail(`video-player.js импортирует ${imp}`);
 }
 
 console.log(`OK: видео-граница — ${checkedCrates} крейтов и 2 UI-модуля изолированы`);

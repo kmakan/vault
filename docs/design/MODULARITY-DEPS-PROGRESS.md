@@ -291,3 +291,4 @@
 - 19.12: ошибка плеера: `@error` показывает локализованное «файл недоступен в выбранном хранилище или повреждён», сбрасывается при открытии/закрытии; тест UI; contract/build/cargo check зелёные.
 - 19.12: статистика хранилища видео в `VideoStorageDto` (videos_count/total_bytes/device_count/partial_count/remote_count) и подпись в UI; тест FFI/UI; contract/build/cargo check зелёные.
 - 20.12: Vault SettingsPage: кнопка «Открыть страницу оплаты» (webPayHint) с prefill `?fp=` на pay.html; pay.html RU/EN читает `fp` из URL; build зелёный.
+- 20.12: план Task 4.2 — плеер вынесен в `VideoPlayer.vue` + `video-player.js` (адаптер: сохранённая позиция, pause/ended save, локализованная ошибка); `VideoSection` использует компонент; тест `tests/ui/video-player.mjs` в `test:contract`; video-boundary-check обновлён; contract/build/cargo check зелёные.
