@@ -262,6 +262,7 @@ export function createAppState({
     videoDelete: (videoId) => bridge.videoDelete({ v: state.apiVersion, video_id: videoId }),
     videoGrantForOrder: (orderId, now) => bridge.videoGrantForOrder(orderId, now),
     videoGrantPaidOrders: (now) => bridge.videoGrantPaidOrders(now),
+    videoOffers: () => bridge.videoOffers(),
     videoSkuSet: (videoId, priceKopecks, periodDays, now) =>
       bridge.videoSkuSet({ v: state.apiVersion, video_id: videoId, price_kopecks: priceKopecks, period_days: periodDays, now }),
     videoSkuGet: (videoId) => bridge.videoSkuGet({ v: state.apiVersion, video_id: videoId }),

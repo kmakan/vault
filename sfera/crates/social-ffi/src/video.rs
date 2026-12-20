@@ -1241,6 +1241,51 @@ pub struct VideoOrderGrantDto {
     pub delivery_id: String,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoOfferDto {
+    pub v: u8,
+    pub video_id: String,
+    pub title: String,
+    pub owner_fp: String,
+    pub price_kopecks: u64,
+    pub currency: String,
+    pub period_days: u32,
+    pub link: String,
+}
+
+/// Витрина владельца: свои видео с активным SKU. Покупатель видит цену и
+/// ссылку `sfera://video/<id>`; ключ/права остаются в Rust и без оплаты не уходят.
+pub fn offers_at(keys_dir: &Path) -> Result<Vec<VideoOfferDto>, CommandError> {
+    let records = video_store::load_records_checked(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let mut out = Vec::new();
+    for record in records {
+        if record.received || !record.policy.capabilities.view {
+            continue;
+        }
+        let Some(sku) = video_store::load_sku(keys_dir, &record.video_id)
+            .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        else {
+            continue;
+        };
+        if !sku.active {
+            continue;
+        }
+        out.push(VideoOfferDto {
+            v: API_VERSION,
+            video_id: record.video_id.clone(),
+            title: record.manifest.manifest.title.clone(),
+            owner_fp: record.policy.owner_fp.clone(),
+            price_kopecks: sku.price_kopecks,
+            currency: sku.currency.clone(),
+            period_days: sku.period_days,
+            link: format!("sfera://video/{}", record.video_id),
+        });
+    }
+    out.sort_by(|a, b| a.title.cmp(&b.title).then(a.video_id.cmp(&b.video_id)));
+    Ok(out)
+}
+
 fn sku_dto(sku: &VideoSkuV1) -> VideoSkuDto {
     VideoSkuDto {
         v: API_VERSION,
@@ -3489,6 +3534,11 @@ mod tests {
         assert_eq!(sku_for_purchase(dir.path(), &underpaid).unwrap_err().code, "input");
         let wrong_days = social_app::VideoPurchase { days: 31, ..purchase };
         assert_eq!(sku_for_purchase(dir.path(), &wrong_days).unwrap_err().code, "input");
+        let offers = offers_at(dir.path()).unwrap();
+        assert_eq!(offers.len(), 1);
+        assert_eq!(offers[0].price_kopecks, 14900);
+        assert_eq!(offers[0].period_days, 30);
+        assert_eq!(offers[0].link, format!("sfera://video/{id}"));
         let other = account_fp("0200000000000000000000000000000000000000000000000000000000000000");
         let err = set_sku_at(
             dir.path(),

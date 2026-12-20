@@ -5183,6 +5183,13 @@ fn social_video_catalog(
 }
 
 #[tauri::command]
+fn social_video_offers(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<video::VideoOfferDto>, CommandError> {
+    video::offers_at(state.keys_dir())
+}
+
+#[tauri::command]
 fn social_video_grant_for_order(
     state: tauri::State<'_, SferaState>,
     order_id: String,
@@ -5595,6 +5602,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_sku_get"
             | "social_video_grant_for_order"
             | "social_video_grant_paid_orders"
+            | "social_video_offers"
     )
 }
 
@@ -5781,6 +5789,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_sku_get,
         social_video_grant_for_order,
         social_video_grant_paid_orders,
+        social_video_offers,
     ]
 }
 

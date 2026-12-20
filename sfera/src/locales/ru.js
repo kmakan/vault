@@ -574,4 +574,7 @@ export default {
   video_order_granted: 'Доступ по заказу выдан и отправлен',
   video_orders_grant: 'Выдать оплаченные заказы',
   video_orders_granted: 'Выдано / уже было / ошибок',
+  video_offers_title: 'Витрина платных видео',
+  video_offers_days: 'дн.',
+  video_offers_forever: 'навсегда',
 };

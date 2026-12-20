@@ -32,6 +32,7 @@ const state = { library: [{ blob_id: 'b-video', kind: 'Video' }, { blob_id: 'b-i
 const ctrl = createVideoSectionController({ api, state });
 await ctrl.loadAll();
 check(calls.includes('list') && calls.includes('inbox'), 'loadAll вызывает оба списка');
+check(ctrl.offers.value.length === 1 && ctrl.offers.value[0].price_kopecks === 14900, 'витрина SKU загружена');
 check(ctrl.videos.value.length === 1 && ctrl.videos.value[0].video_id === 'v1', 'видео из Rust в списке');
 check(ctrl.inbox.value.length === 1 && ctrl.inbox.value[0].grant_id === 'g1', 'inbox из Rust в списке');
 check(ctrl.visibilityKey('public') === 'video_visibility_public', 'ключ локали видимости');
@@ -75,6 +76,7 @@ api.videoInboxPlay = async (id, pw, link) => { issued.push('inbox:' + id + ':' +
 api.videoImportPackage = async (json, pw, link) => { issued.push('import:' + pw + ':' + link); return { video_id: 'v9', title: 'Package' }; };
 api.videoUpload = async (id) => { issued.push('upload:' + id); return { v: 1, video_id: id, uploaded: 4, total: 4 }; };
 api.videoRevokeGrant = async (vid, gid) => { issued.push('revoke:' + gid); return { v: 1, revoked: true }; };
+api.videoOffers = async () => [{ v: 1, video_id: 'v-offer', title: 'Offer', price_kopecks: 14900, currency: 'RUB', period_days: 30, link: 'sfera://video/v-offer' }];
 api.videoGrantPaidOrders = async () => ({ v: 1, granted: 1, already: 2, failed: 0 });
 api.videoGrantForOrder = async (oid, now) => { issued.push('order:' + oid); return { v: 1, order_id: oid, grant_id: 'og', delivery: 'queued' }; };
 api.videoSkuGet = async () => null;
