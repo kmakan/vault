@@ -5571,6 +5571,7 @@ pub fn auto_grant_video_orders(
     state: &SferaState,
     now: u64,
 ) -> Result<VideoAutoGrantReport, CommandError> {
+    let own = state.call(|app| Ok(app.identity().fingerprint().clone()))?;
     let orders = state.call(|app| {
         let mut ids = std::collections::BTreeSet::new();
         for event in app.orders().snapshot() {
@@ -5587,7 +5588,12 @@ pub fn auto_grant_video_orders(
                 continue;
             }
             let latest = app.orders().latest(&id).map(|e| e.event.status);
-            out.push((id, latest));
+            let seller_own = app
+                .order_roles(&id)
+                .and_then(|(_, seller)| seller)
+                .map(|seller| seller.same(&own))
+                .unwrap_or(false);
+            out.push((id, latest, seller_own));
         }
         Ok(out)
     })?;
@@ -5599,7 +5605,10 @@ pub fn auto_grant_video_orders(
         already: 0,
         failed: 0,
     };
-    for (order_id, status) in orders {
+    for (order_id, status, seller_own) in orders {
+        if !seller_own {
+            continue;
+        }
         if matches!(
             status,
             Some(social_orders::OrderStatus::Requested | social_orders::OrderStatus::Accepted)
