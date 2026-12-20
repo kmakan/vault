@@ -615,4 +615,5 @@ export default {
   video_replica_placeholder: '副本：指纹逗号分隔或 sfera-storage',
   video_replica_save: '保存副本',
   video_replica_saved: '允许副本数',
+  video_grants_active: '授权',
 };

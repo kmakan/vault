@@ -615,4 +615,5 @@ export default {
   video_replica_placeholder: 'Replicas: fingerprints comma-separated or sfera-storage',
   video_replica_save: 'Save replicas',
   video_replica_saved: 'Replicas allowed',
+  video_grants_active: 'grants',
 };

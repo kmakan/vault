@@ -333,6 +333,8 @@ pub struct VideoOwnerItemDto {
     pub expires_at: Option<u64>,
     pub imported_at: u64,
     pub grants_count: usize,
+    /// Сколько грантов ещё действуют на момент списка (не истёк expires_at).
+    pub active_grants: usize,
     pub locators_count: usize,
     pub blobs_total: usize,
     /// Суммарный размер шифрованных данных рендишенов в байтах.
@@ -407,6 +409,16 @@ pub fn list_owner_at(keys_dir: &Path) -> Result<Vec<VideoOwnerItemDto>, CommandE
             expires_at: r.policy.constraints.expires_at,
             imported_at: r.imported_at,
             grants_count: r.grants.len(),
+            active_grants: {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                r.grants
+                    .iter()
+                    .filter(|g| g.grant.expires_at.map(|e| e > now).unwrap_or(true))
+                    .count()
+            },
             locators_count: video_store::locators_for(keys_dir, &r.video_id)
                 .map(|v| v.len())
                 .unwrap_or(0),

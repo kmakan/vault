@@ -10,7 +10,7 @@ const api = {
   t: (key) => key,
   videoList: async () => {
     calls.push('list');
-    return [{ video_id: 'v1', title: 'Clip', duration_ms: 1500, width: 640, height: 360, visibility: 'public' }];
+    return [{ video_id: 'v1', title: 'Clip', duration_ms: 1500, width: 640, height: 360, visibility: 'public', grants_count: 2, active_grants: 1 }];
   },
   videoInbox: async () => {
     calls.push('inbox');

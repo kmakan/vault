@@ -180,7 +180,7 @@ onMounted(loadAll);
       <article v-for="v in videos" :key="v.video_id" class="video-item">
         <div class="video-meta">
           <strong>{{ v.title }}</strong>
-          <span class="muted">{{ seconds(v.duration_ms) }} · {{ v.width }}×{{ v.height }} · {{ api.t(visibilityKey(v.visibility)) }} · {{ api.t('video_storage_' + v.storage_state) }} · {{ v.locators_count }}/{{ v.blobs_total }} · {{ bytes(v.size_bytes) }}</span>
+          <span class="muted">{{ seconds(v.duration_ms) }} · {{ v.width }}×{{ v.height }} · {{ api.t(visibilityKey(v.visibility)) }} · {{ api.t('video_storage_' + v.storage_state) }} · {{ v.locators_count }}/{{ v.blobs_total }} · {{ bytes(v.size_bytes) }} · {{ api.t('video_grants_active') }}: {{ v.active_grants }}/{{ v.grants_count }}</span>
         </div>
         <div class="video-actions">
           <button type="button" class="primary" :disabled="busy" @click="play(v.video_id)">

@@ -616,4 +616,5 @@ export default {
   video_replica_placeholder: 'Реплики: отпечатки через запятую или sfera-storage',
   video_replica_save: 'Сохранить реплики',
   video_replica_saved: 'Реплик разрешено',
+  video_grants_active: 'доступов',
 };
