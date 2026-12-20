@@ -3592,6 +3592,7 @@ dependencies = [
  "video-manifest",
  "video-pipeline",
  "video-policy",
+ "video-sku",
  "video-storage",
  "video-store",
  "video-transcode",
@@ -5059,6 +5060,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "video-sku"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "social-model",
+ "tempfile",
+]
+
+[[package]]
 name = "video-storage"
 version = "0.1.0"
 dependencies = [
@@ -5090,6 +5100,7 @@ dependencies = [
  "video-grant",
  "video-manifest",
  "video-policy",
+ "video-sku",
 ]
 
 [[package]]

@@ -9,7 +9,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds, bytes,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -194,6 +194,10 @@ onMounted(loadAll);
           <input v-model="entitlementId" type="text" :placeholder="api.t('video_entitlement_id')" />
           <textarea v-model="entitlementJson" rows="2" :placeholder="api.t('video_entitlement_token')"></textarea>
           <button type="button" :disabled="grantBusy" @click="issueEntitlement">{{ api.t('video_entitlement_issue') }}</button>
+          <input v-model="skuPriceRub" type="number" min="0" step="1" :placeholder="api.t('video_sku_price')" />
+          <input v-model="skuPeriodDays" type="number" min="0" step="1" :placeholder="api.t('video_sku_period')" />
+          <button type="button" :disabled="grantBusy" @click="saveSku">{{ api.t('video_sku_save') }}</button>
+          <span v-if="skuStatus">{{ skuStatus }}</span>
           <button type="button" @click="closeAccess">{{ api.t('video_close') }}</button>
         </div>
         <p v-if="grantStatus" class="muted">{{ grantStatus }}</p>

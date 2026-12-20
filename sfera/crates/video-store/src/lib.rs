@@ -16,11 +16,13 @@ use storage_api::{BlobId, BlobStore, Locator, Range};
 use video_grant::SignedGrant;
 use video_manifest::{manifest_id, verify_manifest, SignedManifest, VideoRendition};
 use video_policy::VideoPolicy;
+use video_sku::{verify_sku, VideoSkuV1};
 
 pub const STORE_VERSION: u8 = 1;
 pub const VIDEO_DIR: &str = "video";
 pub const RECORDS_FILE: &str = "videos.json";
 pub const POSITIONS_FILE: &str = "positions.json";
+pub const SKUS_FILE: &str = "skus.json";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct VideoRecord {
@@ -418,6 +420,71 @@ fn positions_path(keys_dir: &Path) -> PathBuf {
     video_root(keys_dir).join(POSITIONS_FILE)
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct StoredSkus {
+    v: u8,
+    #[serde(default)]
+    skus: BTreeMap<String, VideoSkuV1>,
+}
+
+fn skus_path(keys_dir: &Path) -> PathBuf {
+    video_root(keys_dir).join(SKUS_FILE)
+}
+
+pub fn save_sku(keys_dir: &Path, sku: &VideoSkuV1) -> Result<(), StoreError> {
+    if !verify_sku(sku) {
+        return Err(StoreError::InvalidManifest("invalid video sku signature".into()));
+    }
+    let path = skus_path(keys_dir);
+    let mut doc = if path.exists() {
+        let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+        let doc: StoredSkus =
+            serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+        if doc.v != STORE_VERSION {
+            return Err(StoreError::UnsupportedVersion(doc.v));
+        }
+        doc
+    } else {
+        StoredSkus { v: STORE_VERSION, skus: BTreeMap::new() }
+    };
+    doc.skus.insert(sku.video_id.clone(), sku.clone());
+    let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&path, &body)
+}
+
+pub fn load_sku(keys_dir: &Path, video_id: &str) -> Result<Option<VideoSkuV1>, StoreError> {
+    let path = skus_path(keys_dir);
+    if !path.exists() {
+        return Ok(None);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let doc: StoredSkus =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    Ok(doc.skus.get(video_id).cloned().filter(verify_sku))
+}
+
+pub fn remove_sku(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError> {
+    let path = skus_path(keys_dir);
+    if !path.exists() {
+        return Ok(false);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let mut doc: StoredSkus =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    let removed = doc.skus.remove(video_id).is_some();
+    if removed {
+        let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+        write_atomic(&path, &body)?;
+    }
+    Ok(removed)
+}
+
 /// Позиция просмотра видео (мс от начала); 0 — не сохранена.
 pub fn position_for(keys_dir: &Path, video_id: &str) -> Result<u64, StoreError> {
     let path = positions_path(keys_dir);
@@ -570,6 +637,7 @@ pub fn delete_record(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError
     }
     let _ = remove_locators(keys_dir, video_id);
     let _ = remove_position(keys_dir, video_id);
+    let _ = remove_sku(keys_dir, video_id);
     Ok(true)
 }
 

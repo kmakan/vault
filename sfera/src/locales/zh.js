@@ -564,4 +564,8 @@ export default {
   video_entitlement_issue: '按权益发放',
   video_entitlement_issued: '权益授权已发放',
   video_entitlement_bad_json: '权益必须是有效的 JSON',
+  video_sku_price: '价格，₽',
+  video_sku_period: '期限（天，0=永久）',
+  video_sku_save: '保存价格',
+  video_sku_saved: '价格已保存',
 };

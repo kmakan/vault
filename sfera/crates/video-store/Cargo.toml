@@ -10,6 +10,7 @@ description = "Vault Sfera: локальное хранилище видео —
 video-manifest = { path = "../video-manifest" }
 video-grant = { path = "../video-grant" }
 video-policy = { path = "../video-policy" }
+video-sku = { path = "../video-sku" }
 social-media = { path = "../social-media" }
 storage-api = { path = "../storage-api" }
 serde = { version = "1", features = ["derive"] }

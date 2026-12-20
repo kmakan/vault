@@ -565,4 +565,8 @@ export default {
   video_entitlement_issue: 'Выдать по праву',
   video_entitlement_issued: 'Грант по праву выдан',
   video_entitlement_bad_json: 'Право должно быть корректным JSON',
+  video_sku_price: 'Цена, ₽',
+  video_sku_period: 'Срок, дней (0 — навсегда)',
+  video_sku_save: 'Сохранить цену',
+  video_sku_saved: 'Цена сохранена',
 };

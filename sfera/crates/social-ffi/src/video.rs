@@ -18,6 +18,7 @@ use video_policy::{
 use crate::stream::video_media_url;
 use video_store::load_record as load_video_record;
 use video_storage::VideoStorageConfig;
+use video_sku::{sign_sku, SKU_KIND, SKU_VERSION, VideoSkuV1};
 use video_inbox::{VideoAccessPackage};
 use video_pipeline::{produce_video_with_progressive, ProduceRequest};
 use video_issue::{fresh_grant_id, issue_password, issue_public, issue_recipient};
@@ -1202,6 +1203,86 @@ pub fn inbox_play_at(
         v: API_VERSION,
         video_id: req.video_id,
     })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoSkuSetRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub price_kopecks: u64,
+    pub period_days: u32,
+    pub now: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoSkuGetRequest {
+    pub v: u8,
+    pub video_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoSkuDto {
+    pub v: u8,
+    pub video_id: String,
+    pub price_kopecks: u64,
+    pub currency: String,
+    pub period_days: u32,
+    pub active: bool,
+}
+
+fn sku_dto(sku: &VideoSkuV1) -> VideoSkuDto {
+    VideoSkuDto {
+        v: API_VERSION,
+        video_id: sku.video_id.clone(),
+        price_kopecks: sku.price_kopecks,
+        currency: sku.currency.clone(),
+        period_days: sku.period_days,
+        active: sku.active,
+    }
+}
+
+pub fn set_sku_at(
+    keys_dir: &Path,
+    seed_hex: &str,
+    owner_fp: &str,
+    req: VideoSkuSetRequest,
+) -> Result<VideoSkuDto, CommandError> {
+    check(req.v)?;
+    let record = load_video_record(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video not found"))?;
+    if record.received || record.policy.owner_fp != owner_fp {
+        return Err(CommandError::input("only the owner can set video price"));
+    }
+    let sku = sign_sku(
+        seed_hex,
+        VideoSkuV1 {
+            v: SKU_VERSION,
+            kind: SKU_KIND.into(),
+            owner: record.manifest.manifest.author.clone(),
+            video_id: req.video_id,
+            price_kopecks: req.price_kopecks,
+            currency: "RUB".into(),
+            period_days: req.period_days,
+            created_at: req.now,
+            active: true,
+            sig: String::new(),
+        },
+    )
+    .map_err(|e| CommandError::input(format!("video sku: {e}")))?;
+    video_store::save_sku(keys_dir, &sku)
+        .map_err(|e| CommandError::input(format!("video store: {e}")))?;
+    Ok(sku_dto(&sku))
+}
+
+pub fn get_sku_at(
+    keys_dir: &Path,
+    req: VideoSkuGetRequest,
+) -> Result<Option<VideoSkuDto>, CommandError> {
+    check(req.v)?;
+    let sku = video_store::load_sku(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(sku.as_ref().map(sku_dto))
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -3300,6 +3381,51 @@ mod tests {
             v: API_VERSION,
             video_id: id,
         })
+        .unwrap_err();
+        assert_eq!(err.code, "input");
+    }
+
+    #[test]
+    fn sku_is_signed_stored_and_only_owner_can_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = account_fp(SEED);
+        let mut policy = VideoPolicy::private(owner.clone(), NOW);
+        policy.capabilities = VideoCapabilities::public_read();
+        let id = fixture_record_with_policy(dir.path(), policy);
+        let dto = set_sku_at(
+            dir.path(),
+            SEED,
+            &owner,
+            VideoSkuSetRequest {
+                v: API_VERSION,
+                video_id: id.clone(),
+                price_kopecks: 14900,
+                period_days: 30,
+                now: NOW,
+            },
+        )
+        .unwrap();
+        assert_eq!(dto.price_kopecks, 14900);
+        assert_eq!(dto.period_days, 30);
+        let got = get_sku_at(dir.path(), VideoSkuGetRequest { v: API_VERSION, video_id: id.clone() })
+            .unwrap()
+            .unwrap();
+        assert_eq!(got.price_kopecks, 14900);
+        let stored = video_store::load_sku(dir.path(), &id).unwrap().unwrap();
+        assert!(video_sku::verify_sku(&stored));
+        let other = account_fp("0200000000000000000000000000000000000000000000000000000000000000");
+        let err = set_sku_at(
+            dir.path(),
+            "0200000000000000000000000000000000000000000000000000000000000000",
+            &other,
+            VideoSkuSetRequest {
+                v: API_VERSION,
+                video_id: id,
+                price_kopecks: 1,
+                period_days: 0,
+                now: NOW,
+            },
+        )
         .unwrap_err();
         assert_eq!(err.code, "input");
     }

@@ -5183,6 +5183,25 @@ fn social_video_catalog(
 }
 
 #[tauri::command]
+fn social_video_sku_set(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoSkuSetRequest,
+) -> Result<video::VideoSkuDto, CommandError> {
+    video::check_version(req.v)?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let owner = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video::set_sku_at(state.keys_dir(), &seed, &owner, req)
+}
+
+#[tauri::command]
+fn social_video_sku_get(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoSkuGetRequest,
+) -> Result<Option<video::VideoSkuDto>, CommandError> {
+    video::get_sku_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
 fn social_video_issue_entitlement(
     state: tauri::State<'_, SferaState>,
     req: video::VideoIssueEntitlementRequest,
@@ -5452,6 +5471,8 @@ pub fn handles(command: &str) -> bool {
             | "social_video_storage_get"
             | "social_video_storage_set"
             | "social_video_issue_entitlement"
+            | "social_video_sku_set"
+            | "social_video_sku_get"
     )
 }
 
@@ -5634,6 +5655,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_storage_get,
         social_video_storage_set,
         social_video_issue_entitlement,
+        social_video_sku_set,
+        social_video_sku_get,
     ]
 }
 

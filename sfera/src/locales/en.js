@@ -564,4 +564,8 @@ export default {
   video_entitlement_issue: 'Issue by entitlement',
   video_entitlement_issued: 'Entitlement grant issued',
   video_entitlement_bad_json: 'Entitlement must be valid JSON',
+  video_sku_price: 'Price, ₽',
+  video_sku_period: 'Period, days (0 = forever)',
+  video_sku_save: 'Save price',
+  video_sku_saved: 'Price saved',
 };
