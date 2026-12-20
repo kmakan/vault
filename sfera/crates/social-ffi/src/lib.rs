@@ -5206,6 +5206,14 @@ fn social_video_grant_paid_orders(
     state: tauri::State<'_, SferaState>,
     now: u64,
 ) -> Result<VideoAutoGrantReport, CommandError> {
+    auto_grant_video_orders(&state, now)
+}
+
+/// Фоновый вход автовыдачи: тот же путь, что и у команды, без Tauri-обёртки.
+pub fn auto_grant_video_orders(
+    state: &SferaState,
+    now: u64,
+) -> Result<VideoAutoGrantReport, CommandError> {
     let purchases = state.call(|app| {
         let mut ids = std::collections::BTreeSet::new();
         for event in app.orders().snapshot() {
@@ -5230,7 +5238,7 @@ fn social_video_grant_paid_orders(
             report.already += 1;
             continue;
         }
-        match video_grant_for_order_impl(&state, &order_id, now) {
+        match video_grant_for_order_impl(state, &order_id, now) {
             Ok(_) => report.granted += 1,
             Err(_) => report.failed += 1,
         }

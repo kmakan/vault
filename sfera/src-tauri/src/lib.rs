@@ -380,6 +380,11 @@ pub fn run() {
                         store.as_ref(),
                     )
                     .await;
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    let _ = social_ffi::auto_grant_video_orders(&state, now);
                 }
             });
             Ok(())
