@@ -37,6 +37,7 @@ api.videoReportModerate = async (sig, action) => { calls.push('moderate:' + acti
 api.videoReportImport = async (json) => { calls.push('reportImport'); return [{ v: 1, video_id: 'v1', reason: 'spam', sig: 's' }]; };
 api.videoBlockAuthor = async (fp) => { calls.push('block:' + fp); return [fp]; };
 api.videoReplicaGet = async () => null;
+api.videoReplicaOffers = async () => [{ v: 1, video_id: 'v-rep', title: 'Rep', owner_fp: 'aa', allowed: ['bb'], locators_count: 2, created_at: 1 }];
 api.videoReplicaFetch = async (vid) => { calls.push('replicaFetch:' + vid); return { v: 1, video_id: vid, fetched: 2, total: 2 }; };
 api.videoReplicaSet = async (vid, allowed, now) => { calls.push('replica:' + allowed.join('|')); return { v: 1, video_id: vid, allowed, active: allowed.length > 0, created_at: now }; };
 api.videoOrders = async () => [{ v: 1, order_id: 'o-v', video_id: 'v1', days: 30, status: 'Invoiced', amount_kopecks: 14900, role: 'buyer', ts: 1 }];
@@ -50,6 +51,7 @@ await ctrl.loadAll();
 check(calls.includes('list') && calls.includes('inbox'), 'loadAll вызывает оба списка');
 check(ctrl.offers.value.length === 1 && ctrl.offers.value[0].price_kopecks === 14900, 'витрина SKU загружена');
 check(ctrl.videoOrders.value.length === 1 && ctrl.videoOrders.value[0].role === 'buyer', 'видео-заказы загружены');
+check(ctrl.replicaOffers.value.length === 1 && ctrl.replicaOffers.value[0].locators_count === 2, 'офферы реплик загружены');
 check(ctrl.videos.value.length === 1 && ctrl.videos.value[0].video_id === 'v1', 'видео из Rust в списке');
 check(ctrl.inbox.value.length === 1 && ctrl.inbox.value[0].grant_id === 'g1', 'inbox из Rust в списке');
 check(ctrl.visibilityKey('public') === 'video_visibility_public', 'ключ локали видимости');

@@ -620,4 +620,6 @@ export default {
   video_replica_fetch: 'Скачать шифроблобы реплики',
   video_replica_fetch_placeholder: 'ID видео для реплики',
   video_replica_fetched: 'Загружено',
+  video_replica_offers_title: 'Офферы реплик на этом устройстве',
+  video_replica_locators: 'locators',
 };

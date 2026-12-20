@@ -47,6 +47,7 @@ export function createVideoSectionController({ api, state = null }) {
   const replicaStatus = ref('');
   const replicaFetchId = ref('');
   const replicaFetchStatus = ref('');
+  const replicaOffers = ref([]);
   const blockStatus = ref('');
   const reports = ref([]);
   const reportStatus = ref('');
@@ -142,6 +143,14 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function loadReplicaOffers() {
+    try {
+      replicaOffers.value = await api.videoReplicaOffers();
+    } catch (_) {
+      replicaOffers.value = [];
+    }
+  }
+
   async function loadBlocked() {
     try {
       blockedAuthors.value = await api.videoBlockedAuthors();
@@ -167,7 +176,7 @@ export function createVideoSectionController({ api, state = null }) {
   }
 
   async function loadAll() {
-    await Promise.all([loadVideos(), loadInbox(), loadStorage(), loadOffers(), loadReports(), loadBlocked(), loadVideoOrders()]);
+    await Promise.all([loadVideos(), loadInbox(), loadStorage(), loadOffers(), loadReports(), loadBlocked(), loadVideoOrders(), loadReplicaOffers()]);
   }
 
   async function play(videoId) {
@@ -311,12 +320,13 @@ export function createVideoSectionController({ api, state = null }) {
     } catch (_) {}
   }
 
-  async function fetchReplica() {
-    if (busy.value || !replicaFetchId.value.trim()) return null;
+  async function fetchReplica(videoId) {
+    const id = (videoId ?? replicaFetchId.value).trim();
+    if (busy.value || !id) return null;
     busy.value = true;
     replicaFetchStatus.value = '';
     try {
-      const result = await api.videoReplicaFetch(replicaFetchId.value.trim());
+      const result = await api.videoReplicaFetch(id);
       replicaFetchStatus.value = `${api.t('video_replica_fetched')}: ${result.fetched}/${result.total}`;
       return result;
     } catch (e) {
@@ -838,7 +848,7 @@ export function createVideoSectionController({ api, state = null }) {
   return {
     videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
     selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, receiptOrderId, receiptJson, receiptProvider, receiptStatus, attachReceipt, revokeOrderId, revokeStatus, revokeOrder, replicaFps, replicaStatus, saveReplica, replicaFetchId, replicaFetchStatus, fetchReplica, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, lastReportJson, reportReason, reportDetail, moderationStatus, moderateReport, blockedAuthors, unblockAuthor, videoOrders, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, receiptOrderId, receiptJson, receiptProvider, receiptStatus, attachReceipt, revokeOrderId, revokeStatus, revokeOrder, replicaFps, replicaStatus, saveReplica, replicaFetchId, replicaFetchStatus, fetchReplica, replicaOffers, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, lastReportJson, reportReason, reportDetail, moderationStatus, moderateReport, blockedAuthors, unblockAuthor, videoOrders, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, bytes, loadGrants, openAccess, closeAccess,
     issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,

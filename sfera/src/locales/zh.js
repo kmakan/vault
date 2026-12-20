@@ -619,4 +619,6 @@ export default {
   video_replica_fetch: '下载副本密文',
   video_replica_fetch_placeholder: '副本视频 ID',
   video_replica_fetched: '已获取',
+  video_replica_offers_title: '本设备的副本邀约',
+  video_replica_locators: '定位数量',
 };

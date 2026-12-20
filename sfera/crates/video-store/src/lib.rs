@@ -603,6 +603,20 @@ pub fn load_replica_offer(
     Ok(stored.offers.get(video_id).cloned().filter(|o| o.verify()))
 }
 
+pub fn load_replica_offers(keys_dir: &Path) -> Result<Vec<ReplicaOfferV1>, StoreError> {
+    let path = replica_offers_path(keys_dir);
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let stored: StoredReplicaOffers =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if stored.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(stored.v));
+    }
+    Ok(stored.offers.into_values().filter(|o| o.verify()).collect())
+}
+
 pub fn remove_replica_offer(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError> {
     let path = replica_offers_path(keys_dir);
     if !path.exists() {

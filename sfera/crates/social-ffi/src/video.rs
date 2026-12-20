@@ -1526,6 +1526,35 @@ pub fn set_replica_at(
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoReplicaOfferDto {
+    pub v: u8,
+    pub video_id: String,
+    pub title: String,
+    pub owner_fp: String,
+    pub allowed: Vec<String>,
+    pub locators_count: usize,
+    pub created_at: u64,
+}
+
+pub fn replica_offers_at(keys_dir: &Path) -> Result<Vec<VideoReplicaOfferDto>, CommandError> {
+    let mut offers = video_store::load_replica_offers(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    offers.sort_by_key(|o| std::cmp::Reverse(o.permission.created_at));
+    Ok(offers
+        .into_iter()
+        .map(|o| VideoReplicaOfferDto {
+            v: API_VERSION,
+            video_id: o.permission.video_id.clone(),
+            title: o.manifest.manifest.title.clone(),
+            owner_fp: o.manifest.manifest.author.fp.as_str().to_string(),
+            allowed: o.permission.allowed.clone(),
+            locators_count: o.locators.len(),
+            created_at: o.permission.created_at,
+        })
+        .collect())
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VideoReplicaFetchDto {
     pub v: u8,
     pub video_id: String,

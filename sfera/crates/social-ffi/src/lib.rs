@@ -5515,6 +5515,13 @@ async fn social_video_replica_fetch(
 }
 
 #[tauri::command]
+fn social_video_replica_offers(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<video::VideoReplicaOfferDto>, CommandError> {
+    video::replica_offers_at(state.keys_dir())
+}
+
+#[tauri::command]
 fn social_video_replica_get(
     state: tauri::State<'_, SferaState>,
     video_id: String,
@@ -6122,6 +6129,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_replica_set"
             | "social_video_replica_get"
             | "social_video_replica_fetch"
+            | "social_video_replica_offers"
     )
 }
 
@@ -6323,6 +6331,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_replica_set,
         social_video_replica_get,
         social_video_replica_fetch,
+        social_video_replica_offers,
     ]
 }
 
