@@ -316,3 +316,4 @@
 - 20.12: Phase 7.2 UI жалобы: выбор причины (spam/abuse/copyright/minor/other) и поле деталей передаются в Rust-жалобу; локали ru/en/zh; тест UI; contract/build зелёные.
 - 20.12: Phase 5.3 список видео-заказов: FFI `social_video_orders` (order_id/video_id/days/status/amount/role buyer|seller/ts из истории заказов Rust), UI-блок «Видео-заказы», локали, тест UI; contract/build/cargo check зелёные.
 - 20.12: Phase 5.3 идемпотентность: повторный claim гранта по тому же праву/заказу возвращает существующий грант (`grant_by_subject`, `delivery=already`), дубль не создаётся — «один платёж/право — одна выдача»; тест Rust; cargo check зелёный.
+- 20.12: Phase 5.3 срок доступа: `video-issue::issue_addressed_with_expiry`/`issue_entitlement_with_expiry`; грант по подписке получает срок `period_end` права, по заказу — `now + days*86400` (0 — навсегда), берётся минимум с ограничением политики; истёкший грант не открывает ключ; тест Rust; cargo check зелёный.

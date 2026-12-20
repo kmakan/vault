@@ -1610,6 +1610,7 @@ pub fn issue_entitlement_grant_at(
         &req.recipient_fp,
         &req.entitlement_id,
         req.now,
+        Some(req.entitlement.period_end),
     )?;
     Ok(VideoGrantDto { v: API_VERSION, grant })
 }
@@ -1628,6 +1629,7 @@ pub fn issue_paid_grant_for(
     recipient_fp: &str,
     entitlement_id: &str,
     now: u64,
+    expires_at: Option<u64>,
 ) -> Result<video_grant::SignedGrant, CommandError> {
     if record.received || record.policy.owner_fp != owner_fp {
         return Err(CommandError::input("video does not belong to this owner"));
@@ -1665,7 +1667,7 @@ pub fn issue_paid_grant_for(
         paid_entitlement: true,
         now,
     };
-    let grant = video_issue::issue_entitlement(
+    let grant = video_issue::issue_entitlement_with_expiry(
         seed_hex,
         fresh_grant_id("ent"),
         &record.video_id,
@@ -1676,6 +1678,7 @@ pub fn issue_paid_grant_for(
         sender,
         &viewer,
         now,
+        expires_at,
     )
     .map_err(issue_err)?;
     video_store::add_grant(keys_dir, &record.video_id, grant.clone())
@@ -3879,6 +3882,7 @@ mod tests {
         assert!(video_grant::verify_grant(&grant.grant));
         assert_eq!(grant.grant.grant.subject_kind, video_grant::GrantSubjectKind::Entitlement);
         assert_eq!(grant.grant.grant.subject, "ent-1");
+        assert_eq!(grant.grant.grant.expires_at, Some(NOW + 100), "грант живёт до конца права подписки");
         let key = video_grant::unlock_grant_key(
             &grant.grant,
             &id,
@@ -3891,6 +3895,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(hex::encode(key), record.file_key_hex);
+        assert!(
+            video_grant::unlock_grant_key(
+                &grant.grant,
+                &id,
+                &policy.hash(),
+                NOW + 101,
+                None,
+                None,
+                Some(bob_enc.x25519_private_hex()),
+                Some(bob_enc.pq_seed_hex()),
+            )
+            .is_err(),
+            "истёкшее право подписки не открывает ключ"
+        );
         let again = issue_entitlement_grant_at(
             dir.path(), SEED, &owner, &linked, &sender,
             VideoIssueEntitlementRequest {

@@ -5493,6 +5493,11 @@ fn video_grant_for_order_impl(
         purchase.buyer.as_str(),
         order_id,
         now,
+        if purchase.days == 0 {
+            None
+        } else {
+            Some(now.saturating_add(u64::from(purchase.days) * 86_400))
+        },
     )?;
     let (delivery_id, address, wire) = video::prepare_grant_delivery(
         state.keys_dir(),

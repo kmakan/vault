@@ -247,6 +247,29 @@ pub fn issue_addressed(
     viewer: &ViewerContext,
     issued_at: u64,
 ) -> Result<SignedGrant, IssueError> {
+    issue_addressed_with_expiry(
+        seed_hex, grant_id, video_id, policy, file_key_hex, subject_kind, subject,
+        recipient, sender, viewer, issued_at, None,
+    )
+}
+
+/// Адресный грант с дополнительным сроком (аренда/подписка): срок гранта —
+/// минимум из ограничения политики и переданного `expires_at`.
+#[allow(clippy::too_many_arguments)]
+pub fn issue_addressed_with_expiry(
+    seed_hex: &str,
+    grant_id: impl Into<String>,
+    video_id: &str,
+    policy: &VideoPolicy,
+    file_key_hex: &str,
+    subject_kind: GrantSubjectKind,
+    subject: impl Into<String>,
+    recipient: &RecipientKeyMaterial,
+    sender: &SenderKeyMaterial,
+    viewer: &ViewerContext,
+    issued_at: u64,
+    expires_at_override: Option<u64>,
+) -> Result<SignedGrant, IssueError> {
     if !matches!(
         subject_kind,
         GrantSubjectKind::Fingerprint | GrantSubjectKind::Entitlement
@@ -267,7 +290,16 @@ pub fn issue_addressed(
     if !recipient.can_seal() {
         return Err(IssueError::RecipientNotReady);
     }
-    let expires_at = effective_expiry(policy, issued_at)?;
+    let mut expires_at = effective_expiry(policy, issued_at)?;
+    if let Some(extra) = expires_at_override {
+        if extra <= issued_at {
+            return Err(IssueError::PolicyExpired);
+        }
+        expires_at = Some(match expires_at {
+            Some(policy_exp) => policy_exp.min(extra),
+            None => extra,
+        });
+    }
     let policy_hash = policy_hash(policy);
     let wrap = wrap_key_pq(file_key_hex, sender, recipient, video_id, &policy_hash)?;
     compose_grant(
@@ -341,6 +373,37 @@ pub fn issue_entitlement(
         sender,
         viewer,
         issued_at,
+    )
+}
+
+/// Грант по праву с дополнительным сроком (аренда/подписка).
+#[allow(clippy::too_many_arguments)]
+pub fn issue_entitlement_with_expiry(
+    seed_hex: &str,
+    grant_id: impl Into<String>,
+    video_id: &str,
+    policy: &VideoPolicy,
+    file_key_hex: &str,
+    entitlement_id: impl Into<String>,
+    recipient: &RecipientKeyMaterial,
+    sender: &SenderKeyMaterial,
+    viewer: &ViewerContext,
+    issued_at: u64,
+    expires_at: Option<u64>,
+) -> Result<SignedGrant, IssueError> {
+    issue_addressed_with_expiry(
+        seed_hex,
+        grant_id,
+        video_id,
+        policy,
+        file_key_hex,
+        GrantSubjectKind::Entitlement,
+        entitlement_id,
+        recipient,
+        sender,
+        viewer,
+        issued_at,
+        expires_at,
     )
 }
 
