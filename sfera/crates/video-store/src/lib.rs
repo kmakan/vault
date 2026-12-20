@@ -1056,6 +1056,8 @@ pub fn delete_record(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError
     let _ = remove_replica(keys_dir, video_id);
     let _ = remove_replica_offer(keys_dir, video_id);
     let _ = remove_reports_for(keys_dir, video_id);
+    let grant_ids: Vec<String> = record.grants.iter().map(|g| g.grant.grant_id.clone()).collect();
+    let _ = remove_grant_recipients(keys_dir, &grant_ids);
     Ok(true)
 }
 
