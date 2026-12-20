@@ -520,6 +520,20 @@ pub fn save_blocklist(keys_dir: &Path, list: &BlockList) -> Result<(), StoreErro
     write_atomic(&blocklist_path(keys_dir), &body)
 }
 
+pub fn block_video(keys_dir: &Path, video_id: &str) -> Result<BlockList, StoreError> {
+    let mut list = load_blocklist(keys_dir)?;
+    list.block_video(video_id);
+    save_blocklist(keys_dir, &list)?;
+    Ok(list)
+}
+
+pub fn unblock_video(keys_dir: &Path, video_id: &str) -> Result<BlockList, StoreError> {
+    let mut list = load_blocklist(keys_dir)?;
+    list.unblock_video(video_id);
+    save_blocklist(keys_dir, &list)?;
+    Ok(list)
+}
+
 pub fn block_author(keys_dir: &Path, fp: &str) -> Result<BlockList, StoreError> {
     let mut list = load_blocklist(keys_dir)?;
     list.block_author(fp);

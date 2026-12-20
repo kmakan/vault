@@ -5921,6 +5921,38 @@ fn social_video_revoke_order(
 }
 
 #[tauri::command]
+fn social_video_blocked_videos(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<String>, CommandError> {
+    let list = video_store::load_blocklist(state.keys_dir())
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(list.videos.into_iter().collect())
+}
+
+#[tauri::command]
+fn social_video_block_video(
+    state: tauri::State<'_, SferaState>,
+    video_id: String,
+) -> Result<Vec<String>, CommandError> {
+    if video_id.trim().is_empty() {
+        return Err(CommandError::input("video id is empty"));
+    }
+    let list = video_store::block_video(state.keys_dir(), &video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(list.videos.into_iter().collect())
+}
+
+#[tauri::command]
+fn social_video_unblock_video(
+    state: tauri::State<'_, SferaState>,
+    video_id: String,
+) -> Result<Vec<String>, CommandError> {
+    let list = video_store::unblock_video(state.keys_dir(), &video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(list.videos.into_iter().collect())
+}
+
+#[tauri::command]
 fn social_video_report(
     state: tauri::State<'_, SferaState>,
     req: video::VideoReportRequest,
@@ -6185,6 +6217,9 @@ pub fn handles(command: &str) -> bool {
             | "social_video_replica_get"
             | "social_video_replica_fetch"
             | "social_video_replica_offers"
+            | "social_video_block_video"
+            | "social_video_unblock_video"
+            | "social_video_blocked_videos"
     )
 }
 
@@ -6387,6 +6422,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_replica_get,
         social_video_replica_fetch,
         social_video_replica_offers,
+        social_video_block_video,
+        social_video_unblock_video,
+        social_video_blocked_videos,
     ]
 }
 

@@ -1442,11 +1442,12 @@ pub fn reports_at(keys_dir: &Path) -> Result<Vec<VideoReportV1>, CommandError> {
 
 /// Входящие видео без заблокированных авторов (blocklist — локальный фильтр).
 pub fn inbox_at(keys_dir: &Path) -> Result<Vec<video_inbox::VideoInboxItem>, CommandError> {
-    let blocked = video_store::load_blocklist(keys_dir)
-        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
-        .authors;
-    video_inbox::list_filtered_at(keys_dir, &blocked)
-        .map_err(|e| CommandError::backend(format!("video inbox: {e}")))
+    let list = video_store::load_blocklist(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let mut items = video_inbox::list_filtered_at(keys_dir, &list.authors)
+        .map_err(|e| CommandError::backend(format!("video inbox: {e}")))?;
+    items.retain(|item| !list.is_video_blocked(&item.video_id));
+    Ok(items)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

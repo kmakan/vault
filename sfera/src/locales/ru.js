@@ -630,4 +630,7 @@ export default {
   video_summary_orders: 'заказов',
   video_summary_grants: 'доступов (активных/всего)',
   video_summary_reports: 'жалоб',
+  video_block_video: 'Скрыть видео',
+  video_blocked_videos_title: 'Скрытые видео',
+  video_unblock_video: 'Показать',
 };

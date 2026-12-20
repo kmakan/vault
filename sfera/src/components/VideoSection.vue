@@ -9,7 +9,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, receiptOrderId, receiptJson, receiptProvider, receiptStatus, attachReceipt, revokeOrderId, revokeStatus, revokeOrder, replicaFps, replicaStatus, saveReplica, replicaFetchId, replicaFetchStatus, fetchReplica, replicaOffers, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, lastReportJson, reportReason, reportDetail, moderationStatus, moderateReport, blockedAuthors, unblockAuthor, videoOrders, summary, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, receiptOrderId, receiptJson, receiptProvider, receiptStatus, attachReceipt, revokeOrderId, revokeStatus, revokeOrder, replicaFps, replicaStatus, saveReplica, replicaFetchId, replicaFetchStatus, fetchReplica, replicaOffers, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, lastReportJson, reportReason, reportDetail, moderationStatus, moderateReport, blockedAuthors, unblockAuthor, videoOrders, summary, blockedVideos, blockVideo, unblockVideo, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds, bytes,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -345,6 +345,15 @@ onUnmounted(() => { if (refreshTimer) clearInterval(refreshTimer); });
     <p v-if="reportStatus" class="muted">{{ reportStatus }}</p>
     <textarea v-if="lastReportJson" readonly rows="2" class="video-report-json">{{ lastReportJson }}</textarea>
     <p v-if="blockStatus" class="muted">{{ blockStatus }}</p>
+    <div v-if="blockedVideos.length" class="video-blocked">
+      <h3>{{ api.t('video_blocked_videos_title') }}</h3>
+      <ul>
+        <li v-for="vid in blockedVideos" :key="vid">
+          <code>{{ vid.slice(0, 16) }}…</code>
+          <button type="button" :disabled="busy" @click="unblockVideo(vid)">{{ api.t('video_unblock_video') }}</button>
+        </li>
+      </ul>
+    </div>
     <div v-if="blockedAuthors.length" class="video-blocked">
       <h3>{{ api.t('video_blocked_title') }}</h3>
       <ul>
@@ -372,6 +381,9 @@ onUnmounted(() => { if (refreshTimer) clearInterval(refreshTimer); });
         </button>
         <button v-if="item.owner_fp" type="button" :disabled="busy" @click="reportVideo(item.video_id)">
           {{ api.t('video_report_action') }}
+        </button>
+        <button type="button" :disabled="busy" @click="blockVideo(item.video_id)">
+          {{ api.t('video_block_video') }}
         </button>
       </article>
     </div>

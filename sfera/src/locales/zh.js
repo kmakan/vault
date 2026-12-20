@@ -629,4 +629,7 @@ export default {
   video_summary_orders: '订单',
   video_summary_grants: '授权（有效/全部）',
   video_summary_reports: '举报',
+  video_block_video: '隐藏视频',
+  video_blocked_videos_title: '已隐藏视频',
+  video_unblock_video: '取消隐藏',
 };

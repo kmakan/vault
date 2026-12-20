@@ -629,4 +629,7 @@ export default {
   video_summary_orders: 'orders',
   video_summary_grants: 'grants (active/total)',
   video_summary_reports: 'reports',
+  video_block_video: 'Hide video',
+  video_blocked_videos_title: 'Hidden videos',
+  video_unblock_video: 'Unhide',
 };
