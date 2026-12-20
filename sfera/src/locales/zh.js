@@ -550,4 +550,6 @@ export default {
   video_storage_saved_reupload: '视频存储已保存；视频将重新上传到新存储（{count}）',
   video_catalog_source: '来源',
   video_catalog_all: '全部',
+  video_grant_send: '发送',
+  video_grant_sent: '授权已加入发送队列',
 };

@@ -328,6 +328,22 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function sendGrant(grantId) {
+    if (grantBusy.value || !accessVideoId.value) return null;
+    grantBusy.value = true;
+    grantStatus.value = '';
+    try {
+      const result = await api.videoSendGrant(accessVideoId.value, grantId);
+      grantStatus.value = api.t('video_grant_sent');
+      return result;
+    } catch (e) {
+      grantStatus.value = api.t('video_grant_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      grantBusy.value = false;
+    }
+  }
+
   async function revokeGrant(grantId) {
     if (grantBusy.value || !accessVideoId.value) return null;
     grantBusy.value = true;
@@ -450,6 +466,6 @@ export function createVideoSectionController({ api, state = null }) {
     grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, loadGrants, openAccess, closeAccess,
-    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
+    issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
   };
 }

@@ -228,6 +228,12 @@ export function createAppState({
       v: state.apiVersion, video_id: videoId, password, now: clock(),
     }),
     videoIssueAudience: (videoId) => bridge.videoIssueAudience({ v: state.apiVersion, video_id: videoId, now: clock() }),
+    videoSendGrant: (videoId, grantId) => bridge.videoSendGrant({
+      v: state.apiVersion,
+      video_id: videoId,
+      grant_id: grantId,
+      now: clock(),
+    }),
     videoInboxPlay: (videoId, password = '', linkSecret = '') => bridge.videoInboxPlay({
       v: state.apiVersion,
       video_id: videoId,

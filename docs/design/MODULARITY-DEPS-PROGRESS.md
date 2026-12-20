@@ -285,3 +285,4 @@
 - 19.12: смена хранилища видео сбрасывает locators (`video_store::clear_locators`, `locators_cleared` в DTO) — фоновая репликация заново загружает блобы в новое хранилище; UI-сообщение о перезагрузке; тесты video-store/FFI/UI зелёные.
 - 19.12: гейт границы видео-фичи `scripts/video-boundary-check.mjs` (в `test:contract`): 11 video-* крейтов не зависят от чужих social-фич (только video-*, storage-*, social-model/rights/keys/delivery/media), VideoSection.vue/video-section.js импортируют только Vue и свой контроллер; зелёный.
 - 19.12: фильтры каталога видео: `VideoCatalogRequest.source` (own/inbox) и `visibility` (Rust-фильтрация), UI-селекты источника и видимости; тесты Rust/UI; test:contract/build/cargo check зелёные.
+- 19.12: UI-отправка адресного гранта: кнопка «Отправить» у гранта (`videoSendGrant` → `social_video_send_grant` ставит конверт в outbox), статус, локали; тест video; test:contract/build/cargo check зелёные.

@@ -11,7 +11,7 @@ const {
   grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds,
-  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
+  openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
 onMounted(loadAll);
@@ -183,6 +183,9 @@ onMounted(loadAll);
         <ul v-else class="video-grants">
           <li v-for="g in grants" :key="g.grant_id">
             {{ g.subject_kind }} · {{ g.grant_id }}
+            <button type="button" :disabled="grantBusy" @click="sendGrant(g.grant_id)">
+              {{ api.t('video_grant_send') }}
+            </button>
             <button type="button" :disabled="grantBusy" @click="exportPackage(g.grant_id)">
               {{ api.t('video_grant_package') }}
             </button>

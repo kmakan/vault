@@ -551,4 +551,6 @@ export default {
   video_storage_saved_reupload: 'Хранилище видео сохранено; видео будут заново загружены в новое хранилище ({count})',
   video_catalog_source: 'Источник',
   video_catalog_all: 'Все',
+  video_grant_send: 'Отправить',
+  video_grant_sent: 'Грант поставлен в очередь отправки',
 };

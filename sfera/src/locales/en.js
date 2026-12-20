@@ -550,4 +550,6 @@ export default {
   video_storage_saved_reupload: 'Video storage saved; videos will be re-uploaded to the new storage ({count})',
   video_catalog_source: 'Source',
   video_catalog_all: 'All',
+  video_grant_send: 'Send',
+  video_grant_sent: 'Grant queued for delivery',
 };
