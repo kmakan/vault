@@ -81,13 +81,14 @@ onMounted(loadAll);
           <code>{{ offer.offer_link }}</code>
         </li>
       </ul>
-      <div class="video-offer-order">
-        <input v-model="offerOrderLink" type="text" :placeholder="api.t('video_offer_order_link')" />
-        <button type="button" :disabled="busy || !offerOrderLink.trim()" @click="orderFromOffer">
-          {{ api.t('video_offer_order_action') }}
-        </button>
-        <span v-if="offerOrderStatus">{{ offerOrderStatus }}</span>
-      </div>
+    </div>
+    <div class="video-offer-order">
+      <h3>{{ api.t('video_buy_offer_title') }}</h3>
+      <input v-model="offerOrderLink" type="text" :placeholder="api.t('video_offer_order_link')" />
+      <button type="button" :disabled="busy || !offerOrderLink.trim()" @click="orderFromOffer">
+        {{ api.t('video_offer_order_action') }}
+      </button>
+      <span v-if="offerOrderStatus">{{ offerOrderStatus }}</span>
     </div>
     <div class="video-order-auto">
       <button type="button" :disabled="grantBusy" @click="autoGrantOrders">{{ api.t('video_orders_grant') }}</button>

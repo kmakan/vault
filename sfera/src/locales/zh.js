@@ -601,4 +601,5 @@ export default {
   video_receipt_attached: '凭证已接受',
   video_order_revoke: '撤销订单访问',
   video_order_revoked: '已撤销授权',
+  video_buy_offer_title: '通过链接购买',
 };

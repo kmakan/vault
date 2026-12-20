@@ -602,4 +602,5 @@ export default {
   video_receipt_attached: 'Квитанция принята',
   video_order_revoke: 'Отозвать доступ по заказу',
   video_order_revoked: 'Отозвано грантов',
+  video_buy_offer_title: 'Купить по ссылке',
 };

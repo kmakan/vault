@@ -601,4 +601,5 @@ export default {
   video_receipt_attached: 'Receipt accepted',
   video_order_revoke: 'Revoke order access',
   video_order_revoked: 'Revoked grants',
+  video_buy_offer_title: 'Buy by link',
 };
