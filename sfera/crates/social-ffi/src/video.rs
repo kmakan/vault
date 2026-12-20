@@ -430,6 +430,11 @@ pub struct VideoCatalogRequest {
     pub v: u8,
     #[serde(default)]
     pub query: Option<String>,
+    /// `own` | `inbox`; пусто/нет — все источники.
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub visibility: Option<video_policy::VideoVisibility>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -480,6 +485,9 @@ pub fn catalog_at(
 ) -> Result<VideoCatalogDto, CommandError> {
     check(req.v)?;
     let query = req.query.unwrap_or_default().trim().to_lowercase();
+    let source = req.source.unwrap_or_default().trim().to_lowercase();
+    let want_own = source.is_empty() || source == "own";
+    let want_inbox = source.is_empty() || source == "inbox";
     let mut items = Vec::new();
     let records = video_store::load_records_checked(keys_dir)
         .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
@@ -487,6 +495,12 @@ pub fn catalog_at(
         let m = &r.manifest.manifest;
         let hay = format!("{} {}", m.title, m.description).to_lowercase();
         if !query.is_empty() && !hay.contains(&query) {
+            continue;
+        }
+        if !want_own {
+            continue;
+        }
+        if req.visibility.is_some_and(|v| v != r.policy.visibility) {
             continue;
         }
         let (have, total, state) = storage_state_of(&r, keys_dir);
@@ -509,6 +523,12 @@ pub fn catalog_at(
     for item in inbox {
         let hay = format!("{} {}", item.title, item.description).to_lowercase();
         if !query.is_empty() && !hay.contains(&query) {
+            continue;
+        }
+        if !want_inbox {
+            continue;
+        }
+        if req.visibility.is_some_and(|v| v != item.visibility) {
             continue;
         }
         items.push(VideoCatalogItemDto {
@@ -3158,6 +3178,8 @@ mod tests {
         let all = catalog_at(dir.path(), VideoCatalogRequest {
             v: API_VERSION,
             query: None,
+            source: None,
+            visibility: None,
         })
         .unwrap();
         assert_eq!(all.items.len(), 1);
@@ -3167,15 +3189,43 @@ mod tests {
         let hit = catalog_at(dir.path(), VideoCatalogRequest {
             v: API_VERSION,
             query: Some("iss".into()),
+            source: None,
+            visibility: None,
         })
         .unwrap();
         assert_eq!(hit.items.len(), 1);
         let miss = catalog_at(dir.path(), VideoCatalogRequest {
             v: API_VERSION,
             query: Some("zzz-not-found".into()),
+            source: None,
+            visibility: None,
         })
         .unwrap();
         assert!(miss.items.is_empty());
+        let inbox_only = catalog_at(dir.path(), VideoCatalogRequest {
+            v: API_VERSION,
+            query: None,
+            source: Some("inbox".into()),
+            visibility: None,
+        })
+        .unwrap();
+        assert!(inbox_only.items.is_empty());
+        let private = catalog_at(dir.path(), VideoCatalogRequest {
+            v: API_VERSION,
+            query: None,
+            source: Some("own".into()),
+            visibility: Some(video_policy::VideoVisibility::Private),
+        })
+        .unwrap();
+        assert_eq!(private.items.len(), 1);
+        let public = catalog_at(dir.path(), VideoCatalogRequest {
+            v: API_VERSION,
+            query: None,
+            source: Some("own".into()),
+            visibility: Some(video_policy::VideoVisibility::Public),
+        })
+        .unwrap();
+        assert!(public.items.is_empty());
     }
 
     #[test]

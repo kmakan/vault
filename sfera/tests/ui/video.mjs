@@ -79,7 +79,7 @@ api.videoExportPackage = async (vid, gid) => { issued.push('export:' + gid); ret
 api.videoDelete = async (id) => { issued.push('delete:' + id); return { v: 1, video_id: id, deleted: true }; };
 api.videoStorageGet = async () => ({ v: 1, preset: 'device', has_secret: false, presets: [{ id: 'device', label: 'Device', hint: 'local', needs_url: false, needs_login: false, needs_secret: false, needs_bucket: false, needs_region: false }, { id: 'webdav', label: 'WebDAV', hint: 'dav', needs_url: true, needs_login: true, needs_secret: true, needs_bucket: false, needs_region: false }] });
 api.videoStorageSet = async (payload) => { issued.push('storage:' + payload.preset); return { v: 1, preset: payload.preset, has_secret: !!payload.secret, presets: (await api.videoStorageGet()).presets }; };
-api.videoCatalog = async (query) => ({ v: 1, items: [{ video_id: 'v1', title: 'Test', description: '', duration_ms: 1000, width: 320, height: 240, visibility: 'public', source: 'own' }] });
+api.videoCatalog = async (query, source, visibility) => { issued.push('catalog:' + query + ':' + source + ':' + visibility); return { v: 1, items: [{ video_id: 'v1', title: 'Test', description: '', duration_ms: 1000, width: 320, height: 240, visibility: 'public', source: 'own' }] }; };
 api.videoPositionGet = async (id) => ({ v: 1, video_id: id, position_ms: 1200 });
 api.videoPositionSet = async (id, ms) => { issued.push('pos:' + id + ':' + ms); return { v: 1, video_id: id, position_ms: ms }; };
 api.videoUpdateVisibility = async (id, vis, pw, secs) => { issued.push('vis:' + id + ':' + vis + ':' + pw + ':' + secs); return { v: 1, old_video_id: id, video_id: 'v2', visibility: vis, policy_hash: 'h' }; };
@@ -132,8 +132,11 @@ check(issued.includes('delete:v1'), 'удаление видео вызвано'
 check(ctrl.accessVideoId.value === '', 'панель доступа закрыта после удаления');
 check(ctrl.status.value.includes('video_deleted'), 'статус удаления');
 ctrl.catalogQuery.value = 'test';
+ctrl.catalogSource.value = 'own';
+ctrl.catalogVisibility.value = 'public';
 await ctrl.searchCatalog();
 check(ctrl.catalogItems.value.length === 1 && ctrl.catalogItems.value[0].source === 'own', 'каталог находит своё видео');
+check(issued.includes('catalog:test:own:public'), 'фильтры каталога переданы');
 ctrl.storagePreset.value = 'webdav';
 ctrl.storageUrl.value = 'https://dav.example';
 ctrl.storageLogin.value = 'u';

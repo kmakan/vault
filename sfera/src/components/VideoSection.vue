@@ -8,7 +8,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -85,6 +85,21 @@ onMounted(loadAll);
     <div class="video-catalog">
       <h3>{{ api.t('video_catalog_title') }}</h3>
       <input v-model="catalogQuery" type="search" :placeholder="api.t('video_catalog_placeholder')" @keyup.enter="searchCatalog" />
+      <select v-model="catalogSource" :aria-label="api.t('video_catalog_source')">
+        <option value="">{{ api.t('video_catalog_all') }}</option>
+        <option value="own">{{ api.t('video_catalog_own') }}</option>
+        <option value="inbox">{{ api.t('video_catalog_inbox') }}</option>
+      </select>
+      <select v-model="catalogVisibility" :aria-label="api.t('video_publish_visibility')">
+        <option value="">{{ api.t('video_catalog_all') }}</option>
+        <option value="private">{{ api.t('video_visibility_private') }}</option>
+        <option value="public">{{ api.t('video_visibility_public') }}</option>
+        <option value="unlisted">{{ api.t('video_visibility_unlisted') }}</option>
+        <option value="contacts">{{ api.t('video_visibility_contacts') }}</option>
+        <option value="spheres">{{ api.t('video_visibility_spheres') }}</option>
+        <option value="selected">{{ api.t('video_visibility_selected') }}</option>
+        <option value="subscribers">{{ api.t('video_visibility_subscribers') }}</option>
+      </select>
       <button type="button" :disabled="catalogBusy" @click="searchCatalog">{{ api.t('video_catalog_search') }}</button>
       <div v-if="catalogItems.length" class="video-list">
         <article v-for="item in catalogItems" :key="item.source + item.video_id" class="video-item">
