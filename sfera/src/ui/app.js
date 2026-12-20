@@ -287,6 +287,7 @@ export function createAppState({
     videoSkuSet: (videoId, priceKopecks, periodDays, now) =>
       bridge.videoSkuSet({ v: state.apiVersion, video_id: videoId, price_kopecks: priceKopecks, period_days: periodDays, now }),
     videoSkuGet: (videoId) => bridge.videoSkuGet({ v: state.apiVersion, video_id: videoId }),
+    videoSkuClear: (videoId) => bridge.videoSkuClear(videoId),
     videoIssueEntitlement: (videoId, recipientFp, entitlementId, entitlement, now) =>
       bridge.videoIssueEntitlement({
         v: state.apiVersion,

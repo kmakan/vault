@@ -102,6 +102,7 @@ api.videoRevokeGrant = async (vid, gid) => { issued.push('revoke:' + gid); retur
 api.videoGrantPaidOrders = async () => ({ v: 1, invoiced: 1, granted: 1, revoked: 1, already: 2, failed: 0 });
 api.videoGrantForOrder = async (oid, now) => { issued.push('order:' + oid); return { v: 1, order_id: oid, grant_id: 'og', delivery: 'queued' }; };
 api.videoSkuGet = async () => null;
+api.videoSkuClear = async (vid) => { calls.push('skuClear:' + vid); return true; };
 api.videoSkuSet = async (vid, kop, days, now) => { issued.push('sku:' + kop + ':' + days); return { v: 1, video_id: vid, price_kopecks: kop, currency: 'RUB', period_days: days, active: true }; };
 api.videoIssueEntitlement = async (vid, fp, eid, token, now) => { issued.push('ent:' + eid + ':' + fp); return { v: 1, grant: { sig: 's', grant: { grant_id: 'ent-g' } } }; };
 api.videoSendGrant = async (vid, gid) => { issued.push('send:' + gid); return { v: 1, video_id: vid, grant_id: gid, delivery: 'queued', delivery_id: 'd' }; };
@@ -148,6 +149,8 @@ check(uploaded?.uploaded === 4 && issued.includes('upload:v1'), 'загрузк�
 
 await ctrl.openAccess('v1');
 ctrl.grants.value = [{ grant_id: 'g1' }];
+await ctrl.clearSku();
+check(calls.includes('skuClear:v1') || calls.some((c) => c.startsWith('skuClear:')), 'цена убрана');
 ctrl.skuPriceRub.value = '149'; ctrl.skuPeriodDays.value = '30';
 const sku = await ctrl.saveSku();
 check(sku?.price_kopecks === 14900 && issued.includes('sku:14900:30'), 'цена SKU сохранена');

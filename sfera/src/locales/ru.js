@@ -633,4 +633,6 @@ export default {
   video_block_video: 'Скрыть видео',
   video_blocked_videos_title: 'Скрытые видео',
   video_unblock_video: 'Показать',
+  video_sku_clear: 'Убрать цену',
+  video_sku_cleared: 'Цена убрана',
 };

@@ -1706,6 +1706,22 @@ pub fn set_sku_at(
     Ok(sku_dto(&sku))
 }
 
+/// Убрать цену с видео (сделать бесплатным/непродаваемым); только владелец.
+pub fn clear_sku_at(
+    keys_dir: &Path,
+    owner_fp: &str,
+    video_id: &str,
+) -> Result<bool, CommandError> {
+    let record = load_video_record(keys_dir, video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video not found"))?;
+    if record.received || record.policy.owner_fp != owner_fp {
+        return Err(CommandError::input("only the owner can clear video price"));
+    }
+    video_store::remove_sku(keys_dir, video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))
+}
+
 pub fn get_sku_at(
     keys_dir: &Path,
     req: VideoSkuGetRequest,

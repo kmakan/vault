@@ -632,4 +632,6 @@ export default {
   video_block_video: '隐藏视频',
   video_blocked_videos_title: '已隐藏视频',
   video_unblock_video: '取消隐藏',
+  video_sku_clear: '移除价格',
+  video_sku_cleared: '价格已移除',
 };

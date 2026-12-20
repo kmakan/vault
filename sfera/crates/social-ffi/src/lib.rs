@@ -5783,6 +5783,15 @@ fn social_video_sku_set(
 }
 
 #[tauri::command]
+fn social_video_sku_clear(
+    state: tauri::State<'_, SferaState>,
+    video_id: String,
+) -> Result<bool, CommandError> {
+    let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video::clear_sku_at(state.keys_dir(), &own, &video_id)
+}
+
+#[tauri::command]
 fn social_video_sku_get(
     state: tauri::State<'_, SferaState>,
     req: video::VideoSkuGetRequest,
@@ -6199,6 +6208,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_issue_entitlement"
             | "social_video_sku_set"
             | "social_video_sku_get"
+            | "social_video_sku_clear"
             | "social_video_grant_for_order"
             | "social_video_grant_paid_orders"
             | "social_video_offers"
@@ -6404,6 +6414,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_issue_entitlement,
         social_video_sku_set,
         social_video_sku_get,
+        social_video_sku_clear,
         social_video_grant_for_order,
         social_video_grant_paid_orders,
         social_video_offers,

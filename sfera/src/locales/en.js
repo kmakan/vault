@@ -632,4 +632,6 @@ export default {
   video_block_video: 'Hide video',
   video_blocked_videos_title: 'Hidden videos',
   video_unblock_video: 'Unhide',
+  video_sku_clear: 'Clear price',
+  video_sku_cleared: 'Price cleared',
 };
