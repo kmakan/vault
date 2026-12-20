@@ -599,4 +599,6 @@ export default {
   video_receipt_json: 'Payment receipt (JSON)',
   video_receipt_attach: 'Attach receipt',
   video_receipt_attached: 'Receipt accepted',
+  video_order_revoke: 'Revoke order access',
+  video_order_revoked: 'Revoked grants',
 };

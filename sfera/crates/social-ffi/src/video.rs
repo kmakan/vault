@@ -1436,6 +1436,32 @@ pub fn inbox_at(keys_dir: &Path) -> Result<Vec<video_inbox::VideoInboxItem>, Com
         .map_err(|e| CommandError::backend(format!("video inbox: {e}")))
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoRevokeOrderDto {
+    pub v: u8,
+    pub order_id: String,
+    pub revoked: usize,
+}
+
+/// Отозвать доступ, выданный по заказу (возврат/решение владельца): убирает
+/// entitlement-гранты с subject=order_id; новые выдачи по заказу станут
+/// невозможны после возврата (video_purchase не признаёт возвращённый заказ).
+pub fn revoke_order_at(
+    keys_dir: &Path,
+    order_id: &str,
+) -> Result<VideoRevokeOrderDto, CommandError> {
+    if order_id.trim().is_empty() {
+        return Err(CommandError::input("order id is empty"));
+    }
+    let revoked = video_store::revoke_subject(keys_dir, order_id.trim())
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(VideoRevokeOrderDto {
+        v: API_VERSION,
+        order_id: order_id.trim().to_string(),
+        revoked,
+    })
+}
+
 /// Витрина владельца: свои видео с активным SKU. Покупатель видит цену и
 /// ссылку `sfera://video/<id>`; ключ/права остаются в Rust и без оплаты не уходят.
 pub fn offers_at(keys_dir: &Path) -> Result<Vec<VideoOfferDto>, CommandError> {

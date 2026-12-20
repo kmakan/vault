@@ -36,6 +36,7 @@ api.videoReport = async (req) => { calls.push('report:' + req.video_id); return 
 api.videoReportModerate = async (sig, action) => { calls.push('moderate:' + action); return { v: 1, video_id: 'v1', deleted: action === 'delete', reports: [] }; };
 api.videoReportImport = async (json) => { calls.push('reportImport'); return [{ v: 1, video_id: 'v1', reason: 'spam', sig: 's' }]; };
 api.videoBlockAuthor = async (fp) => { calls.push('block:' + fp); return [fp]; };
+api.videoRevokeOrder = async (oid) => { calls.push('revokeOrder:' + oid); return { v: 1, order_id: oid, revoked: 1 }; };
 api.videoOrderAttachReceipt = async (oid, json, prov, now) => { calls.push('receipt:' + oid); return { v: 1, order_id: oid, status: 'Paid' }; };
 api.videoOrderInvoice = async (oid, now) => { calls.push('invoice:' + oid); return { v: 1, order_id: oid, amount_kopecks: 14900, status: 'Invoiced' }; };
 api.videoOrderFromOffer = async (link, now) => { calls.push('offerOrder:' + link); return { v: 1, order_id: 'o-offer', status: 'Requested' }; };
@@ -149,6 +150,9 @@ check(rep?.video_id === 'v1' && calls.includes('report:v1') && ctrl.reportStatus
 check(ctrl.lastReportJson.value.includes('"video_id":"v1"'), 'JSON жалобы для ручной передачи');
 await ctrl.blockAuthor('aa:bb');
 check(calls.includes('block:aa:bb') && ctrl.blockStatus.value.includes('video_author_blocked'), 'блокировка автора');
+ctrl.revokeOrderId.value = 'ord-v1';
+const rv = await ctrl.revokeOrder();
+check(rv?.revoked === 1 && calls.includes('revokeOrder:ord-v1') && ctrl.revokeStatus.value.includes('1'), 'отзыв доступа по заказу');
 ctrl.receiptOrderId.value = 'ord-v1'; ctrl.receiptJson.value = '{}'; ctrl.receiptProvider.value = 'aa';
 const rc = await ctrl.attachReceipt();
 check(rc?.status === 'Paid' && calls.includes('receipt:ord-v1') && ctrl.receiptStatus.value.includes('video_receipt_attached'), 'прикрепление квитанции');

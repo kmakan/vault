@@ -5548,6 +5548,14 @@ fn social_video_inbox(
 }
 
 #[tauri::command]
+fn social_video_revoke_order(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+) -> Result<video::VideoRevokeOrderDto, CommandError> {
+    video::revoke_order_at(state.keys_dir(), &order_id)
+}
+
+#[tauri::command]
 fn social_video_report(
     state: tauri::State<'_, SferaState>,
     req: video::VideoReportRequest,
@@ -5806,6 +5814,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_report_import"
             | "social_video_reports"
             | "social_video_report_moderate"
+            | "social_video_revoke_order"
     )
 }
 
@@ -6002,6 +6011,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_report_import,
         social_video_reports,
         social_video_report_moderate,
+        social_video_revoke_order,
     ]
 }
 

@@ -600,4 +600,6 @@ export default {
   video_receipt_json: 'Квитанция (JSON)',
   video_receipt_attach: 'Прикрепить квитанцию',
   video_receipt_attached: 'Квитанция принята',
+  video_order_revoke: 'Отозвать доступ по заказу',
+  video_order_revoked: 'Отозвано грантов',
 };

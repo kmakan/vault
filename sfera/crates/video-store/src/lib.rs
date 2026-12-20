@@ -255,6 +255,27 @@ pub fn remove_grant(
     Ok(true)
 }
 
+/// Отозвать все гранты с данным subject (например, order_id) во всех записях.
+/// Действует на будущие выдачи/экспорт; уже скачанное не отзывается.
+pub fn revoke_subject(keys_dir: &Path, subject: &str) -> Result<usize, StoreError> {
+    let mut records = load_records(keys_dir)?;
+    let mut removed = 0;
+    for record in records.iter_mut() {
+        if record.received {
+            continue;
+        }
+        let before = record.grants.len();
+        record
+            .grants
+            .retain(|g| !(g.grant.subject_kind == video_grant::GrantSubjectKind::Entitlement && g.grant.subject == subject));
+        removed += before - record.grants.len();
+    }
+    if removed > 0 {
+        write_records(keys_dir, &records)?;
+    }
+    Ok(removed)
+}
+
 /// Добавить несколько грантов одной записью (без N перезаписей файла).
 pub fn add_grants(
     keys_dir: &Path,

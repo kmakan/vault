@@ -599,4 +599,6 @@ export default {
   video_receipt_json: '支付凭证（JSON）',
   video_receipt_attach: '附加凭证',
   video_receipt_attached: '凭证已接受',
+  video_order_revoke: '撤销订单访问',
+  video_order_revoked: '已撤销授权',
 };
