@@ -10,7 +10,7 @@ const {
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
   grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
-  visibilityKey, seconds, bytes,
+  visibilityKey, seconds, bytes, playerError, onPlayerError,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
@@ -209,7 +209,8 @@ onMounted(loadAll);
         <strong>{{ playing.title }}</strong>
         <button type="button" @click="closePlayer">{{ api.t('video_close') }}</button>
       </div>
-      <video class="video-player" :src="playing.url" controls playsinline @loadedmetadata="seekStart" @pause="savePosition" @ended="savePosition"></video>
+      <video class="video-player" :src="playing.url" controls playsinline @loadedmetadata="seekStart" @pause="savePosition" @ended="savePosition" @error="onPlayerError"></video>
+      <p v-if="playerError" class="error">{{ playerError }}</p>
     </div>
 
     <h2>{{ api.t('video_inbox_title') }}</h2>

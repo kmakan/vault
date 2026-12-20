@@ -557,4 +557,5 @@ export default {
   video_catalog_sort_default: 'По умолчанию',
   video_catalog_sort_newest: 'Сначала новые',
   video_catalog_sort_size: 'По размеру',
+  video_play_error: 'Не удалось воспроизвести видео: файл недоступен в выбранном хранилище или повреждён',
 };

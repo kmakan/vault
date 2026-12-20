@@ -556,4 +556,5 @@ export default {
   video_catalog_sort_default: 'Default',
   video_catalog_sort_newest: 'Newest first',
   video_catalog_sort_size: 'By size',
+  video_play_error: 'Could not play the video: the file is unavailable in the selected storage or damaged',
 };
