@@ -347,3 +347,4 @@
 - 21.12: Task 7.4 бэкап метаданных: `video-store` BackupV1 (SKU + разрешения реплик + blocklist, без ключей/грантов/блобов), FFI `social_video_backup_export/import`, UI экспорт/импорт; тест UI; contract/build/cargo check зелёные.
 - 21.12: тест `metadata_backup_roundtrip_keeps_skus_replicas_and_blocklist` (экспорт без ключей → импорт в новый каталог восстанавливает SKU/реплику/blocklist); Sfera версия 0.2.0 и сборка APK запущены (Phase 8.1).
 - 21.12: Phase 8.1 Sfera 0.2.0 APK собран: com.vault.sfera versionCode=2000, подпись CN=Sfera, гейт фронтенда 43 файла/1 086 888 Б, артефакт ~/vault-releases/sfera-0.2.0/sfera-0.2.0.apk + SHA256; эмулятор не подключён.
+- 21.12: Phase 8.1: store/ru/listing.md обновлён под 0.2.0 (видео, права, платное видео, реплики, локальные жалобы/блокировки; юр. модель без централизованной модерации).
