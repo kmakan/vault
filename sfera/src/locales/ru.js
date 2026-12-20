@@ -622,4 +622,5 @@ export default {
   video_replica_fetched: 'Загружено',
   video_replica_offers_title: 'Офферы реплик на этом устройстве',
   video_replica_locators: 'locators',
+  video_legal_notice: 'Вы отвечаете за законность и права на публикуемое видео. Сервис не модерирует контент и не имеет доступа к ключам.',
 };

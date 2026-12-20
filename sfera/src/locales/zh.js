@@ -621,4 +621,5 @@ export default {
   video_replica_fetched: '已获取',
   video_replica_offers_title: '本设备的副本邀约',
   video_replica_locators: '定位数量',
+  video_legal_notice: '您对发布视频的合法性和权利负责。服务不审核内容且无法访问密钥。',
 };

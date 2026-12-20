@@ -26,6 +26,7 @@ onMounted(loadAll);
     </h2>
     <div class="video-publish">
       <h3>{{ api.t('video_publish_title') }}</h3>
+      <p class="muted video-legal">{{ api.t('video_legal_notice') }}</p>
       <p v-if="!libraryVideos.length" class="muted">{{ api.t('video_publish_empty') }}</p>
       <div v-else class="video-publish-form">
         <select v-model="selectedBlobId" :aria-label="api.t('video_publish_file')">
