@@ -724,6 +724,20 @@ pub fn save_replica(keys_dir: &Path, doc: &ReplicaPermissionV1) -> Result<(), St
     write_atomic(&path, &body)
 }
 
+pub fn load_all_replicas(keys_dir: &Path) -> Result<Vec<ReplicaPermissionV1>, StoreError> {
+    let path = replicas_path(keys_dir);
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let stored: StoredReplicas =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if stored.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(stored.v));
+    }
+    Ok(stored.replicas.into_values().filter(verify_replica).collect())
+}
+
 pub fn load_replica(keys_dir: &Path, video_id: &str) -> Result<Option<ReplicaPermissionV1>, StoreError> {
     let path = replicas_path(keys_dir);
     if !path.exists() {
@@ -879,6 +893,20 @@ pub fn save_sku(keys_dir: &Path, sku: &VideoSkuV1) -> Result<(), StoreError> {
     doc.skus.insert(sku.video_id.clone(), sku.clone());
     let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
     write_atomic(&path, &body)
+}
+
+pub fn load_all_skus(keys_dir: &Path) -> Result<Vec<VideoSkuV1>, StoreError> {
+    let path = skus_path(keys_dir);
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let doc: StoredSkus =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    Ok(doc.skus.into_values().filter(verify_sku).collect())
 }
 
 pub fn load_sku(keys_dir: &Path, video_id: &str) -> Result<Option<VideoSkuV1>, StoreError> {
@@ -1282,3 +1310,73 @@ pub fn open_video_range(
         bytes: plain,
     }))
 }
+
+pub const BACKUP_VERSION: u8 = 1;
+pub const BACKUP_KIND: &str = "vault_video_metadata_backup";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoMetadataBackupV1 {
+    pub v: u8,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub exported_at: u64,
+    #[serde(default)]
+    pub skus: Vec<VideoSkuV1>,
+    #[serde(default)]
+    pub replicas: Vec<ReplicaPermissionV1>,
+    #[serde(default)]
+    pub blocklist: BlockList,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct BackupImportReport {
+    pub skus: usize,
+    pub replicas: usize,
+    pub blocked_authors: usize,
+    pub blocked_videos: usize,
+}
+
+/// Экспорт НЕ-секретных метаданных: SKU, разрешения реплик, blocklist.
+/// Ключи, гранты, блобы и позиции в бэкап не входят.
+pub fn export_metadata(keys_dir: &Path, now: u64) -> Result<String, StoreError> {
+    let doc = VideoMetadataBackupV1 {
+        v: BACKUP_VERSION,
+        kind: BACKUP_KIND.into(),
+        exported_at: now,
+        skus: load_all_skus(keys_dir)?,
+        replicas: load_all_replicas(keys_dir)?,
+        blocklist: load_blocklist(keys_dir)?,
+    };
+    serde_json::to_string(&doc).map_err(|e| StoreError::Json(e.to_string()))
+}
+
+pub fn import_metadata(keys_dir: &Path, json: &str) -> Result<BackupImportReport, StoreError> {
+    let doc: VideoMetadataBackupV1 =
+        serde_json::from_str(json).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != BACKUP_VERSION || doc.kind != BACKUP_KIND {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    let mut report = BackupImportReport::default();
+    for sku in doc.skus {
+        save_sku(keys_dir, &sku)?;
+        report.skus += 1;
+    }
+    for replica in doc.replicas {
+        save_replica(keys_dir, &replica)?;
+        report.replicas += 1;
+    }
+    let mut list = load_blocklist(keys_dir)?;
+    for a in doc.blocklist.authors {
+        if list.block_author(&a) {
+            report.blocked_authors += 1;
+        }
+    }
+    for v in doc.blocklist.videos {
+        if list.block_video(&v) {
+            report.blocked_videos += 1;
+        }
+    }
+    save_blocklist(keys_dir, &list)?;
+    Ok(report)
+}
+

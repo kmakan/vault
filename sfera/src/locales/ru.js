@@ -637,4 +637,10 @@ export default {
   video_sku_cleared: 'Цена убрана',
   video_replica_refresh: 'Обновить оффер реплики',
   video_replica_refreshed: 'Оффер отправлен / locators',
+  video_backup_title: 'Резервная копия метаданных (без ключей и блобов)',
+  video_backup_placeholder: 'JSON метаданных',
+  video_backup_export: 'Экспорт метаданных',
+  video_backup_import: 'Импорт метаданных',
+  video_backup_exported: 'Метаданные экспортированы',
+  video_backup_imported: 'Импортировано (SKU/реплики/авторы/видео)',
 };

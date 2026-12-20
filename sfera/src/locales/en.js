@@ -636,4 +636,10 @@ export default {
   video_sku_cleared: 'Price cleared',
   video_replica_refresh: 'Refresh replica offer',
   video_replica_refreshed: 'Offer sent / locators',
+  video_backup_title: 'Metadata backup (no keys or blobs)',
+  video_backup_placeholder: 'Metadata JSON',
+  video_backup_export: 'Export metadata',
+  video_backup_import: 'Import metadata',
+  video_backup_exported: 'Metadata exported',
+  video_backup_imported: 'Imported (SKU/replicas/authors/videos)',
 };

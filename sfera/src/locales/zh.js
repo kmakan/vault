@@ -636,4 +636,10 @@ export default {
   video_sku_cleared: '价格已移除',
   video_replica_refresh: '刷新副本邀约',
   video_replica_refreshed: '已发送 / 定位数量',
+  video_backup_title: '元数据备份（不含密钥和密文）',
+  video_backup_placeholder: '元数据 JSON',
+  video_backup_export: '导出元数据',
+  video_backup_import: '导入元数据',
+  video_backup_exported: '元数据已导出',
+  video_backup_imported: '已导入（SKU/副本/作者/视频）',
 };

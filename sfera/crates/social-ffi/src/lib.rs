@@ -5960,6 +5960,24 @@ fn social_video_revoke_order(
 }
 
 #[tauri::command]
+fn social_video_backup_export(
+    state: tauri::State<'_, SferaState>,
+    now: u64,
+) -> Result<String, CommandError> {
+    video_store::export_metadata(state.keys_dir(), now)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))
+}
+
+#[tauri::command]
+fn social_video_backup_import(
+    state: tauri::State<'_, SferaState>,
+    json: String,
+) -> Result<video_store::BackupImportReport, CommandError> {
+    video_store::import_metadata(state.keys_dir(), &json)
+        .map_err(|e| CommandError::input(format!("video backup: {e}")))
+}
+
+#[tauri::command]
 fn social_video_blocked_videos(
     state: tauri::State<'_, SferaState>,
 ) -> Result<Vec<String>, CommandError> {
@@ -6261,6 +6279,8 @@ pub fn handles(command: &str) -> bool {
             | "social_video_block_video"
             | "social_video_unblock_video"
             | "social_video_blocked_videos"
+            | "social_video_backup_export"
+            | "social_video_backup_import"
     )
 }
 
@@ -6468,6 +6488,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_block_video,
         social_video_unblock_video,
         social_video_blocked_videos,
+        social_video_backup_export,
+        social_video_backup_import,
     ]
 }
 

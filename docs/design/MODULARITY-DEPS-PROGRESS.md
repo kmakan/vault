@@ -344,3 +344,4 @@
 - 21.12: video-protocol §9 — локальная статистика/обслуживание (active_grants, сводка, авто-обновление, очистка удаления, SKU clear, blocklist видео); полный `cargo test -p social-ffi` 82/82 (2 ignored).
 - 21.12: план дополнен Task 5.3a (E2E тест), 5.3b (веб-касса video), 6.5 (refresh реплик), 8.1 (Sfera 0.2.0), 7.4 (бэкап метаданных); тест доставки entitlement-гранта получателю по buyer fp добавлен.
 - 21.12: Phase 6.5 refresh оффера реплик: `send_replica_offer` (общий helper), `social_video_replica_refresh`, авто-отправка обновлённого оффера после `social_video_upload`, UI кнопка «Обновить оффер реплики»; тест UI; contract/build/cargo check зелёные.
+- 21.12: Task 7.4 бэкап метаданных: `video-store` BackupV1 (SKU + разрешения реплик + blocklist, без ключей/грантов/блобов), FFI `social_video_backup_export/import`, UI экспорт/импорт; тест UI; contract/build/cargo check зелёные.
