@@ -7,6 +7,7 @@ publish.workspace = true
 description = "Vault Sfera: локальное хранилище видео — записи манифестов/грантов, шифроблобы и Range-чтение (ADR-013)"
 
 [dependencies]
+sha2 = "0.10"
 video-manifest = { path = "../video-manifest" }
 video-grant = { path = "../video-grant" }
 video-policy = { path = "../video-policy" }
@@ -23,5 +24,4 @@ tokio = { version = "1", features = ["io-util", "macros", "rt"] }
 [dev-dependencies]
 tempfile = "3"
 storage-local = { path = "../storage-local" }
-sha2 = "0.10"
 social-model = { path = "../social-model" }
