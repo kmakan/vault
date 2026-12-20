@@ -548,4 +548,5 @@ export default {
   video_storage_saved: 'Хранилище видео сохранено',
   video_storage_save_fail: 'Не удалось сохранить хранилище',
   video_storage_load_fail: 'Не удалось загрузить настройки хранилища',
+  video_storage_saved_reupload: 'Хранилище видео сохранено; видео будут заново загружены в новое хранилище ({count})',
 };

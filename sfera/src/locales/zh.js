@@ -547,4 +547,5 @@ export default {
   video_storage_saved: '视频存储已保存',
   video_storage_save_fail: '无法保存存储',
   video_storage_load_fail: '无法加载存储设置',
+  video_storage_saved_reupload: '视频存储已保存；视频将重新上传到新存储（{count}）',
 };

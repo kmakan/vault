@@ -670,6 +670,8 @@ pub struct VideoStorageDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub region: Option<String>,
     pub has_secret: bool,
+    #[serde(default)]
+    pub locators_cleared: usize,
     pub presets: Vec<VideoStoragePresetDto>,
 }
 
@@ -733,6 +735,7 @@ fn video_storage_dto(keys_dir: &Path) -> Result<VideoStorageDto, CommandError> {
         bucket: cfg.bucket,
         region: cfg.region,
         has_secret,
+        locators_cleared: 0,
         presets: storage_presets(),
     })
 }
@@ -776,9 +779,15 @@ pub fn storage_set_at(
     // Проверяем, что провайдер вообще собирается с этими данными.
     video_storage::build_video_store(Some(&cfg), video_local_root(keys_dir), secret.as_deref())
         .map_err(|e| CommandError::input(format!("video storage: {e}")))?;
+    let previous = video_storage::load_config(keys_dir).ok().flatten();
     video_storage::save_config(keys_dir, &cfg)
         .map_err(|e| CommandError::backend(format!("video storage: {e}")))?;
-    video_storage_dto(keys_dir)
+    let mut dto = video_storage_dto(keys_dir)?;
+    if previous.as_ref() != Some(&cfg) {
+        dto.locators_cleared = video_store::clear_locators(keys_dir)
+            .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    }
+    Ok(dto)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

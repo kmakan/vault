@@ -85,7 +85,9 @@ export function createVideoSectionController({ api, state = null }) {
       storageSettings.value = dto;
       storageSecret.value = '';
       storageSettings.value.has_secret = dto?.has_secret ?? storageSettings.value?.has_secret;
-      status.value = api.t('video_storage_saved');
+      status.value = dto?.locators_cleared > 0
+        ? api.t('video_storage_saved_reupload', { count: dto.locators_cleared })
+        : api.t('video_storage_saved');
       return dto;
     } catch (e) {
       status.value = api.t('video_storage_save_fail') + ': ' + (e?.message ?? e);

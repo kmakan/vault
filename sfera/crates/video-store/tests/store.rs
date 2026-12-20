@@ -465,3 +465,19 @@ fn positions_roundtrip_and_remove() {
     assert!(video_store::remove_position(&keys, "v").unwrap());
     assert_eq!(video_store::position_for(&keys, "v").unwrap(), 0);
 }
+
+#[test]
+fn clear_locators_removes_all_video_locators() {
+    let dir = tempdir().unwrap();
+    let keys = dir.path().join("keys");
+    let loc = storage_api::Locator {
+        store_id: "local".into(),
+        uri: "/tmp/x".into(),
+        blob_id: blob('a'),
+    };
+    save_locators(&keys, "v1", &[loc.clone()]).unwrap();
+    save_locators(&keys, "v2", &[loc]).unwrap();
+    assert_eq!(video_store::clear_locators(&keys).unwrap(), 2);
+    assert!(locators_for(&keys, "v1").unwrap().is_empty());
+    assert_eq!(video_store::clear_locators(&keys).unwrap(), 0);
+}

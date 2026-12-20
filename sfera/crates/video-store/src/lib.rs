@@ -512,6 +512,29 @@ pub fn locators_for(keys_dir: &Path, video_id: &str) -> Result<Vec<Locator>, Sto
     Ok(doc.videos.get(video_id).cloned().unwrap_or_default())
 }
 
+/// Сбросить все locators (например, после смены хранилища видео):
+/// фоновая репликация заново загрузит блобы в новое хранилище.
+pub fn clear_locators(keys_dir: &Path) -> Result<usize, StoreError> {
+    let path = locators_path(keys_dir);
+    if !path.exists() {
+        return Ok(0);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let doc: StoredLocators =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    let cleared = doc.videos.len();
+    let empty = StoredLocators {
+        v: STORE_VERSION,
+        videos: BTreeMap::new(),
+    };
+    let body = serde_json::to_vec(&empty).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&path, &body)?;
+    Ok(cleared)
+}
+
 pub fn remove_locators(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError> {
     let path = locators_path(keys_dir);
     if !path.exists() {

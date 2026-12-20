@@ -547,4 +547,5 @@ export default {
   video_storage_saved: 'Video storage saved',
   video_storage_save_fail: 'Could not save storage',
   video_storage_load_fail: 'Could not load storage settings',
+  video_storage_saved_reupload: 'Video storage saved; videos will be re-uploaded to the new storage ({count})',
 };
