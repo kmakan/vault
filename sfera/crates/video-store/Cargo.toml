@@ -12,6 +12,7 @@ video-grant = { path = "../video-grant" }
 video-policy = { path = "../video-policy" }
 video-sku = { path = "../video-sku" }
 video-moderation = { path = "../video-moderation" }
+video-replica = { path = "../video-replica" }
 social-media = { path = "../social-media" }
 storage-api = { path = "../storage-api" }
 serde = { version = "1", features = ["derive"] }

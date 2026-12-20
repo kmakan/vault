@@ -613,4 +613,7 @@ export default {
   video_orders_title: 'Видео-заказы',
   video_order_buyer: 'покупатель',
   video_order_seller: 'продавец',
+  video_replica_placeholder: 'Реплики: отпечатки через запятую или sfera-storage',
+  video_replica_save: 'Сохранить реплики',
+  video_replica_saved: 'Реплик разрешено',
 };

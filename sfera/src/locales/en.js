@@ -612,4 +612,7 @@ export default {
   video_orders_title: 'Video orders',
   video_order_buyer: 'buyer',
   video_order_seller: 'seller',
+  video_replica_placeholder: 'Replicas: fingerprints comma-separated or sfera-storage',
+  video_replica_save: 'Save replicas',
+  video_replica_saved: 'Replicas allowed',
 };

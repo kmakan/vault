@@ -4824,6 +4824,7 @@ dependencies = [
  "video-moderation",
  "video-pipeline",
  "video-policy",
+ "video-replica",
  "video-sku",
  "video-storage",
  "video-store",
@@ -6474,6 +6475,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "video-replica"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "social-model",
+]
+
+[[package]]
 name = "video-runner"
 version = "0.1.0"
 dependencies = [
@@ -6521,6 +6530,7 @@ dependencies = [
  "video-manifest",
  "video-moderation",
  "video-policy",
+ "video-replica",
  "video-sku",
 ]
 

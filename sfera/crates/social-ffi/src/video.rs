@@ -20,6 +20,7 @@ use video_store::load_record as load_video_record;
 use video_storage::VideoStorageConfig;
 use video_sku::{sign_sku, SKU_KIND, SKU_VERSION, VideoSkuV1};
 use video_moderation::{sign_report, verify_report, ReportReason, VideoReportV1};
+use video_replica::{sign_replica, ReplicaPermissionV1};
 use video_inbox::{VideoAccessPackage};
 use video_pipeline::{produce_video_with_progressive, ProduceRequest};
 use video_issue::{fresh_grant_id, issue_password, issue_public, issue_recipient};
@@ -1460,6 +1461,65 @@ pub fn revoke_order_at(
         order_id: order_id.trim().to_string(),
         revoked,
     })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoReplicaSetRequest {
+    pub v: u8,
+    pub video_id: String,
+    #[serde(default)]
+    pub allowed: Vec<String>,
+    pub now: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoReplicaDto {
+    pub v: u8,
+    pub video_id: String,
+    pub allowed: Vec<String>,
+    pub active: bool,
+    pub created_at: u64,
+}
+
+fn replica_dto(doc: &ReplicaPermissionV1) -> VideoReplicaDto {
+    VideoReplicaDto {
+        v: API_VERSION,
+        video_id: doc.video_id.clone(),
+        allowed: doc.allowed.clone(),
+        active: doc.active,
+        created_at: doc.created_at,
+    }
+}
+
+/// Разрешить реплики шифроблобов (6.3): только владелец; пустой список — запрет.
+pub fn set_replica_at(
+    keys_dir: &Path,
+    seed_hex: &str,
+    owner_fp: &str,
+    req: VideoReplicaSetRequest,
+) -> Result<VideoReplicaDto, CommandError> {
+    check(req.v)?;
+    let record = load_video_record(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video not found"))?;
+    if record.received || record.policy.owner_fp != owner_fp {
+        return Err(CommandError::input("only the owner can set replicas"));
+    }
+    let active = !req.allowed.is_empty();
+    let doc = sign_replica(seed_hex, &req.video_id, &req.allowed, req.now, active)
+        .map_err(CommandError::input)?;
+    video_store::save_replica(keys_dir, &doc)
+        .map_err(|e| CommandError::input(format!("video store: {e}")))?;
+    Ok(replica_dto(&doc))
+}
+
+pub fn get_replica_at(
+    keys_dir: &Path,
+    video_id: &str,
+) -> Result<Option<VideoReplicaDto>, CommandError> {
+    let doc = video_store::load_replica(keys_dir, video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(doc.as_ref().map(replica_dto))
 }
 
 /// Витрина владельца: свои видео с активным SKU. Покупатель видит цену и

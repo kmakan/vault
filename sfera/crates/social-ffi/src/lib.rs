@@ -5347,6 +5347,25 @@ fn social_video_order_from_offer(
 }
 
 #[tauri::command]
+fn social_video_replica_set(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoReplicaSetRequest,
+) -> Result<video::VideoReplicaDto, CommandError> {
+    video::check_version(req.v)?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video::set_replica_at(state.keys_dir(), &seed, &own, req)
+}
+
+#[tauri::command]
+fn social_video_replica_get(
+    state: tauri::State<'_, SferaState>,
+    video_id: String,
+) -> Result<Option<video::VideoReplicaDto>, CommandError> {
+    video::get_replica_at(state.keys_dir(), &video_id)
+}
+
+#[tauri::command]
 fn social_video_offers(
     state: tauri::State<'_, SferaState>,
 ) -> Result<Vec<video::VideoOfferDto>, CommandError> {
@@ -5933,6 +5952,8 @@ pub fn handles(command: &str) -> bool {
             | "social_video_report_moderate"
             | "social_video_revoke_order"
             | "social_video_orders"
+            | "social_video_replica_set"
+            | "social_video_replica_get"
     )
 }
 
@@ -6131,6 +6152,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_report_moderate,
         social_video_revoke_order,
         social_video_orders,
+        social_video_replica_set,
+        social_video_replica_get,
     ]
 }
 

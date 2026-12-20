@@ -18,6 +18,7 @@ use video_manifest::{manifest_id, verify_manifest, SignedManifest, VideoRenditio
 use video_policy::VideoPolicy;
 use video_sku::{verify_sku, VideoSkuV1};
 use video_moderation::{BlockList, VideoReportV1};
+use video_replica::{verify_replica, ReplicaPermissionV1};
 
 pub const STORE_VERSION: u8 = 1;
 pub const VIDEO_DIR: &str = "video";
@@ -26,6 +27,7 @@ pub const POSITIONS_FILE: &str = "positions.json";
 pub const SKUS_FILE: &str = "skus.json";
 pub const BLOCKLIST_FILE: &str = "blocklist.json";
 pub const REPORTS_FILE: &str = "reports.json";
+pub const REPLICAS_FILE: &str = "replicas.json";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct VideoRecord {
@@ -502,6 +504,71 @@ pub fn unblock_author(keys_dir: &Path, fp: &str) -> Result<BlockList, StoreError
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+struct StoredReplicas {
+    v: u8,
+    #[serde(default)]
+    replicas: BTreeMap<String, ReplicaPermissionV1>,
+}
+
+fn replicas_path(keys_dir: &Path) -> PathBuf {
+    video_root(keys_dir).join(REPLICAS_FILE)
+}
+
+pub fn save_replica(keys_dir: &Path, doc: &ReplicaPermissionV1) -> Result<(), StoreError> {
+    if !verify_replica(doc) {
+        return Err(StoreError::InvalidManifest("invalid replica permission signature".into()));
+    }
+    let path = replicas_path(keys_dir);
+    let mut stored = if path.exists() {
+        let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+        let mut doc: StoredReplicas =
+            serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+        if doc.v != STORE_VERSION {
+            return Err(StoreError::UnsupportedVersion(doc.v));
+        }
+        doc
+    } else {
+        StoredReplicas { v: STORE_VERSION, replicas: BTreeMap::new() }
+    };
+    stored.replicas.insert(doc.video_id.clone(), doc.clone());
+    let body = serde_json::to_vec(&stored).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&path, &body)
+}
+
+pub fn load_replica(keys_dir: &Path, video_id: &str) -> Result<Option<ReplicaPermissionV1>, StoreError> {
+    let path = replicas_path(keys_dir);
+    if !path.exists() {
+        return Ok(None);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let stored: StoredReplicas =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if stored.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(stored.v));
+    }
+    Ok(stored.replicas.get(video_id).cloned().filter(verify_replica))
+}
+
+pub fn remove_replica(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError> {
+    let path = replicas_path(keys_dir);
+    if !path.exists() {
+        return Ok(false);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let mut stored: StoredReplicas =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if stored.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(stored.v));
+    }
+    let removed = stored.replicas.remove(video_id).is_some();
+    if removed {
+        let body = serde_json::to_vec(&stored).map_err(|e| StoreError::Json(e.to_string()))?;
+        write_atomic(&path, &body)?;
+    }
+    Ok(removed)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct StoredReports {
     v: u8,
     #[serde(default)]
@@ -790,6 +857,7 @@ pub fn delete_record(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError
     let _ = remove_locators(keys_dir, video_id);
     let _ = remove_position(keys_dir, video_id);
     let _ = remove_sku(keys_dir, video_id);
+    let _ = remove_replica(keys_dir, video_id);
     Ok(true)
 }
 

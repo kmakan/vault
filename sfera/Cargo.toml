@@ -66,6 +66,7 @@ members = [
     "crates/video-storage",
     "crates/video-sku",
     "crates/video-moderation",
+    "crates/video-replica",
 ]
 
 [workspace.package]

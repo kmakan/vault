@@ -612,4 +612,7 @@ export default {
   video_orders_title: '视频订单',
   video_order_buyer: '买家',
   video_order_seller: '卖家',
+  video_replica_placeholder: '副本：指纹逗号分隔或 sfera-storage',
+  video_replica_save: '保存副本',
+  video_replica_saved: '允许副本数',
 };
