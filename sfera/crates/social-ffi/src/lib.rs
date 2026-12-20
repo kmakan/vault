@@ -309,6 +309,17 @@ impl SferaState {
             if !offer.verify() {
                 return Err(CommandError::input("invalid video replica offer"));
             }
+            let own_fp = self.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+            if !offer
+                .permission
+                .allowed
+                .iter()
+                .any(|fp| fp == &own_fp || fp == "sfera-storage")
+            {
+                return Err(CommandError::input(
+                    "video replica offer is not addressed to this device",
+                ));
+            }
             video_store::save_replica(&self.keys_dir, &offer.permission)
                 .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
             video_store::save_replica_offer(&self.keys_dir, &offer)
@@ -323,6 +334,18 @@ impl SferaState {
         if let Ok(replica) = serde_json::from_str::<video_replica::ReplicaPermissionV1>(&plaintext) {
             if !video_replica::verify_replica(&replica) {
                 return Err(CommandError::input("invalid video replica permission signature"));
+            }
+            if replica.active {
+                let own_fp = self.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+                if !replica
+                    .allowed
+                    .iter()
+                    .any(|fp| fp == &own_fp || fp == "sfera-storage")
+                {
+                    return Err(CommandError::input(
+                        "video replica permission is not addressed to this device",
+                    ));
+                }
             }
             if !replica.active {
                 if let Ok(Some(offer)) =
