@@ -569,4 +569,7 @@ export default {
   video_sku_period: 'Срок, дней (0 — навсегда)',
   video_sku_save: 'Сохранить цену',
   video_sku_saved: 'Цена сохранена',
+  video_order_id: 'ID оплаченного заказа',
+  video_order_grant: 'Выдать по заказу',
+  video_order_granted: 'Доступ по заказу выдан и отправлен',
 };

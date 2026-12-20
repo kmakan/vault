@@ -568,4 +568,7 @@ export default {
   video_sku_period: '期限（天，0=永久）',
   video_sku_save: '保存价格',
   video_sku_saved: '价格已保存',
+  video_order_id: '已付款订单 ID',
+  video_order_grant: '按订单发放',
+  video_order_granted: '订单访问已发放并排队',
 };

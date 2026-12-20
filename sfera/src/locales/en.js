@@ -568,4 +568,7 @@ export default {
   video_sku_period: 'Period, days (0 = forever)',
   video_sku_save: 'Save price',
   video_sku_saved: 'Price saved',
+  video_order_id: 'Paid order ID',
+  video_order_grant: 'Issue by order',
+  video_order_granted: 'Order access issued and queued',
 };

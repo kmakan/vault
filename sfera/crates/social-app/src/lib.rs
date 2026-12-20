@@ -105,7 +105,32 @@ pub struct ChannelPurchase {
     pub paid_kopecks: u64,
 }
 
-/// `channel:<id>:<months>` — договорённость о позиции заказа для подписки.
+/// Покупка доступа к видео по SKU `video:<video_id>:<days>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VideoPurchase {
+    pub buyer: Fingerprint,
+    pub video_id: String,
+    /// Срок доступа в днях из позиции заказа; 0 — навсегда.
+    pub days: u32,
+    pub paid_kopecks: u64,
+}
+
+/// `video:<64 hex>:<days>` — позиция заказа для платного видео.
+#[must_use]
+pub fn parse_video_sku(sku: &str) -> Option<(String, u32)> {
+    let rest = sku.strip_prefix("video:")?;
+    let (id, days) = rest.rsplit_once(':')?;
+    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let days: u32 = days.trim().parse().ok()?;
+    if days > 3650 {
+        return None;
+    }
+    Some((id.to_ascii_lowercase(), days))
+}
+
+/// `channel:<id>:<months>` — договорённость о позиции заказа для подписки./// `channel:<id>:<months>` — договорённость о позиции заказа для подписки.
 ///
 /// Чужая позиция не ошибка приёма заказа, а просто не покупка канала: заказ
 /// может быть про что угодно, право выдаётся только по этой форме.
@@ -2370,6 +2395,32 @@ impl SferaApp {
             buyer,
             channel_id,
             months,
+            paid_kopecks: latest.event.amount_kopecks?,
+        })
+    }
+
+    /// Покупка платного видео: те же признаки оплаченного заказа, что и у
+    /// канала, но позиция `video:<id>:<days>`. Возвраты исключены.
+    #[must_use]
+    pub fn video_purchase(&self, order_id: &str) -> Option<VideoPurchase> {
+        let latest = self.orders.latest(order_id)?;
+        if latest.event.status != social_orders::OrderStatus::Paid {
+            return None;
+        }
+        if self.receipt_for(order_id).is_none() || self.refunded_kopecks(order_id) > 0 {
+            return None;
+        }
+        let (video_id, days) = self
+            .orders
+            .history(order_id)
+            .into_iter()
+            .flat_map(|event| event.event.items.clone())
+            .find_map(|item| parse_video_sku(&item.sku))?;
+        let (buyer, _) = self.order_roles(order_id)?;
+        Some(VideoPurchase {
+            buyer,
+            video_id,
+            days,
             paid_kopecks: latest.event.amount_kopecks?,
         })
     }

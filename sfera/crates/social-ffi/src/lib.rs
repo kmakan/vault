@@ -5183,6 +5183,63 @@ fn social_video_catalog(
 }
 
 #[tauri::command]
+fn social_video_grant_for_order(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    now: u64,
+) -> Result<video::VideoOrderGrantDto, CommandError> {
+    let purchase = state
+        .call(|app| Ok(app.video_purchase(&order_id)))?
+        .ok_or_else(|| {
+            CommandError::input(
+                "order is not a paid video purchase (needs Paid + accepted receipt + video sku)",
+            )
+        })?;
+    let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    let record = video::load_issuable(state.keys_dir(), &purchase.video_id)?;
+    if record.policy.owner_fp != own {
+        return Err(CommandError::input("only the video owner can grant access"));
+    }
+    let _sku = video::sku_for_purchase(state.keys_dir(), &purchase)?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+    let sender = state.encryption()?.sender_material();
+    let grant = video::issue_paid_grant_for(
+        state.keys_dir(),
+        &seed,
+        &own,
+        &linked,
+        &sender,
+        &record,
+        purchase.buyer.as_str(),
+        &order_id,
+        now,
+    )?;
+    let (delivery_id, address, wire) = video::prepare_grant_delivery(
+        state.keys_dir(),
+        &record,
+        &grant.grant.grant_id,
+        &sender,
+        &linked,
+        None,
+    )?;
+    let delivery_for_outbox = delivery_id.clone();
+    state.call(|app| {
+        app.enqueue_envelope(delivery_for_outbox, address, wire, now)?;
+        Ok(())
+    })?;
+    Ok(video::VideoOrderGrantDto {
+        v: API_VERSION,
+        order_id,
+        video_id: purchase.video_id,
+        recipient_fp: purchase.buyer.as_str().to_string(),
+        grant_id: grant.grant.grant_id,
+        delivery: "queued".into(),
+        delivery_id,
+    })
+}
+
+#[tauri::command]
 fn social_video_sku_set(
     state: tauri::State<'_, SferaState>,
     req: video::VideoSkuSetRequest,
@@ -5473,6 +5530,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_issue_entitlement"
             | "social_video_sku_set"
             | "social_video_sku_get"
+            | "social_video_grant_for_order"
     )
 }
 
@@ -5657,6 +5715,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_issue_entitlement,
         social_video_sku_set,
         social_video_sku_get,
+        social_video_grant_for_order,
     ]
 }
 

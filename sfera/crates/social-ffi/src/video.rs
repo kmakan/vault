@@ -1230,6 +1230,17 @@ pub struct VideoSkuDto {
     pub active: bool,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoOrderGrantDto {
+    pub v: u8,
+    pub order_id: String,
+    pub video_id: String,
+    pub recipient_fp: String,
+    pub grant_id: String,
+    pub delivery: String,
+    pub delivery_id: String,
+}
+
 fn sku_dto(sku: &VideoSkuV1) -> VideoSkuDto {
     VideoSkuDto {
         v: API_VERSION,
@@ -1309,13 +1320,6 @@ pub fn issue_entitlement_grant_at(
 ) -> Result<VideoGrantDto, CommandError> {
     check(req.v)?;
     let record = load_issuable(keys_dir, &req.video_id)?;
-    if !record.policy.constraints.paid_required
-        && record.policy.visibility != video_policy::VideoVisibility::Subscribers
-    {
-        return Err(CommandError::input(
-            "this video policy is not paid/subscribers-only",
-        ));
-    }
     let pub_key = social_model::post::public_key_hex(seed_hex).map_err(CommandError::input)?;
     let issuer = social_model::Author::from_public_key_hex(&pub_key)
         .map_err(|e| CommandError::input(e.to_string()))?;
@@ -1329,9 +1333,48 @@ pub fn issue_entitlement_grant_at(
     if subject.as_str() != req.recipient_fp {
         return Err(CommandError::input("entitlement belongs to another recipient"));
     }
+    let grant = issue_paid_grant_for(
+        keys_dir,
+        seed_hex,
+        owner_fp,
+        linked,
+        sender,
+        &record,
+        &req.recipient_fp,
+        &req.entitlement_id,
+        req.now,
+    )?;
+    Ok(VideoGrantDto { v: API_VERSION, grant })
+}
+
+/// Адресный грант для платного видео: получатель уже подтверждён (правом
+/// подписки или оплаченным заказом), здесь только проверка платности политики
+/// и упаковка ключа. Никаких новых решений о доступе JS не принимает.
+#[allow(clippy::too_many_arguments)]
+pub fn issue_paid_grant_for(
+    keys_dir: &Path,
+    seed_hex: &str,
+    owner_fp: &str,
+    linked: &[LinkedContact],
+    sender: &SenderKeyMaterial,
+    record: &video_store::VideoRecord,
+    recipient_fp: &str,
+    entitlement_id: &str,
+    now: u64,
+) -> Result<video_grant::SignedGrant, CommandError> {
+    if record.received || record.policy.owner_fp != owner_fp {
+        return Err(CommandError::input("video does not belong to this owner"));
+    }
+    if !record.policy.constraints.paid_required
+        && record.policy.visibility != video_policy::VideoVisibility::Subscribers
+    {
+        return Err(CommandError::input(
+            "this video policy is not paid/subscribers-only",
+        ));
+    }
     let lc = linked
         .iter()
-        .find(|lc| lc.fp.as_str() == req.recipient_fp)
+        .find(|lc| lc.fp.as_str() == recipient_fp)
         .ok_or_else(|| CommandError::input("recipient has no linked keys"))?;
     let mut material = RecipientKeyMaterial::from_linked(lc);
     let delivery_fp = Fingerprint::from_public_key_hex(&lc.x25519_pub)
@@ -1345,7 +1388,7 @@ pub fn issue_entitlement_grant_at(
         subscribed_channels.push(ch);
     }
     let viewer = video_policy::ViewerContext {
-        viewer_fp: Some(req.recipient_fp.clone()),
+        viewer_fp: Some(recipient_fp.trim().to_string()),
         role: video_policy::VideoRole::Viewer,
         relation: social_rights::RelationState::Contact,
         spheres: Vec::new(),
@@ -1353,7 +1396,7 @@ pub fn issue_entitlement_grant_at(
         link_access: false,
         password_unlocked: false,
         paid_entitlement: true,
-        now: req.now,
+        now,
     };
     let grant = video_issue::issue_entitlement(
         seed_hex,
@@ -1361,15 +1404,37 @@ pub fn issue_entitlement_grant_at(
         &record.video_id,
         &record.policy,
         &record.file_key_hex,
-        req.entitlement_id,
+        entitlement_id,
         &material,
         sender,
         &viewer,
-        req.now,
-    ).map_err(issue_err)?;
+        now,
+    )
+    .map_err(issue_err)?;
     video_store::add_grant(keys_dir, &record.video_id, grant.clone())
         .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
-    Ok(VideoGrantDto { v: API_VERSION, grant })
+    Ok(grant)
+}
+
+/// Проверить SKU и оплату заказа: позиция должна совпадать с видео, срок — с
+/// SKU, сумма — не меньше цены. Возвращает SKU для дальнейшей выдачи гранта.
+pub fn sku_for_purchase(
+    keys_dir: &Path,
+    purchase: &social_app::VideoPurchase,
+) -> Result<video_sku::VideoSkuV1, CommandError> {
+    let sku = video_store::load_sku(keys_dir, &purchase.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video has no price"))?;
+    if !sku.active {
+        return Err(CommandError::input("video sku is inactive"));
+    }
+    if purchase.days != sku.period_days {
+        return Err(CommandError::input("order period does not match video sku"));
+    }
+    if purchase.paid_kopecks < sku.price_kopecks {
+        return Err(CommandError::input("paid amount is less than video price"));
+    }
+    Ok(sku)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -3413,6 +3478,17 @@ mod tests {
         assert_eq!(got.price_kopecks, 14900);
         let stored = video_store::load_sku(dir.path(), &id).unwrap().unwrap();
         assert!(video_sku::verify_sku(&stored));
+        let purchase = social_app::VideoPurchase {
+            buyer: Fingerprint::from_str(&owner),
+            video_id: id.clone(),
+            days: 30,
+            paid_kopecks: 14900,
+        };
+        assert_eq!(sku_for_purchase(dir.path(), &purchase).unwrap().price_kopecks, 14900);
+        let underpaid = social_app::VideoPurchase { paid_kopecks: 1, ..purchase.clone() };
+        assert_eq!(sku_for_purchase(dir.path(), &underpaid).unwrap_err().code, "input");
+        let wrong_days = social_app::VideoPurchase { days: 31, ..purchase };
+        assert_eq!(sku_for_purchase(dir.path(), &wrong_days).unwrap_err().code, "input");
         let other = account_fp("0200000000000000000000000000000000000000000000000000000000000000");
         let err = set_sku_at(
             dir.path(),

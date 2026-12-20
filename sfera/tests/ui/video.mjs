@@ -75,6 +75,7 @@ api.videoInboxPlay = async (id, pw, link) => { issued.push('inbox:' + id + ':' +
 api.videoImportPackage = async (json, pw, link) => { issued.push('import:' + pw + ':' + link); return { video_id: 'v9', title: 'Package' }; };
 api.videoUpload = async (id) => { issued.push('upload:' + id); return { v: 1, video_id: id, uploaded: 4, total: 4 }; };
 api.videoRevokeGrant = async (vid, gid) => { issued.push('revoke:' + gid); return { v: 1, revoked: true }; };
+api.videoGrantForOrder = async (oid, now) => { issued.push('order:' + oid); return { v: 1, order_id: oid, grant_id: 'og', delivery: 'queued' }; };
 api.videoSkuGet = async () => null;
 api.videoSkuSet = async (vid, kop, days, now) => { issued.push('sku:' + kop + ':' + days); return { v: 1, video_id: vid, price_kopecks: kop, currency: 'RUB', period_days: days, active: true }; };
 api.videoIssueEntitlement = async (vid, fp, eid, token, now) => { issued.push('ent:' + eid + ':' + fp); return { v: 1, grant: { sig: 's', grant: { grant_id: 'ent-g' } } }; };
@@ -126,6 +127,10 @@ ctrl.skuPriceRub.value = '149'; ctrl.skuPeriodDays.value = '30';
 const sku = await ctrl.saveSku();
 check(sku?.price_kopecks === 14900 && issued.includes('sku:14900:30'), 'цена SKU сохранена');
 check(ctrl.skuStatus.value.includes('video_sku_saved'), 'статус цены');
+ctrl.grantOrderId.value = 'ord-1';
+const og = await ctrl.grantForOrder();
+check(og?.grant_id === 'og' && issued.includes('order:ord-1'), 'выдача гранта по заказу');
+check(ctrl.grantStatus.value.includes('video_order_granted'), 'статус заказа');
 ctrl.entitlementRecipient.value = 'aa:bb';
 ctrl.entitlementId.value = 'ent-1';
 ctrl.entitlementJson.value = '{"v":1}';
