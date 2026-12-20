@@ -623,4 +623,11 @@ export default {
   video_replica_offers_title: 'Офферы реплик на этом устройстве',
   video_replica_locators: 'locators',
   video_legal_notice: 'Вы отвечаете за законность и права на публикуемое видео. Сервис не модерирует контент и не имеет доступа к ключам.',
+  video_summary: 'Сводка',
+  video_summary_videos: 'видео',
+  video_summary_inbox: 'входящих',
+  video_summary_offers: 'офферов',
+  video_summary_orders: 'заказов',
+  video_summary_grants: 'доступов (активных/всего)',
+  video_summary_reports: 'жалоб',
 };

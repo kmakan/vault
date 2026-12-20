@@ -622,4 +622,11 @@ export default {
   video_replica_offers_title: 'Replica offers on this device',
   video_replica_locators: 'locators',
   video_legal_notice: 'You are responsible for the legality and rights to the video you publish. The service does not moderate content and has no access to keys.',
+  video_summary: 'Summary',
+  video_summary_videos: 'videos',
+  video_summary_inbox: 'inbox',
+  video_summary_offers: 'offers',
+  video_summary_orders: 'orders',
+  video_summary_grants: 'grants (active/total)',
+  video_summary_reports: 'reports',
 };

@@ -622,4 +622,11 @@ export default {
   video_replica_offers_title: '本设备的副本邀约',
   video_replica_locators: '定位数量',
   video_legal_notice: '您对发布视频的合法性和权利负责。服务不审核内容且无法访问密钥。',
+  video_summary: '概览',
+  video_summary_videos: '视频',
+  video_summary_inbox: '收件',
+  video_summary_offers: '橱窗',
+  video_summary_orders: '订单',
+  video_summary_grants: '授权（有效/全部）',
+  video_summary_reports: '举报',
 };

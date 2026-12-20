@@ -52,6 +52,7 @@ check(calls.includes('list') && calls.includes('inbox'), 'loadAll вызывае
 check(ctrl.offers.value.length === 1 && ctrl.offers.value[0].price_kopecks === 14900, 'витрина SKU загружена');
 check(ctrl.videoOrders.value.length === 1 && ctrl.videoOrders.value[0].role === 'buyer', 'видео-заказы загружены');
 check(ctrl.replicaOffers.value.length === 1 && ctrl.replicaOffers.value[0].locators_count === 2, 'офферы реплик загружены');
+check(ctrl.summary.value.videos === 1 && ctrl.summary.value.activeGrants === 1, 'сводка видео');
 check(ctrl.videos.value.length === 1 && ctrl.videos.value[0].video_id === 'v1', 'видео из Rust в списке');
 check(ctrl.inbox.value.length === 1 && ctrl.inbox.value[0].grant_id === 'g1', 'inbox из Rust в списке');
 check(ctrl.visibilityKey('public') === 'video_visibility_public', 'ключ локали видимости');
