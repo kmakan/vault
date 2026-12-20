@@ -17,7 +17,7 @@ use video_grant::SignedGrant;
 use video_manifest::{manifest_id, verify_manifest, SignedManifest, VideoRendition};
 use video_policy::VideoPolicy;
 use video_sku::{verify_sku, VideoSkuV1};
-use video_moderation::BlockList;
+use video_moderation::{BlockList, VideoReportV1};
 
 pub const STORE_VERSION: u8 = 1;
 pub const VIDEO_DIR: &str = "video";
@@ -25,6 +25,7 @@ pub const RECORDS_FILE: &str = "videos.json";
 pub const POSITIONS_FILE: &str = "positions.json";
 pub const SKUS_FILE: &str = "skus.json";
 pub const BLOCKLIST_FILE: &str = "blocklist.json";
+pub const REPORTS_FILE: &str = "reports.json";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct VideoRecord {
@@ -457,6 +458,77 @@ pub fn unblock_author(keys_dir: &Path, fp: &str) -> Result<BlockList, StoreError
     list.unblock_author(fp);
     save_blocklist(keys_dir, &list)?;
     Ok(list)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct StoredReports {
+    v: u8,
+    #[serde(default)]
+    reports: Vec<VideoReportV1>,
+}
+
+fn reports_path(keys_dir: &Path) -> PathBuf {
+    video_root(keys_dir).join(REPORTS_FILE)
+}
+
+pub fn load_reports(keys_dir: &Path) -> Result<Vec<VideoReportV1>, StoreError> {
+    let path = reports_path(keys_dir);
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let doc: StoredReports =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    Ok(doc.reports.into_iter().filter(video_moderation::verify_report).collect())
+}
+
+pub fn add_report(keys_dir: &Path, report: &VideoReportV1) -> Result<bool, StoreError> {
+    if !video_moderation::verify_report(report) {
+        return Err(StoreError::InvalidManifest("invalid video report signature".into()));
+    }
+    let path = reports_path(keys_dir);
+    let mut doc = if path.exists() {
+        let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+        let doc: StoredReports =
+            serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+        if doc.v != STORE_VERSION {
+            return Err(StoreError::UnsupportedVersion(doc.v));
+        }
+        doc
+    } else {
+        StoredReports { v: STORE_VERSION, reports: Vec::new() }
+    };
+    if doc.reports.iter().any(|r| r.sig == report.sig) {
+        return Ok(false);
+    }
+    doc.reports.push(report.clone());
+    let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&path, &body)?;
+    Ok(true)
+}
+
+pub fn remove_report(keys_dir: &Path, sig: &str) -> Result<bool, StoreError> {
+    let path = reports_path(keys_dir);
+    if !path.exists() {
+        return Ok(false);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let mut doc: StoredReports =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    let before = doc.reports.len();
+    doc.reports.retain(|r| r.sig != sig);
+    let removed = doc.reports.len() != before;
+    if removed {
+        let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+        write_atomic(&path, &body)?;
+    }
+    Ok(removed)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -583,4 +583,10 @@ export default {
   video_order_invoiced: '发票已开具',
   video_block_author: '屏蔽作者',
   video_author_blocked: '作者已屏蔽',
+  video_report_action: '举报',
+  video_report_created: '举报已签名',
+  video_reports_title: '视频举报',
+  video_report_import_placeholder: '已签名举报 JSON',
+  video_report_import: '导入举报',
+  video_report_imported: '举报已添加',
 };

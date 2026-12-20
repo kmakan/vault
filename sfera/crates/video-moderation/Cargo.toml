@@ -8,3 +8,4 @@ description = "Vault Sfera: локальный blocklist авторов/виде
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+social-model = { path = "../social-model" }

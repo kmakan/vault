@@ -268,6 +268,9 @@ export function createAppState({
     videoBlockAuthor: (fp) => bridge.videoBlockAuthor(fp),
     videoUnblockAuthor: (fp) => bridge.videoUnblockAuthor(fp),
     videoBlockedAuthors: () => bridge.videoBlockedAuthors(),
+    videoReport: (req) => bridge.videoReport({ v: state.apiVersion, ...req }),
+    videoReportImport: (json) => bridge.videoReportImport(json),
+    videoReports: () => bridge.videoReports(),
     videoSkuSet: (videoId, priceKopecks, periodDays, now) =>
       bridge.videoSkuSet({ v: state.apiVersion, video_id: videoId, price_kopecks: priceKopecks, period_days: periodDays, now }),
     videoSkuGet: (videoId) => bridge.videoSkuGet({ v: state.apiVersion, video_id: videoId }),

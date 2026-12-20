@@ -583,4 +583,10 @@ export default {
   video_order_invoiced: 'Invoice issued',
   video_block_author: 'Block author',
   video_author_blocked: 'Author blocked',
+  video_report_action: 'Report',
+  video_report_created: 'Report signed',
+  video_reports_title: 'Video reports',
+  video_report_import_placeholder: 'Signed report JSON',
+  video_report_import: 'Import report',
+  video_report_imported: 'Report added',
 };

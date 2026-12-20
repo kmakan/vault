@@ -9,7 +9,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, blockStatus, blockAuthor, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds, bytes,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -254,6 +254,19 @@ onMounted(loadAll);
 
     <VideoPlayer v-if="playing" :playing="playing" :api="api" @close="closePlayer" />
 
+    <div v-if="reports.length || reportImportStatus" class="video-reports">
+      <h3>{{ api.t('video_reports_title') }}</h3>
+      <ul>
+        <li v-for="r in reports" :key="r.sig">
+          {{ r.video_id.slice(0, 12) }}… — {{ r.reason }} — {{ r.detail }}
+        </li>
+      </ul>
+      <textarea v-model="reportImportJson" rows="2" :placeholder="api.t('video_report_import_placeholder')"></textarea>
+      <button type="button" :disabled="busy || !reportImportJson.trim()" @click="importReport">
+        {{ api.t('video_report_import') }}
+      </button>
+      <span v-if="reportImportStatus">{{ reportImportStatus }}</span>
+    </div>
     <h2>{{ api.t('video_inbox_title') }}</h2>
     <div class="video-inbox-creds">
       <input v-model="inboxPassword" type="password" :placeholder="api.t('video_grant_password_placeholder')" />
@@ -263,6 +276,7 @@ onMounted(loadAll);
       <textarea v-model="packageJson" rows="3" :placeholder="api.t('video_package_placeholder')"></textarea>
       <button type="button" :disabled="busy" @click="importPackage">{{ api.t('video_package_import') }}</button>
     </div>
+    <p v-if="reportStatus" class="muted">{{ reportStatus }}</p>
     <p v-if="blockStatus" class="muted">{{ blockStatus }}</p>
     <p v-if="!inbox.length" class="muted">{{ api.t('video_inbox_empty') }}</p>
     <div v-else class="video-list">
@@ -279,6 +293,9 @@ onMounted(loadAll);
         </button>
         <button v-if="item.owner_fp" type="button" :disabled="busy" @click="blockAuthor(item.owner_fp)">
           {{ api.t('video_block_author') }}
+        </button>
+        <button v-if="item.owner_fp" type="button" :disabled="busy" @click="reportVideo(item.video_id)">
+          {{ api.t('video_report_action') }}
         </button>
       </article>
     </div>

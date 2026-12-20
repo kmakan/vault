@@ -6450,6 +6450,7 @@ name = "video-moderation"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "social-model",
 ]
 
 [[package]]

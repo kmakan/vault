@@ -5531,6 +5531,34 @@ fn social_video_inbox(
 }
 
 #[tauri::command]
+fn social_video_report(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoReportRequest,
+) -> Result<video_moderation::VideoReportV1, CommandError> {
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video::report_at(state.keys_dir(), &seed, &own, req)
+}
+
+#[tauri::command]
+fn social_video_report_import(
+    state: tauri::State<'_, SferaState>,
+    json: String,
+) -> Result<Vec<video_moderation::VideoReportV1>, CommandError> {
+    let report: video_moderation::VideoReportV1 =
+        serde_json::from_str(&json).map_err(|e| CommandError::input(format!("report json: {e}")))?;
+    let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video::import_report_at(state.keys_dir(), &own, report)
+}
+
+#[tauri::command]
+fn social_video_reports(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<video_moderation::VideoReportV1>, CommandError> {
+    video::reports_at(state.keys_dir())
+}
+
+#[tauri::command]
 fn social_video_blocked_authors(
     state: tauri::State<'_, SferaState>,
 ) -> Result<Vec<String>, CommandError> {
@@ -5719,6 +5747,9 @@ pub fn handles(command: &str) -> bool {
             | "social_video_block_author"
             | "social_video_unblock_author"
             | "social_video_blocked_authors"
+            | "social_video_report"
+            | "social_video_report_import"
+            | "social_video_reports"
     )
 }
 
@@ -5911,6 +5942,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_block_author,
         social_video_unblock_author,
         social_video_blocked_authors,
+        social_video_report,
+        social_video_report_import,
+        social_video_reports,
     ]
 }
 

@@ -19,6 +19,7 @@ use crate::stream::video_media_url;
 use video_store::load_record as load_video_record;
 use video_storage::VideoStorageConfig;
 use video_sku::{sign_sku, SKU_KIND, SKU_VERSION, VideoSkuV1};
+use video_moderation::{sign_report, verify_report, ReportReason, VideoReportV1};
 use video_inbox::{VideoAccessPackage};
 use video_pipeline::{produce_video_with_progressive, ProduceRequest};
 use video_issue::{fresh_grant_id, issue_password, issue_public, issue_recipient};
@@ -1315,6 +1316,63 @@ pub fn parse_offer_link(link: &str) -> Result<VideoOfferLink, CommandError> {
         price_kopecks,
         days,
     })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoReportRequest {
+    pub v: u8,
+    pub video_id: String,
+    pub reason: ReportReason,
+    #[serde(default)]
+    pub detail: String,
+    pub now: u64,
+}
+
+/// Подписать жалобу на полученное видео; адресат — владелец из manifest.
+pub fn report_at(
+    keys_dir: &Path,
+    seed_hex: &str,
+    own_fp: &str,
+    req: VideoReportRequest,
+) -> Result<VideoReportV1, CommandError> {
+    check(req.v)?;
+    let entry = video_inbox::entry_at(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video inbox: {e}")))?
+        .ok_or_else(|| CommandError::input("video is not in inbox"))?;
+    let owner_fp = entry.package.manifest.manifest.author.fp.as_str().to_string();
+    if owner_fp == own_fp {
+        return Err(CommandError::input("cannot report own video"));
+    }
+    sign_report(seed_hex, &req.video_id, &owner_fp, req.reason, &req.detail, req.now)
+        .map_err(CommandError::input)
+}
+
+/// Принять подписанную жалобу в очередь владельца (только своё видео).
+pub fn import_report_at(
+    keys_dir: &Path,
+    own_fp: &str,
+    report: VideoReportV1,
+) -> Result<Vec<VideoReportV1>, CommandError> {
+    if !verify_report(&report) {
+        return Err(CommandError::input("invalid video report signature"));
+    }
+    if report.owner_fp != own_fp {
+        return Err(CommandError::input("report belongs to another owner"));
+    }
+    let record = video_store::load_record(keys_dir, &report.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("reported video is not on this device"))?;
+    if record.received {
+        return Err(CommandError::input("reported video is not owned by this device"));
+    }
+    video_store::add_report(keys_dir, &report)
+        .map_err(|e| CommandError::input(format!("video store: {e}")))?;
+    reports_at(keys_dir)
+}
+
+pub fn reports_at(keys_dir: &Path) -> Result<Vec<VideoReportV1>, CommandError> {
+    video_store::load_reports(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))
 }
 
 /// Входящие видео без заблокированных авторов (blocklist — локальный фильтр).

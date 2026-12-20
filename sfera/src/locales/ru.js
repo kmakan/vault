@@ -584,4 +584,10 @@ export default {
   video_order_invoiced: 'Счёт выставлен',
   video_block_author: 'Заблокировать автора',
   video_author_blocked: 'Автор заблокирован',
+  video_report_action: 'Пожаловаться',
+  video_report_created: 'Жалоба подписана',
+  video_reports_title: 'Жалобы на видео',
+  video_report_import_placeholder: 'JSON подписанной жалобы',
+  video_report_import: 'Импорт жалобы',
+  video_report_imported: 'Жалоба добавлена',
 };
