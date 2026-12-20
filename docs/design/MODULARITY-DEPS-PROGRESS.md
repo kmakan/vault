@@ -342,3 +342,4 @@
 - 20.12: Phase 7.2 blocklist видео: FFI `social_video_block/unblock/blocked_videos`, `inbox_at` скрывает скрытые видео, UI кнопка «Скрыть видео» и список скрытых с «Показать»; тесты UI; contract/build/cargo check зелёные.
 - 20.12: Phase 5.3 убрать цену: FFI `social_video_sku_clear` (только владелец, удаляет SKU/витрину), UI кнопка «Убрать цену»; тест UI; contract/build/cargo check зелёные.
 - 21.12: video-protocol §9 — локальная статистика/обслуживание (active_grants, сводка, авто-обновление, очистка удаления, SKU clear, blocklist видео); полный `cargo test -p social-ffi` 82/82 (2 ignored).
+- 21.12: план дополнен Task 5.3a (E2E тест), 5.3b (веб-касса video), 6.5 (refresh реплик), 8.1 (Sfera 0.2.0), 7.4 (бэкап метаданных); тест доставки entitlement-гранта получателю по buyer fp добавлен.

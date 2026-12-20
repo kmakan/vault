@@ -4119,6 +4119,31 @@ mod tests {
             .is_err(),
             "истёкшее право подписки не открывает ключ"
         );
+        let loaded = video_store::load_record(dir.path(), &id).unwrap().unwrap();
+        let (address, wire) = {
+            let sender2 = social_keys::EncryptionIdentity::generate([55u8; 32]).unwrap().sender_material();
+            let (_, address, wire) = prepare_grant_delivery_to(
+                dir.path(),
+                &loaded,
+                &grant.grant.grant.grant_id,
+                Some(&bob_fp),
+                &sender2,
+                &linked,
+                None,
+            )
+            .unwrap();
+            (address, wire)
+        };
+        assert_eq!(address, "bob@example.org", "доставка entitlement-гранта находит получателя по fp");
+        let envelope: social_delivery::SealedEnvelope = serde_json::from_str(&wire).unwrap();
+        let plaintext = social_delivery::open_payload(
+            &envelope,
+            bob_enc.x25519_private_hex(),
+            &envelope.from_x25519,
+            bob_enc.pq_seed_hex(),
+        )
+        .unwrap();
+        assert!(plaintext.contains(&grant.grant.grant.grant_id));
         let again = issue_entitlement_grant_at(
             dir.path(), SEED, &owner, &linked, &sender,
             VideoIssueEntitlementRequest {
