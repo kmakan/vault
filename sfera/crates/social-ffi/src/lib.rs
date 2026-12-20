@@ -305,6 +305,23 @@ impl SferaState {
                 outcome: if replaced { "updated" } else { "inserted" }.to_string(),
             }));
         }
+        if let Ok(report) = serde_json::from_str::<video_moderation::VideoReportV1>(&plaintext) {
+            if !video_moderation::verify_report(&report) {
+                return Err(CommandError::input("invalid video report signature"));
+            }
+            let own_fp = self.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+            if report.owner_fp != own_fp {
+                return Err(CommandError::input("report belongs to another owner"));
+            }
+            let inserted = video_store::add_report(&self.keys_dir, &report)
+                .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+            return Ok(OutcomeDto {
+                v: API_VERSION,
+                kind: Some("video_report".to_string()),
+                event: Some("video_report".to_string()),
+                outcome: if inserted { "inserted" } else { "duplicate" }.to_string(),
+            });
+        }
         let (kind, event, outcome, profile_id, manifest) = self.call(|app| {
             if let Ok(post) = social_post::parse_post_envelope_json(&plaintext) {
                 let outcome = app.receive_post_payload(post, now)?;
@@ -5537,7 +5554,35 @@ fn social_video_report(
 ) -> Result<video_moderation::VideoReportV1, CommandError> {
     let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
     let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
-    video::report_at(state.keys_dir(), &seed, &own, req)
+    let report = video::report_at(state.keys_dir(), &seed, &own, req)?;
+    // Если владелец в связанных контактах — жалоба уходит шифрованным конвертом
+    // (тот же inbox, что пакеты доступа и заказы); иначе остаётся JSON для передачи.
+    let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+    if let Some(lc) = linked.iter().find(|lc| lc.fp.as_str() == report.owner_fp) {
+        let mut material = social_delivery::RecipientKeyMaterial::from_linked(lc);
+        if let Ok(delivery_fp) = social_model::Fingerprint::from_public_key_hex(&lc.x25519_pub) {
+            material.fp = delivery_fp;
+            let address = lc.address.trim().to_string();
+            if material.can_seal() && !address.is_empty() {
+                let plaintext = serde_json::to_string(&report)
+                    .map_err(|e| CommandError::backend(format!("video report json: {e}")))?;
+                let envelope = social_delivery::seal_payload(
+                    &plaintext,
+                    &state.encryption()?.sender_material(),
+                    &material,
+                )
+                .map_err(|e| CommandError::input(e.to_string()))?;
+                let wire = serde_json::to_string(&envelope)
+                    .map_err(|e| CommandError::backend(format!("video report envelope: {e}")))?;
+                let delivery_id = format!("video-report:{}", &report.sig[..32.min(report.sig.len())]);
+                state.call(|app| {
+                    app.enqueue_envelope(delivery_id, address, wire, report.created_at)?;
+                    Ok(())
+                })?;
+            }
+        }
+    }
+    Ok(report)
 }
 
 #[tauri::command]
