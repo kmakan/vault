@@ -43,6 +43,7 @@ export function createVideoSectionController({ api, state = null }) {
   const reportImportJson = ref('');
   const reportImportStatus = ref('');
   const moderationStatus = ref('');
+  const blockedAuthors = ref([]);
   const entitlementId = ref('');
   const entitlementJson = ref('');
   const catalogQuery = ref('');
@@ -119,6 +120,14 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function loadBlocked() {
+    try {
+      blockedAuthors.value = await api.videoBlockedAuthors();
+    } catch (_) {
+      blockedAuthors.value = [];
+    }
+  }
+
   async function loadReports() {
     try {
       reports.value = await api.videoReports();
@@ -136,7 +145,7 @@ export function createVideoSectionController({ api, state = null }) {
   }
 
   async function loadAll() {
-    await Promise.all([loadVideos(), loadInbox(), loadStorage(), loadOffers(), loadReports()]);
+    await Promise.all([loadVideos(), loadInbox(), loadStorage(), loadOffers(), loadReports(), loadBlocked()]);
   }
 
   async function play(videoId) {
@@ -580,12 +589,29 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function unblockAuthor(fp) {
+    if (busy.value || !fp) return null;
+    busy.value = true;
+    blockStatus.value = '';
+    try {
+      blockedAuthors.value = await api.videoUnblockAuthor(fp);
+      blockStatus.value = api.t('video_author_unblocked');
+      await loadInbox();
+      return true;
+    } catch (e) {
+      blockStatus.value = api.t('video_grant_fail') + ': ' + (e?.message ?? e);
+      return false;
+    } finally {
+      busy.value = false;
+    }
+  }
+
   async function blockAuthor(fp) {
     if (busy.value || !fp) return null;
     busy.value = true;
     blockStatus.value = '';
     try {
-      await api.videoBlockAuthor(fp);
+      blockedAuthors.value = await api.videoBlockAuthor(fp);
       blockStatus.value = api.t('video_author_blocked');
       await loadInbox();
       return true;
@@ -699,7 +725,7 @@ export function createVideoSectionController({ api, state = null }) {
   return {
     videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
     selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, moderationStatus, moderateReport, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, moderationStatus, moderateReport, blockedAuthors, unblockAuthor, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, bytes, loadGrants, openAccess, closeAccess,
     issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,

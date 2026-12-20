@@ -592,4 +592,7 @@ export default {
   video_moderated: 'Report handled',
   video_moderation_dismiss: 'Dismiss',
   video_moderation_delete: 'Delete video',
+  video_blocked_title: 'Blocked authors',
+  video_unblock_author: 'Unblock',
+  video_author_unblocked: 'Author unblocked',
 };

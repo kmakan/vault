@@ -29,6 +29,8 @@ api.videoPublishFromLibrary = async (blobId, title, visibility, options) => {
   return { v: 1, video_id: 'v2', title };
 };
 api.videoOffers = async () => [{ v: 1, video_id: 'v-offer', title: 'Offer', price_kopecks: 14900, currency: 'RUB', period_days: 30, link: 'sfera://video/v-offer', offer_link: 'sfera://video/v-offer?offer=31aa:14900:30' }];
+api.videoBlockedAuthors = async () => [];
+api.videoUnblockAuthor = async (fp) => { calls.push('unblock:' + fp); return []; };
 api.videoReports = async () => [];
 api.videoReport = async (req) => { calls.push('report:' + req.video_id); return { v: 1, video_id: req.video_id, reason: req.reason, sig: 's' }; };
 api.videoReportModerate = async (sig, action) => { calls.push('moderate:' + action); return { v: 1, video_id: 'v1', deleted: action === 'delete', reports: [] }; };
@@ -137,6 +139,8 @@ ctrl.skuPriceRub.value = '149'; ctrl.skuPeriodDays.value = '30';
 const sku = await ctrl.saveSku();
 check(sku?.price_kopecks === 14900 && issued.includes('sku:14900:30'), 'цена SKU сохранена');
 check(ctrl.skuStatus.value.includes('video_sku_saved'), 'статус цены');
+await ctrl.unblockAuthor('aa:bb');
+check(calls.includes('unblock:aa:bb') && ctrl.blockStatus.value.includes('video_author_unblocked'), 'разблокировка автора');
 const mod = await ctrl.moderateReport('sig-1', 'dismiss');
 check(mod?.reports?.length === 0 && calls.includes('moderate:dismiss') && ctrl.moderationStatus.value.includes('video_moderated'), 'действие по жалобе');
 const rep = await ctrl.reportVideo('v1');

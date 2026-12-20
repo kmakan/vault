@@ -592,4 +592,7 @@ export default {
   video_moderated: '举报已处理',
   video_moderation_dismiss: '驳回',
   video_moderation_delete: '删除视频',
+  video_blocked_title: '已屏蔽作者',
+  video_unblock_author: '解除屏蔽',
+  video_author_unblocked: '作者已解除屏蔽',
 };

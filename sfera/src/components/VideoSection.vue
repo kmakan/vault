@@ -9,7 +9,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, moderationStatus, moderateReport, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, moderationStatus, moderateReport, blockedAuthors, unblockAuthor, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds, bytes,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -20,7 +20,10 @@ onMounted(loadAll);
 
 <template>
   <section class="card video-section">
-    <h2>{{ api.t('video_owner_title') }}</h2>
+    <h2>
+      {{ api.t('video_owner_title') }}
+      <span v-if="reports.length" class="video-report-badge" :title="api.t('video_reports_title')">⚑ {{ reports.length }}</span>
+    </h2>
     <div class="video-publish">
       <h3>{{ api.t('video_publish_title') }}</h3>
       <p v-if="!libraryVideos.length" class="muted">{{ api.t('video_publish_empty') }}</p>
@@ -281,6 +284,15 @@ onMounted(loadAll);
     </div>
     <p v-if="reportStatus" class="muted">{{ reportStatus }}</p>
     <p v-if="blockStatus" class="muted">{{ blockStatus }}</p>
+    <div v-if="blockedAuthors.length" class="video-blocked">
+      <h3>{{ api.t('video_blocked_title') }}</h3>
+      <ul>
+        <li v-for="fp in blockedAuthors" :key="fp">
+          <code>{{ fp }}</code>
+          <button type="button" :disabled="busy" @click="unblockAuthor(fp)">{{ api.t('video_unblock_author') }}</button>
+        </li>
+      </ul>
+    </div>
     <p v-if="!inbox.length" class="muted">{{ api.t('video_inbox_empty') }}</p>
     <div v-else class="video-list">
       <article v-for="item in inbox" :key="item.grant_id" class="video-item">

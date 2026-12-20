@@ -593,4 +593,7 @@ export default {
   video_moderated: 'Жалоба обработана',
   video_moderation_dismiss: 'Отклонить',
   video_moderation_delete: 'Удалить видео',
+  video_blocked_title: 'Заблокированные авторы',
+  video_unblock_author: 'Разблокировать',
+  video_author_unblocked: 'Автор разблокирован',
 };
