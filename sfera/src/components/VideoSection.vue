@@ -9,7 +9,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, moderationStatus, moderateReport, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds, bytes,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -259,6 +259,8 @@ onMounted(loadAll);
       <ul>
         <li v-for="r in reports" :key="r.sig">
           {{ r.video_id.slice(0, 12) }}… — {{ r.reason }} — {{ r.detail }}
+          <button type="button" :disabled="busy" @click="moderateReport(r.sig, 'dismiss')">{{ api.t('video_moderation_dismiss') }}</button>
+          <button type="button" :disabled="busy" @click="moderateReport(r.sig, 'delete')">{{ api.t('video_moderation_delete') }}</button>
         </li>
       </ul>
       <textarea v-model="reportImportJson" rows="2" :placeholder="api.t('video_report_import_placeholder')"></textarea>
@@ -266,6 +268,7 @@ onMounted(loadAll);
         {{ api.t('video_report_import') }}
       </button>
       <span v-if="reportImportStatus">{{ reportImportStatus }}</span>
+      <span v-if="moderationStatus">{{ moderationStatus }}</span>
     </div>
     <h2>{{ api.t('video_inbox_title') }}</h2>
     <div class="video-inbox-creds">

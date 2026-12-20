@@ -5552,6 +5552,16 @@ fn social_video_report_import(
 }
 
 #[tauri::command]
+fn social_video_report_moderate(
+    state: tauri::State<'_, SferaState>,
+    sig: String,
+    action: String,
+) -> Result<video::VideoModerationResult, CommandError> {
+    let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video::moderate_report_at(state.keys_dir(), &own, &sig, &action)
+}
+
+#[tauri::command]
 fn social_video_reports(
     state: tauri::State<'_, SferaState>,
 ) -> Result<Vec<video_moderation::VideoReportV1>, CommandError> {
@@ -5750,6 +5760,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_report"
             | "social_video_report_import"
             | "social_video_reports"
+            | "social_video_report_moderate"
     )
 }
 
@@ -5945,6 +5956,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_report,
         social_video_report_import,
         social_video_reports,
+        social_video_report_moderate,
     ]
 }
 

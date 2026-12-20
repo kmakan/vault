@@ -589,4 +589,7 @@ export default {
   video_report_import_placeholder: '已签名举报 JSON',
   video_report_import: '导入举报',
   video_report_imported: '举报已添加',
+  video_moderated: '举报已处理',
+  video_moderation_dismiss: '驳回',
+  video_moderation_delete: '删除视频',
 };

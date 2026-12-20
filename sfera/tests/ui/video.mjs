@@ -31,6 +31,7 @@ api.videoPublishFromLibrary = async (blobId, title, visibility, options) => {
 api.videoOffers = async () => [{ v: 1, video_id: 'v-offer', title: 'Offer', price_kopecks: 14900, currency: 'RUB', period_days: 30, link: 'sfera://video/v-offer', offer_link: 'sfera://video/v-offer?offer=31aa:14900:30' }];
 api.videoReports = async () => [];
 api.videoReport = async (req) => { calls.push('report:' + req.video_id); return { v: 1, video_id: req.video_id, reason: req.reason, sig: 's' }; };
+api.videoReportModerate = async (sig, action) => { calls.push('moderate:' + action); return { v: 1, video_id: 'v1', deleted: action === 'delete', reports: [] }; };
 api.videoReportImport = async (json) => { calls.push('reportImport'); return [{ v: 1, video_id: 'v1', reason: 'spam', sig: 's' }]; };
 api.videoBlockAuthor = async (fp) => { calls.push('block:' + fp); return [fp]; };
 api.videoOrderInvoice = async (oid, now) => { calls.push('invoice:' + oid); return { v: 1, order_id: oid, amount_kopecks: 14900, status: 'Invoiced' }; };
@@ -136,6 +137,8 @@ ctrl.skuPriceRub.value = '149'; ctrl.skuPeriodDays.value = '30';
 const sku = await ctrl.saveSku();
 check(sku?.price_kopecks === 14900 && issued.includes('sku:14900:30'), 'цена SKU сохранена');
 check(ctrl.skuStatus.value.includes('video_sku_saved'), 'статус цены');
+const mod = await ctrl.moderateReport('sig-1', 'dismiss');
+check(mod?.reports?.length === 0 && calls.includes('moderate:dismiss') && ctrl.moderationStatus.value.includes('video_moderated'), 'действие по жалобе');
 const rep = await ctrl.reportVideo('v1');
 check(rep?.video_id === 'v1' && calls.includes('report:v1') && ctrl.reportStatus.value.includes('video_report_created'), 'жалоба на видео подписана');
 await ctrl.blockAuthor('aa:bb');

@@ -271,6 +271,7 @@ export function createAppState({
     videoReport: (req) => bridge.videoReport({ v: state.apiVersion, ...req }),
     videoReportImport: (json) => bridge.videoReportImport(json),
     videoReports: () => bridge.videoReports(),
+    videoReportModerate: (sig, action) => bridge.videoReportModerate(sig, action),
     videoSkuSet: (videoId, priceKopecks, periodDays, now) =>
       bridge.videoSkuSet({ v: state.apiVersion, video_id: videoId, price_kopecks: priceKopecks, period_days: periodDays, now }),
     videoSkuGet: (videoId) => bridge.videoSkuGet({ v: state.apiVersion, video_id: videoId }),

@@ -589,4 +589,7 @@ export default {
   video_report_import_placeholder: 'Signed report JSON',
   video_report_import: 'Import report',
   video_report_imported: 'Report added',
+  video_moderated: 'Report handled',
+  video_moderation_dismiss: 'Dismiss',
+  video_moderation_delete: 'Delete video',
 };

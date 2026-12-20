@@ -1370,6 +1370,58 @@ pub fn import_report_at(
     reports_at(keys_dir)
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoModerationResult {
+    pub v: u8,
+    pub video_id: String,
+    pub deleted: bool,
+    pub reports: Vec<VideoReportV1>,
+}
+
+/// Действие владельца по жалобе: `dismiss` — отклонить, `delete` — удалить
+/// своё видео (запись/блобы/locators/позиция) и убрать жалобу.
+pub fn moderate_report_at(
+    keys_dir: &Path,
+    own_fp: &str,
+    report_sig: &str,
+    action: &str,
+) -> Result<VideoModerationResult, CommandError> {
+    let reports = video_store::load_reports(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let report = reports
+        .iter()
+        .find(|r| r.sig == report_sig)
+        .cloned()
+        .ok_or_else(|| CommandError::input("report not found"))?;
+    if report.owner_fp != own_fp {
+        return Err(CommandError::input("report belongs to another owner"));
+    }
+    let deleted = match action {
+        "dismiss" => false,
+        "delete" => {
+            let record = video_store::load_record(keys_dir, &report.video_id)
+                .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+            if record.as_ref().map(|r| r.received).unwrap_or(true) {
+                return Err(CommandError::input("reported video is not owned by this device"));
+            }
+            delete_at(
+                keys_dir,
+                VideoDeleteRequest { v: API_VERSION, video_id: report.video_id.clone() },
+            )?
+            .deleted
+        }
+        _ => return Err(CommandError::input("unknown moderation action")),
+    };
+    video_store::remove_report(keys_dir, report_sig)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(VideoModerationResult {
+        v: API_VERSION,
+        video_id: report.video_id,
+        deleted,
+        reports: reports_at(keys_dir)?,
+    })
+}
+
 pub fn reports_at(keys_dir: &Path) -> Result<Vec<VideoReportV1>, CommandError> {
     video_store::load_reports(keys_dir)
         .map_err(|e| CommandError::backend(format!("video store: {e}")))

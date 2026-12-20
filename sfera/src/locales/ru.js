@@ -590,4 +590,7 @@ export default {
   video_report_import_placeholder: 'JSON подписанной жалобы',
   video_report_import: 'Импорт жалобы',
   video_report_imported: 'Жалоба добавлена',
+  video_moderated: 'Жалоба обработана',
+  video_moderation_dismiss: 'Отклонить',
+  video_moderation_delete: 'Удалить видео',
 };
