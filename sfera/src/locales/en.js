@@ -609,4 +609,7 @@ export default {
   video_report_minor: 'Minors',
   video_report_other: 'Other',
   video_report_detail: 'Details (optional)',
+  video_orders_title: 'Video orders',
+  video_order_buyer: 'buyer',
+  video_order_seller: 'seller',
 };

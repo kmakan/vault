@@ -5199,6 +5199,64 @@ fn social_video_catalog(
     video::catalog_at(state.keys_dir(), req)
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoOrderDto {
+    pub v: u8,
+    pub order_id: String,
+    pub video_id: String,
+    pub days: u32,
+    pub status: String,
+    pub amount_kopecks: Option<u64>,
+    /// `buyer` или `seller` — кем является это устройство в заказе.
+    pub role: String,
+    pub ts: u64,
+}
+
+#[tauri::command]
+fn social_video_orders(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<VideoOrderDto>, CommandError> {
+    let own = state.call(|app| Ok(app.identity().fingerprint().clone()))?;
+    state.call(|app| {
+        let mut ids = std::collections::BTreeSet::new();
+        for event in app.orders().snapshot() {
+            ids.insert(event.event.order_id.clone());
+        }
+        let mut out = Vec::new();
+        for id in ids {
+            let history = app.orders().history(&id);
+            let Some((video_id, days)) = history
+                .iter()
+                .flat_map(|event| event.event.items.clone())
+                .find_map(|item| social_app::parse_video_sku(&item.sku))
+            else {
+                continue;
+            };
+            let Some(latest) = app.orders().latest(&id) else { continue; };
+            let Some((client, seller)) = app.order_roles(&id) else { continue; };
+            let role = if client.same(&own) {
+                "buyer"
+            } else if seller.as_ref().map(|s| s.same(&own)).unwrap_or(false) {
+                "seller"
+            } else {
+                continue;
+            };
+            out.push(VideoOrderDto {
+                v: API_VERSION,
+                order_id: id,
+                video_id,
+                days,
+                status: format!("{:?}", latest.event.status),
+                amount_kopecks: latest.event.amount_kopecks,
+                role: role.to_string(),
+                ts: latest.event.ts,
+            });
+        }
+        out.sort_by_key(|o| std::cmp::Reverse(o.ts));
+        Ok(out)
+    })
+}
+
 #[tauri::command]
 fn social_video_order_invoice(
     state: tauri::State<'_, SferaState>,
@@ -5856,6 +5914,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_reports"
             | "social_video_report_moderate"
             | "social_video_revoke_order"
+            | "social_video_orders"
     )
 }
 
@@ -6053,6 +6112,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_reports,
         social_video_report_moderate,
         social_video_revoke_order,
+        social_video_orders,
     ]
 }
 

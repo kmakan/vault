@@ -36,6 +36,7 @@ api.videoReport = async (req) => { calls.push('report:' + req.video_id); return 
 api.videoReportModerate = async (sig, action) => { calls.push('moderate:' + action); return { v: 1, video_id: 'v1', deleted: action === 'delete', reports: [] }; };
 api.videoReportImport = async (json) => { calls.push('reportImport'); return [{ v: 1, video_id: 'v1', reason: 'spam', sig: 's' }]; };
 api.videoBlockAuthor = async (fp) => { calls.push('block:' + fp); return [fp]; };
+api.videoOrders = async () => [{ v: 1, order_id: 'o-v', video_id: 'v1', days: 30, status: 'Invoiced', amount_kopecks: 14900, role: 'buyer', ts: 1 }];
 api.videoRevokeOrder = async (oid) => { calls.push('revokeOrder:' + oid); return { v: 1, order_id: oid, revoked: 1 }; };
 api.videoOrderAttachReceipt = async (oid, json, prov, now) => { calls.push('receipt:' + oid); return { v: 1, order_id: oid, status: 'Paid' }; };
 api.videoOrderInvoice = async (oid, now) => { calls.push('invoice:' + oid); return { v: 1, order_id: oid, amount_kopecks: 14900, status: 'Invoiced' }; };
@@ -45,6 +46,7 @@ const ctrl = createVideoSectionController({ api, state });
 await ctrl.loadAll();
 check(calls.includes('list') && calls.includes('inbox'), 'loadAll вызывает оба списка');
 check(ctrl.offers.value.length === 1 && ctrl.offers.value[0].price_kopecks === 14900, 'витрина SKU загружена');
+check(ctrl.videoOrders.value.length === 1 && ctrl.videoOrders.value[0].role === 'buyer', 'видео-заказы загружены');
 check(ctrl.videos.value.length === 1 && ctrl.videos.value[0].video_id === 'v1', 'видео из Rust в списке');
 check(ctrl.inbox.value.length === 1 && ctrl.inbox.value[0].grant_id === 'g1', 'inbox из Rust в списке');
 check(ctrl.visibilityKey('public') === 'video_visibility_public', 'ключ локали видимости');

@@ -609,4 +609,7 @@ export default {
   video_report_minor: '未成年人',
   video_report_other: '其他',
   video_report_detail: '详情（可选）',
+  video_orders_title: '视频订单',
+  video_order_buyer: '买家',
+  video_order_seller: '卖家',
 };

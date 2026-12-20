@@ -314,3 +314,4 @@
 - 20.12: исправлено: поле «Купить по ссылке» вынесено из блока витрины и показывается покупателю всегда (даже если у него нет своих офферов); локали ru/en/zh; contract/build зелёные.
 - 20.12: Phase 5.3 бесшовный видео-заказ: фоновая задача сама принимает/выставляет счёт по SKU для Requested/Accepted video-заказов (`invoiced` в отчёте) и выдаёт грант по оплаченным; ручные кнопки остаются; UI-статус 4 счётчика; тесты UI; contract/build/cargo check зелёные.
 - 20.12: Phase 7.2 UI жалобы: выбор причины (spam/abuse/copyright/minor/other) и поле деталей передаются в Rust-жалобу; локали ru/en/zh; тест UI; contract/build зелёные.
+- 20.12: Phase 5.3 список видео-заказов: FFI `social_video_orders` (order_id/video_id/days/status/amount/role buyer|seller/ts из истории заказов Rust), UI-блок «Видео-заказы», локали, тест UI; contract/build/cargo check зелёные.

@@ -610,4 +610,7 @@ export default {
   video_report_minor: 'Несовершеннолетние',
   video_report_other: 'Другое',
   video_report_detail: 'Детали (необязательно)',
+  video_orders_title: 'Видео-заказы',
+  video_order_buyer: 'покупатель',
+  video_order_seller: 'продавец',
 };
