@@ -5527,8 +5527,39 @@ fn social_video_send_grant(
 fn social_video_inbox(
     state: tauri::State<'_, SferaState>,
 ) -> Result<Vec<video_inbox::VideoInboxItem>, CommandError> {
-    video_inbox::list_at(state.keys_dir())
-        .map_err(|e| CommandError::backend(format!("video inbox: {e}")))
+    video::inbox_at(state.keys_dir())
+}
+
+#[tauri::command]
+fn social_video_blocked_authors(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<String>, CommandError> {
+    let list = video_store::load_blocklist(state.keys_dir())
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(list.authors.into_iter().collect())
+}
+
+#[tauri::command]
+fn social_video_block_author(
+    state: tauri::State<'_, SferaState>,
+    fp: String,
+) -> Result<Vec<String>, CommandError> {
+    if fp.trim().is_empty() {
+        return Err(CommandError::input("author fingerprint is empty"));
+    }
+    let list = video_store::block_author(state.keys_dir(), &fp)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(list.authors.into_iter().collect())
+}
+
+#[tauri::command]
+fn social_video_unblock_author(
+    state: tauri::State<'_, SferaState>,
+    fp: String,
+) -> Result<Vec<String>, CommandError> {
+    let list = video_store::unblock_author(state.keys_dir(), &fp)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(list.authors.into_iter().collect())
 }
 
 #[tauri::command]
@@ -5685,6 +5716,9 @@ pub fn handles(command: &str) -> bool {
             | "social_video_offers"
             | "social_video_order_from_offer"
             | "social_video_order_invoice"
+            | "social_video_block_author"
+            | "social_video_unblock_author"
+            | "social_video_blocked_authors"
     )
 }
 
@@ -5874,6 +5908,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_offers,
         social_video_order_from_offer,
         social_video_order_invoice,
+        social_video_block_author,
+        social_video_unblock_author,
+        social_video_blocked_authors,
     ]
 }
 

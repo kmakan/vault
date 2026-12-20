@@ -1317,6 +1317,15 @@ pub fn parse_offer_link(link: &str) -> Result<VideoOfferLink, CommandError> {
     })
 }
 
+/// Входящие видео без заблокированных авторов (blocklist — локальный фильтр).
+pub fn inbox_at(keys_dir: &Path) -> Result<Vec<video_inbox::VideoInboxItem>, CommandError> {
+    let blocked = video_store::load_blocklist(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .authors;
+    video_inbox::list_filtered_at(keys_dir, &blocked)
+        .map_err(|e| CommandError::backend(format!("video inbox: {e}")))
+}
+
 /// Витрина владельца: свои видео с активным SKU. Покупатель видит цену и
 /// ссылку `sfera://video/<id>`; ключ/права остаются в Rust и без оплаты не уходят.
 pub fn offers_at(keys_dir: &Path) -> Result<Vec<VideoOfferDto>, CommandError> {

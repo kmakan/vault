@@ -265,6 +265,9 @@ export function createAppState({
     videoOffers: () => bridge.videoOffers(),
     videoOrderFromOffer: (link, now) => bridge.videoOrderFromOffer({ v: state.apiVersion, link, now }),
     videoOrderInvoice: (orderId, now) => bridge.videoOrderInvoice(orderId, now),
+    videoBlockAuthor: (fp) => bridge.videoBlockAuthor(fp),
+    videoUnblockAuthor: (fp) => bridge.videoUnblockAuthor(fp),
+    videoBlockedAuthors: () => bridge.videoBlockedAuthors(),
     videoSkuSet: (videoId, priceKopecks, periodDays, now) =>
       bridge.videoSkuSet({ v: state.apiVersion, video_id: videoId, price_kopecks: priceKopecks, period_days: periodDays, now }),
     videoSkuGet: (videoId) => bridge.videoSkuGet({ v: state.apiVersion, video_id: videoId }),

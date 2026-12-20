@@ -17,12 +17,14 @@ use video_grant::SignedGrant;
 use video_manifest::{manifest_id, verify_manifest, SignedManifest, VideoRendition};
 use video_policy::VideoPolicy;
 use video_sku::{verify_sku, VideoSkuV1};
+use video_moderation::BlockList;
 
 pub const STORE_VERSION: u8 = 1;
 pub const VIDEO_DIR: &str = "video";
 pub const RECORDS_FILE: &str = "videos.json";
 pub const POSITIONS_FILE: &str = "positions.json";
 pub const SKUS_FILE: &str = "skus.json";
+pub const BLOCKLIST_FILE: &str = "blocklist.json";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct VideoRecord {
@@ -418,6 +420,43 @@ struct StoredPositions {
 
 fn positions_path(keys_dir: &Path) -> PathBuf {
     video_root(keys_dir).join(POSITIONS_FILE)
+}
+
+fn blocklist_path(keys_dir: &Path) -> PathBuf {
+    video_root(keys_dir).join(BLOCKLIST_FILE)
+}
+
+pub fn load_blocklist(keys_dir: &Path) -> Result<BlockList, StoreError> {
+    let path = blocklist_path(keys_dir);
+    if !path.exists() {
+        return Ok(BlockList::new());
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let list: BlockList =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if list.v != video_moderation::BLOCKLIST_VERSION {
+        return Err(StoreError::UnsupportedVersion(list.v));
+    }
+    Ok(list)
+}
+
+pub fn save_blocklist(keys_dir: &Path, list: &BlockList) -> Result<(), StoreError> {
+    let body = serde_json::to_vec(list).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&blocklist_path(keys_dir), &body)
+}
+
+pub fn block_author(keys_dir: &Path, fp: &str) -> Result<BlockList, StoreError> {
+    let mut list = load_blocklist(keys_dir)?;
+    list.block_author(fp);
+    save_blocklist(keys_dir, &list)?;
+    Ok(list)
+}
+
+pub fn unblock_author(keys_dir: &Path, fp: &str) -> Result<BlockList, StoreError> {
+    let mut list = load_blocklist(keys_dir)?;
+    list.unblock_author(fp);
+    save_blocklist(keys_dir, &list)?;
+    Ok(list)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

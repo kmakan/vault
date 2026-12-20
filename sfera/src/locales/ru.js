@@ -582,4 +582,6 @@ export default {
   video_offer_order_created: 'Заказ создан и отправлен продавцу',
   video_order_invoice: 'Выставить счёт',
   video_order_invoiced: 'Счёт выставлен',
+  video_block_author: 'Заблокировать автора',
+  video_author_blocked: 'Автор заблокирован',
 };

@@ -1,0 +1,10 @@
+[package]
+name = "video-moderation"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+publish.workspace = true
+description = "Vault Sfera: локальный blocklist авторов/видео и жалобы"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

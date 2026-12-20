@@ -581,4 +581,6 @@ export default {
   video_offer_order_created: '订单已创建',
   video_order_invoice: '开具发票',
   video_order_invoiced: '发票已开具',
+  video_block_author: '屏蔽作者',
+  video_author_blocked: '作者已屏蔽',
 };

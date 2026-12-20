@@ -283,9 +283,21 @@ pub struct VideoInboxItem {
     pub renditions: Vec<String>,
     pub visibility: VideoVisibility,
     pub subject_kind: GrantSubjectKind,
+    #[serde(default)]
+    pub owner_fp: String,
     pub received_at: u64,
     pub expires_at: Option<u64>,
     pub capabilities: VideoCapabilities,
+}
+
+/// Список входящих без заблокированных авторов (blocklist — локальное решение).
+pub fn list_filtered_at(
+    keys_dir: &Path,
+    blocked_authors: &std::collections::BTreeSet<String>,
+) -> Result<Vec<VideoInboxItem>, InboxError> {
+    let mut items = list_at(keys_dir)?;
+    items.retain(|item| !blocked_authors.contains(&item.owner_fp));
+    Ok(items)
 }
 
 fn inbox_path(keys_dir: &Path) -> PathBuf {
@@ -407,6 +419,7 @@ pub fn list_at(keys_dir: &Path) -> Result<Vec<VideoInboxItem>, InboxError> {
                 .collect(),
             visibility: e.package.policy.visibility,
             subject_kind: e.package.grant.grant.subject_kind,
+            owner_fp: e.package.manifest.manifest.author.fp.as_str().to_string(),
             received_at: e.received_at,
             expires_at: e.package.grant.grant.expires_at,
             capabilities: e.package.grant.grant.capabilities,

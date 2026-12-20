@@ -4821,6 +4821,7 @@ dependencies = [
  "video-inbox",
  "video-issue",
  "video-manifest",
+ "video-moderation",
  "video-pipeline",
  "video-policy",
  "video-sku",
@@ -6445,6 +6446,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "video-moderation"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "video-pipeline"
 version = "0.1.0"
 dependencies = [
@@ -6510,6 +6518,7 @@ dependencies = [
  "tokio",
  "video-grant",
  "video-manifest",
+ "video-moderation",
  "video-policy",
  "video-sku",
 ]
