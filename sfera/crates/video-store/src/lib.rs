@@ -266,6 +266,7 @@ pub fn remove_grant(
         return Ok(false);
     }
     write_records(keys_dir, &records)?;
+    let _ = remove_grant_recipients(keys_dir, &[grant_id.to_string()]);
     Ok(true)
 }
 
@@ -294,18 +295,27 @@ pub fn grant_by_subject(
 pub fn revoke_subject(keys_dir: &Path, subject: &str) -> Result<usize, StoreError> {
     let mut records = load_records(keys_dir)?;
     let mut removed = 0;
+    let mut removed_ids = Vec::new();
     for record in records.iter_mut() {
         if record.received {
             continue;
         }
         let before = record.grants.len();
-        record
-            .grants
-            .retain(|g| !(g.grant.subject_kind == video_grant::GrantSubjectKind::Entitlement && g.grant.subject == subject));
+        let mut gone = Vec::new();
+        record.grants.retain(|g| {
+            let drop = g.grant.subject_kind == video_grant::GrantSubjectKind::Entitlement
+                && g.grant.subject == subject;
+            if drop {
+                gone.push(g.grant.grant_id.clone());
+            }
+            !drop
+        });
         removed += before - record.grants.len();
+        removed_ids.extend(gone);
     }
     if removed > 0 {
         write_records(keys_dir, &records)?;
+        let _ = remove_grant_recipients(keys_dir, &removed_ids);
     }
     Ok(removed)
 }
@@ -551,6 +561,28 @@ pub fn remember_grant_recipient(
     doc.recipients.insert(grant_id.to_string(), recipient_fp.to_string());
     let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
     write_atomic(&path, &body)
+}
+
+pub fn remove_grant_recipients(keys_dir: &Path, grant_ids: &[String]) -> Result<(), StoreError> {
+    if grant_ids.is_empty() {
+        return Ok(());
+    }
+    let path = grant_recipients_path(keys_dir);
+    if !path.exists() {
+        return Ok(());
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let mut doc: StoredGrantRecipients =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    let before = doc.recipients.len();
+    for id in grant_ids {
+        doc.recipients.remove(id);
+    }
+    if doc.recipients.len() != before {
+        let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+        write_atomic(&path, &body)?;
+    }
+    Ok(())
 }
 
 pub fn grant_recipient(keys_dir: &Path, grant_id: &str) -> Result<Option<String>, StoreError> {
