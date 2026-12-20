@@ -1,7 +1,7 @@
 <script setup>
 // Раздел видео: список своих роликов, плеер прогрессивного MP4 по URL из
 // Rust и входящие пакеты доступа. Никаких ключей и решений о правах здесь нет.
-import { onMounted } from 'vue';
+import { onMounted, onUnmounted } from 'vue';
 import { createVideoSectionController } from '../ui/video-section.js';
 import VideoPlayer from './VideoPlayer.vue';
 
@@ -15,7 +15,9 @@ const {
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
 } = createVideoSectionController({ api: props.api, state: props.state });
 
-onMounted(loadAll);
+let refreshTimer = null;
+onMounted(() => { loadAll(); refreshTimer = setInterval(loadAll, 30000); });
+onUnmounted(() => { if (refreshTimer) clearInterval(refreshTimer); });
 </script>
 
 <template>
