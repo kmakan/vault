@@ -1594,6 +1594,12 @@ pub fn issue_entitlement_grant_at(
     if subject.as_str() != req.recipient_fp {
         return Err(CommandError::input("entitlement belongs to another recipient"));
     }
+    if let Some(existing) =
+        video_store::grant_by_subject(keys_dir, &record.video_id, &req.entitlement_id)
+            .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+    {
+        return Ok(VideoGrantDto { v: API_VERSION, grant: existing });
+    }
     let grant = issue_paid_grant_for(
         keys_dir,
         seed_hex,
@@ -3885,6 +3891,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(hex::encode(key), record.file_key_hex);
+        let again = issue_entitlement_grant_at(
+            dir.path(), SEED, &owner, &linked, &sender,
+            VideoIssueEntitlementRequest {
+                v: API_VERSION,
+                video_id: id.clone(),
+                recipient_fp: bob_fp.clone(),
+                entitlement_id: "ent-1".into(),
+                entitlement: signed.clone(),
+                now: NOW + 1,
+            },
+        )
+        .unwrap();
+        assert_eq!(again.grant.grant.grant_id, grant.grant.grant.grant_id, "повторный claim возвращает тот же грант");
+        assert_eq!(
+            video_store::load_record(dir.path(), &id).unwrap().unwrap().grants.len(),
+            1,
+            "один платёж — одна выдача"
+        );
         // Просроченное право отвергается до выдачи гранта.
         let mut expired = token;
         expired.period_end = NOW - 1;

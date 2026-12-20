@@ -5467,6 +5467,19 @@ fn video_grant_for_order_impl(
         return Err(CommandError::input("only the video owner can grant access"));
     }
     let _sku = video::sku_for_purchase(state.keys_dir(), &purchase)?;
+    if let Some(existing) = video_store::grant_by_subject(state.keys_dir(), &purchase.video_id, order_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+    {
+        return Ok(video::VideoOrderGrantDto {
+            v: API_VERSION,
+            order_id: order_id.to_string(),
+            video_id: purchase.video_id,
+            recipient_fp: purchase.buyer.as_str().to_string(),
+            grant_id: existing.grant.grant_id,
+            delivery: "already".into(),
+            delivery_id: String::new(),
+        });
+    }
     let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
     let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
     let sender = state.encryption()?.sender_material();

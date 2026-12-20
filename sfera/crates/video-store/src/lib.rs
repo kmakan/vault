@@ -255,6 +255,26 @@ pub fn remove_grant(
     Ok(true)
 }
 
+/// Найти уже выданный грант по subject (idempotent выдача по заказу/праву).
+pub fn grant_by_subject(
+    keys_dir: &Path,
+    video_id: &str,
+    subject: &str,
+) -> Result<Option<SignedGrant>, StoreError> {
+    let records = load_records(keys_dir)?;
+    Ok(records
+        .into_iter()
+        .find(|r| r.video_id == video_id)
+        .and_then(|r| {
+            r.grants
+                .into_iter()
+                .find(|g| {
+                    g.grant.subject_kind == video_grant::GrantSubjectKind::Entitlement
+                        && g.grant.subject == subject
+                })
+        }))
+}
+
 /// Отозвать все гранты с данным subject (например, order_id) во всех записях.
 /// Действует на будущие выдачи/экспорт; уже скачанное не отзывается.
 pub fn revoke_subject(keys_dir: &Path, subject: &str) -> Result<usize, StoreError> {
