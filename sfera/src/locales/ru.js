@@ -635,4 +635,6 @@ export default {
   video_unblock_video: 'Показать',
   video_sku_clear: 'Убрать цену',
   video_sku_cleared: 'Цена убрана',
+  video_replica_refresh: 'Обновить оффер реплики',
+  video_replica_refreshed: 'Оффер отправлен / locators',
 };

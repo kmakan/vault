@@ -634,4 +634,6 @@ export default {
   video_unblock_video: 'Unhide',
   video_sku_clear: 'Clear price',
   video_sku_cleared: 'Price cleared',
+  video_replica_refresh: 'Refresh replica offer',
+  video_replica_refreshed: 'Offer sent / locators',
 };

@@ -634,4 +634,6 @@ export default {
   video_unblock_video: '取消隐藏',
   video_sku_clear: '移除价格',
   video_sku_cleared: '价格已移除',
+  video_replica_refresh: '刷新副本邀约',
+  video_replica_refreshed: '已发送 / 定位数量',
 };

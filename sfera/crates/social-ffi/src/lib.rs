@@ -5191,7 +5191,13 @@ async fn social_video_upload(
     video::check_version(req.v)?;
     let keys_dir = state.keys_dir().to_path_buf();
     let store = video::video_store_handle(&keys_dir)?;
-    video::upload_at(&keys_dir, store.as_ref(), req).await
+    let dto = video::upload_at(&keys_dir, store.as_ref(), req).await?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let _ = send_replica_offer(&state, &dto.video_id, now);
+    Ok(dto)
 }
 
 #[tauri::command]
@@ -5445,6 +5451,59 @@ fn social_video_order_from_offer(
     Ok(event)
 }
 
+fn send_replica_offer(
+    state: &SferaState,
+    video_id: &str,
+    now: u64,
+) -> Result<usize, CommandError> {
+    let Some(offer) = video::build_replica_offer_at(state.keys_dir(), video_id)? else {
+        return Ok(0);
+    };
+    let plaintext = serde_json::to_string(&offer)
+        .map_err(|e| CommandError::backend(format!("replica json: {e}")))?;
+    let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+    let sender = state.encryption()?.sender_material();
+    let mut delivered = 0usize;
+    for fp in &offer.permission.allowed {
+        if fp == "sfera-storage" {
+            continue;
+        }
+        let Some(lc) = linked.iter().find(|lc| lc.fp.as_str() == fp) else {
+            continue;
+        };
+        let mut material = social_delivery::RecipientKeyMaterial::from_linked(lc);
+        if let Ok(delivery_fp) = social_model::Fingerprint::from_public_key_hex(&lc.x25519_pub) {
+            material.fp = delivery_fp;
+            let address = lc.address.trim().to_string();
+            if material.can_seal() && !address.is_empty() {
+                let envelope = social_delivery::seal_payload(&plaintext, &sender, &material)
+                    .map_err(|e| CommandError::input(e.to_string()))?;
+                let wire = serde_json::to_string(&envelope)
+                    .map_err(|e| CommandError::backend(format!("replica envelope: {e}")))?;
+                let delivery_id = format!("video-replica:{}:{}", video_id, fp);
+                if state
+                    .call(|app| {
+                        app.enqueue_envelope(delivery_id, address, wire, now)?;
+                        Ok(())
+                    })
+                    .is_ok()
+                {
+                    delivered += 1;
+                }
+            }
+        }
+    }
+    Ok(delivered)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoReplicaRefreshDto {
+    pub v: u8,
+    pub video_id: String,
+    pub delivered: usize,
+    pub locators: usize,
+}
+
 #[tauri::command]
 fn social_video_replica_set(
     state: tauri::State<'_, SferaState>,
@@ -5461,56 +5520,9 @@ fn social_video_replica_set(
         .map(|d| d.allowed)
         .unwrap_or_default();
     let dto = video::set_replica_at(state.keys_dir(), &seed, &own, req)?;
-    let doc = video_store::load_replica(state.keys_dir(), &video_id)
-        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
-    if let Some(doc) = doc {
-        if doc.active {
-            let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
-            let sender = state.encryption()?.sender_material();
-            let record = video::load_issuable(state.keys_dir(), &video_id)?;
-            let locators = video_store::locators_for(state.keys_dir(), &video_id)
-                .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
-            let offer = video_replica::ReplicaOfferV1 {
-                v: video_replica::OFFER_VERSION,
-                kind: video_replica::OFFER_KIND.into(),
-                permission: doc.clone(),
-                manifest: record.manifest.clone(),
-                policy: record.policy.clone(),
-                locators,
-            };
-            if offer.verify() {
-                let plaintext = serde_json::to_string(&offer)
-                    .map_err(|e| CommandError::backend(format!("replica json: {e}")))?;
-                for fp in &doc.allowed {
-                    if fp == "sfera-storage" {
-                        continue;
-                    }
-                    let Some(lc) = linked.iter().find(|lc| lc.fp.as_str() == fp) else {
-                        continue;
-                    };
-                    let mut material = social_delivery::RecipientKeyMaterial::from_linked(lc);
-                    if let Ok(delivery_fp) =
-                        social_model::Fingerprint::from_public_key_hex(&lc.x25519_pub)
-                    {
-                        material.fp = delivery_fp;
-                        let address = lc.address.trim().to_string();
-                        if material.can_seal() && !address.is_empty() {
-                            let envelope = social_delivery::seal_payload(&plaintext, &sender, &material)
-                                .map_err(|e| CommandError::input(e.to_string()))?;
-                            let wire = serde_json::to_string(&envelope)
-                                .map_err(|e| CommandError::backend(format!("replica envelope: {e}")))?;
-                            let delivery_id = format!("video-replica:{}:{}", doc.video_id, fp);
-                            let _ = state.call(|app| {
-                                app.enqueue_envelope(delivery_id, address, wire, now)?;
-                                Ok(())
-                            });
-                        }
-                    }
-                }
-            }
-        }
+    if dto.active {
+        let _ = send_replica_offer(&state, &video_id, now)?;
     }
-    // Отозванным репликам шлём неактивное разрешение — они удаляют оффер.
     let removed: Vec<String> = old_allowed
         .into_iter()
         .filter(|fp| fp != "sfera-storage" && !dto.allowed.contains(fp))
@@ -5549,6 +5561,24 @@ fn social_video_replica_set(
         }
     }
     Ok(dto)
+}
+
+#[tauri::command]
+fn social_video_replica_refresh(
+    state: tauri::State<'_, SferaState>,
+    video_id: String,
+    now: u64,
+) -> Result<VideoReplicaRefreshDto, CommandError> {
+    let delivered = send_replica_offer(&state, &video_id, now)?;
+    let locators = video_store::locators_for(state.keys_dir(), &video_id)
+        .map(|v| v.len())
+        .unwrap_or(0);
+    Ok(VideoReplicaRefreshDto {
+        v: API_VERSION,
+        video_id,
+        delivered,
+        locators,
+    })
 }
 
 #[tauri::command]
@@ -6227,6 +6257,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_replica_get"
             | "social_video_replica_fetch"
             | "social_video_replica_offers"
+            | "social_video_replica_refresh"
             | "social_video_block_video"
             | "social_video_unblock_video"
             | "social_video_blocked_videos"
@@ -6433,6 +6464,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_replica_get,
         social_video_replica_fetch,
         social_video_replica_offers,
+        social_video_replica_refresh,
         social_video_block_video,
         social_video_unblock_video,
         social_video_blocked_videos,

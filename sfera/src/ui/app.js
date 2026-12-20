@@ -284,6 +284,7 @@ export function createAppState({
     videoReplicaGet: (videoId) => bridge.videoReplicaGet(videoId),
     videoReplicaFetch: (videoId) => bridge.videoReplicaFetch(videoId),
     videoReplicaOffers: () => bridge.videoReplicaOffers(),
+    videoReplicaRefresh: (videoId, now) => bridge.videoReplicaRefresh(videoId, now),
     videoSkuSet: (videoId, priceKopecks, periodDays, now) =>
       bridge.videoSkuSet({ v: state.apiVersion, video_id: videoId, price_kopecks: priceKopecks, period_days: periodDays, now }),
     videoSkuGet: (videoId) => bridge.videoSkuGet({ v: state.apiVersion, video_id: videoId }),

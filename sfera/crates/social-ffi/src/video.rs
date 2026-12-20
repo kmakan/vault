@@ -1612,6 +1612,35 @@ pub async fn replica_fetch_at(
     })
 }
 
+/// Собрать текущий оффер реплики (разрешение + manifest/policy + актуальные
+/// locators). None — реплики не разрешены/не активны.
+pub fn build_replica_offer_at(
+    keys_dir: &Path,
+    video_id: &str,
+) -> Result<Option<video_replica::ReplicaOfferV1>, CommandError> {
+    let Some(permission) = video_store::load_replica(keys_dir, video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .filter(|d| d.active)
+    else {
+        return Ok(None);
+    };
+    let record = load_issuable(keys_dir, video_id)?;
+    let locators = video_store::locators_for(keys_dir, video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let offer = video_replica::ReplicaOfferV1 {
+        v: video_replica::OFFER_VERSION,
+        kind: video_replica::OFFER_KIND.into(),
+        permission,
+        manifest: record.manifest.clone(),
+        policy: record.policy.clone(),
+        locators,
+    };
+    if !offer.verify() {
+        return Err(CommandError::input("replica offer verification failed"));
+    }
+    Ok(Some(offer))
+}
+
 pub fn get_replica_at(
     keys_dir: &Path,
     video_id: &str,
