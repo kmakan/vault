@@ -9,7 +9,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, receiptOrderId, receiptJson, receiptProvider, receiptStatus, attachReceipt, revokeOrderId, revokeStatus, revokeOrder, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, lastReportJson, moderationStatus, moderateReport, blockedAuthors, unblockAuthor, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, receiptOrderId, receiptJson, receiptProvider, receiptStatus, attachReceipt, revokeOrderId, revokeStatus, revokeOrder, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, lastReportJson, reportReason, reportDetail, moderationStatus, moderateReport, blockedAuthors, unblockAuthor, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds, bytes,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -294,6 +294,16 @@ onMounted(loadAll);
     <div class="video-import">
       <textarea v-model="packageJson" rows="3" :placeholder="api.t('video_package_placeholder')"></textarea>
       <button type="button" :disabled="busy" @click="importPackage">{{ api.t('video_package_import') }}</button>
+    </div>
+    <div class="video-report-reason">
+      <select v-model="reportReason" :aria-label="api.t('video_report_reason')">
+        <option value="spam">{{ api.t('video_report_spam') }}</option>
+        <option value="abuse">{{ api.t('video_report_abuse') }}</option>
+        <option value="copyright">{{ api.t('video_report_copyright') }}</option>
+        <option value="minor">{{ api.t('video_report_minor') }}</option>
+        <option value="other">{{ api.t('video_report_other') }}</option>
+      </select>
+      <input v-model="reportDetail" type="text" :placeholder="api.t('video_report_detail')" />
     </div>
     <p v-if="reportStatus" class="muted">{{ reportStatus }}</p>
     <textarea v-if="lastReportJson" readonly rows="2" class="video-report-json">{{ lastReportJson }}</textarea>

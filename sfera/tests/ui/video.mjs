@@ -145,6 +145,7 @@ await ctrl.unblockAuthor('aa:bb');
 check(calls.includes('unblock:aa:bb') && ctrl.blockStatus.value.includes('video_author_unblocked'), 'разблокировка автора');
 const mod = await ctrl.moderateReport('sig-1', 'dismiss');
 check(mod?.reports?.length === 0 && calls.includes('moderate:dismiss') && ctrl.moderationStatus.value.includes('video_moderated'), 'действие по жалобе');
+ctrl.reportReason.value = 'copyright'; ctrl.reportDetail.value = 'my clip';
 const rep = await ctrl.reportVideo('v1');
 check(rep?.video_id === 'v1' && calls.includes('report:v1') && ctrl.reportStatus.value.includes('video_report_created'), 'жалоба на видео подписана');
 check(ctrl.lastReportJson.value.includes('"video_id":"v1"'), 'JSON жалобы для ручной передачи');

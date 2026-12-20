@@ -602,4 +602,11 @@ export default {
   video_order_revoke: 'Revoke order access',
   video_order_revoked: 'Revoked grants',
   video_buy_offer_title: 'Buy by link',
+  video_report_reason: 'Report reason',
+  video_report_spam: 'Spam',
+  video_report_abuse: 'Abuse/threats',
+  video_report_copyright: 'Copyright',
+  video_report_minor: 'Minors',
+  video_report_other: 'Other',
+  video_report_detail: 'Details (optional)',
 };

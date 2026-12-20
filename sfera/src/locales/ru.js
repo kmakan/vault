@@ -603,4 +603,11 @@ export default {
   video_order_revoke: 'Отозвать доступ по заказу',
   video_order_revoked: 'Отозвано грантов',
   video_buy_offer_title: 'Купить по ссылке',
+  video_report_reason: 'Причина жалобы',
+  video_report_spam: 'Спам',
+  video_report_abuse: 'Оскорбления/угрозы',
+  video_report_copyright: 'Авторские права',
+  video_report_minor: 'Несовершеннолетние',
+  video_report_other: 'Другое',
+  video_report_detail: 'Детали (необязательно)',
 };

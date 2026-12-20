@@ -602,4 +602,11 @@ export default {
   video_order_revoke: '撤销订单访问',
   video_order_revoked: '已撤销授权',
   video_buy_offer_title: '通过链接购买',
+  video_report_reason: '举报原因',
+  video_report_spam: '垃圾信息',
+  video_report_abuse: '辱骂/威胁',
+  video_report_copyright: '版权',
+  video_report_minor: '未成年人',
+  video_report_other: '其他',
+  video_report_detail: '详情（可选）',
 };
