@@ -579,4 +579,6 @@ export default {
   video_offer_order_link: 'Paid video link (sfera://video/…?offer=…)',
   video_offer_order_action: 'Order',
   video_offer_order_created: 'Order created and sent to seller',
+  video_order_invoice: 'Issue invoice',
+  video_order_invoiced: 'Invoice issued',
 };

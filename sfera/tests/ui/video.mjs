@@ -29,6 +29,7 @@ api.videoPublishFromLibrary = async (blobId, title, visibility, options) => {
   return { v: 1, video_id: 'v2', title };
 };
 api.videoOffers = async () => [{ v: 1, video_id: 'v-offer', title: 'Offer', price_kopecks: 14900, currency: 'RUB', period_days: 30, link: 'sfera://video/v-offer', offer_link: 'sfera://video/v-offer?offer=31aa:14900:30' }];
+api.videoOrderInvoice = async (oid, now) => { calls.push('invoice:' + oid); return { v: 1, order_id: oid, amount_kopecks: 14900, status: 'Invoiced' }; };
 api.videoOrderFromOffer = async (link, now) => { calls.push('offerOrder:' + link); return { v: 1, order_id: 'o-offer', status: 'Requested' }; };
 const state = { library: [{ blob_id: 'b-video', kind: 'Video' }, { blob_id: 'b-image', kind: 'Image' }] };
 const ctrl = createVideoSectionController({ api, state });
@@ -131,6 +132,10 @@ ctrl.skuPriceRub.value = '149'; ctrl.skuPeriodDays.value = '30';
 const sku = await ctrl.saveSku();
 check(sku?.price_kopecks === 14900 && issued.includes('sku:14900:30'), 'цена SKU сохранена');
 check(ctrl.skuStatus.value.includes('video_sku_saved'), 'статус цены');
+ctrl.invoiceOrderId.value = 'ord-v1';
+const inv = await ctrl.invoiceVideoOrder();
+check(inv?.amount_kopecks === 14900 && calls.includes('invoice:ord-v1'), 'выставление счёта по видео-заказу');
+check(ctrl.invoiceStatus.value.includes('149'), 'статус счёта');
 ctrl.offerOrderLink.value = 'sfera://video/v-offer?offer=31aa:14900:30';
 const oo = await ctrl.orderFromOffer();
 check(oo?.order_id === 'o-offer' && calls.includes('offerOrder:sfera://video/v-offer?offer=31aa:14900:30'), 'заказ по ссылке оффера');

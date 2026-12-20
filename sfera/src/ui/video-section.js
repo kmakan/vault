@@ -35,6 +35,8 @@ export function createVideoSectionController({ api, state = null }) {
   const offers = ref([]);
   const offerOrderLink = ref('');
   const offerOrderStatus = ref('');
+  const invoiceOrderId = ref('');
+  const invoiceStatus = ref('');
   const entitlementId = ref('');
   const entitlementJson = ref('');
   const catalogQuery = ref('');
@@ -394,6 +396,23 @@ export function createVideoSectionController({ api, state = null }) {
     }
   }
 
+  async function invoiceVideoOrder() {
+    if (grantBusy.value || !invoiceOrderId.value.trim()) return null;
+    grantBusy.value = true;
+    invoiceStatus.value = '';
+    try {
+      const event = await api.videoOrderInvoice(invoiceOrderId.value.trim(), Math.floor(Date.now() / 1000));
+      invoiceStatus.value = api.t('video_order_invoiced') + ': ' + (event.amount_kopecks ?? 0) / 100 + ' ₽';
+      invoiceOrderId.value = '';
+      return event;
+    } catch (e) {
+      invoiceStatus.value = api.t('video_grant_fail') + ': ' + (e?.message ?? e);
+      return null;
+    } finally {
+      grantBusy.value = false;
+    }
+  }
+
   async function orderFromOffer() {
     if (busy.value || !offerOrderLink.value.trim()) return null;
     busy.value = true;
@@ -593,7 +612,7 @@ export function createVideoSectionController({ api, state = null }) {
   return {
     videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
     selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, bytes, loadGrants, openAccess, closeAccess,
     issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,

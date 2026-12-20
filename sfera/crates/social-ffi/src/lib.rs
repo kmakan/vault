@@ -5183,6 +5183,60 @@ fn social_video_catalog(
 }
 
 #[tauri::command]
+fn social_video_order_invoice(
+    state: tauri::State<'_, SferaState>,
+    order_id: String,
+    now: u64,
+) -> Result<OrderEventDto, CommandError> {
+    let info = state.call(|app| {
+        let history = app.orders().history(&order_id);
+        let sku = history
+            .iter()
+            .flat_map(|event| event.event.items.clone())
+            .find_map(|item| social_app::parse_video_sku(&item.sku));
+        let latest = app.orders().latest(&order_id).map(|e| e.event.status);
+        let roles = app.order_roles(&order_id);
+        Ok((sku, latest, roles))
+    })?;
+    let (sku, latest, roles) = info;
+    let (video_id, days) = sku.ok_or_else(|| CommandError::input("order has no video sku"))?;
+    let status = latest.ok_or_else(|| CommandError::input("unknown order"))?;
+    if status != social_orders::OrderStatus::Requested
+        && status != social_orders::OrderStatus::Accepted
+    {
+        return Err(CommandError::input("order is not awaiting an invoice"));
+    }
+    let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    let (_, seller) = roles.ok_or_else(|| CommandError::input("order has no roles"))?;
+    if seller.as_ref().map(|fp| fp.as_str()) != Some(own.as_str()) {
+        return Err(CommandError::input("only the video owner can invoice this order"));
+    }
+    let record = video::load_issuable(state.keys_dir(), &video_id)?;
+    if record.policy.owner_fp != own {
+        return Err(CommandError::input("only the video owner can invoice this order"));
+    }
+    let sku_doc = video::sku_for_order_days(state.keys_dir(), &video_id, days)?;
+    state.mutate(|app| {
+        if status == social_orders::OrderStatus::Requested {
+            app.accept_order(order_id.clone(), now, vec![], None)
+                .map_err(CommandError::from)?;
+        }
+        let signed = app
+            .invoice_order(
+                order_id.clone(),
+                now,
+                sku_doc.price_kopecks,
+                vec![social_orders::OrderItem {
+                    sku: format!("video:{video_id}:{days}"),
+                    quantity: 1,
+                }],
+            )
+            .map_err(CommandError::from)?;
+        order_dto(app, &signed)
+    })
+}
+
+#[tauri::command]
 fn social_video_order_from_offer(
     state: tauri::State<'_, SferaState>,
     req: video::VideoOfferOrderRequest,
@@ -5630,6 +5684,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_grant_paid_orders"
             | "social_video_offers"
             | "social_video_order_from_offer"
+            | "social_video_order_invoice"
     )
 }
 
@@ -5818,6 +5873,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_grant_paid_orders,
         social_video_offers,
         social_video_order_from_offer,
+        social_video_order_invoice,
     ]
 }
 

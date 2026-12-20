@@ -579,4 +579,6 @@ export default {
   video_offer_order_link: '付费视频链接（sfera://video/…?offer=…）',
   video_offer_order_action: '下单',
   video_offer_order_created: '订单已创建',
+  video_order_invoice: '开具发票',
+  video_order_invoiced: '发票已开具',
 };

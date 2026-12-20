@@ -1532,6 +1532,24 @@ pub fn issue_paid_grant_for(
     Ok(grant)
 }
 
+/// Найти SKU видео и сверить срок позиции заказа до выставления счёта.
+pub fn sku_for_order_days(
+    keys_dir: &Path,
+    video_id: &str,
+    days: u32,
+) -> Result<video_sku::VideoSkuV1, CommandError> {
+    let sku = video_store::load_sku(keys_dir, video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("video has no price"))?;
+    if !sku.active {
+        return Err(CommandError::input("video sku is inactive"));
+    }
+    if sku.period_days != days {
+        return Err(CommandError::input("order period does not match video sku"));
+    }
+    Ok(sku)
+}
+
 /// Проверить SKU и оплату заказа: позиция должна совпадать с видео, срок — с
 /// SKU, сумма — не меньше цены. Возвращает SKU для дальнейшей выдачи гранта.
 pub fn sku_for_purchase(

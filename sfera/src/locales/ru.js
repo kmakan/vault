@@ -580,4 +580,6 @@ export default {
   video_offer_order_link: 'Ссылка на платное видео (sfera://video/…?offer=…)',
   video_offer_order_action: 'Заказать',
   video_offer_order_created: 'Заказ создан и отправлен продавцу',
+  video_order_invoice: 'Выставить счёт',
+  video_order_invoiced: 'Счёт выставлен',
 };
