@@ -595,4 +595,8 @@ export default {
   video_blocked_title: '已屏蔽作者',
   video_unblock_author: '解除屏蔽',
   video_author_unblocked: '作者已解除屏蔽',
+  video_receipt_provider: '服务商公钥（hex）',
+  video_receipt_json: '支付凭证（JSON）',
+  video_receipt_attach: '附加凭证',
+  video_receipt_attached: '凭证已接受',
 };

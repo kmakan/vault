@@ -264,6 +264,8 @@ export function createAppState({
     videoGrantPaidOrders: (now) => bridge.videoGrantPaidOrders(now),
     videoOffers: () => bridge.videoOffers(),
     videoOrderFromOffer: (link, now) => bridge.videoOrderFromOffer({ v: state.apiVersion, link, now }),
+    videoOrderAttachReceipt: (orderId, receiptJson, providerPubKeyHex, now) =>
+      bridge.orderAttachReceipt(orderId, receiptJson, providerPubKeyHex, now),
     videoOrderInvoice: (orderId, now) => bridge.videoOrderInvoice(orderId, now),
     videoBlockAuthor: (fp) => bridge.videoBlockAuthor(fp),
     videoUnblockAuthor: (fp) => bridge.videoUnblockAuthor(fp),

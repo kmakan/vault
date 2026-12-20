@@ -596,4 +596,8 @@ export default {
   video_blocked_title: 'Заблокированные авторы',
   video_unblock_author: 'Разблокировать',
   video_author_unblocked: 'Автор разблокирован',
+  video_receipt_provider: 'Ключ провайдера (hex)',
+  video_receipt_json: 'Квитанция (JSON)',
+  video_receipt_attach: 'Прикрепить квитанцию',
+  video_receipt_attached: 'Квитанция принята',
 };

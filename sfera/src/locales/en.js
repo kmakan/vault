@@ -595,4 +595,8 @@ export default {
   video_blocked_title: 'Blocked authors',
   video_unblock_author: 'Unblock',
   video_author_unblocked: 'Author unblocked',
+  video_receipt_provider: 'Provider key (hex)',
+  video_receipt_json: 'Payment receipt (JSON)',
+  video_receipt_attach: 'Attach receipt',
+  video_receipt_attached: 'Receipt accepted',
 };
