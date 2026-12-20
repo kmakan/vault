@@ -9,7 +9,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, receiptOrderId, receiptJson, receiptProvider, receiptStatus, attachReceipt, revokeOrderId, revokeStatus, revokeOrder, replicaFps, replicaStatus, saveReplica, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, lastReportJson, reportReason, reportDetail, moderationStatus, moderateReport, blockedAuthors, unblockAuthor, videoOrders, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, entitlementRecipient, entitlementId, entitlementJson, issueEntitlement, grantOrderId, grantForOrder, autoGrantStatus, autoGrantOrders, offers, offerOrderLink, offerOrderStatus, orderFromOffer, invoiceOrderId, invoiceStatus, invoiceVideoOrder, receiptOrderId, receiptJson, receiptProvider, receiptStatus, attachReceipt, revokeOrderId, revokeStatus, revokeOrder, replicaFps, replicaStatus, saveReplica, replicaFetchId, replicaFetchStatus, fetchReplica, blockStatus, blockAuthor, reports, reportStatus, reportVideo, reportImportJson, reportImportStatus, importReport, lastReportJson, reportReason, reportDetail, moderationStatus, moderateReport, blockedAuthors, unblockAuthor, videoOrders, skuPriceRub, skuPeriodDays, skuStatus, saveSku, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds, bytes,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility,  catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -113,6 +113,9 @@ onMounted(loadAll);
       <input v-model="replicaFps" type="text" :placeholder="api.t('video_replica_placeholder')" />
       <button type="button" :disabled="grantBusy" @click="saveReplica">{{ api.t('video_replica_save') }}</button>
       <span v-if="replicaStatus">{{ replicaStatus }}</span>
+      <input v-model="replicaFetchId" type="text" :placeholder="api.t('video_replica_fetch_placeholder')" />
+      <button type="button" :disabled="busy || !replicaFetchId.trim()" @click="fetchReplica">{{ api.t('video_replica_fetch') }}</button>
+      <span v-if="replicaFetchStatus">{{ replicaFetchStatus }}</span>
     </div>
     <div class="video-storage-settings">
       <h3>{{ api.t('video_storage_settings_title') }}</h3>

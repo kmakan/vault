@@ -5061,8 +5061,12 @@ name = "video-replica"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "social-model",
+ "storage-api",
  "tempfile",
+ "video-manifest",
+ "video-policy",
 ]
 
 [[package]]

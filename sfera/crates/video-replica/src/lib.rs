@@ -3,6 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 use social_model::Author;
+use storage_api::Locator;
+use video_manifest::{manifest_id, verify_manifest, SignedManifest};
+use video_policy::VideoPolicy;
 use social_model::post as signing;
 
 pub const REPLICA_VERSION: u8 = 1;
@@ -99,6 +102,45 @@ pub fn sign_replica(
 pub fn verify_replica(doc: &ReplicaPermissionV1) -> bool {
     doc.validate().is_ok()
         && signing::verify_with_domain(REPLICA_SIGN_DOMAIN, &doc.unsigned(), &doc.owner, &doc.sig)
+}
+
+pub const OFFER_VERSION: u8 = 1;
+pub const OFFER_KIND: &str = "vault_video_replica_offer";
+
+/// Предложение реплике: подписанное разрешение + манифест/политика + locators
+/// шифроблобов. Ключа файла здесь нет; реплика получает только шифротекст.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReplicaOfferV1 {
+    pub v: u8,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub permission: ReplicaPermissionV1,
+    pub manifest: SignedManifest,
+    pub policy: VideoPolicy,
+    pub locators: Vec<Locator>,
+}
+
+impl ReplicaOfferV1 {
+    pub fn verify(&self) -> bool {
+        if self.v != OFFER_VERSION || self.kind != OFFER_KIND {
+            return false;
+        }
+        if !verify_replica(&self.permission) || !verify_manifest(&self.manifest) {
+            return false;
+        }
+        if self.manifest.manifest.policy_hash != self.policy.hash() {
+            return false;
+        }
+        if !self.permission.active {
+            return false;
+        }
+        if self.permission.owner.fp.as_str() != self.manifest.manifest.author.fp.as_str() {
+            return false;
+        }
+        manifest_id(&self.manifest.manifest)
+            .map(|id| id == self.permission.video_id)
+            .unwrap_or(false)
+    }
 }
 
 #[cfg(test)]

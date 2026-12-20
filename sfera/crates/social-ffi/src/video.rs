@@ -1525,6 +1525,58 @@ pub fn set_replica_at(
     Ok(replica_dto(&doc))
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoReplicaFetchDto {
+    pub v: u8,
+    pub video_id: String,
+    pub fetched: usize,
+    pub total: usize,
+}
+
+/// Реплика забирает шифроблобы из locators оффера и складывает их локально
+/// (только шифротекст; ключа и прав здесь нет).
+pub async fn replica_fetch_at(
+    keys_dir: &Path,
+    video_id: &str,
+) -> Result<VideoReplicaFetchDto, CommandError> {
+    let offer = video_store::load_replica_offer(keys_dir, video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+        .ok_or_else(|| CommandError::input("replica offer not found"))?;
+    let store = video_store_handle(keys_dir)?;
+    let mut fetched = 0usize;
+    let total = offer.locators.len();
+    for loc in &offer.locators {
+        let blob_id = loc.blob_id.to_hex();
+        if video_store::read_blob(keys_dir, &blob_id)
+            .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+            .is_some()
+        {
+            fetched += 1;
+            continue;
+        }
+        let mut reader = store
+            .get(loc, None)
+            .await
+            .map_err(|e| CommandError::backend(format!("replica fetch: {e}")))?;
+        use tokio::io::AsyncReadExt;
+        let mut bytes = Vec::new();
+        reader
+            .read_to_end(&mut bytes)
+            .await
+            .map_err(|e| CommandError::backend(format!("replica read: {e}")))?;
+        video_store::save_blob(keys_dir, &blob_id, &bytes)
+            .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+        fetched += 1;
+    }
+    let _ = video_store::save_locators(keys_dir, video_id, &offer.locators);
+    Ok(VideoReplicaFetchDto {
+        v: API_VERSION,
+        video_id: video_id.to_string(),
+        fetched,
+        total,
+    })
+}
+
 pub fn get_replica_at(
     keys_dir: &Path,
     video_id: &str,

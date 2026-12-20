@@ -9,6 +9,10 @@ description = "Vault Sfera: подписанное разрешение влад
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 social-model = { path = "../social-model" }
+video-manifest = { path = "../video-manifest" }
+video-policy = { path = "../video-policy" }
+storage-api = { path = "../storage-api" }
+serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"

@@ -18,7 +18,7 @@ use video_manifest::{manifest_id, verify_manifest, SignedManifest, VideoRenditio
 use video_policy::VideoPolicy;
 use video_sku::{verify_sku, VideoSkuV1};
 use video_moderation::{BlockList, VideoReportV1};
-use video_replica::{verify_replica, ReplicaPermissionV1};
+use video_replica::{verify_replica, ReplicaOfferV1, ReplicaPermissionV1};
 
 pub const STORE_VERSION: u8 = 1;
 pub const VIDEO_DIR: &str = "video";
@@ -29,6 +29,7 @@ pub const BLOCKLIST_FILE: &str = "blocklist.json";
 pub const REPORTS_FILE: &str = "reports.json";
 pub const REPLICAS_FILE: &str = "replicas.json";
 pub const GRANT_RECIPIENTS_FILE: &str = "grant_recipients.json";
+pub const REPLICA_OFFERS_FILE: &str = "replica_offers.json";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct VideoRecord {
@@ -542,6 +543,74 @@ pub fn grant_recipient(keys_dir: &Path, grant_id: &str) -> Result<Option<String>
     let doc: StoredGrantRecipients =
         serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
     Ok(doc.recipients.get(grant_id).cloned())
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct StoredReplicaOffers {
+    v: u8,
+    #[serde(default)]
+    offers: BTreeMap<String, ReplicaOfferV1>,
+}
+
+fn replica_offers_path(keys_dir: &Path) -> PathBuf {
+    video_root(keys_dir).join(REPLICA_OFFERS_FILE)
+}
+
+pub fn save_replica_offer(keys_dir: &Path, offer: &ReplicaOfferV1) -> Result<(), StoreError> {
+    if !offer.verify() {
+        return Err(StoreError::InvalidManifest("invalid replica offer".into()));
+    }
+    let path = replica_offers_path(keys_dir);
+    let mut stored = if path.exists() {
+        let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+        let doc: StoredReplicaOffers =
+            serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+        if doc.v != STORE_VERSION {
+            return Err(StoreError::UnsupportedVersion(doc.v));
+        }
+        doc
+    } else {
+        StoredReplicaOffers { v: STORE_VERSION, offers: BTreeMap::new() }
+    };
+    stored.offers.insert(offer.permission.video_id.clone(), offer.clone());
+    let body = serde_json::to_vec(&stored).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&path, &body)
+}
+
+pub fn load_replica_offer(
+    keys_dir: &Path,
+    video_id: &str,
+) -> Result<Option<ReplicaOfferV1>, StoreError> {
+    let path = replica_offers_path(keys_dir);
+    if !path.exists() {
+        return Ok(None);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let stored: StoredReplicaOffers =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if stored.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(stored.v));
+    }
+    Ok(stored.offers.get(video_id).cloned().filter(|o| o.verify()))
+}
+
+pub fn remove_replica_offer(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError> {
+    let path = replica_offers_path(keys_dir);
+    if !path.exists() {
+        return Ok(false);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let mut stored: StoredReplicaOffers =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if stored.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(stored.v));
+    }
+    let removed = stored.offers.remove(video_id).is_some();
+    if removed {
+        let body = serde_json::to_vec(&stored).map_err(|e| StoreError::Json(e.to_string()))?;
+        write_atomic(&path, &body)?;
+    }
+    Ok(removed)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
