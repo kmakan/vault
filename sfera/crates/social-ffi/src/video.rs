@@ -438,6 +438,9 @@ pub struct VideoCatalogRequest {
     pub source: Option<String>,
     #[serde(default)]
     pub visibility: Option<video_policy::VideoVisibility>,
+    /// `title` (по умолчанию) | `newest` | `size`.
+    #[serde(default)]
+    pub sort: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -451,6 +454,8 @@ pub struct VideoCatalogItemDto {
     pub visibility: video_policy::VideoVisibility,
     /// `own` — собственное видео, `inbox` — полученный пакет доступа.
     pub source: String,
+    pub imported_at: u64,
+    pub size_bytes: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage_state: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -516,6 +521,8 @@ pub fn catalog_at(
             height: m.height,
             visibility: r.policy.visibility,
             source: "own".into(),
+            imported_at: r.imported_at,
+            size_bytes: m.renditions.iter().map(|x| x.size).sum(),
             storage_state: Some(state),
             locators_count: Some(have),
             blobs_total: Some(total),
@@ -543,15 +550,21 @@ pub fn catalog_at(
             height: item.height,
             visibility: item.visibility,
             source: "inbox".into(),
+            imported_at: item.received_at,
+            size_bytes: 0,
             storage_state: None,
             locators_count: None,
             blobs_total: None,
         });
     }
-    items.sort_by(|a, b| {
-        a.source
+    let sort = req.sort.unwrap_or_default().trim().to_lowercase();
+    items.sort_by(|a, b| match sort.as_str() {
+        "newest" => b.imported_at.cmp(&a.imported_at).then_with(|| a.title.cmp(&b.title)),
+        "size" => b.size_bytes.cmp(&a.size_bytes).then_with(|| a.title.cmp(&b.title)),
+        _ => a
+            .source
             .cmp(&b.source)
-            .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())),
     });
     Ok(VideoCatalogDto {
         v: API_VERSION,
@@ -3184,6 +3197,7 @@ mod tests {
             query: None,
             source: None,
             visibility: None,
+            sort: None,
         })
         .unwrap();
         assert_eq!(all.items.len(), 1);
@@ -3195,6 +3209,7 @@ mod tests {
             query: Some("iss".into()),
             source: None,
             visibility: None,
+            sort: None,
         })
         .unwrap();
         assert_eq!(hit.items.len(), 1);
@@ -3203,6 +3218,7 @@ mod tests {
             query: Some("zzz-not-found".into()),
             source: None,
             visibility: None,
+            sort: None,
         })
         .unwrap();
         assert!(miss.items.is_empty());
@@ -3211,6 +3227,7 @@ mod tests {
             query: None,
             source: Some("inbox".into()),
             visibility: None,
+            sort: None,
         })
         .unwrap();
         assert!(inbox_only.items.is_empty());
@@ -3219,6 +3236,7 @@ mod tests {
             query: None,
             source: Some("own".into()),
             visibility: Some(video_policy::VideoVisibility::Private),
+            sort: None,
         })
         .unwrap();
         assert_eq!(private.items.len(), 1);
@@ -3227,6 +3245,7 @@ mod tests {
             query: None,
             source: Some("own".into()),
             visibility: Some(video_policy::VideoVisibility::Public),
+            sort: Some("newest".into()),
         })
         .unwrap();
         assert!(public.items.is_empty());

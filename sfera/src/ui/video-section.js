@@ -31,6 +31,7 @@ export function createVideoSectionController({ api, state = null }) {
   const catalogBusy = ref(false);
   const catalogSource = ref('');
   const catalogVisibility = ref('');
+  const catalogSort = ref('');
   const storageSettings = ref(null);
   const storageBusy = ref(false);
   const storagePreset = ref('device');
@@ -149,6 +150,7 @@ export function createVideoSectionController({ api, state = null }) {
         catalogQuery.value,
         catalogSource.value || undefined,
         catalogVisibility.value || undefined,
+        catalogSort.value || undefined,
       );
       catalogItems.value = Array.isArray(dto) ? dto : (dto?.items ?? []);
     } catch (e) {
@@ -471,7 +473,7 @@ export function createVideoSectionController({ api, state = null }) {
   return {
     videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
     selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility,
+    grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
     libraryVideos, spheres, contacts, paidChannels, loadVideos, loadInbox, loadAll, play, closePlayer, publishFromLibrary,
     visibilityKey, seconds, bytes, loadGrants, openAccess, closeAccess,
     issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,

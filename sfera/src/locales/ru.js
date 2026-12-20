@@ -553,4 +553,8 @@ export default {
   video_catalog_all: 'Все',
   video_grant_send: 'Отправить',
   video_grant_sent: 'Грант поставлен в очередь отправки',
+  video_catalog_sort: 'Сортировка',
+  video_catalog_sort_default: 'По умолчанию',
+  video_catalog_sort_newest: 'Сначала новые',
+  video_catalog_sort_size: 'По размеру',
 };

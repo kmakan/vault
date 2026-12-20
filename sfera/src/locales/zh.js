@@ -552,4 +552,8 @@ export default {
   video_catalog_all: '全部',
   video_grant_send: '发送',
   video_grant_sent: '授权已加入发送队列',
+  video_catalog_sort: '排序',
+  video_catalog_sort_default: '默认',
+  video_catalog_sort_newest: '最新优先',
+  video_catalog_sort_size: '按大小',
 };

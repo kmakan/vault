@@ -552,4 +552,8 @@ export default {
   video_catalog_all: 'All',
   video_grant_send: 'Send',
   video_grant_sent: 'Grant queued for delivery',
+  video_catalog_sort: 'Sort',
+  video_catalog_sort_default: 'Default',
+  video_catalog_sort_newest: 'Newest first',
+  video_catalog_sort_size: 'By size',
 };

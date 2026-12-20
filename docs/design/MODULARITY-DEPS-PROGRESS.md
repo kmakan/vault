@@ -287,3 +287,4 @@
 - 19.12: фильтры каталога видео: `VideoCatalogRequest.source` (own/inbox) и `visibility` (Rust-фильтрация), UI-селекты источника и видимости; тесты Rust/UI; test:contract/build/cargo check зелёные.
 - 19.12: UI-отправка адресного гранта: кнопка «Отправить» у гранта (`videoSendGrant` → `social_video_send_grant` ставит конверт в outbox), статус, локали; тест video; test:contract/build/cargo check зелёные.
 - 19.12: размер видео в списке владельца: `VideoOwnerItemDto.size_bytes` (сумма размеров шифрованных рендишенов), подпись размера в карточке; тест/сборка зелёные.
+- 19.12: сортировка каталога видео (`newest`/`size`/по названию) в Rust, `imported_at`/`size_bytes` в элементах каталога, UI-селект сортировки; тесты Rust/UI зелёные.

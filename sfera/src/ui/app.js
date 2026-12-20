@@ -263,11 +263,12 @@ export function createAppState({
     videoStorageGet: () => bridge.videoStorageGet({ v: state.apiVersion }),
     videoStorageSet: (payload) =>
       bridge.videoStorageSet({ v: state.apiVersion, ...payload }),
-    videoCatalog: (query, source, visibility) => bridge.videoCatalog({
+    videoCatalog: (query, source, visibility, sort) => bridge.videoCatalog({
       v: state.apiVersion,
       query: query ?? '',
       ...(source ? { source } : {}),
       ...(visibility ? { visibility } : {}),
+      ...(sort ? { sort } : {}),
     }),
     videoPositionGet: (videoId) =>
       bridge.videoPositionGet({ v: state.apiVersion, video_id: videoId }),

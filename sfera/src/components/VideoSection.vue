@@ -8,7 +8,7 @@ const props = defineProps({ state: Object, api: Object });
 const {
   videos, inbox, playing, status, busy, selectedBlobId, title, visibility, passwordRequired,
   selectedSpheres, selectedFps, channelId, publishing, accessVideoId, grants, password,
-  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility,
+  grantStatus, linkUrl, grantBusy, inboxPassword, inboxLink, packageJson, exportedPackage, storageSettings, storageBusy, storagePreset, storageUrl, storageLogin, storageSecret, storageBucket, storageRegion, storagePresetInfo, saveStorage, catalogSource, catalogVisibility, catalogSort,
   libraryVideos, spheres, contacts, paidChannels, loadAll, play, closePlayer, publishFromLibrary,
   visibilityKey, seconds, bytes,
   openAccess, closeAccess, issuePublic, issueLink, issuePassword, issueAudience, playInbox, importPackage, uploadBlobs, revokeGrant, sendGrant, exportPackage, deleteVideo, updateVisibility, seekStart, savePosition, catalogQuery, catalogItems, catalogBusy, searchCatalog,
@@ -99,6 +99,11 @@ onMounted(loadAll);
         <option value="spheres">{{ api.t('video_visibility_spheres') }}</option>
         <option value="selected">{{ api.t('video_visibility_selected') }}</option>
         <option value="subscribers">{{ api.t('video_visibility_subscribers') }}</option>
+      </select>
+      <select v-model="catalogSort" :aria-label="api.t('video_catalog_sort')">
+        <option value="">{{ api.t('video_catalog_sort_default') }}</option>
+        <option value="newest">{{ api.t('video_catalog_sort_newest') }}</option>
+        <option value="size">{{ api.t('video_catalog_sort_size') }}</option>
       </select>
       <button type="button" :disabled="catalogBusy" @click="searchCatalog">{{ api.t('video_catalog_search') }}</button>
       <div v-if="catalogItems.length" class="video-list">
