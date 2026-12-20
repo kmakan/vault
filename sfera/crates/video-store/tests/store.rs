@@ -481,3 +481,52 @@ fn clear_locators_removes_all_video_locators() {
     assert!(locators_for(&keys, "v1").unwrap().is_empty());
     assert_eq!(video_store::clear_locators(&keys).unwrap(), 0);
 }
+
+#[test]
+fn metadata_backup_roundtrip_keeps_skus_replicas_and_blocklist() {
+    let dir = tempdir().unwrap();
+    let sku = video_sku::sign_sku(
+        SEED,
+        video_sku::VideoSkuV1 {
+            v: video_sku::SKU_VERSION,
+            kind: video_sku::SKU_KIND.into(),
+            owner: social_model::Author::from_public_key_hex(
+                &social_model::post::public_key_hex(SEED).unwrap(),
+            )
+            .unwrap(),
+            video_id: "ab".repeat(32),
+            price_kopecks: 14900,
+            currency: "RUB".into(),
+            period_days: 30,
+            created_at: NOW,
+            active: true,
+            sig: String::new(),
+        },
+    )
+    .unwrap();
+    video_store::save_sku(dir.path(), &sku).unwrap();
+    let replica = video_replica::sign_replica(
+        SEED,
+        &"ab".repeat(32),
+        &["peer:fp".into()],
+        NOW,
+        true,
+    )
+    .unwrap();
+    video_store::save_replica(dir.path(), &replica).unwrap();
+    video_store::block_author(dir.path(), "aa:bb").unwrap();
+    video_store::block_video(dir.path(), "cd".repeat(32).as_str()).unwrap();
+    let json = video_store::export_metadata(dir.path(), NOW).unwrap();
+    assert!(!json.contains("file_key"));
+    let dst = tempdir().unwrap();
+    let report = video_store::import_metadata(dst.path(), &json).unwrap();
+    assert_eq!(report.skus, 1);
+    assert_eq!(report.replicas, 1);
+    assert_eq!(report.blocked_authors, 1);
+    assert_eq!(report.blocked_videos, 1);
+    assert_eq!(
+        video_store::load_sku(dst.path(), &"ab".repeat(32)).unwrap().unwrap().price_kopecks,
+        14900
+    );
+    assert!(video_store::load_replica(dst.path(), &"ab".repeat(32)).unwrap().is_some());
+}
