@@ -5197,7 +5197,15 @@ fn social_video_order_from_offer(
         note: Some(format!("video offer {}", parsed.video_id)),
         to: Some(parsed.owner_fp),
     };
-    state.mutate(|app| create_order_from_dto(app, dto))
+    let event = state.mutate(|app| create_order_from_dto(app, dto))?;
+    let order_id = event.order_id.clone();
+    // Заказ по ссылке сразу уходит продавцу, если он в контактах; ошибка
+    // доставки не отменяет созданный заказ — его можно отправить из экрана заказов.
+    let _ = state.call(|app| {
+        let _ = app.deliver_order(&order_id, req.now)?;
+        Ok(())
+    });
+    Ok(event)
 }
 
 #[tauri::command]
