@@ -1,7 +1,8 @@
+import path from 'node:path';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { prepareModuleCopy } from './smoke-imports.mjs';
 
-const ROOT = '/home/maksim/whisper/vault-desktop/src/features';
+const ROOT = path.join(import.meta.dirname, '../src/features');
 const EDITS = ROOT + '/edits.js';
 const MOCKS = '/tmp/edits-smoke-mocks';
 mkdirSync(MOCKS, { recursive: true });
@@ -38,7 +39,7 @@ writeFileSync(`${MOCKS}/features/edits.js`,
   }, MOCKS));
 
 const E = await import(`${MOCKS}/features/edits.js`).then(m => m.default || m);
-const { chatComposer } = await import('/home/maksim/whisper/vault-desktop/src/chat-runtime.js');
+const { chatComposer } = await import(new URL('../src/chat-runtime.js', import.meta.url).href);
 let passed = 0, failed = 0;
 function check(label, cond, extra) {
   if (cond) { passed++; console.log('  ✓ ' + label); }

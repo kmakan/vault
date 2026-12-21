@@ -17,9 +17,9 @@ d = json.loads(p.read_text(encoding='utf-8'))
 d['permissions'] = [x for x in d.get('permissions', []) if x != 'barcode-scanner:default']
 p.write_text(json.dumps(d, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 PY
-if [ -f /home/maksim/whisper/scripts/android-env.sh ]; then
+if [ -f "$ROOT/../scripts/android-env.sh" ]; then
   # shellcheck disable=SC1091
-  . /home/maksim/whisper/scripts/android-env.sh >/dev/null || true
+  . "$ROOT/../scripts/android-env.sh" >/dev/null || true
 fi
 export VAULT_FOSS=1
 npx tauri android build --apk --target aarch64

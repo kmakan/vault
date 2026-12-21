@@ -1,7 +1,8 @@
+import path from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { prepareModuleCopy } from './smoke-imports.mjs';
-const ROOT='/home/maksim/whisper/vault-desktop/src/features';
-const SRC='/home/maksim/whisper/vault-desktop/src';
+const ROOT=path.join(import.meta.dirname, '../src/features');
+const SRC=path.join(import.meta.dirname, '../src');
 const HIST=ROOT+'/history.js';
 const MOCKS='/tmp/history-smoke-mocks'; mkdirSync(MOCKS,{recursive:true}); mkdirSync(MOCKS+'/features',{recursive:true});
 

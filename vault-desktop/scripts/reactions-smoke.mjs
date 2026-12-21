@@ -1,7 +1,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { prepareModuleCopy } from './smoke-imports.mjs';
 import path from 'node:path';
-const ROOT='/home/maksim/whisper/vault-desktop/src/features';
+const ROOT=path.join(import.meta.dirname, '../src/features');
 const RX=ROOT+'/reactions.js';
 const MOCKS='/tmp/reactions-smoke-mocks'; mkdirSync(MOCKS,{recursive:true}); mkdirSync(`${MOCKS}/features`,{recursive:true});
 const apiCalls=[];

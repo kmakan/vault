@@ -1,6 +1,7 @@
+import path from 'node:path';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { prepareModuleCopy } from './smoke-imports.mjs';
-const ROOT='/home/maksim/whisper/vault-desktop/src/features';
+const ROOT=path.join(import.meta.dirname, '../src/features');
 const POLL=ROOT+'/poll.js';
 const MOCKS='/tmp/poll-smoke-mocks'; mkdirSync(MOCKS,{recursive:true});
 const apiCalls=[], cryptoCalls=[], alertCalls=[];

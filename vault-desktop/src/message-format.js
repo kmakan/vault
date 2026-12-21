@@ -91,7 +91,7 @@ export function parseEnvelopeSafe(str) {
 // formatTimeLabel(ts): «12:00»-формат для времени сообщения/поста.
 // Чистая (no tz/locale side-effects beyond Intl.DateTimeFormat).
 export function formatTimeLabel(ts) {
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 // imapCursorsKey/account markers

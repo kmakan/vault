@@ -11,10 +11,11 @@
 // сборка и гейты молчали. Поэтому копия модуля делается только через общий
 // хелпер (prepareModuleCopy), а запись в src/ из скриптов запрещена гейтом
 // scripts/src-integrity-gate.mjs.
+import path from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { prepareModuleCopy } from './smoke-imports.mjs';
 
-const ROOT = '/home/maksim/whisper/vault-desktop';
+const ROOT = path.resolve(import.meta.dirname, '..');
 const MOCKS = '/tmp/contacts-store-smoke-mocks';
 mkdirSync(MOCKS, { recursive: true });
 

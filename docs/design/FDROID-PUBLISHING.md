@@ -244,6 +244,22 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   основным источником монетизации; сначала Sfera (её FOSS-сборка проще), затем по
   спросу — Vault FOSS flavor.
 
+### Портативность сборки (проверено в Docker 21.12)
+
+- Скрипты смоуков `vault-desktop/scripts/*-smoke.mjs` переведены с абсолютных
+  путей `/home/maksim/whisper/...` на `import.meta.dirname`/`URL(..., import.meta.url)` —
+  иначе на buildserver `npm run build` падал с ENOENT.
+- `build-vault-foss.sh` ищет `android-env.sh` относительно себя, а не по
+  абсолютному пути.
+- `formatTimeLabel` теперь использует `hour12: false` — в окружении с LANG=C
+  прежний `toLocaleTimeString([], ...)` давал `HH:MM AM/PM` и валил смоук
+  `message-format`; локально `npm run build` и `LANG=C` смоук зелёные.
+- Docker-проверка Sfera: `npm ci` + `npm run build` на Node 20.19.2/npm 9.2.0 —
+  EXIT=0. Docker-проверка Vault: `npm ci` проходит; `npm run build` требует
+  полный монорепозиторий (`vault-client`, `vault-relay`, `vault-core`, `sfera`...)
+  и доступный `cargo` для rust-смоуков — это нормальный шаг перед Tauri-сборкой
+  в рецепте.
+
 ### Черновик fdroiddata для Vault
 
 - В оба черновика (`sfera/fdroid`, `vault-desktop/fdroid`) добавлен `sudo`-шаг

@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const REPO = '/home/maksim/whisper';
+const REPO = path.resolve(import.meta.dirname, '../..');
 const DIR = path.join(REPO, 'vault-desktop/scripts/rust-mutations/sets');
 // Должно совпадать с DEFAULT_CRATE в rust-mutation-gate.mjs: набор без поля
 // `crate` живёт там же, где его мутации. Раньше здесь стоял

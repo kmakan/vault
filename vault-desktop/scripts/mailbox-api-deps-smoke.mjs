@@ -5,6 +5,7 @@
 //   - владелец — явный узкий набор операций (не весь ctx/App);
 //   - статический гейт: в App.vue фичам не передаётся `ctx`/`this` первым аргументом
 //     (контракт deps не дублируется второй копией).
+import path from 'node:path';
 import fs from 'node:fs';
 
 let pass = 0, fail = 0;
@@ -13,13 +14,13 @@ function check(name, cond) {
   else { fail++; console.log('  ✗ FAIL ' + name); }
 }
 
-const src = fs.readFileSync('/home/maksim/whisper/vault-desktop/src/features/mailbox-api.js','utf8');
-const app = fs.readFileSync('/home/maksim/whisper/vault-desktop/src/App.vue','utf8');
+const src = fs.readFileSync(path.join(import.meta.dirname, '../src/features/mailbox-api.js'),'utf8');
+const app = fs.readFileSync(path.join(import.meta.dirname, '../src/App.vue'),'utf8');
 
 // --- 1. без владельца: громкая ошибка ---
 {
   // динамический импорт из файла (как делает харнес)
-  const mod = await import('/home/maksim/whisper/vault-desktop/src/features/mailbox-api.js');
+  const mod = await import(new URL('../src/features/mailbox-api.js', import.meta.url).href);
   const api = mod.mailboxApi;
   let threw = false;
   try { await api.processIncoming({a:1}, {notify:true}); }
@@ -30,7 +31,7 @@ const app = fs.readFileSync('/home/maksim/whisper/vault-desktop/src/App.vue','ut
 
 // --- 2. с владельцем: переадресация 1:1 ---
 {
-  const mod = await import('/home/maksim/whisper/vault-desktop/src/features/mailbox-api.js');
+  const mod = await import(new URL('../src/features/mailbox-api.js', import.meta.url).href);
   const api = mod.mailboxApi;
   const calls = [];
   api.setOwner({

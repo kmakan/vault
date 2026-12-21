@@ -1,9 +1,10 @@
 // Node-смоук features/forward.js — пересылка (explicit-deps).
+import path from 'node:path';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { prepareModuleCopy } from './smoke-imports.mjs';
 import { installEnvelopeMock } from './lib/wire-envelope-mock.mjs';
 
-const ROOT = '/home/maksim/whisper/vault-desktop/src/features';
+const ROOT = path.join(import.meta.dirname, '../src/features');
 const FORWARD = ROOT + '/forward.js';
 const MOCKS = '/tmp/forward-smoke-mocks';
 mkdirSync(MOCKS, { recursive: true });

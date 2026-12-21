@@ -3,10 +3,11 @@
  * ADR-001: чистая логика isEnabled/isOnline/setEnabled.
  * Моки подаются через MOCKS-дир, prepareModuleCopy абсолютизирует остальные импорты.
  */
+import path from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { prepareModuleCopy } from './smoke-imports.mjs';
 
-const SRC = '/home/maksim/whisper/vault-desktop/src/features/presence.js';
+const SRC = path.join(import.meta.dirname, '../src/features/presence.js');
 const MOCKS = '/tmp/presence-smoke-mocks';
 mkdirSync(`${MOCKS}/features`, { recursive: true });
 
@@ -68,8 +69,8 @@ check('setEnabled(false) stops heartbeat', started === 0 && stopped === 1);
 // у identity-store, cryptoReady — в deps. Здесь проверяется САМ путь отправки
 // (раньше он не был покрыт вовсе: смоук трогал только setEnabled).
 {
-  const { sessionStore } = await import('/home/maksim/whisper/vault-desktop/src/features/session-store.js');
-  const { identityStore } = await import('/home/maksim/whisper/vault-desktop/src/features/identity-store.js');
+  const { sessionStore } = await import(new URL('../src/features/session-store.js', import.meta.url).href);
+  const { identityStore } = await import(new URL('../src/features/identity-store.js', import.meta.url).href);
   const { sendHeartbeat } = mod;
   globalThis.__hb = []; globalThis.__enc = []; globalThis.__pk = [];
   // ТРИ пира: список берётся ИЗ КАРТЫ пиров. Список, зашитый в код, дал бы
