@@ -29,6 +29,7 @@ Builds:
     versionCode: 2000
     commit: f6387547
     subdir: sfera
+    # NOTE: Debian rustc has only host target; install rustup + add aarch64-linux-android in sudo/prebuild.
     sudo: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y rustc cargo nodejs npm
     prebuild: npm ci --no-audit --no-fund
     build: npx tauri android build --apk --target aarch64

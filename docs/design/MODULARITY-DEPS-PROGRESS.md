@@ -372,3 +372,4 @@
 - 21.12: в FDROID-PUBLISHING добавлены SHA-256 release-сертификатов Vault/Sfera для AllowedAPKSigningKeys; рецепты указывают commit f6387547.
 - 21.12: fastlane-скриншоты ru-RU добавлены для Sfera (store/ru/screens) и Vault (релиз 0.1.320).
 - 21.12: в fdroiddata-рецепты Sfera/Vault добавлен sudo apt-get install rustc cargo nodejs npm (Debian trixie).
+- 21.12: критично: Debian rustc в buildserver без aarch64-linux-android std; нужен rustup target add + проброс PATH/CARGO_HOME/RUSTUP_HOME.

@@ -30,6 +30,7 @@ Builds:
     versionCode: 1320
     commit: f6387547
     subdir: vault-desktop
+    # NOTE: Debian rustc has only host target; install rustup + add aarch64-linux-android in sudo/prebuild.
     sudo: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y rustc cargo nodejs npm
     prebuild: npm ci --no-audit --no-fund
     build: bash scripts/build-vault-foss.sh

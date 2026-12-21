@@ -33,3 +33,14 @@
 Android SDK/NDK/Gradle/Java уже есть в образе buildserver. Проверить сборку на
 настоящем buildserver; при нехватке системных пакетов для Rust/OpenSSL добавить
 их в `sudo` (apt-get install ...).
+
+## Важно: Android-таргет Rust в buildserver
+
+Проверено в Docker 21.12: Debian-пакет `rustc` 1.85.1 содержит только
+`x86_64-unknown-linux-gnu` (`$sysroot/lib/rustlib`), без
+`aarch64-linux-android`. Поэтому одного `apt-get install rustc cargo` НЕ достаточно:
+нужно поставить rustup (например, через `sudo`/`curl sh.rustup.rs` в `/opt/...` или
+другой разрешённый buildserver способ) и выполнить
+`rustup target add aarch64-linux-android` (при необходимости также
+`armv7-linux-androideabi`/`x86_64-linux-android`), а PATH/CARGO_HOME/RUSTUP_HOME
+пробросить в шаг сборки. Проверить на настоящем buildserver.
