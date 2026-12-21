@@ -370,3 +370,4 @@
 - 21.12: Vault npm run foss-check (исходная проверка FOSS-режима: Cargo default, gradle VAULT_FOSS, src/foss stub, скрипты).
 - 21.12: Docker buildserver F-Droid проверен: Rust/Node отсутствуют, apt trixie даёт rustc/cargo 1.85.1, node 20.19.2, npm 9.2.0; Android SDK/NDK/Gradle есть.
 - 21.12: в FDROID-PUBLISHING добавлены SHA-256 release-сертификатов Vault/Sfera для AllowedAPKSigningKeys; рецепты указывают commit f6387547.
+- 21.12: fastlane-скриншоты ru-RU добавлены для Sfera (store/ru/screens) и Vault (релиз 0.1.320).

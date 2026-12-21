@@ -243,7 +243,7 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
 - `vault-desktop/fdroid/README.md` — ограничения (QR-сканер отключён до zxing)
   и чек-лист проверки на buildserver.
 - `vault-desktop/fastlane/metadata/android/{ru-RU,en-US}` — название, описания и
-  changelog 1320; в описании честно указаны отличия FOSS-сборки (ntfy/классика,
+  changelog 1320; в `ru-RU/images/phoneScreenshots` — скриншоты из релиза 0.1.320; в описании честно указаны отличия FOSS-сборки (ntfy/классика,
   QR через выбор изображения).
 
 ### Следующие шаги (после этой фиксации)
