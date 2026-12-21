@@ -175,19 +175,7 @@ class MainActivity : TauriActivity() {
     // дешёвый, но всё равно делаем его в фоне: onCreate не должен ждать сеть.
     // onNewToken (ротация токена) подхватит сам в FCM-сервисе.
     try {
-      com.google.firebase.messaging.FirebaseMessaging.getInstance().token
-        .addOnSuccessListener { t ->
-          try {
-            VaultFirebaseMessagingService.saveRegToken(applicationContext, t)
-            VaultFirebaseMessagingService.registerDevice(applicationContext)
-            Log.i("VaultFCM", "reg_token fetched, registration requested")
-          } catch (e: Throwable) {
-            Log.w("VaultFCM", "token handling failed: " + e.message)
-          }
-        }
-        .addOnFailureListener { e ->
-          Log.w("VaultFCM", "getToken failed: " + e.message)
-        }
+      VaultFirebaseMessagingService.fetchAndRegister(applicationContext)
     } catch (e: Throwable) {
       Log.w("VaultFCM", "getToken unavailable: " + e.message)
     }

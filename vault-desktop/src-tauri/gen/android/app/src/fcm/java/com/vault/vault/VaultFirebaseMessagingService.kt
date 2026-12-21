@@ -208,6 +208,29 @@ class VaultFirebaseMessagingService : FirebaseMessagingService() {
         @Volatile
         private var lastRegisterAtMs = 0L
 
+        /** Получить FCM reg_token и поставить регистрацию на relay.
+         *  Вынесено из MainActivity, чтобы FOSS-сборка не импортировала Firebase. */
+        @JvmStatic
+        fun fetchAndRegister(context: Context) {
+            try {
+                com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                    .addOnSuccessListener { t ->
+                        try {
+                            saveRegToken(context.applicationContext, t)
+                            registerDevice(context.applicationContext)
+                            Log.i(TAG, "reg_token fetched, registration requested")
+                        } catch (e: Throwable) {
+                            Log.w(TAG, "token handling failed: " + e.message)
+                        }
+                    }
+                    .addOnFailureListener { e ->
+                        Log.w(TAG, "getToken failed: " + e.message)
+                    }
+            } catch (e: Throwable) {
+                Log.w(TAG, "getToken unavailable: " + e.message)
+            }
+        }
+
         /** Сохранить FCM reg_token (переживает перезапуск процесса). */
         @JvmStatic
         fun saveRegToken(context: Context, token: String) {

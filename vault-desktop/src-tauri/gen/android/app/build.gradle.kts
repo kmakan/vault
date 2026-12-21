@@ -4,9 +4,13 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("rust")
-    // FCM Part B: генерирует ресурсы Firebase из app/google-services.json
-    // (google_app_id / gcm_defaultSenderId / firebase_database_url).
-    id("com.google.gms.google-services")
+}
+
+// FOSS-сборка (F-Droid): VAULT_FOSS=1 убирает Firebase/Google Services и
+// подставляет src/foss вместо src/fcm. Основная сборка остаётся с FCM.
+val vaultFoss = System.getenv("VAULT_FOSS") == "1" || project.hasProperty("vaultFoss")
+if (!vaultFoss) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 val tauriProperties = Properties().apply {
@@ -32,12 +36,16 @@ android {
             abiFilters += "arm64-v8a"
         }
     }
-    signingConfigs {
-        create("release") {
-            storeFile = file(System.getenv("VAULT_KEYSTORE") ?: "")
-            storePassword = System.getenv("VAULT_KEYSTORE_PASS") ?: ""
-            keyAlias = "vault"
-            keyPassword = System.getenv("VAULT_KEYSTORE_PASS") ?: ""
+    // Без VAULT_KEYSTORE release остаётся unsigned — так собирает F-Droid.
+    val releaseKeystore = System.getenv("VAULT_KEYSTORE").orEmpty()
+    if (releaseKeystore.isNotEmpty()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("VAULT_KEYSTORE_PASS") ?: ""
+                keyAlias = "vault"
+                keyPassword = System.getenv("VAULT_KEYSTORE_PASS") ?: ""
+            }
         }
     }
     buildTypes {
@@ -53,7 +61,7 @@ android {
             }
         }
         getByName("release") {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
@@ -67,6 +75,11 @@ android {
     }
     buildFeatures {
         buildConfig = true
+    }
+    sourceSets {
+        getByName("main") {
+            java.srcDir(if (vaultFoss) "src/foss/java" else "src/fcm/java")
+        }
     }
 }
 
@@ -82,7 +95,9 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     // FCM Part B: приём data-only пуша с relay → будит звонок без тапа.
-    implementation("com.google.firebase:firebase-messaging:24.0.0")
+    if (!vaultFoss) {
+        implementation("com.google.firebase:firebase-messaging:24.0.0")
+    }
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")

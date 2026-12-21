@@ -74,7 +74,7 @@ case "$MODE" in
         # на каждом бандле. Бинарь сам по себе стрипнут сборкой, поэтому
         # повторный strip в AppDir ничего не добавляет, кроме отказа: NO_STRIP=1.
         export NO_STRIP=1
-        npm run tauri build 2>&1
+        npm run tauri build -- --features barcode-scanner 2>&1
 
         echo ""
         echo "✅ Build complete!"

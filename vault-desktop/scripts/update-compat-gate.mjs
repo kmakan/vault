@@ -47,8 +47,16 @@ if (m) {
 check(/export VAULT_KEYSTORE="\$HOME\/\.local\/share\/vault\/vault-release\.keystore"/.test(apkScript), 'build-android-apk.sh не задаёт единый release-keystore');
 check((apkScript.match(/export VAULT_KEYSTORE=/g) || []).length === 1, 'в build-android-apk.sh несколько VAULT_KEYSTORE');
 check(apkScript.includes('apk)') && apkScript.includes('aab)'), 'сборка APK и AAB должна идти через общий скрипт');
-check(/storeFile = file\(System\.getenv\("VAULT_KEYSTORE"\)/.test(gradle), 'release signingConfig не читает VAULT_KEYSTORE');
-check(/signingConfig = signingConfigs\.getByName\("release"\)/.test(gradle), 'release buildType не подписывается release-ключом');
+const signingBlock = (gradle.match(/signingConfigs\s*\{[\s\S]*?\n\s*\}/) || [''])[0];
+check(
+  /VAULT_KEYSTORE/.test(gradle) && /releaseKeystore/.test(gradle) && /storeFile = file\(releaseKeystore\)/.test(signingBlock),
+  'release signingConfig не читает VAULT_KEYSTORE'
+);
+check(
+  /signingConfig = signingConfigs\.getByName\("release"\)/.test(gradle) ||
+  /signingConfigs\.findByName\("release"\)\?\.let \{ signingConfig = it \}/.test(gradle),
+  'release buildType не подписывается release-ключом'
+);
 
 // 4. Обновление из магазина: Android-кнопка «Обновить» ведёт в market-карточку
 //    пакета, а не на скачивание APK; если market не обработан — веб-каталог RuStore.

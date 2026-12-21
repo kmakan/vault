@@ -241,17 +241,23 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
 3. Гейт: сборки с FCM не попадают в F-Droid-ветку; FOSS-сборка проходит
    `foss-check`; проверить обновление между flavor при одной подписи.
 
-## Опыт FOSS-сборки Vault (21.12.2026)
+## FOSS-сборка Vault (реализовано 21.12.2026)
 
-Пробная сборка с `VAULT_FOSS=1` (условное отключение `google-services`/
-`firebase-messaging`, заглушка `VaultFirebaseMessagingService`, вынос Firebase
-из `MainActivity`) **компилируется**, но APK всё ещё содержит
-`firebase-annotations/components/encoders` и `play-services-base/basement/mlkit`:
-причина — Tauri CLI заново генерирует `tauri.build.gradle.kts` и включает плагин
-`tauri-plugin-barcode-scanner`, который тянет MLKit/Play Services; кроме того,
-`barcode-scanner` входит в `default` features `vault-desktop/src-tauri/Cargo.toml`.
-Вывод: для настоящего FOSS flavor нужно (1) вынести `barcode-scanner` из
-default/сделать отдельный FOSS-набор features без плагина, (2) заменить сканер
-QR на FOSS-решение (zxing) или отключать его в FOSS-сборке, (3) не редактировать
-автогенерируемый `tauri.build.gradle.kts` вручную. Пробные правки откачены;
-ветка остаётся чистой; исследование сохранено здесь.
+- `vault-desktop/src-tauri/Cargo.toml`: `barcode-scanner` вынесен из `default`
+  features; обычная Android-сборка передаёт его явно
+  (`build-android-apk.sh --features barcode-scanner`), desktop-скрипт тоже.
+- `VAULT_FOSS=1` (или `-PvaultFoss`) в `app/build.gradle.kts`: не применяется
+  `google-services`, не подключается `firebase-messaging`, исходники
+  `VaultFirebaseMessagingService` берутся из `src/foss` (заглушка без Firebase)
+  вместо `src/fcm`; без `VAULT_KEYSTORE` release собирается unsigned.
+- `scripts/build-vault-foss.sh`: на время сборки убирает
+  `barcode-scanner:default` из `capabilities/android.json` (Tauri не принимает
+  разрешение отключённого плагина), запускает
+  `VAULT_FOSS=1 npx tauri android build --apk --target aarch64`, затем
+  восстанавливает файл. QR-сканер в FOSS-сборке пока отключён; для него нужен
+  FOSS-вариант (zxing).
+- Проверено 21.12: FOSS-APK 25 МБ не содержит `firebase`, `gms`,
+  `play-services`, `mlkit` (в dex — заглушка `FCM disabled in FOSS build`);
+  обычная сборка с `--features barcode-scanner` по-прежнему содержит FCM и
+  barcode-scanner. `update-compat-gate` обновлён под опциональную подпись, но
+  по-прежнему требует release-ключ для обычных магазинных сборок.
