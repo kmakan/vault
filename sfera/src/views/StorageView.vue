@@ -6,6 +6,7 @@ import VideoSection from '../components/VideoSection.vue';
 const props = defineProps({ state: Object, api: Object });
 const {
   fileInput, uploadStatus, previewStatus, busy, onFile, openPreview, quota,
+  payUrl, paidUntil,
 } = createStorageViewController(props);
 </script>
 
@@ -27,6 +28,17 @@ const {
       <button type="button" class="primary" :disabled="busy"
               @click="fileInput?.click()">{{ api.t('storage_choose_file') }}</button>
       <p v-if="uploadStatus" class="muted">{{ uploadStatus }}</p>
+    </div>
+
+    <div class="card storage-cloud">
+      <h2>{{ api.t('storage_cloud_title') }}</h2>
+      <p class="muted hint">{{ api.t('storage_cloud_hint') }}</p>
+      <p v-if="state.licenseActive && state.license" class="muted">
+        {{ api.t('storage_cloud_active', { until: paidUntil(state.license.paid_until) }) }}
+      </p>
+      <p v-else>
+        <a :href="payUrl" target="_blank" rel="noopener">{{ api.t('license_buy_link') }}</a>
+      </p>
     </div>
 
     <div v-if="previewStatus" class="error">{{ previewStatus }}</div>

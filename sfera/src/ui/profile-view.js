@@ -14,7 +14,9 @@ const themes = Object.keys(THEMES);
 const linkUri = ref('');
 const licenseBusy = ref(false);
 const licenseStatus = ref('');
-const licenseRelayUrl = ref('');
+// Релей проекта — значение по умолчанию; человек может заменить своим.
+const licenseRelayUrl = ref('https://vault-msg.ru');
+const licensePayUrl = 'https://vault-msg.ru/pay.html';
 const businessBusy = ref(false);
 const businessStatus = ref('');
 const businessCategory = ref('cafe');
@@ -287,6 +289,7 @@ async function exportStorefront() {
     licenseBusy,
     licenseStatus,
     licenseRelayUrl,
+    licensePayUrl,
     businessBusy,
     businessStatus,
     businessCategory,

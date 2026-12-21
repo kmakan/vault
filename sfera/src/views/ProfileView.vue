@@ -7,7 +7,7 @@ import StickersSection from '../components/StickersSection.vue';
 
 const props = defineProps({ state: Object, api: Object });
 const {
-  locales, themes, linkUri, licenseBusy, licenseStatus, licenseRelayUrl,
+  locales, themes, linkUri, licenseBusy, licenseStatus, licenseRelayUrl, licensePayUrl,
   businessBusy, businessStatus, businessCategory, businessDomain, businessPhone,
   businessEmail, businessAddress, businessCatalog, businessHours, businessLinks,
   businessVerified, name, bio, links, username, statusText, location, occupation,
@@ -151,6 +151,9 @@ const {
     <div class="card">
       <h2>{{ api.t('license_title') }}</h2>
       <p class="muted hint">{{ api.t('license_hint') }}</p>
+      <p v-if="!state.licenseActive" class="muted hint">
+        <a :href="licensePayUrl" target="_blank" rel="noopener">{{ api.t('license_buy_link') }}</a>
+      </p>
       <div class="row">
         <span class="muted">{{ api.t('license_status') }}</span>
         <span v-if="state.licenseActive && state.license">

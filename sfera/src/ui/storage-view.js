@@ -9,6 +9,10 @@ const fileInput = ref(null);
 const uploadStatus = ref('');
 const previewStatus = ref('');
 const busy = ref(false);
+const payUrl = 'https://vault-msg.ru/pay.html';
+function paidUntil(ts) {
+  return ts ? new Date(ts * 1000).toLocaleString() : '';
+}
 
 async function onFile(event) {
   const file = event.target.files?.[0];
@@ -54,6 +58,8 @@ function quota(bytes) {
     busy,
     onFile,
     openPreview,
-    quota
+    quota,
+    payUrl,
+    paidUntil
   };
 }
