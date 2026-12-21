@@ -181,6 +181,9 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   время сборки — `$HOME/.cargo/bin:$PATH`. Рецепты переведены на этот вариант;
   `apt-get install rustc cargo` самого по себе недостаточно. Для воспроизводимости
   версию Rust стоит закрепить (toolchain pin) после проверки на buildserver.
+  В базовом образе также нет `make/gcc/clang/pkg-config/perl/cmake`; в `sudo`
+  рецептов добавлены `build-essential pkg-config perl cmake libssl-dev` для
+  C-зависимостей Rust (openssl-src, opus, cc).
   Значит для Tauri-приложения (Sfera/Vault) рецепт должен сам обеспечить
   Rust/Node-тулчейн (и NDK-переменные), а сборка — быть проверена на настоящем
   buildserver. Это главный технический риск F-Droid-канала, а не лицензия.

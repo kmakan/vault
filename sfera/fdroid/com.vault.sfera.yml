@@ -30,7 +30,7 @@ Builds:
     commit: f6387547
     subdir: sfera
     # Debian rustup + stable toolchain + aarch64-linux-android (проверено в Docker 21.12).
-    sudo: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y rustup nodejs npm
+    sudo: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y rustup nodejs npm build-essential pkg-config perl cmake libssl-dev
     prebuild: rustup default stable && rustup target add aarch64-linux-android && npm ci --no-audit --no-fund
     build: export PATH="$HOME/.cargo/bin:$PATH" && npx tauri android build --apk --target aarch64
     output: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk

@@ -35,3 +35,7 @@
 rustc 1.100.1); в шаге build PATH=$HOME/.cargo/bin:$PATH. Рецепты уже так и
 сделаны; проверить на настоящем buildserver и при необходимости закрепить
 версию toolchain для воспроизводимости.
+
+## Системные пакеты для Rust/C-зависимостей
+
+В Docker-образе buildserver отсутствуют make/gcc/clang/pkg-config/perl/cmake; в рецептах `sudo` ставит `build-essential pkg-config perl cmake libssl-dev` вместе с rustup/nodejs/npm. Проверить на настоящем buildserver.
