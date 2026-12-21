@@ -23,3 +23,7 @@ if [ -f /home/maksim/whisper/scripts/android-env.sh ]; then
 fi
 export VAULT_FOSS=1
 npx tauri android build --apk --target aarch64
+APK="$(ls -t "$ROOT/src-tauri/gen/android/app/build/outputs/apk/universal/release/"*.apk 2>/dev/null | head -1)"
+if [ -n "$APK" ]; then
+  python3 "$ROOT/scripts/check-foss-apk.py" "$APK"
+fi

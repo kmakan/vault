@@ -270,3 +270,6 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   обычная сборка с `--features barcode-scanner` по-прежнему содержит FCM и
   barcode-scanner. `update-compat-gate` обновлён под опциональную подпись, но
   по-прежнему требует release-ключ для обычных магазинных сборок.
+- `scripts/check-foss-apk.py` — автогейт FOSS-APK: запрещает записи/классы
+  `firebase`/`play-services`/`gms`/`mlkit` и требует заглушку
+  `FCM disabled in FOSS build`; вызывается из `build-vault-foss.sh`.
