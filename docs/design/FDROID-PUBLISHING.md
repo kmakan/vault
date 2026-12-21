@@ -265,7 +265,7 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   `message-format`; локально `npm run build` и `LANG=C` смоук зелёные, а
   `LC_ALL=C.UTF-8 npm run build` для Vault и Sfera — EXIT=0.
 - Docker-проверка Sfera: `npm ci` + `npm run build` на Node 20.19.2/npm 9.2.0 —
-  EXIT=0. Docker-проверка Vault: `npm ci` проходит; `npm run build` требует
+  EXIT=0 (и при `LC_ALL=C.UTF-8`); фронт собрался идентично локальному. Docker-проверка Vault: `npm ci` проходит; `npm run build` требует
   полный монорепозиторий (`vault-client`, `vault-relay`, `vault-core`, `sfera`...)
   и доступный `cargo` для rust-смоуков — это нормальный шаг перед Tauri-сборкой
   в рецепте.

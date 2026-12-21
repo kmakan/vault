@@ -48,3 +48,7 @@ rustc 1.100.1); в шаге build PATH=$HOME/.cargo/bin:$PATH. Рецепты у
 ## Системные пакеты для Rust/C-зависимостей
 
 В Docker-образе buildserver отсутствуют make/gcc/clang/pkg-config/perl/cmake; в рецептах `sudo` ставит `build-essential pkg-config perl cmake libssl-dev` вместе с rustup/nodejs/npm. Проверить на настоящем buildserver.
+
+## Docker prebuild 21.12
+
+`npm ci` + `npm run build` в образе buildserver (Debian trixie, node 20.19.2/npm 9.2.0) — EXIT=0; фронт собрался как локально. Полная Tauri-сборка требует NDK (в Docker-образе каталог `ndk/` пуст) и rustup-таргета `aarch64-linux-android`.
