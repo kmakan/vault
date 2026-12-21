@@ -1,0 +1,1 @@
+FOSS build: no Firebase/GMS/MLKit; notifications via ntfy/classic path.

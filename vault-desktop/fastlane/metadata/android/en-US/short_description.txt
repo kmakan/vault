@@ -1,0 +1,1 @@
+Serverless messenger: your keys stay yours, email is the transport.

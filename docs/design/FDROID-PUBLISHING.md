@@ -238,6 +238,9 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   `src/foss`, FOSS-сборка без Firebase/GMS/MLKit.
 - `vault-desktop/fdroid/README.md` — ограничения (QR-сканер отключён до zxing)
   и чек-лист проверки на buildserver.
+- `vault-desktop/fastlane/metadata/android/{ru-RU,en-US}` — название, описания и
+  changelog 1320; в описании честно указаны отличия FOSS-сборки (ntfy/классика,
+  QR через выбор изображения).
 
 ### Следующие шаги (после этой фиксации)
 
