@@ -240,3 +240,18 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
    оставить с FCM и добавить переключатель push-режима.
 3. Гейт: сборки с FCM не попадают в F-Droid-ветку; FOSS-сборка проходит
    `foss-check`; проверить обновление между flavor при одной подписи.
+
+## Опыт FOSS-сборки Vault (21.12.2026)
+
+Пробная сборка с `VAULT_FOSS=1` (условное отключение `google-services`/
+`firebase-messaging`, заглушка `VaultFirebaseMessagingService`, вынос Firebase
+из `MainActivity`) **компилируется**, но APK всё ещё содержит
+`firebase-annotations/components/encoders` и `play-services-base/basement/mlkit`:
+причина — Tauri CLI заново генерирует `tauri.build.gradle.kts` и включает плагин
+`tauri-plugin-barcode-scanner`, который тянет MLKit/Play Services; кроме того,
+`barcode-scanner` входит в `default` features `vault-desktop/src-tauri/Cargo.toml`.
+Вывод: для настоящего FOSS flavor нужно (1) вынести `barcode-scanner` из
+default/сделать отдельный FOSS-набор features без плагина, (2) заменить сканер
+QR на FOSS-решение (zxing) или отключать его в FOSS-сборке, (3) не редактировать
+автогенерируемый `tauri.build.gradle.kts` вручную. Пробные правки откачены;
+ветка остаётся чистой; исследование сохранено здесь.
