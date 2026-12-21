@@ -26,3 +26,10 @@
 
 Локальная проверка перед отправкой: `cd sfera && npm run foss-check`,
 `npm run test:contract`, `npm run build`.
+
+## Toolchain в buildserver
+
+`sudo` в рецепте ставит `rustc/cargo` (1.85.1) и `node/npm` из Debian trixie;
+Android SDK/NDK/Gradle/Java уже есть в образе buildserver. Проверить сборку на
+настоящем buildserver; при нехватке системных пакетов для Rust/OpenSSL добавить
+их в `sudo` (apt-get install ...).

@@ -236,6 +236,9 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
 
 ### Черновик fdroiddata для Vault
 
+- В оба черновика (`sfera/fdroid`, `vault-desktop/fdroid`) добавлен `sudo`-шаг
+  `apt-get install -y rustc cargo nodejs npm` (Debian trixie) — иначе Tauri не
+  соберётся в базовом образе buildserver; проверить на настоящем buildserver.
 - `vault-desktop/fdroid/com.vault.vault.yml` — черновик рецепта Vault
   (`subdir: vault-desktop`, `build: bash scripts/build-vault-foss.sh`, unsigned
   APK без `VAULT_KEYSTORE`). Учтены все находки: barcode-scanner вне default,

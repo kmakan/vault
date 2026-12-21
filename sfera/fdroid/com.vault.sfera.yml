@@ -29,6 +29,7 @@ Builds:
     versionCode: 2000
     commit: f6387547
     subdir: sfera
+    sudo: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y rustc cargo nodejs npm
     prebuild: npm ci --no-audit --no-fund
     build: npx tauri android build --apk --target aarch64
     output: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk

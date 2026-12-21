@@ -371,3 +371,4 @@
 - 21.12: Docker buildserver F-Droid проверен: Rust/Node отсутствуют, apt trixie даёт rustc/cargo 1.85.1, node 20.19.2, npm 9.2.0; Android SDK/NDK/Gradle есть.
 - 21.12: в FDROID-PUBLISHING добавлены SHA-256 release-сертификатов Vault/Sfera для AllowedAPKSigningKeys; рецепты указывают commit f6387547.
 - 21.12: fastlane-скриншоты ru-RU добавлены для Sfera (store/ru/screens) и Vault (релиз 0.1.320).
+- 21.12: в fdroiddata-рецепты Sfera/Vault добавлен sudo apt-get install rustc cargo nodejs npm (Debian trixie).
