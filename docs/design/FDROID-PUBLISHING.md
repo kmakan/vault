@@ -184,6 +184,13 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   В базовом образе также нет `make/gcc/clang/pkg-config/perl/cmake`; в `sudo`
   рецептов добавлены `build-essential pkg-config perl cmake libssl-dev` для
   C-зависимостей Rust (openssl-src, opus, cc).
+  Дополнительно в Docker-образе: `/etc/profile.d/bsenv.sh` задаёт только
+  `ANDROID_HOME=/opt/android-sdk` и `LC_ALL=C.UTF-8`, а каталоги
+  `/opt/android-sdk/{build-tools,platforms,ndk}` пусты; `NDK_HOME` не задан.
+  Настоящий buildserver должен предоставить NDK (или рецепт/шаг сборки должен
+  выставить `ANDROID_NDK_HOME`/`NDK_HOME` на установленный NDK); проверить это
+  до подачи. `LC_ALL=C.UTF-8` также подтвердил необходимость правок,
+  независимых от локали (formatTimeLabel, портативные смоуки).
   Значит для Tauri-приложения (Sfera/Vault) рецепт должен сам обеспечить
   Rust/Node-тулчейн (и NDK-переменные), а сборка — быть проверена на настоящем
   buildserver. Это главный технический риск F-Droid-канала, а не лицензия.

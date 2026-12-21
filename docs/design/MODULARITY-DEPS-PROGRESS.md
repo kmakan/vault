@@ -376,3 +376,4 @@
 - 21.12: Docker-проверка: rustup apt + rustup default stable (1.100.1) + rustup target add aarch64-linux-android работают; рецепты Sfera/Vault переведены на rustup/node/npm, build с PATH=$HOME/.cargo/bin.
 - 21.12: buildserver без make/gcc/clang/pkg-config/perl/cmake; в sudo рецептов добавлены build-essential pkg-config perl cmake libssl-dev.
 - 21.12: портативность Vault-смоуков (import.meta.dirname/URL вместо /home/maksim), formatTimeLabel hour12:false (LANG=C), build-vault-foss.sh относительный android-env; Docker Sfera npm ci+build EXIT=0; локальный npm run build EXIT=0.
+- 21.12: Docker bsenv: только ANDROID_HOME=/opt/android-sdk и LC_ALL=C.UTF-8; ndk/build-tools/platforms пусты, NDK_HOME не задан — проверить NDK на настоящем buildserver.
