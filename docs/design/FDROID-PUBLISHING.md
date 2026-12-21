@@ -230,6 +230,15 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   основным источником монетизации; сначала Sfera (её FOSS-сборка проще), затем по
   спросу — Vault FOSS flavor.
 
+### Черновик fdroiddata для Vault
+
+- `vault-desktop/fdroid/com.vault.vault.yml` — черновик рецепта Vault
+  (`subdir: vault-desktop`, `build: bash scripts/build-vault-foss.sh`, unsigned
+  APK без `VAULT_KEYSTORE`). Учтены все находки: barcode-scanner вне default,
+  `src/foss`, FOSS-сборка без Firebase/GMS/MLKit.
+- `vault-desktop/fdroid/README.md` — ограничения (QR-сканер отключён до zxing)
+  и чек-лист проверки на buildserver.
+
 ### Следующие шаги (после этой фиксации)
 
 1. Проверить `sfera/fdroid/com.vault.sfera.yml` на buildserver/Docker-образе

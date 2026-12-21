@@ -362,3 +362,4 @@
 - 21.12: Sfera recipe build дважды подряд → одинаковый SHA-256 unsigned APK f81bc40a… (сигнал воспроизводимости; проверить clean/buildserver).
 - 21.12: опыт FOSS-сборки Vault: env-режим компилируется, но Tauri CLI генерирует barcode-scanner → MLKit/Play Services; нужен FOSS feature без плагина/замена сканера; правки откачены.
 - 21.12: реализована FOSS-сборка Vault: barcode-scanner вынесен из default features, VAULT_FOSS=1 (без google-services/firebase, stub src/foss), scripts/build-vault-foss.sh со снятием barcode-capability; FOSS APK 25 МБ без firebase/gms/play-services/mlkit, обычная сборка с FCM/barcode проверена; update-compat-gate допускает опциональную подпись.
+- 21.12: черновик fdroiddata-рецепта Vault (vault-desktop/fdroid/com.vault.vault.yml, build-vault-foss.sh, unsigned без VAULT_KEYSTORE) + README; сборка без ключа проверена (unsigned 25 МБ, без firebase/gms/mlkit).

@@ -1,0 +1,43 @@
+# DRAFT for fdroiddata (not submitted yet).
+# FOSS build: no Firebase/GMS/MLKit; QR scanner is disabled until a FOSS
+# scanner (zxing) is wired in. Validate on F-Droid buildserver first.
+Categories:
+  - Communication
+License: AGPL-3.0-or-later
+AuthorName: Maksim Kozlov
+AuthorEmail: support@vault-msg.tech
+WebSite: https://vault-msg.ru
+SourceCode: https://github.com/kmakan/vault
+IssueTracker: https://github.com/kmakan/vault/issues
+Changelog: https://github.com/kmakan/vault/releases
+
+AutoName: Vault
+
+Summary: Защищённый мессенджер без сервера
+Description: |
+  Vault — защищённый мессенджер с почтовым транспортом и шифрованием на
+  устройстве. Сервер не хранит переписку и ключи; обмен идёт через почту и
+  зашифрованные конверты. Поддерживаются личные и групповые чаты, каналы,
+  звонки, вложения, личная история и резервный релей для доставки.
+  В FOSS-сборке нет Google Play Services/Firebase: уведомления работают
+  через ntfy/классическую доставку, а QR-сканер пока отключён.
+
+RepoType: git
+Repo: https://github.com/kmakan/vault.git
+
+Builds:
+  - versionName: 0.1.320
+    versionCode: 1320
+    commit: 3fb9dee7422474fa1afccc8c6ae9682053405039
+    subdir: vault-desktop
+    prebuild: npm ci --no-audit --no-fund
+    build: bash scripts/build-vault-foss.sh
+    output: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+    # F-Droid needs Rust/cargo, Node/npm and Android NDK on the buildserver;
+    # upstream-signed reproducible APK is the desired end state.
+    # Without VAULT_KEYSTORE the build is unsigned (F-Droid signs it).
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.1.320
+CurrentVersionCode: 1320
