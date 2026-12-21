@@ -273,6 +273,9 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   обычная сборка с `--features barcode-scanner` по-прежнему содержит FCM и
   barcode-scanner. `update-compat-gate` обновлён под опциональную подпись, но
   по-прежнему требует release-ключ для обычных магазинных сборок.
+- `vault-desktop/scripts/foss-check.mjs` (`npm run foss-check`) — исходная
+  проверка FOSS-режима: barcode-scanner не в default features, gradle-переключатель
+  `VAULT_FOSS`, заглушка `src/foss` без Firebase, наличие скриптов сборки/гейта.
 - `scripts/check-foss-apk.py` — автогейт FOSS-APK: запрещает записи/классы
   `firebase`/`play-services`/`gms`/`mlkit` и требует заглушку
   `FCM disabled in FOSS build`; вызывается из `build-vault-foss.sh`.

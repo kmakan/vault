@@ -77,7 +77,8 @@
     "smoke:send": "node scripts/send-smoke.mjs",
     "smoke:messages": "node scripts/messages-smoke.mjs",
     "smoke:auto-login-retry": "node scripts/auto-login-retry-smoke.mjs",
-    "gate:update-compat": "node scripts/update-compat-gate.mjs"
+    "gate:update-compat": "node scripts/update-compat-gate.mjs",
+    "foss-check": "node scripts/foss-check.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",
