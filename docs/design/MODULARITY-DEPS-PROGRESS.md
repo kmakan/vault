@@ -369,3 +369,4 @@
 - 21.12: уточнение FOSS QR: нативный MLKit отключён, но QRCodePanel.vue уже имеет FOSS-фолбэк capture=environment + jsQR (снимок/фото QR); доки/метаданные исправлены.
 - 21.12: Vault npm run foss-check (исходная проверка FOSS-режима: Cargo default, gradle VAULT_FOSS, src/foss stub, скрипты).
 - 21.12: Docker buildserver F-Droid проверен: Rust/Node отсутствуют, apt trixie даёт rustc/cargo 1.85.1, node 20.19.2, npm 9.2.0; Android SDK/NDK/Gradle есть.
+- 21.12: в FDROID-PUBLISHING добавлены SHA-256 release-сертификатов Vault/Sfera для AllowedAPKSigningKeys; рецепты указывают commit f6387547.

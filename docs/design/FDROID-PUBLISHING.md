@@ -286,3 +286,15 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
 - Проверено 21.12: две последовательные FOSS-сборки без ключа дали одинаковый
   SHA-256 unsigned-APK (`37c99c10…`) — ещё один сигнал воспроизводимости
   (нужна проверка на чистом кэше/buildserver).
+
+## Отпечатки release-ключей (публичные сертификаты)
+
+Для `AllowedAPKSigningKeys`/проверки upstream-signed APK:
+
+- Vault release: `CN=Vault, OU=Nous, O=Nous, L=Moscow, C=RU`,
+  SHA-256 сертификата `5e4a02bc137cba706f00c04d533d692ab1e8d5a0a7e903df281820286c4eed08`;
+- Sfera release: `CN=Sfera, OU=Nous, O=Nous, L=Moscow, C=RU`,
+  SHA-256 сертификата `cd24a849d19eff9bb1efe51cd4bf7d73daa09275b26676d356e6d4088a2225f6`.
+
+Это не секреты (открытые сертификаты APK); приватные ключи не покидают
+`~/.local/share/...` и в документацию/чат не попадают.
