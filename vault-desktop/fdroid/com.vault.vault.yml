@@ -28,7 +28,7 @@ Repo: https://github.com/kmakan/vault.git
 Builds:
   - versionName: 0.1.320
     versionCode: 1320
-    commit: 79defc74
+    commit: b81bbb3c
     subdir: vault-desktop
     # Debian rustup + stable toolchain + aarch64-linux-android (проверено в Docker 21.12).
     sudo: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y rustup nodejs npm build-essential pkg-config perl cmake libssl-dev
