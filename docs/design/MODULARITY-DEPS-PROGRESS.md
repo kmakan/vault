@@ -378,3 +378,4 @@
 - 21.12: портативность Vault-смоуков (import.meta.dirname/URL вместо /home/maksim), formatTimeLabel hour12:false (LANG=C), build-vault-foss.sh относительный android-env; Docker Sfera npm ci+build EXIT=0; локальный npm run build EXIT=0.
 - 21.12: Docker bsenv: только ANDROID_HOME=/opt/android-sdk и LC_ALL=C.UTF-8; ndk/build-tools/platforms пусты, NDK_HOME не задан — проверить NDK на настоящем buildserver.
 - 21.12: sfera/scripts/build-fdroid.sh + автоопределение NDK в build-vault-foss.sh; Sfera recipe build использует build-fdroid.sh.
+- 21.12: LC_ALL=C.UTF-8 npm run build Vault/Sfera — EXIT=0 (сборка независима от локали buildserver).

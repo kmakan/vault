@@ -262,7 +262,8 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   абсолютному пути.
 - `formatTimeLabel` теперь использует `hour12: false` — в окружении с LANG=C
   прежний `toLocaleTimeString([], ...)` давал `HH:MM AM/PM` и валил смоук
-  `message-format`; локально `npm run build` и `LANG=C` смоук зелёные.
+  `message-format`; локально `npm run build` и `LANG=C` смоук зелёные, а
+  `LC_ALL=C.UTF-8 npm run build` для Vault и Sfera — EXIT=0.
 - Docker-проверка Sfera: `npm ci` + `npm run build` на Node 20.19.2/npm 9.2.0 —
   EXIT=0. Docker-проверка Vault: `npm ci` проходит; `npm run build` требует
   полный монорепозиторий (`vault-client`, `vault-relay`, `vault-core`, `sfera`...)
