@@ -366,3 +366,4 @@
 - 21.12: FOSS-APK gate Vault (scripts/check-foss-apk.py, вызывается из build-vault-foss.sh): запрет firebase/play-services/gms/mlkit + маркер заглушки; FOSS APK проходит.
 - 21.12: Vault fastlane metadata ru-RU/en-US (title/short/full/changelog 1320), рецепт fdroiddata обновлён на d4e622ae.
 - 21.12: две FOSS-сборки Vault без ключа → одинаковый SHA256 37c99c10… (сигнал воспроизводимости).
+- 21.12: уточнение FOSS QR: нативный MLKit отключён, но QRCodePanel.vue уже имеет FOSS-фолбэк capture=environment + jsQR (снимок/фото QR); доки/метаданные исправлены.
