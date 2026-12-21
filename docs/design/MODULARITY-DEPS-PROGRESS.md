@@ -373,3 +373,4 @@
 - 21.12: fastlane-скриншоты ru-RU добавлены для Sfera (store/ru/screens) и Vault (релиз 0.1.320).
 - 21.12: в fdroiddata-рецепты Sfera/Vault добавлен sudo apt-get install rustc cargo nodejs npm (Debian trixie).
 - 21.12: критично: Debian rustc в buildserver без aarch64-linux-android std; нужен rustup target add + проброс PATH/CARGO_HOME/RUSTUP_HOME.
+- 21.12: Docker-проверка: rustup apt + rustup default stable (1.100.1) + rustup target add aarch64-linux-android работают; рецепты Sfera/Vault переведены на rustup/node/npm, build с PATH=$HOME/.cargo/bin.

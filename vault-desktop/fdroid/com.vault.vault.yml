@@ -30,10 +30,10 @@ Builds:
     versionCode: 1320
     commit: f6387547
     subdir: vault-desktop
-    # NOTE: Debian rustc has only host target; install rustup + add aarch64-linux-android in sudo/prebuild.
-    sudo: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y rustc cargo nodejs npm
-    prebuild: npm ci --no-audit --no-fund
-    build: bash scripts/build-vault-foss.sh
+    # Debian rustup + stable toolchain + aarch64-linux-android (проверено в Docker 21.12).
+    sudo: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y rustup nodejs npm
+    prebuild: rustup default stable && rustup target add aarch64-linux-android && npm ci --no-audit --no-fund
+    build: export PATH="$HOME/.cargo/bin:$PATH" && bash scripts/build-vault-foss.sh
     output: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
     # F-Droid needs Rust/cargo, Node/npm and Android NDK on the buildserver;
     # upstream-signed reproducible APK is the desired end state.

@@ -39,8 +39,8 @@ Android SDK/NDK/Gradle/Java уже есть в образе buildserver. Про�
 Проверено в Docker 21.12: Debian-пакет `rustc` 1.85.1 содержит только
 `x86_64-unknown-linux-gnu` (`$sysroot/lib/rustlib`), без
 `aarch64-linux-android`. Поэтому одного `apt-get install rustc cargo` НЕ достаточно:
-нужно поставить rustup (например, через `sudo`/`curl sh.rustup.rs` в `/opt/...` или
-другой разрешённый buildserver способ) и выполнить
-`rustup target add aarch64-linux-android` (при необходимости также
-`armv7-linux-androideabi`/`x86_64-linux-android`), а PATH/CARGO_HOME/RUSTUP_HOME
-пробросить в шаг сборки. Проверить на настоящем buildserver.
+проверено в Docker 21.12: `apt-get install rustup nodejs npm`, затем
+`rustup default stable` и `rustup target add aarch64-linux-android` (скачался
+rustc 1.100.1); в шаге build PATH=$HOME/.cargo/bin:$PATH. Рецепты уже так и
+сделаны; проверить на настоящем buildserver и при необходимости закрепить
+версию toolchain для воспроизводимости.

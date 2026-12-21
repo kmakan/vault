@@ -175,10 +175,12 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   и Android SDK/NDK есть; в Debian trixie доступны `rustc/cargo 1.85.1`,
   `nodejs 20.19.2`, `npm 9.2.0` (через `sudo apt-get`).
   **Важно:** Debian `rustc 1.85.1` содержит только host-target
-  `x86_64-unknown-linux-gnu`; `aarch64-linux-android` в нём нет. Нужно поставить
-  rustup и `rustup target add aarch64-linux-android` (и при необходимости
-  `armv7-linux-androideabi`), затем пробросить PATH/CARGO_HOME/RUSTUP_HOME в
-  сборку; `apt-get install rustc cargo` самого по себе недостаточно.
+  `x86_64-unknown-linux-gnu`; `aarch64-linux-android` в нём нет. Проверено в Docker
+  21.12: `apt-get install rustup nodejs npm` + `rustup default stable` (скачал
+  rustc 1.100.1) + `rustup target add aarch64-linux-android` работают; PATH во
+  время сборки — `$HOME/.cargo/bin:$PATH`. Рецепты переведены на этот вариант;
+  `apt-get install rustc cargo` самого по себе недостаточно. Для воспроизводимости
+  версию Rust стоит закрепить (toolchain pin) после проверки на buildserver.
   Значит для Tauri-приложения (Sfera/Vault) рецепт должен сам обеспечить
   Rust/Node-тулчейн (и NDK-переменные), а сборка — быть проверена на настоящем
   buildserver. Это главный технический риск F-Droid-канала, а не лицензия.
