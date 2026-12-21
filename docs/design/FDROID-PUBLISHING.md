@@ -276,3 +276,6 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
 - `scripts/check-foss-apk.py` — автогейт FOSS-APK: запрещает записи/классы
   `firebase`/`play-services`/`gms`/`mlkit` и требует заглушку
   `FCM disabled in FOSS build`; вызывается из `build-vault-foss.sh`.
+- Проверено 21.12: две последовательные FOSS-сборки без ключа дали одинаковый
+  SHA-256 unsigned-APK (`37c99c10…`) — ещё один сигнал воспроизводимости
+  (нужна проверка на чистом кэше/buildserver).
