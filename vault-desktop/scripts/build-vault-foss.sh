@@ -21,6 +21,15 @@ if [ -f "$ROOT/../scripts/android-env.sh" ]; then
   # shellcheck disable=SC1091
   . "$ROOT/../scripts/android-env.sh" >/dev/null || true
 fi
+# F-Droid buildserver: ANDROID_HOME задан, но NDK_HOME может отсутствовать.
+if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/ndk" ] && [ -z "${NDK_HOME:-}" ]; then
+  NDK_VER="$(ls -1 "$ANDROID_HOME/ndk" 2>/dev/null | sort -V | tail -1)"
+  if [ -n "$NDK_VER" ] && [ -d "$ANDROID_HOME/ndk/$NDK_VER" ]; then
+    export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VER"
+    export NDK_HOME="$ANDROID_NDK_HOME"
+  fi
+fi
+export PATH="$HOME/.cargo/bin:$PATH"
 export VAULT_FOSS=1
 npx tauri android build --apk --target aarch64
 APK="$(ls -t "$ROOT/src-tauri/gen/android/app/build/outputs/apk/universal/release/"*.apk 2>/dev/null | head -1)"

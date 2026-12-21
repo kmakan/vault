@@ -188,8 +188,10 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   `ANDROID_HOME=/opt/android-sdk` и `LC_ALL=C.UTF-8`, а каталоги
   `/opt/android-sdk/{build-tools,platforms,ndk}` пусты; `NDK_HOME` не задан.
   Настоящий buildserver должен предоставить NDK (или рецепт/шаг сборки должен
-  выставить `ANDROID_NDK_HOME`/`NDK_HOME` на установленный NDK); проверить это
-  до подачи. `LC_ALL=C.UTF-8` также подтвердил необходимость правок,
+  выставить `ANDROID_NDK_HOME`/`NDK_HOME` на установленный NDK); в
+  `sfera/scripts/build-fdroid.sh` и `vault-desktop/scripts/build-vault-foss.sh`
+  добавлено автоопределение NDK (`$ANDROID_HOME/ndk/<версия>`) и PATH
+  `$HOME/.cargo/bin`; проверить на настоящем buildserver. `LC_ALL=C.UTF-8` также подтвердил необходимость правок,
   независимых от локали (formatTimeLabel, портативные смоуки).
   Значит для Tauri-приложения (Sfera/Vault) рецепт должен сам обеспечить
   Rust/Node-тулчейн (и NDK-переменные), а сборка — быть проверена на настоящем
