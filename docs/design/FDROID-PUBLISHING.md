@@ -170,6 +170,10 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   SDK/NDK и Gradle, но **не ставит Rust/cargo и Node/npm**; в
   `Submitting_to_F-Droid_Quick_Start_Guide` сказано, что при отсутствии готовых
   рецептов шаги можно описать вручную через `sudo`/`prebuild`/`build`.
+  Проверено в Docker-образе `registry.gitlab.com/fdroid/fdroidserver:buildserver`
+  (21.12): `rustc`, `cargo`, `node`, `npm` отсутствуют; Java/Gradle/sdkmanager
+  и Android SDK/NDK есть; в Debian trixie доступны `rustc/cargo 1.85.1`,
+  `nodejs 20.19.2`, `npm 9.2.0` (через `sudo apt-get`).
   Значит для Tauri-приложения (Sfera/Vault) рецепт должен сам обеспечить
   Rust/Node-тулчейн (и NDK-переменные), а сборка — быть проверена на настоящем
   buildserver. Это главный технический риск F-Droid-канала, а не лицензия.

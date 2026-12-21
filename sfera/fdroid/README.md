@@ -10,9 +10,10 @@
    Поэтому рецепт использует `build: npx tauri android build --apk --target aarch64`,
    а не `gradle: [assembleUniversalRelease]`. На buildserver нужно проверить
    наличие `@tauri-apps/cli` после `npm ci` и NDK-переменных.
-3. Базовый образ buildserver (Debian trixie) не содержит Rust/Node; при
-   необходимости установить их через `sudo`/`prebuild` и проверить, что сборка
-   разрешена политикой F-Droid.
+3. Базовый образ buildserver (Debian trixie) не содержит Rust/Node; в Docker-
+   образе проверено 21.12: доступны `rustc/cargo 1.85.1`, `nodejs 20.19.2`,
+   `npm 9.2.0` через `sudo apt-get`; Android SDK/NDK/Gradle/Java уже есть.
+   Нужно установить toolchain в `prebuild`/`sudo` и проверить политику F-Droid.
    **Локально команда рецепта проверена 21.12:** в окружении `android-env.sh`
    `npx tauri android build --apk --target aarch64` завершилась EXIT=0 и собрала
    `app-universal-release-unsigned.apk` (36 МБ). Два последовательных запуска
