@@ -326,6 +326,10 @@ FOSS-вариант для тех, кто сам выбирает жизнь б�
   SHA-256 unsigned-APK (`37c99c10…`) — ещё один сигнал воспроизводимости
   (нужна проверка на чистом кэше/buildserver).
 
+## Порядок подачи
+
+Краткий чек-лист подачи и обновлений — `docs/design/FDROID-SUBMISSION-GUIDE.md`.
+
 ## Отпечатки release-ключей (публичные сертификаты)
 
 Для `AllowedAPKSigningKeys`/проверки upstream-signed APK:
