@@ -7,7 +7,7 @@ import StickersSection from '../components/StickersSection.vue';
 
 const props = defineProps({ state: Object, api: Object });
 const {
-  locales, themes, linkUri, licenseBusy, licenseStatus, licenseRelayUrl, licensePayUrl,
+  locales, themes, themeNames, linkUri, licenseBusy, licenseStatus, licenseRelayUrl, licensePayUrl,
   businessBusy, businessStatus, businessCategory, businessDomain, businessPhone,
   businessEmail, businessAddress, businessCatalog, businessHours, businessLinks,
   businessVerified, name, bio, links, username, statusText, location, occupation,
@@ -242,7 +242,7 @@ const {
       <div class="row">
         <span class="muted">{{ api.t('settings_theme') }}</span>
         <select class="select" :value="state.theme" @change="api.setTheme($event.target.value)">
-          <option v-for="id in themes" :key="id" :value="id">{{ THEMES[id].name }}</option>
+          <option v-for="id in themes" :key="id" :value="id">{{ themeNames[id].name }}</option>
         </select>
       </div>
     </div>

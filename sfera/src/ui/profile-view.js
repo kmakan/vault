@@ -11,6 +11,8 @@ export function createProfileViewController(props) {
 
 const locales = availableLocales();
 const themes = Object.keys(THEMES);
+// Имена тем нужны шаблону: без них ProfileView падал на THEMES[id] и вкладка «Профиль» оставалась пустой.
+const themeNames = THEMES;
 const linkUri = ref('');
 const licenseBusy = ref(false);
 const licenseStatus = ref('');
@@ -285,6 +287,7 @@ async function exportStorefront() {
   return {
     locales,
     themes,
+    themeNames,
     linkUri,
     licenseBusy,
     licenseStatus,
