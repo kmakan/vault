@@ -10,6 +10,11 @@
       <div class="login-box">
         <h1><Icon name="lock" :size="26" gradient /> Vault</h1>
         <p>{{ t('app_tagline') }}</p>
+        <!-- Переключатель языка на стартовой форме: язык интерфейса нужен ДО
+             входа, иначе человек, не читающий английский, видит только
+             английский экран и не знает, где его сменить. Список языков —
+             из реестра локалей (ru/en/zh и любой добавленный файлом). -->
+        <LanguageSelector class="login-language" />
         <form @submit.prevent="login">
           <input v-model="email" type="email" placeholder="Email" required />
           <input v-model="password" type="password" placeholder="Password" required />
@@ -107,6 +112,7 @@
 <script setup>
 import { computed } from 'vue';
 import Icon from './Icon.vue';
+import LanguageSelector from './LanguageSelector.vue';
 import { useI18n } from '../i18n.js';
 import { uiStore } from '../ui-store.js';
 import { sessionStore } from '../session-state.js';
@@ -146,3 +152,19 @@ const mailProviderHint = computed(() => mailHintFn());
 const pdnConsentDocs = computed(() => pdnDocsFn());
 const pdnConsentItems = computed(() => pdnItemsFn());
 </script>
+
+<style scoped>
+/* Компактный переключатель языка в шапке формы входа: заметен до ввода
+   пароля, не спорит с заголовком и влезает в узкий экран телефона. */
+.login-language {
+  justify-content: center;
+  margin: 0 0 14px;
+}
+.login-language :deep(label) {
+  font-size: 0.85rem;
+}
+.login-language :deep(select) {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.85rem;
+}
+</style>
