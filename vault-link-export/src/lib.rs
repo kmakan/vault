@@ -105,6 +105,20 @@ pub fn export_uri(keys_dir: &Path, device_pub_key: &str, seq: u64) -> Result<Str
     social_link::to_uri(&bundle).map_err(|e| anyhow::anyhow!("link uri: {e:?}"))
 }
 
+/// QR-ссылка с графом контактов для экрана «Связать Sfera».
+///
+/// Форму URI (`vault://link-sfera?payload=…`) знает `social_link`; эта
+/// функция — единственная точка, откуда её берёт мессенджер, чтобы
+/// `vault-desktop` не зависел от крейтов Sfera напрямую.
+pub fn export_uri_with_contacts(
+    keys_dir: &Path,
+    device_pub_key: &str,
+    seq: u64,
+) -> Result<String> {
+    let bundle = export_bundle_with_contacts(keys_dir, device_pub_key, seq)?;
+    social_link::to_uri(&bundle).map_err(|e| anyhow::anyhow!("link uri: {e:?}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,6 +140,16 @@ mod tests {
         let uri = export_uri(dir.path(), DEVICE, 1).unwrap();
         let back = social_link::from_uri(&uri).unwrap();
         assert!(back.verify(0).is_ok());
+    }
+
+    #[test]
+    fn uri_with_contacts_roundtrips_from_messenger() {
+        let dir = tempfile::tempdir().unwrap();
+        let uri = export_uri_with_contacts(dir.path(), DEVICE, 2).unwrap();
+        assert!(uri.starts_with("vault://link-sfera?payload="), "uri: {uri}");
+        let back = social_link::from_uri(&uri).unwrap();
+        assert!(back.verify(0).is_ok());
+        assert_eq!(back.payload.seq, 2);
     }
 
     #[test]
