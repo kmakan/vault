@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Гейт UI-адаптера: вызовы и DTO, без бизнес-логики в JS.
+import { readFileSync, readdirSync } from 'node:fs';
 import { createBridge, COMMANDS } from '../../src/ui/bridge.js';
 
 function fail(msg) { console.error(`FAIL: ${msg}`); process.exit(1); }
@@ -288,6 +289,53 @@ calls.length = 0;
 const vstats = await bridge.videoStats({ v: 1 });
 check(vstats.views === 7 && vstats.videos === 2 && vstats.completions === 1, 'video stats DTO');
 check(calls[0].name === COMMANDS.videoStats && calls[0].args.req.v === 1, 'video stats arg');
+calls.length = 0;
+await bridge.videoOrderInvoice('o1', 99);
+check(calls[0].name === COMMANDS.videoOrderInvoice
+  && calls[0].args.orderId === 'o1' && calls[0].args.now === 99, 'video order invoice arg');
+calls.length = 0;
+await bridge.videoCatalog({ v: 1, query: 'q' });
+check(calls[0].name === COMMANDS.videoCatalog && calls[0].args.req.query === 'q', 'video catalog arg');
+calls.length = 0;
+await bridge.videoReportModerate('sig', 'dismiss');
+check(calls[0].name === COMMANDS.videoReportModerate
+  && calls[0].args.sig === 'sig' && calls[0].args.action === 'dismiss', 'video report moderate arg');
+calls.length = 0;
+await bridge.videoSkuClear('vid');
+check(calls[0].name === COMMANDS.videoSkuClear && calls[0].args.videoId === 'vid', 'video sku clear arg');
+calls.length = 0;
+await bridge.videoReports();
+check(calls[0].name === COMMANDS.videoReports && calls[0].args === undefined, 'video reports no-arg');
+calls.length = 0;
+await bridge.videoBackupImport('{"v":1}');
+check(calls[0].name === COMMANDS.videoBackupImport && calls[0].args.json === '{"v":1}', 'video backup import arg');
+
+
+// Каждый bridge.* из src/ui/*.js обязан существовать в мосте: иначе вызов
+// падает TypeError в рантайме, а UI-тесты с моками этого не видят (так были
+// потеряны videoPositionGet/Set и 32 видео-команды в декабре).
+const probe = createBridge(async () => null);
+const missingMethods = new Set();
+for (const file of readdirSync(new URL('../../src/ui/', import.meta.url))) {
+  if (!file.endsWith('.js')) continue;
+  const text = readFileSync(new URL('../../src/ui/' + file, import.meta.url), 'utf8');
+  for (const m of text.matchAll(/bridge\.([A-Za-z0-9_]+)\s*\(/g)) {
+    if (typeof probe[m[1]] !== 'function') missingMethods.add(m[1] + ' (' + file + ')');
+  }
+}
+check(missingMethods.size === 0, 'все bridge.* из UI есть в мосте: ' + [...missingMethods].join(', '));
+
+// И каждая команда из COMMANDS обязана существовать в Rust (#[tauri::command]):
+// иначе invoke упадёт «command not found», хотя в JS всё выглядит зелёным.
+const rustRoot = new URL('../../', import.meta.url);
+const rustFiles = [
+  'crates/social-ffi/src/lib.rs',
+  'crates/social-ffi-extra/src/lib.rs',
+  ...readdirSync(new URL('src-tauri/src/', rustRoot)).filter((f) => f.endsWith('.rs')).map((f) => 'src-tauri/src/' + f),
+];
+const rustSrc = rustFiles.map((f) => readFileSync(new URL(f, rustRoot), 'utf8')).join('\n');
+const missingCommands = Object.values(COMMANDS).filter((cmd) => !new RegExp('fn ' + cmd + '\\s*[<(]').test(rustSrc));
+check(missingCommands.length === 0, 'все команды COMMANDS есть в Rust: ' + missingCommands.join(', '));
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

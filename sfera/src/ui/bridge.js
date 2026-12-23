@@ -173,6 +173,38 @@ export const COMMANDS = Object.freeze({
   videoPositionSet: 'social_video_position_set',
   videoViewComplete: 'social_video_view_complete',
   videoStats: 'social_video_stats',
+  videoOffers: 'social_video_offers',
+  videoOrders: 'social_video_orders',
+  videoOrderInvoice: 'social_video_order_invoice',
+  videoOrderFromOffer: 'social_video_order_from_offer',
+  videoGrantForOrder: 'social_video_grant_for_order',
+  videoGrantPaidOrders: 'social_video_grant_paid_orders',
+  videoRevokeOrder: 'social_video_revoke_order',
+  videoSkuSet: 'social_video_sku_set',
+  videoSkuGet: 'social_video_sku_get',
+  videoSkuClear: 'social_video_sku_clear',
+  videoIssueEntitlement: 'social_video_issue_entitlement',
+  videoStorageGet: 'social_video_storage_get',
+  videoStorageSet: 'social_video_storage_set',
+  videoCatalog: 'social_video_catalog',
+  videoUpdateVisibility: 'social_video_update_visibility',
+  videoReplicaSet: 'social_video_replica_set',
+  videoReplicaGet: 'social_video_replica_get',
+  videoReplicaFetch: 'social_video_replica_fetch',
+  videoReplicaOffers: 'social_video_replica_offers',
+  videoReplicaRefresh: 'social_video_replica_refresh',
+  videoBackupExport: 'social_video_backup_export',
+  videoBackupImport: 'social_video_backup_import',
+  videoBlockedVideos: 'social_video_blocked_videos',
+  videoBlockVideo: 'social_video_block_video',
+  videoUnblockVideo: 'social_video_unblock_video',
+  videoBlockedAuthors: 'social_video_blocked_authors',
+  videoBlockAuthor: 'social_video_block_author',
+  videoUnblockAuthor: 'social_video_unblock_author',
+  videoReport: 'social_video_report',
+  videoReportImport: 'social_video_report_import',
+  videoReportModerate: 'social_video_report_moderate',
+  videoReports: 'social_video_reports',
 });
 
 export function createBridge(invoke) {
@@ -865,6 +897,134 @@ export function createBridge(invoke) {
 
     videoStats(req) {
       return invoke(COMMANDS.videoStats, { req });
+    },
+
+    videoOffers() {
+      return invoke(COMMANDS.videoOffers);
+    },
+
+    videoOrders() {
+      return invoke(COMMANDS.videoOrders);
+    },
+
+    videoOrderInvoice(orderId, now) {
+      return invoke(COMMANDS.videoOrderInvoice, { orderId, now });
+    },
+
+    videoOrderFromOffer(req) {
+      return invoke(COMMANDS.videoOrderFromOffer, { req });
+    },
+
+    videoGrantForOrder(orderId, now) {
+      return invoke(COMMANDS.videoGrantForOrder, { orderId, now });
+    },
+
+    videoGrantPaidOrders(now) {
+      return invoke(COMMANDS.videoGrantPaidOrders, { now });
+    },
+
+    videoRevokeOrder(orderId) {
+      return invoke(COMMANDS.videoRevokeOrder, { orderId });
+    },
+
+    videoSkuSet(req) {
+      return invoke(COMMANDS.videoSkuSet, { req });
+    },
+
+    videoSkuGet(req) {
+      return invoke(COMMANDS.videoSkuGet, { req });
+    },
+
+    videoSkuClear(videoId) {
+      return invoke(COMMANDS.videoSkuClear, { videoId });
+    },
+
+    videoIssueEntitlement(req) {
+      return invoke(COMMANDS.videoIssueEntitlement, { req });
+    },
+
+    videoStorageGet(req) {
+      return invoke(COMMANDS.videoStorageGet, { req });
+    },
+
+    videoStorageSet(req) {
+      return invoke(COMMANDS.videoStorageSet, { req });
+    },
+
+    videoCatalog(req) {
+      return invoke(COMMANDS.videoCatalog, { req });
+    },
+
+    videoUpdateVisibility(req) {
+      return invoke(COMMANDS.videoUpdateVisibility, { req });
+    },
+
+    videoReplicaSet(req) {
+      return invoke(COMMANDS.videoReplicaSet, { req });
+    },
+
+    videoReplicaGet(videoId) {
+      return invoke(COMMANDS.videoReplicaGet, { videoId });
+    },
+
+    videoReplicaFetch(videoId) {
+      return invoke(COMMANDS.videoReplicaFetch, { videoId });
+    },
+
+    videoReplicaOffers() {
+      return invoke(COMMANDS.videoReplicaOffers);
+    },
+
+    videoReplicaRefresh(videoId, now) {
+      return invoke(COMMANDS.videoReplicaRefresh, { videoId, now });
+    },
+
+    videoBackupExport(now) {
+      return invoke(COMMANDS.videoBackupExport, { now });
+    },
+
+    videoBackupImport(json) {
+      return invoke(COMMANDS.videoBackupImport, { json });
+    },
+
+    videoBlockedVideos() {
+      return invoke(COMMANDS.videoBlockedVideos);
+    },
+
+    videoBlockVideo(videoId) {
+      return invoke(COMMANDS.videoBlockVideo, { videoId });
+    },
+
+    videoUnblockVideo(videoId) {
+      return invoke(COMMANDS.videoUnblockVideo, { videoId });
+    },
+
+    videoBlockedAuthors() {
+      return invoke(COMMANDS.videoBlockedAuthors);
+    },
+
+    videoBlockAuthor(fp) {
+      return invoke(COMMANDS.videoBlockAuthor, { fp });
+    },
+
+    videoUnblockAuthor(fp) {
+      return invoke(COMMANDS.videoUnblockAuthor, { fp });
+    },
+
+    videoReport(req) {
+      return invoke(COMMANDS.videoReport, { req });
+    },
+
+    videoReportImport(json) {
+      return invoke(COMMANDS.videoReportImport, { json });
+    },
+
+    videoReportModerate(sig, action) {
+      return invoke(COMMANDS.videoReportModerate, { sig, action });
+    },
+
+    videoReports() {
+      return invoke(COMMANDS.videoReports);
     },
 
     // Очередь и факт подключения транспорта — только числа от Rust.
