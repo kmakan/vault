@@ -343,6 +343,8 @@ export function createAppState({
         video_id: videoId,
         position_ms: Math.max(0, Math.floor(Number(positionMs) || 0)),
       }),
+    videoViewComplete: (videoId) =>
+      bridge.videoViewComplete({ v: state.apiVersion, video_id: videoId }),
     videoUpdateVisibility: (videoId, visibility, passwordRequired, validForSeconds) =>
       bridge.videoUpdateVisibility({
         v: state.apiVersion,

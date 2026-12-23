@@ -621,6 +621,7 @@ export default {
   video_replica_saved: 'Replicas allowed',
   video_grants_active: 'grants',
   video_views: 'Views',
+  video_completions: 'Completed',
   video_replica_fetch: 'Fetch replica blobs',
   video_replica_fetch_placeholder: 'Video ID for replica',
   video_replica_fetched: 'Fetched',

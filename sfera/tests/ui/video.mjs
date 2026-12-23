@@ -116,6 +116,7 @@ api.videoStorageSet = async (payload) => { issued.push('storage:' + payload.pres
 api.videoCatalog = async (query, source, visibility, sort) => { issued.push('catalog:' + query + ':' + source + ':' + visibility + ':' + sort); return { v: 1, items: [{ video_id: 'v1', title: 'Test', description: '', duration_ms: 1000, width: 320, height: 240, visibility: 'public', source: 'own' }] }; };
 api.videoPositionGet = async (id) => ({ v: 1, video_id: id, position_ms: 1200 });
 api.videoPositionSet = async (id, ms) => { issued.push('pos:' + id + ':' + ms); return { v: 1, video_id: id, position_ms: ms }; };
+api.videoViewComplete = async (id) => ({ v: 1, video_id: id, completions: 1 });
 api.videoUpdateVisibility = async (id, vis, pw, secs) => { issued.push('vis:' + id + ':' + vis + ':' + pw + ':' + secs); return { v: 1, old_video_id: id, video_id: 'v2', visibility: vis, policy_hash: 'h' }; };
 
 await ctrl.openAccess('v1');

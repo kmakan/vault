@@ -88,6 +88,9 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoUpload) return { v: 1, video_id: 'v', uploaded: 3 };
   if (name === COMMANDS.videoRevokeGrant) return { v: 1, video_id: 'v', grant_id: 'g', revoked: true };
   if (name === COMMANDS.videoDelete) return { v: 1, video_id: 'v', deleted: true };
+  if (name === COMMANDS.videoPositionGet) return { v: 1, video_id: 'v', position_ms: 1200 };
+  if (name === COMMANDS.videoPositionSet) return { v: 1, video_id: 'v', position_ms: 4200 };
+  if (name === COMMANDS.videoViewComplete) return { v: 1, video_id: 'v', completions: 1 };
   return null;
 });
 
@@ -268,6 +271,18 @@ calls.length = 0;
 const del = await bridge.videoDelete({ v: 1, video_id: 'v' });
 check(del.deleted === true, 'video delete DTO');
 check(calls[0].name === COMMANDS.videoDelete && calls[0].args.req.video_id === 'v', 'video delete arg');
+calls.length = 0;
+const posGet = await bridge.videoPositionGet({ v: 1, video_id: 'v' });
+check(posGet.position_ms === 1200, 'video position get DTO');
+check(calls[0].name === COMMANDS.videoPositionGet && calls[0].args.req.video_id === 'v', 'position get arg');
+calls.length = 0;
+const posSet = await bridge.videoPositionSet({ v: 1, video_id: 'v', position_ms: 4200 });
+check(posSet.position_ms === 4200, 'video position set DTO');
+check(calls[0].name === COMMANDS.videoPositionSet && calls[0].args.req.position_ms === 4200, 'position set arg');
+calls.length = 0;
+const comp = await bridge.videoViewComplete({ v: 1, video_id: 'v' });
+check(comp.completions === 1, 'video completion DTO');
+check(calls[0].name === COMMANDS.videoViewComplete && calls[0].args.req.video_id === 'v', 'view complete arg');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

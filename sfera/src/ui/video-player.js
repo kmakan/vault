@@ -30,5 +30,15 @@ export function createVideoPlayerController({ api, playing }) {
     } catch (_) {}
   }
 
-  return { playerError, reset, onError, seekStart, savePosition };
+  // Досмотр: позиция сохраняется как обычно, плюс Rust пишет счётчик досмотров.
+  async function onEnded(event) {
+    const videoId = playing()?.video_id;
+    await savePosition(event);
+    if (!videoId) return;
+    try {
+      await api.videoViewComplete(videoId);
+    } catch (_) {}
+  }
+
+  return { playerError, reset, onError, seekStart, savePosition, onEnded };
 }

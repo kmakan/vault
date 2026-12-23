@@ -5,7 +5,7 @@ import { createVideoPlayerController } from '../ui/video-player.js';
 
 const props = defineProps({ playing: Object, api: Object });
 const emit = defineEmits(['close']);
-const { playerError, onError, seekStart, savePosition } =
+const { playerError, onError, seekStart, savePosition, onEnded } =
   createVideoPlayerController({ api: props.api, playing: () => props.playing });
 </script>
 
@@ -22,7 +22,7 @@ const { playerError, onError, seekStart, savePosition } =
       playsinline
       @loadedmetadata="seekStart"
       @pause="savePosition"
-      @ended="savePosition"
+      @ended="onEnded"
       @error="onError"
     ></video>
     <p v-if="playerError" class="error">{{ playerError }}</p>

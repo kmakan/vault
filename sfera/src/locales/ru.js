@@ -622,6 +622,7 @@ export default {
   video_replica_saved: 'Реплик разрешено',
   video_grants_active: 'доступов',
   video_views: 'Просмотров',
+  video_completions: 'досмотров',
   video_replica_fetch: 'Скачать шифроблобы реплики',
   video_replica_fetch_placeholder: 'ID видео для реплики',
   video_replica_fetched: 'Загружено',

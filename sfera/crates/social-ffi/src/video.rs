@@ -338,6 +338,9 @@ pub struct VideoOwnerItemDto {
     /// Сколько раз видео открывали в плеере (локальный счётчик, без ПДн).
     #[serde(default)]
     pub views: u64,
+    /// Сколько раз видео досмотрели до конца (событие `ended`, без ПДн).
+    #[serde(default)]
+    pub completions: u64,
     pub locators_count: usize,
     pub blobs_total: usize,
     /// Суммарный размер шифрованных данных рендишенов в байтах.
@@ -423,6 +426,7 @@ pub fn list_owner_at(keys_dir: &Path) -> Result<Vec<VideoOwnerItemDto>, CommandE
                     .count()
             },
             views: video_store::views_for(keys_dir, &r.video_id).unwrap_or(0),
+            completions: video_store::completions_for(keys_dir, &r.video_id).unwrap_or(0),
             locators_count: video_store::locators_for(keys_dir, &r.video_id)
                 .map(|v| v.len())
                 .unwrap_or(0),
@@ -589,6 +593,40 @@ pub fn catalog_at(
     Ok(VideoCatalogDto {
         v: API_VERSION,
         items,
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoCompletionRequest {
+    pub v: u8,
+    pub video_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoCompletionDto {
+    pub v: u8,
+    pub video_id: String,
+    pub completions: u64,
+}
+
+/// Отметить досмотр видео (событие `ended` плеера). Запись может быть и своей,
+/// и полученной; счётчик локальный, без ПДн.
+pub fn view_complete_at(
+    keys_dir: &Path,
+    req: VideoCompletionRequest,
+) -> Result<VideoCompletionDto, CommandError> {
+    check(req.v)?;
+    let record = load_video_record(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    if record.is_none() {
+        return Err(CommandError::input("video not found"));
+    }
+    let completions = video_store::record_completion(keys_dir, &req.video_id)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(VideoCompletionDto {
+        v: API_VERSION,
+        video_id: req.video_id,
+        completions,
     })
 }
 
@@ -3035,6 +3073,7 @@ mod tests {
         assert!(list[0].progressive_blob_id.is_some());
         assert_eq!(list[0].grants_count, 0);
         assert_eq!(list[0].views, 0);
+        assert_eq!(list[0].completions, 0);
         let play = play_at(dir.path(), VideoPlayRequest {
             v: API_VERSION,
             video_id: dto.video_id.clone(),
@@ -3043,6 +3082,16 @@ mod tests {
         // Открытие плеера — один просмотр в локальном счётчике (без ПДн).
         assert_eq!(video_store::views_for(dir.path(), &dto.video_id).unwrap(), 1);
         assert_eq!(list_owner_at(dir.path()).unwrap()[0].views, 1);
+        let done = view_complete_at(dir.path(), VideoCompletionRequest {
+            v: API_VERSION,
+            video_id: dto.video_id.clone(),
+        }).unwrap();
+        assert_eq!(done.completions, 1);
+        assert_eq!(list_owner_at(dir.path()).unwrap()[0].completions, 1);
+        assert!(view_complete_at(dir.path(), VideoCompletionRequest {
+            v: API_VERSION,
+            video_id: "no-such-video".into(),
+        }).is_err());
         assert!(play.url.ends_with(&format!("/video/{}/{}", dto.video_id, play.blob_id)));
         let opened = video_store::open_video_range(
             dir.path(),
