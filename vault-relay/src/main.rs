@@ -9,7 +9,8 @@
 
 use axum::{
     extract::{
-        connect_info::ConnectInfo, Form, Json, Path, Query, State, WebSocketUpgrade, ws::Message,
+        connect_info::ConnectInfo, DefaultBodyLimit, Form, Json, Path, Query, State,
+        WebSocketUpgrade, ws::Message,
     },
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Json as AxumJson, Response},
@@ -29,6 +30,7 @@ use vault_relay::persist::{self, FpToken, PersistedState};
 use vault_relay::store::Store;
 use vault_relay::test_codes::{self, Claim, TesterCode};
 use vault_relay::tokens::Kind;
+use vault_relay::video_chunks;
 use vault_relay::{ServerKeys, Scope};
 
 /// Хранилище + ключи + метрики — общее состояние всех хендлеров.
@@ -174,6 +176,9 @@ pub struct AppState {
     /// остаётся 5-минутное окно `license::CLOCK_SKEW_SECS` — повтор даёт тот
     /// же токен тому же аккаунту, а не чужой.
     pub license_nonces: std::sync::Mutex<vault_relay::license::NonceCache>,
+    /// Phase 6.1: релейный кеш шифрованных сегментов видео (ADR-013).
+    /// None = VAULT_RELAY_VIDEO_CACHE не задан → видео-роуты отвечают 503.
+    pub video_cache: Option<Arc<vault_relay::video_chunks::VideoChunkCache>>,
 }
 
 impl AppState {
@@ -284,6 +289,7 @@ impl AppState {
                     .unwrap_or(true),
             ),
             turn: vault_relay::turn::TurnConfig::from_env(),
+            video_cache: video_cache_from_env(),
             license_nonces: std::sync::Mutex::new(vault_relay::license::NonceCache::default()),
         }
     }
@@ -2000,6 +2006,165 @@ fn norm_reg_token(v: Option<&str>) -> Option<String> {
         return None;
     }
     Some(t.to_string())
+}
+
+/// POST /relay/video/ticket — короткоживущий тикет на шифроблоб (Phase 6.1).
+/// Тело: `{"blob_id":"<64 hex>","action":"put"|"get"}`. Auth — read-токен
+/// (`Authorization: VaultRelay <токен>`), канальные токены не допускаются.
+async fn relay_video_ticket(
+    State(app): State<Arc<AppState>>,
+    headers: HeaderMap,
+    AxumJson(req): AxumJson<VideoTicketReq>,
+) -> Response {
+    let Some(tok) = require_read(&app, &headers) else {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::UNAUTHORIZED, "token required");
+    };
+    if tok.is_expired() {
+        return err(StatusCode::PAYMENT_REQUIRED, "subscription expired");
+    }
+    if tok.scope == Scope::ChannelRead {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::BAD_REQUEST, "channel cannot use video cache");
+    }
+    let Some(cache) = app.video_cache.as_ref() else {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "video cache disabled");
+    };
+    let Some(action) = video_chunks::Action::parse(&req.action) else {
+        return err(StatusCode::BAD_REQUEST, "bad action");
+    };
+    if let Some(sz) = req.size {
+        if sz > cache.max_chunk_bytes() {
+            return err(StatusCode::BAD_REQUEST, "chunk too large");
+        }
+    }
+    match cache.issue(&req.blob_id, action, video_chunks::now_unix()) {
+        Ok((ticket, expires_at)) => (
+            StatusCode::OK,
+            AxumJson(serde_json::json!({
+                "ok": true,
+                "ticket": ticket,
+                "blob_id": req.blob_id,
+                "action": action.as_str(),
+                "expires_at": expires_at,
+                "ttl_secs": cache.ttl_secs(),
+                "max_chunk_bytes": cache.max_chunk_bytes(),
+            })),
+        )
+            .into_response(),
+        Err(e) => video_cache_err(e),
+    }
+}
+
+/// PUT /relay/video/chunk/<blob_id>?ticket=… — загрузка шифроблоба.
+/// Сервер проверяет SHA-256 тела: адрес блоба = хеш зашифрованного файла.
+async fn relay_video_chunk_put(
+    State(app): State<Arc<AppState>>,
+    Path(blob_id): Path<String>,
+    Query(q): Query<VideoChunkQuery>,
+    body: axum::body::Bytes,
+) -> Response {
+    let Some(cache) = app.video_cache.as_ref() else {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "video cache disabled");
+    };
+    let Some(ticket) = q.ticket.as_deref().filter(|t| !t.is_empty()) else {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::FORBIDDEN, "ticket required");
+    };
+    let cache = cache.clone();
+    let blob_id2 = blob_id.clone();
+    let ticket = ticket.to_string();
+    let now = video_chunks::now_unix();
+    let res = tokio::task::spawn_blocking(move || cache.put(&blob_id2, &ticket, &body, now)).await;
+    match res {
+        Ok(Ok(size)) => (
+            StatusCode::OK,
+            AxumJson(serde_json::json!({ "ok": true, "blob_id": blob_id, "size": size })),
+        )
+            .into_response(),
+        Ok(Err(e)) => video_cache_err(e),
+        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "task join"),
+    }
+}
+
+/// GET /relay/video/chunk/<blob_id>?ticket=… — отдача блоба (200 или 206 Range).
+async fn relay_video_chunk_get(
+    State(app): State<Arc<AppState>>,
+    Path(blob_id): Path<String>,
+    Query(q): Query<VideoChunkQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(cache) = app.video_cache.as_ref() else {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "video cache disabled");
+    };
+    let Some(ticket) = q.ticket.as_deref().filter(|t| !t.is_empty()) else {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::FORBIDDEN, "ticket required");
+    };
+    let range = headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string());
+    let cache = cache.clone();
+    let blob_id2 = blob_id.clone();
+    let ticket = ticket.to_string();
+    let now = video_chunks::now_unix();
+    let res =
+        tokio::task::spawn_blocking(move || cache.get(&blob_id2, &ticket, range.as_deref(), now))
+            .await;
+    match res {
+        Ok(Ok(chunk)) => {
+            let mut b = Response::builder()
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .header(header::ACCEPT_RANGES, "bytes")
+                .header(header::CONTENT_LENGTH, chunk.bytes.len().to_string());
+            let code = if chunk.partial {
+                b = b.header(
+                    header::CONTENT_RANGE,
+                    format!("bytes {}-{}/{}", chunk.start, chunk.end, chunk.total),
+                );
+                StatusCode::PARTIAL_CONTENT
+            } else {
+                StatusCode::OK
+            };
+            b.status(code)
+                .body(axum::body::Body::from(chunk.bytes))
+                .unwrap_or_else(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "response"))
+        }
+        Ok(Err(e)) => video_cache_err(e),
+        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "task join"),
+    }
+}
+
+fn video_cache_err(e: video_chunks::CacheError) -> Response {
+    use video_chunks::CacheError as E;
+    let code = match e {
+        E::BadBlobId | E::HashMismatch => StatusCode::BAD_REQUEST,
+        E::BadTicket | E::WrongAction => StatusCode::FORBIDDEN,
+        E::TicketExpired => StatusCode::GONE,
+        E::TicketUsed => StatusCode::CONFLICT,
+        E::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        E::QuotaExceeded => StatusCode::INSUFFICIENT_STORAGE,
+        E::NotFound => StatusCode::NOT_FOUND,
+        E::BadRange => StatusCode::RANGE_NOT_SATISFIABLE,
+        E::Busy => StatusCode::SERVICE_UNAVAILABLE,
+        E::Io => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    err(code, e.code())
+}
+
+#[derive(Deserialize)]
+struct VideoTicketReq {
+    blob_id: String,
+    action: String,
+    #[serde(default)]
+    size: Option<u64>,
+}
+
+#[derive(Deserialize, Default)]
+struct VideoChunkQuery {
+    #[serde(default)]
+    ticket: Option<String>,
 }
 
 /// POST /relay/fcm/register — привязать FCM reg_token к теме токена.
@@ -4518,6 +4683,16 @@ async fn main() {
         .route("/relay/ringtone", post(relay_get_ringtone))
         // FCM Part B: привязка reg_token получателя к его теме.
         .route("/relay/fcm/register", post(relay_fcm_register))
+        // Phase 6.1: релейный кеш шифрованных сегментов видео (тикет на blob).
+        .route("/relay/video/ticket", post(relay_video_ticket))
+        .route(
+            "/relay/video/chunk/:blob_id",
+            get(relay_video_chunk_get)
+                .put(relay_video_chunk_put)
+                .layer(DefaultBodyLimit::max(
+                    video_chunks::DEFAULT_MAX_CHUNK_BYTES as usize,
+                )),
+        )
         .route("/relay/metrics", get(metrics))
         // Админ: персональные тест-коды и отзыв токенов (VAULT_RELAY_ADMIN_KEY).
         .route("/admin/test-code", post(admin_test_code_create))
@@ -4553,13 +4728,34 @@ fn cors_layer() -> tower_http::cors::CorsLayer {
             "https://tauri.localhost".parse::<HeaderValue>().expect("origin"),
             "http://tauri.localhost".parse::<HeaderValue>().expect("origin"),
         ])
-        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::OPTIONS])
         .allow_headers([
             axum::http::header::AUTHORIZATION,
             axum::http::header::CONTENT_TYPE,
+            axum::http::header::RANGE,
             "x-vault-fp".parse::<axum::http::HeaderName>().expect("hdr"),
         ])
         .max_age(std::time::Duration::from_secs(3600))
+}
+
+/// Phase 6.1: релейный кеш видео из окружения (`VAULT_RELAY_VIDEO_CACHE`).
+/// Не задано — фича выключена, роуты отвечают 503 (как FCM без ключа).
+fn video_cache_from_env() -> Option<Arc<vault_relay::video_chunks::VideoChunkCache>> {
+    let dir = match std::env::var("VAULT_RELAY_VIDEO_CACHE") {
+        Ok(v) if !v.trim().is_empty() => std::path::PathBuf::from(v.trim()),
+        _ => return None,
+    };
+    let quota = std::env::var("VAULT_RELAY_VIDEO_CACHE_BYTES")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|v| *v > 0)
+        .unwrap_or(vault_relay::video_chunks::DEFAULT_QUOTA_BYTES);
+    Some(Arc::new(vault_relay::video_chunks::VideoChunkCache::new(
+        dir,
+        quota,
+        vault_relay::video_chunks::DEFAULT_MAX_CHUNK_BYTES,
+        vault_relay::video_chunks::DEFAULT_TTL_SECS,
+    )))
 }
 
 fn hex_or_generate(s: &str) -> [u8; 32] {
@@ -4689,6 +4885,186 @@ mod tests {
     }
 
     /// Рег-роут без токена / с мусорным токеном — 401 (как все /relay/*).
+    // ── Phase 6.1: релейный кеш видео (тикеты и Range) ──────────────────
+
+    fn video_tmp(tag: &str) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!(
+            "vault-relay-video-{tag}-{}-{}",
+            std::process::id(),
+            vault_relay::video_chunks::now_unix()
+        ));
+        let _ = std::fs::remove_dir_all(&p);
+        p
+    }
+
+    fn video_app(k: ServerKeys, dir: &std::path::Path) -> Arc<AppState> {
+        let mut s = AppState::new(
+            Store::new(),
+            k,
+            true,
+            String::new(),
+            None,
+            None,
+            0,
+            None,
+            None,
+            None,
+        );
+        s.video_cache = Some(Arc::new(vault_relay::video_chunks::VideoChunkCache::new(
+            dir.to_path_buf(),
+            4096,
+            1024,
+            120,
+        )));
+        Arc::new(s)
+    }
+
+    #[tokio::test]
+    async fn video_ticket_requires_auth_and_disabled_returns_503() {
+        let k = keys();
+        let (token, _) = fresh_topic(&k, 4_102_444_800);
+        let req = || VideoTicketReq {
+            blob_id: "a".repeat(64),
+            action: "get".into(),
+            size: None,
+        };
+        let app = app_state(keys());
+        assert_eq!(
+            relay_video_ticket(State(app), HeaderMap::new(), Json(req()))
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let app = app_state(k);
+        assert_eq!(
+            relay_video_ticket(State(app), auth_headers(&token), Json(req()))
+                .await
+                .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
+    #[tokio::test]
+    async fn video_chunk_put_get_range_and_ticket_guards() {
+        let k = keys();
+        let (token, _) = fresh_topic(&k, 4_102_444_800);
+        let dir = video_tmp("e2e");
+        let app = video_app(k, &dir);
+        let payload = b"encrypted-hls-segment";
+        let blob_id = vault_relay::video_chunks::sha256_hex(payload);
+        let (st, j) = resp_json(
+            relay_video_ticket(
+                State(app.clone()),
+                auth_headers(&token),
+                Json(VideoTicketReq {
+                    blob_id: blob_id.clone(),
+                    action: "put".into(),
+                    size: None,
+                }),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        let ticket = j["ticket"].as_str().expect("ticket").to_string();
+        let resp = relay_video_chunk_put(
+            State(app.clone()),
+            Path(blob_id.clone()),
+            Query(VideoChunkQuery {
+                ticket: Some(ticket.clone()),
+            }),
+            axum::body::Bytes::from_static(payload),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        // без тикета blob не отдать
+        let resp = relay_video_chunk_get(
+            State(app.clone()),
+            Path(blob_id.clone()),
+            Query(VideoChunkQuery { ticket: None }),
+            HeaderMap::new(),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+        // тикет get + Range
+        let (st, j) = resp_json(
+            relay_video_ticket(
+                State(app.clone()),
+                auth_headers(&token),
+                Json(VideoTicketReq {
+                    blob_id: blob_id.clone(),
+                    action: "get".into(),
+                    size: None,
+                }),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        let tg = j["ticket"].as_str().expect("ticket").to_string();
+        let mut h = HeaderMap::new();
+        h.insert(header::RANGE, "bytes=0-3".parse().expect("range"));
+        let resp = relay_video_chunk_get(
+            State(app.clone()),
+            Path(blob_id.clone()),
+            Query(VideoChunkQuery {
+                ticket: Some(tg.clone()),
+            }),
+            h,
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            resp.headers()
+                .get(header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok()),
+            Some(format!("bytes 0-3/{}", payload.len()).as_str())
+        );
+        let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        assert_eq!(&body[..], &payload[..4]);
+        // чужой blob по тикету — отказ
+        let other = "b".repeat(64);
+        let resp = relay_video_chunk_get(
+            State(app.clone()),
+            Path(other),
+            Query(VideoChunkQuery {
+                ticket: Some(tg.clone()),
+            }),
+            HeaderMap::new(),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+        // put с телом, не совпадающим с blob_id — 400
+        let c_id = "c".repeat(64);
+        let (_, j) = resp_json(
+            relay_video_ticket(
+                State(app.clone()),
+                auth_headers(&token),
+                Json(VideoTicketReq {
+                    blob_id: c_id.clone(),
+                    action: "put".into(),
+                    size: None,
+                }),
+            )
+            .await,
+        )
+        .await;
+        let tbad = j["ticket"].as_str().expect("ticket").to_string();
+        let resp = relay_video_chunk_put(
+            State(app.clone()),
+            Path(c_id),
+            Query(VideoChunkQuery {
+                ticket: Some(tbad),
+            }),
+            axum::body::Bytes::from_static(b"wrong"),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test]
     async fn fcm_register_requires_auth() {
         let app = app_state(keys());
