@@ -140,6 +140,16 @@ export function detectProviderByServer(imapServer) {
   return p ? p.id : CUSTOM_PROVIDER_ID;
 }
 
+// Подсказка провайдера уместна, только когда поля сервера соответствуют
+// выбранному провайдеру: человек ввёл свой хост (или URL) — значит, он уже
+// не на Gmail, и подсказка «нужен пароль приложения Google» вводит в заблуждение.
+export function providerHintId(mailProviderId, imapServer) {
+  if (!mailProviderId || mailProviderId === CUSTOM_PROVIDER_ID) return '';
+  const typed = String(imapServer || '').trim();
+  if (typed && detectProviderByServer(typed) !== mailProviderId) return '';
+  return mailProviderId;
+}
+
 // Автоподбор провайдера по домену введённого email (kmakan@zoho.com → zoho).
 // Возвращает id провайдера или '' если домен неизвестен.
 export function detectProviderByEmail(email) {

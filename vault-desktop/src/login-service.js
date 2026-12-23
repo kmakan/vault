@@ -7,7 +7,7 @@ import * as AuthFlowFeature from './features/auth-flow.js';
 import * as RecoveryFeature from './features/recovery.js';
 import * as RecoveryUiFeature from './features/recovery-ui.js';
 import * as SettingsUiFeature from './features/settings-ui.js';
-import { findProvider, MAIL_PROVIDERS, CUSTOM_PROVIDER_ID } from './mailProviders.js';
+import { findProvider, providerHintId, MAIL_PROVIDERS, CUSTOM_PROVIDER_ID } from './mailProviders.js';
 
 export { MAIL_PROVIDERS, CUSTOM_PROVIDER_ID };
 
@@ -16,7 +16,8 @@ export function pdnConsentItems() { return PdnNotice.processedItems(useI18n().t)
 
 export function mailProviderHint() {
   const t = useI18n().t;
-  const p = findProvider(uiStore.getFormField('mailProvider'));
+  const id = providerHintId(uiStore.getFormField('mailProvider'), uiStore.getFormField('imapServer'));
+  const p = findProvider(id);
   if (!p) return '';
   return p.hint_key ? t(p.hint_key) : (p.hint || '');
 }

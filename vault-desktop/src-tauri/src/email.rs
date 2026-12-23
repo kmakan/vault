@@ -56,6 +56,53 @@ pub struct EmailConfig {
     pub smtp_port: u16,
 }
 
+/// Привести хост IMAP/SMTP к виду «имя хоста»: без схемы, пути и порта.
+/// Пользователь часто вставляет адрес из панели хостинга целиком
+/// (`https://mail.example.com/` или `imap.example.com:993`), а клиент ждёт
+/// только имя хоста — иначе DNS не находит такой адрес.
+pub fn normalize_host(raw: &str) -> String {
+    let mut s = raw.trim().to_ascii_lowercase();
+    if let Some(pos) = s.find("://") {
+        s = s[pos + 3..].to_string();
+    }
+    if let Some(pos) = s.find(|c| c == '/' || c == '?' || c == '#') {
+        s = s[..pos].to_string();
+    }
+    if let Some(pos) = s.rfind(':') {
+        if pos + 1 < s.len() && s[pos + 1..].chars().all(|c| c.is_ascii_digit()) {
+            s.truncate(pos);
+        }
+    }
+    s.trim().trim_end_matches('.').to_string()
+}
+
+/// Хост пригоден для подключения: непустой, без пробелов, схемы, пути и
+/// учётных данных.
+pub fn host_is_valid(host: &str) -> bool {
+    !host.is_empty()
+        && !host.contains(char::is_whitespace)
+        && !host.contains('/')
+        && !host.contains('@')
+        && !host.contains(':')
+}
+
+impl EmailConfig {
+    /// Нормализовать хосты IMAP/SMTP и отвергнуть заведомо непригодные,
+    /// показывая, что вводить нужно только имя хоста.
+    pub fn normalized(mut self) -> Result<Self> {
+        self.imap_server = normalize_host(&self.imap_server);
+        self.smtp_server = normalize_host(&self.smtp_server);
+        for (label, host) in [("IMAP", &self.imap_server), ("SMTP", &self.smtp_server)] {
+            if !host_is_valid(host) {
+                return Err(anyhow::anyhow!(
+                    "Bad {label} server: enter only the host name, e.g. imap.example.com"
+                ));
+            }
+        }
+        Ok(self)
+    }
+}
+
 impl Default for EmailConfig {
     fn default() -> Self {
         Self {
@@ -1713,5 +1760,41 @@ mod tests {
             !EmailClient::is_missing_folder_error(&network),
             "unexpected EOF — сетевой сбой, не отсутствие папки"
         );
+    }
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::*;
+
+    #[test]
+    fn normalize_host_strips_scheme_path_and_port() {
+        assert_eq!(normalize_host("https://mail.example.com/"), "mail.example.com");
+        assert_eq!(normalize_host("  IMAP.Example.COM:993 "), "imap.example.com");
+        assert_eq!(normalize_host("https://imap.example.com:993/dav?x=1"), "imap.example.com");
+        assert_eq!(normalize_host("imap.example.com."), "imap.example.com");
+    }
+
+    #[test]
+    fn normalize_host_rejects_bad_hosts_in_config() {
+        let mut cfg = EmailConfig::default();
+        cfg.imap_server = "https://mail.example.com/".into();
+        cfg.smtp_server = "smtp.example.com".into();
+        let ok = cfg.clone().normalized().unwrap();
+        assert_eq!(ok.imap_server, "mail.example.com");
+
+        cfg.imap_server = "не хост".into();
+        let err = cfg.normalized().unwrap_err().to_string();
+        assert!(err.contains("IMAP server"), "err: {err}");
+    }
+
+    #[test]
+    fn normalize_host_validity_requires_bare_host() {
+        assert!(host_is_valid("imap.example.com"));
+        assert!(!host_is_valid(""));
+        assert!(!host_is_valid("imap example.com"));
+        assert!(!host_is_valid("imap.example.com/path"));
+        assert!(!host_is_valid("user@imap.example.com"));
+        assert!(!host_is_valid("imap.example.com:993"));
     }
 }

@@ -729,6 +729,9 @@ async fn email_idle_stop(monitor: State<'_, IdleMonitor>) -> Result<(), String> 
 
 #[tauri::command]
 async fn email_connect(config: EmailConfig, state: State<'_, EmailState>) -> Result<bool, String> {
+    // Хост — только имя хоста: схема/путь/порт из вставленного URL срезаются
+    // до подключения (пользователь вставляет `https://mail.example.com/`).
+    let config = config.normalized().map_err(|e| e.to_string())?;
     // Disconnect any previous session before opening a new one.
     let mut guard = state.0.lock().await;
     if let Some(mut client) = guard.take() {

@@ -9,7 +9,7 @@
 //   * консервативный лимит вложений (лимит ФАЙЛА, а не письма).
 import {
   MAIL_PROVIDERS, CUSTOM_PROVIDER_ID, findProvider,
-  detectProviderByServer, detectProviderByEmail, getAttachmentLimitMb,
+  detectProviderByServer, detectProviderByEmail, getAttachmentLimitMb, providerHintId,
 } from '../src/mailProviders.js';
 
 let pass = 0, fail = 0;
@@ -47,6 +47,10 @@ ok('по imap.gmail.com → gmail', detectProviderByServer('imap.gmail.com') ===
 ok('регистр хоста не важен', detectProviderByServer('IMAP.Gmail.COM') === 'gmail');
 ok('пробелы обрезаются', detectProviderByServer('  imap.gmail.com  ') === 'gmail');
 ok('неизвестный хост → custom', detectProviderByServer('imap.example.org') === 'custom');
+ok('подсказка gmail остаётся, пока хост не тронут', providerHintId('gmail', '') === 'gmail');
+ok('подсказка скрыта, если введён свой хост', providerHintId('gmail', 'mail.example.org') === '');
+ok('подсказка скрыта, если вставлен URL вместо хоста', providerHintId('gmail', 'https://imap.gmail.com') === '');
+ok('подсказка yandex на своём хосте остаётся', providerHintId('yandex', 'imap.yandex.com') === 'yandex');
 ok('пустой хост → пустая строка (не custom: хоста нет вовсе)',
   detectProviderByServer('') === '', detectProviderByServer(''));
 
