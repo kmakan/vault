@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Гейт состояния UI: оркестрация вызовов Rust, без правил в JS.
+import { readFileSync, readdirSync } from 'node:fs';
 import { createAppState } from '../../src/ui/app.js';
 
 function fail(msg) { console.error(`FAIL: ${msg}`); process.exit(1); }
@@ -761,5 +762,31 @@ check(
 failFeed = true;
 const loaded = await api.loadFeed();
 check(loaded === null && s.error === 'feed down', 'bridge error is surfaced, not hidden');
+
+// Каждый api.* из Vue-компонентов и UI-модулей обязан быть у api: иначе экран
+// падает TypeError в рантайме, а смоуки контроллеров с моками этого не видят.
+const uiDir = new URL('../../src/ui/', import.meta.url);
+const scan = [
+  ...readdirSync(uiDir).filter((f) => f.endsWith('.js')).map((f) => new URL('../../src/ui/' + f, import.meta.url)),
+];
+function walk(dirUrl, out) {
+  for (const e of readdirSync(dirUrl, { withFileTypes: true })) {
+    const u = new URL(dirUrl.href + (dirUrl.href.endsWith('/') ? '' : '/') + e.name);
+    if (e.isDirectory()) walk(u, out);
+    else if (e.name.endsWith('.vue')) out.push(u);
+  }
+  return out;
+}
+const files = [...scan, ...walk(new URL('../../src/', import.meta.url), [])];
+const missingApi = new Set();
+for (const f of files) {
+  const text = readFileSync(f, 'utf8');
+  for (const m of text.matchAll(/\bapi\.([A-Za-z0-9_]+)/g)) {
+    const name = m[1];
+    if (name === 't' || name === 'state' || name === 'js') continue;
+    if (!(name in api)) missingApi.add(name + ' (' + String(f).split('/src/')[1] + ')');
+  }
+}
+check(missingApi.size === 0, 'все api.* из UI есть у api: ' + [...missingApi].join(', '));
 
 console.log('OK: Sfera UI state — вызовы Rust, версия и адресат не изобретаются в JS');
