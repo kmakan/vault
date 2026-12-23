@@ -26,5 +26,11 @@ export default {
     { name: "выбор языка не сохраняется (после перезапуска язык сбрасывается)",
       pattern: "      localStorage.setItem('vault-locale', next)",
       replacement: "      void 0;" },
+    { name: "сохранённый выбор игнорируется (система перебивает выбор человека)",
+      pattern: "    if (saved && LOCALES[saved]) return normalizeLocale(saved);",
+      replacement: "    if (false) return normalizeLocale(saved);" },
+    { name: "язык системы не определяется (русская система стартует по-английски)",
+      pattern: "  return localeFromPreferences(systemPreferences());",
+      replacement: "  return DEFAULT_LOCALE;" },
   ],
 };

@@ -3413,7 +3413,7 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
     // Передать текущий язык интерфейса в Rust (тихо: если команда недоступна,
     // апплеты просто покажут имена из пакета).
     syncUiLocale() {
-      return AppletFrameFeature.syncStoredUiLocale();
+      return AppletFrameFeature.syncStoredUiLocale(this.currentLocale);
     },
     // Мобильный путь: подписка на «открыть апплет» и «доставить внутрь».
     initAppletFrame() {

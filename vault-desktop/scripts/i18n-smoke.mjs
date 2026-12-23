@@ -8,6 +8,7 @@
 // сохраняется в localStorage.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MOCKS = '/tmp/i18n-smoke-mocks';
@@ -48,12 +49,21 @@ export const LOCALE_META = Object.entries(LOCALES).map(([code, d], i) => ({
 }));
 export const DEFAULT_LOCALE = 'en';
 export function normalizeLocale(code) { return LOCALES[code] ? code : DEFAULT_LOCALE; }
+export { localeFromPreferences } from "${ROOT}/src/locales/index.js";
 `, 'utf8');
 
 let src = readFileSync(path.join(ROOT, 'src', 'i18n.js'), 'utf8');
 src = src.replace("from 'vue'", `from "${MOCKS}/vue.js"`)
          .replace("from './locales/index.js'", `from "${MOCKS}/locales-index.js"`);
 writeFileSync(MOCKS + '/i18n.mjs', src, 'utf8');
+
+// Системный язык в тесте задаём явно: Node подставляет локаль машины, а
+// проверки должны быть одинаковыми на любой машине.
+Object.defineProperty(globalThis, 'navigator', {
+  value: { language: 'en-US', languages: ['en-US'] },
+  configurable: true,
+  writable: true,
+});
 
 const I = await import(MOCKS + '/i18n.mjs');
 
@@ -108,6 +118,34 @@ ok('неизвестный ключ показывается как сам кл�
   const out2 = t('__test_two_params__', { name: 'V' });
   ok('незаданный параметр остаётся плейсхолдером (не «undefined»)',
     out2.includes('{count}') && !out2.includes('undefined'), out2);
+}
+
+// ── Язык запуска = язык системы (если он поддержан), иначе английский ─────
+// Модуль читает localStorage/navigator на верхнем уровне, поэтому каждый
+// случай импортирует СВОЮ копию i18n.js (разные URL модуля в Node).
+let caseNo = 0;
+async function localeAtStart({ saved = null, languages = [] }) {
+  mem.clear();
+  if (saved !== null) mem.set('vault-locale', saved);
+  Object.defineProperty(globalThis, 'navigator', {
+    value: languages.length ? { language: languages[0], languages } : undefined,
+    configurable: true,
+    writable: true,
+  });
+  caseNo++;
+  const file = MOCKS + `/i18n-case-${caseNo}.mjs`;
+  writeFileSync(file, src, 'utf8');
+  const mod = await import(pathToFileURL(file).href);
+  return mod.useI18n().currentLocale.value;
+}
+{
+  ok('русская система → русский экран (ru-RU)', (await localeAtStart({ languages: ['ru-RU', 'en-US'] })) === 'ru');
+  ok('китайская система → китайский экран (zh-CN)', (await localeAtStart({ languages: ['zh-CN', 'en'] })) === 'zh');
+  ok('неподдержанная система (de-DE) → английский', (await localeAtStart({ languages: ['de-DE', 'fr'] })) === 'en');
+  ok('первый поддержанный из списка (de, zh, ru) → zh', (await localeAtStart({ languages: ['de', 'zh', 'ru'] })) === 'zh');
+  ok('сохранённый выбор сильнее языка системы', (await localeAtStart({ saved: 'en', languages: ['ru-RU'] })) === 'en');
+  ok('сохранённый русский сильнее английской системы', (await localeAtStart({ saved: 'ru', languages: ['en-US'] })) === 'ru');
+  ok('без navigator → английский', (await localeAtStart({})) === 'en');
 }
 
 console.log('\n=== ИТОГ: ' + pass + ' pass, ' + fail + ' fail ===');

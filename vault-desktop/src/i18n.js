@@ -1,16 +1,35 @@
 import { reactive, computed } from 'vue'
-import { LOCALES, LOCALE_META, DEFAULT_LOCALE, normalizeLocale } from './locales/index.js'
+import { LOCALES, LOCALE_META, DEFAULT_LOCALE, normalizeLocale, localeFromPreferences } from './locales/index.js'
 
 // Язык интерфейса. Источник строк — только `src/locales/*`: ни один экран не
 // держит текст у себя, иначе при переключении языка он останется прежним.
 // localStorage может отсутствовать (Node-смоуки, приватный режим): без
 // обёртки модуль падал на импорте, и проверять логику было нечем.
+//
+// Язык запуска — ЯЗЫК СИСТЕМЫ, если он есть среди локализаций приложения;
+// иначе английский. Явный выбор человека (vault-locale) сильнее системы и
+// переживает перезапуск; язык системы в localStorage не пишем, иначе смена
+// языка системы перестала бы работать. Правило владельца: русская система →
+// русский экран входа, английская/немецкая → английский.
+function systemPreferences() {
+  try {
+    const nav = typeof navigator !== 'undefined' ? navigator : null;
+    if (!nav) return [];
+    return Array.isArray(nav.languages) && nav.languages.length ? nav.languages : [nav.language];
+  } catch (e) {
+    /* не в браузерном окружении — остаётся английский */
+    return [];
+  }
+}
+
 function savedLocale() {
   try {
-    return localStorage.getItem('vault-locale') || DEFAULT_LOCALE;
+    const saved = localStorage.getItem('vault-locale');
+    if (saved && LOCALES[saved]) return normalizeLocale(saved);
   } catch (e) {
-    return DEFAULT_LOCALE;
+    /* хранилища нет — решает язык системы */
   }
+  return localeFromPreferences(systemPreferences());
 }
 
 const state = reactive({ locale: normalizeLocale(savedLocale()) })

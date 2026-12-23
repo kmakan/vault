@@ -407,15 +407,33 @@ const LANG_EXPR = `(async () => {
     el.dispatchEvent(new Event('change', { bubbles: true }));
   };
   const opts = Array.from(sel.options).map((o) => o.value);
+  // Язык запуска теперь зависит от языка системы: не предполагаем английский,
+  // а проверяем, что выбор ДРУГОГО языка реально перерисовывает форму,
+  // сохраняется и что оба языка (ru/en) достижимы из переключателя.
+  const start = sel.value;
+  // Ожидаемый язык запуска: язык системы, если он есть среди локалей, иначе en.
+  const prefs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language];
+  let expected = 'en';
+  for (const raw of prefs) {
+    const full = String(raw || '').replace('_', '-').toLowerCase();
+    const base = full.split('-')[0];
+    if (opts.includes(full)) { expected = full; break; }
+    if (opts.includes(base)) { expected = base; break; }
+  }
   const before = submit();
-  setVal(sel, 'ru');
+  const other = start === 'ru' ? 'en' : 'ru';
+  setVal(sel, other);
   await new Promise((r) => setTimeout(r, 200));
   const after = submit();
+  const storedOther = localStorage.getItem('vault-locale');
+  setVal(sel, 'ru');
+  await new Promise((r) => setTimeout(r, 200));
+  const ruText = submit();
   const storedRu = localStorage.getItem('vault-locale');
   setVal(sel, 'en');
   await new Promise((r) => setTimeout(r, 200));
-  const back = submit();
-  return JSON.stringify({ opts, before, after, storedRu, back });
+  const enText = submit();
+  return JSON.stringify({ opts, start, expected, before, other, after, storedOther, ruText, storedRu, enText });
 })()`;
 
 // ── Проверка входа с формы ────────────────────────────────────────────────
@@ -480,11 +498,18 @@ const PHASES = [
         for (const code of ['ru', 'en', 'zh']) {
           if (!lang.opts.includes(code)) failed.push(`в переключателе языка на форме входа нет «${code}» (есть: ${lang.opts.join(', ')})`);
         }
-        if (lang.before === lang.after || !/[А-Яа-я]/.test(lang.after)) {
-          failed.push(`выбор «ru» на форме входа не перевёл надписи (было «${lang.before}», стало «${lang.after}»)`);
+        if (lang.start !== lang.expected) {
+          failed.push(`язык запуска «${lang.start}» не совпал с языком системы (ждали «${lang.expected}») — правило «язык системы, иначе английский» сломано`);
         }
-        if (lang.storedRu !== 'ru') failed.push(`выбранный на входе язык не сохранён (vault-locale=«${lang.storedRu}»)`);
-        if (lang.back !== lang.before) failed.push(`возврат на «en» не вернул английские надписи (стало «${lang.back}»)`);
+        if (lang.after === lang.before) {
+          failed.push(`переключение на «${lang.other}» на форме входа не перевело надписи (осталось «${lang.before}»)`);
+        }
+        if (lang.storedOther !== lang.other) failed.push(`выбранный на входе язык не сохранён (vault-locale=«${lang.storedOther}», ждали «${lang.other}»)`);
+        if (!/[А-Яа-я]/.test(lang.ruText)) failed.push(`выбор «ru» не дал русских надписей (стало «${lang.ruText}»)`);
+        if (lang.storedRu !== 'ru') failed.push(`выбор «ru» не сохранён (vault-locale=«${lang.storedRu}»)`);
+        if (lang.enText === lang.ruText || /[А-Яа-я]/.test(lang.enText)) {
+          failed.push(`выбор «en» не вернул английские надписи (стало «${lang.enText}»)`);
+        }
       }
       // Кнопка «Войти» обязана дойти до бэкенда (email_connect). Прокси
       // `login()` поверх полного входа тихо ломал это (20.10.2026).

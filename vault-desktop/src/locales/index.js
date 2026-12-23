@@ -49,10 +49,25 @@ if (!LOCALE_META.length) {
 
 LOCALE_META.sort((a, b) => a.code.localeCompare(b.code));
 
-/** Язык по умолчанию: с него начинается приложение и он же — запасной. */
+/** Запасной язык: на нём ищем ключ, если в текущем языке его нет. */
 export const DEFAULT_LOCALE = 'en';
 
 /** Язык интерфейса, если сохранённый больше не существует. */
 export function normalizeLocale(code) {
   return LOCALES[code] ? code : DEFAULT_LOCALE;
+}
+
+/**
+ * Первый поддерживаемый язык из системных предпочтений (`navigator.languages`).
+ * Код может прийти с регионом (`ru-RU`, `zh-CN`, `zh_Hans`): берём язык, а не
+ * регион. Если ни один не поддержан — английский (язык по умолчанию).
+ */
+export function localeFromPreferences(prefs) {
+  for (const raw of prefs || []) {
+    const full = String(raw || '').replace('_', '-').toLowerCase();
+    if (LOCALES[full]) return full;
+    const base = full.split('-')[0];
+    if (LOCALES[base]) return base;
+  }
+  return DEFAULT_LOCALE;
 }

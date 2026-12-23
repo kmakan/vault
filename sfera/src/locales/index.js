@@ -8,7 +8,7 @@
 // Проверки полноты — в гейтах сборки:
 //   scripts/locale-parity-gate.mjs  — одинаковый набор ключей, подстановки, письменность;
 //   scripts/locale-literals-gate.mjs — в коде нет пользовательских строк вне локалей.
-import { translateIn, translatePluralIn, missingKeysIn, pluralCategory, interpolate } from './core.js';
+import { translateIn, translatePluralIn, missingKeysIn, pluralCategory, interpolate, localeFromPreferences as localeFromPreferencesIn } from './core.js';
 // Запасной статический список: `import.meta.glob` есть только у сборщика, а
 // тесты и гейты запускаются в обычном Node. Без него `hasLocale('ru')` там
 // возвращал бы false и приложение стартовало по-английски — уже было.
@@ -51,8 +51,12 @@ if (!LOCALE_META.length) {
 LOCALE_META.sort((a, b) => a.code.localeCompare(b.code));
 
 export const FALLBACK = 'en';
-/** Язык, на котором приложение открывается без сохранённого выбора. */
-export const DEFAULT_LOCALE = 'ru';
+/**
+ * Запасной язык: на нём ищем ключ, если в текущем его нет, и на нём стартует
+ * приложение, когда язык системы не поддержан. Язык запуска при этом —
+ * язык системы, если он есть среди локалей (см. localeFromPreferences).
+ */
+export const DEFAULT_LOCALE = 'en';
 
 export function availableLocales() {
   return LOCALE_META.map((m) => ({ code: m.code, name: m.name }));
@@ -64,6 +68,11 @@ export function hasLocale(code) {
 
 export function normalizeLocale(code) {
   return hasLocale(code) ? code : DEFAULT_LOCALE;
+}
+
+/** Язык системы из списка предпочтений; иначе английский. */
+export function localeFromPreferences(prefs) {
+  return localeFromPreferencesIn(BUILTIN, prefs, DEFAULT_LOCALE);
 }
 
 /** Перевод по ключу; логика в ./core.js — её проверяют тесты без сборщика. */

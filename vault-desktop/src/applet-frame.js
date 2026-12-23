@@ -120,9 +120,13 @@ export async function onLocaleChanged(evt) {
   return locale;
 }
 
-export function syncStoredUiLocale() {
+export function syncStoredUiLocale(explicitLocale) {
   try {
-    const locale = (typeof localStorage !== 'undefined' && localStorage.getItem('vault-locale')) || 'en';
+    // Язык берём у интерфейса (он уже учёл язык системы и сохранённый выбор):
+    // иначе Rust получил бы «en» при русском экране.
+    const locale = explicitLocale
+      || (typeof localStorage !== 'undefined' && localStorage.getItem('vault-locale'))
+      || 'en';
     return syncUiLocale(locale);
   } catch (e) {
     /* язык интерфейса не критичен для работы приложения */

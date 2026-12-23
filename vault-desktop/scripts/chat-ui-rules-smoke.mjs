@@ -41,10 +41,15 @@ function check(name, cond, extra) {
 }
 // ── Английские формы ───────────────────────────────────────────────────
 {
+  // Пустая локаль у подписи означает «язык текущего интерфейса» (а не
+  // всегда английский): проверяем на явно английском интерфейсе, иначе
+  // результат зависел бы от языка машины, на которой идёт смоук.
+  const { useI18n } = await import(ROOT + '/src/i18n.js');
+  useI18n().setLocale('en');
   check('en: 1 member', C.membersLabel('en', 1) === 'member', C.membersLabel('en', 1));
   check('en: 2 members', C.membersLabel('en', 2) === 'members', C.membersLabel('en', 2));
   check('en: 0 members', C.membersLabel('en', 0) === 'members', C.membersLabel('en', 0));
-  check('без локали — английская форма', C.membersLabel('', 3) === 'members', C.membersLabel('', 3));
+  check('без локали — форма текущего языка (en)', C.membersLabel('', 3) === 'members', C.membersLabel('', 3));
   check('локаль ru-RU распознаётся', C.membersLabel('ru-RU', 2) === 'участника', C.membersLabel('ru-RU', 2));
 }
 

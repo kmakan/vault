@@ -63,3 +63,18 @@ export function missingKeysIn(builtin, code, fallback) {
   if (!dict) return Object.keys(base);
   return Object.keys(base).filter((k) => !(k in dict));
 }
+
+/**
+ * Первый поддерживаемый язык из системных предпочтений (`navigator.languages`).
+ * Код с регионом (`ru-RU`, `zh-CN`, `zh_Hans`) сводится к языку. Если ни один
+ * язык системы не поддержан — английский (запасной язык приложения).
+ */
+export function localeFromPreferences(builtin, prefs, fallback = 'en') {
+  for (const raw of prefs || []) {
+    const full = String(raw || '').replace('_', '-').toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(builtin, full)) return full;
+    const base = full.split('-')[0];
+    if (Object.prototype.hasOwnProperty.call(builtin, base)) return base;
+  }
+  return fallback;
+}

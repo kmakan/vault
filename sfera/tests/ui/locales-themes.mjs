@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 // Ядро перевода берём напрямую: реестр `index.js` собирает словари через
 // `import.meta.glob`, которого в обычном Node нет. Здесь словари читаются из
 // файлов, а проверяется та же функция, что и в приложении.
-import { translateIn, missingKeysIn } from '../../src/locales/core.js';
+import { translateIn, missingKeysIn, localeFromPreferences } from '../../src/locales/core.js';
 import { THEMES, DEFAULT_THEME, themeNames, themeVars } from '../../src/themes/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -44,6 +44,13 @@ for (const code of ['ru', 'en', 'zh']) {
 if (FALLBACK !== 'en') fail('fallback must be en');
 const names = Object.keys(BUILTIN).sort().join(',');
 if (names !== 'en,ru,zh') fail(`unexpected locales: ${names}`);
+
+// Язык запуска = язык системы, если он поддержан; иначе английский.
+if (localeFromPreferences(BUILTIN, ['ru-RU', 'en-US'], FALLBACK) !== 'ru') fail('ru-RU must resolve to ru');
+if (localeFromPreferences(BUILTIN, ['zh-CN'], FALLBACK) !== 'zh') fail('zh-CN must resolve to zh');
+if (localeFromPreferences(BUILTIN, ['de-DE', 'fr'], FALLBACK) !== 'en') fail('unsupported system locale must fall back to en');
+if (localeFromPreferences(BUILTIN, ['de', 'zh', 'ru'], FALLBACK) !== 'zh') fail('first supported preferred language must win');
+if (localeFromPreferences(BUILTIN, [], FALLBACK) !== 'en') fail('no system preferences must fall back to en');
 
 // 2. Все ключи совпадают с эталоном — иначе UI молча покажет английский.
 for (const code of Object.keys(BUILTIN)) {

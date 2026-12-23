@@ -3,6 +3,7 @@ import { hasLocale, translate } from '../locales/index.js';
 import { THEMES } from '../themes/index.js';
 
 export const DRAFT_KEY = 'sfera.draft';
+export const LOCALE_KEY = 'sfera.locale';
 
 export function createShellApi({ state, shell }) {
   return {
@@ -12,6 +13,13 @@ export function createShellApi({ state, shell }) {
     setLocale(code) {
       if (!hasLocale(code)) return false;
       state.locale = code;
+      // Выбор человека переживает перезапуск; если хранилища нет — живёт до
+      // конца сессии (приватный режим).
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem(LOCALE_KEY, code);
+      } catch {
+        /* квота/приватный режим */
+      }
       return true;
     },
     setTheme(id) {

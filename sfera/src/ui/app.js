@@ -5,7 +5,7 @@
 import { reactive } from 'vue';
 import { createShell } from './shell.js';
 import { THEMES } from '../themes/index.js';
-import { hasLocale } from '../locales/index.js';
+import { hasLocale, localeFromPreferences, DEFAULT_LOCALE } from '../locales/index.js';
 import { createLoaders } from './loaders.js';
 import { createOrdersApi } from './orders.js';
 import { createChannelsApi } from './channels.js';
@@ -16,11 +16,36 @@ import { createMediaApi } from './media.js';
 import { createStaffApi } from './staff.js';
 import { createPublishingApi } from './publishing.js';
 import { createModerationApi } from './moderation.js';
-import { createShellApi, DRAFT_KEY } from './shell-api.js';
+import { createShellApi, DRAFT_KEY, LOCALE_KEY } from './shell-api.js';
+
+// Язык запуска: язык системы, если он есть среди локалей приложения, иначе
+// английский. Явный выбор человека (sfera.locale) и переданный аргумент
+// сильнее системы; язык системы в хранилище не пишем.
+function systemPreferences() {
+  try {
+    if (typeof navigator === 'undefined' || !navigator) return [];
+    return Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language];
+  } catch {
+    return [];
+  }
+}
+
+function initialLocale(explicit) {
+  if (explicit && hasLocale(explicit)) return explicit;
+  try {
+    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(LOCALE_KEY) : null;
+    if (saved && hasLocale(saved)) return saved;
+  } catch {
+    /* хранилища нет — решает язык системы */
+  }
+  return localeFromPreferences(systemPreferences()) || DEFAULT_LOCALE;
+}
 
 export function createAppState({
   bridge,
-  locale = 'ru',
+  locale,
   theme = 'dark',
   clock = () => Math.floor(Date.now() / 1000),
 } = {}) {
@@ -34,7 +59,7 @@ export function createAppState({
   // Если обернуть state снаружи в main.js, появится Proxy рядом с обычным
   // объектом и вкладки не будут переключаться (GUI-приёмка 21.11).
   const state = reactive({
-    locale: hasLocale(locale) ? locale : 'en',
+    locale: initialLocale(locale),
     theme: THEMES[theme] ? theme : 'dark',
     tab: shell.active(),
     apiVersion: null,
