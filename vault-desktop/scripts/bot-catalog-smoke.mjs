@@ -70,6 +70,57 @@ check('пустое имя заменяется адресом (человек �
   rows[2].name === 'b@example.org', rows[2].name);
 check('api без значения — 0, а не undefined', rows[2].api === 0, rows[2].api);
 check('docs по умолчанию пустая строка', rows[2].docs === '');
+check('ключ из записи каталога доходит до строки списка',
+  B.botCatalogRows({ entries: [{ id: 'vault.k', address: 'k@example.org', key: 'ab'.repeat(32) }] })[0].key === 'ab'.repeat(32));
+
+// --- «В контакты»: ключ из подписанного каталога сохраняется ---------------
+{
+  const calls = [];
+  const deps = {
+    addContact: async (e) => { calls.push(['contact', e]); },
+    setPeerKey: (e, k, pq) => { calls.push(['key', e, k, pq]); },
+    closePanel: () => { calls.push(['close']); },
+    toast: () => {},
+    t: (k) => k,
+  };
+  const ok1 = await B.addFromCatalog({ address: 'k@example.org', key: 'AB'.repeat(32) }, deps);
+  check('запись с ключом: ключ сохранён (нижний регистр) до добавления контакта',
+    ok1 === true
+    && calls.length === 3
+    && calls[0][0] === 'key' && calls[0][1] === 'k@example.org' && calls[0][2] === 'ab'.repeat(32)
+    && calls[1][0] === 'contact' && calls[1][1] === 'k@example.org',
+    calls);
+  const calls2 = [];
+  const deps2 = { ...deps, addContact: async (e) => { calls2.push(['contact', e]); },
+    setPeerKey: (e, k) => { calls2.push(['key', e, k]); } };
+  const ok2 = await B.addFromCatalog({ address: 'nokey@example.org', key: 'не-ключ' }, deps2);
+  check('невалидный/пустой ключ не сохраняется, но контакт добавляется',
+    ok2 === true && calls2.length === 1 && calls2[0][0] === 'contact',
+    calls2);
+  const calls3 = [];
+  const deps3 = { ...deps, addContact: async (e) => { calls3.push(['contact', e]); },
+    setPeerKey: (e, k) => { calls3.push(['key', e, k]); } };
+  await B.addFromCatalog('plain@example.org', deps3);
+  check('старый вызов строкой (адрес) работает и ключ не выдумывает',
+    calls3.length === 1 && calls3[0][0] === 'contact',
+    calls3);
+  // Взаимность: бот узнаёт наш ключ из контактного invite
+  const inv = [];
+  const deps4 = {
+    ...deps,
+    addContact: async () => {},
+    setPeerKey: () => {},
+    publicKey: () => 'cd'.repeat(32),
+    sendContactInvite: async (e, p) => { inv.push([e, p]); },
+  };
+  await B.addFromCatalog({ address: 'k@example.org', key: 'ab'.repeat(32) }, deps4);
+  check('invite с нашим ключом уходит боту при добавлении из каталога',
+    inv.length === 1 && inv[0][0] === 'k@example.org' && inv[0][1] === 'cd'.repeat(32), inv);
+  const inv2 = [];
+  const deps5 = { ...deps4, sendContactInvite: async (e, p) => { inv2.push([e, p]); throw new Error('smtp'); } };
+  const ok5 = await B.addFromCatalog({ address: 'k@example.org', key: 'ab'.repeat(32) }, deps5);
+  check('сбой invite не ломает добавление контакта', ok5 === true && inv2.length === 1, inv2);
+}
 
 // --- пустой и битый вход не роняют экран ----------------------------------
 check('пустой каталог — пустой список', B.botCatalogRows({ entries: [] }).length === 0);

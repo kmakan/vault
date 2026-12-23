@@ -42,7 +42,7 @@
                  @click.prevent="openDocs(r.docs)">{{ t('bots_catalog_docs') }}</a>
             </span>
           </div>
-          <button class="ghost" :disabled="!r.address" @click="$emit('add-contact', r.address)">
+          <button class="ghost" :disabled="!r.address" @click="$emit('add-contact', r)">
             {{ t('bots_catalog_add') }}
           </button>
         </li>

@@ -3536,12 +3536,16 @@ openImageViewer(attachment) { this.viewingImage = attachment; },
       });
     },
     // Бот из каталога (ADR-012): добавляем адрес в контакты и закрываем панель.
-    // Ключ бота человек получает с первым письмом, поэтому здесь только адрес:
-    // подставлять ключ из каталога нельзя — каталог не является удостоверением
-    // личности бота, он лишь список.
-    async addBotFromCatalog(address) {
-      return BotCatalogFeature.addFromCatalog(address, {
+    // Запись каталога: адрес + ключ бота под подписью издателя каталога.
+    // Ключ из подписанного каталога человеку нужен, чтобы написать боту первое
+    // письмо (без ручного обмена ключами); неподписанный каталог ядро отвергает
+    // ещё до показа списка.
+    async addBotFromCatalog(entry) {
+      return BotCatalogFeature.addFromCatalog(entry, {
         addContact: (email) => api.addContact(email),
+        setPeerKey: (email, key, pq) => this.setPeerKey(email, key, pq),
+        publicKey: () => this.publicKey,
+        sendContactInvite: (email, pub) => api.sendContactInvite(email, pub),
         closePanel: () => { this.showBotCatalogPanel = false; },
         toast: (m, ms) => uiStore.toast(m, ms),
         t: (k, p) => this.t(k, p),

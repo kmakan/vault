@@ -41,6 +41,9 @@ export function botCatalogRows(parsed) {
     return {
       id: String((e && e.id) || ''),
       address,
+      // Ключ бота из подписанного каталога: по нему человек пишет боту ПЕРВОЕ
+      // письмо без ручного обмена ключами (адрес подменить можно, ключ — нет).
+      key: String((e && e.key) || ''),
       // Имя может отсутствовать на языке интерфейса — показываем адрес,
       // а не пустую строку: человек должен понимать, кому пишет.
       name: name || address,
@@ -81,10 +84,26 @@ export async function botCatalogLoad(url = DEFAULT_BOT_CATALOG_URL) {
 }
 
 // ── Добавление бота из каталога (вынесено из App.vue) ──
-export async function addFromCatalog(address, deps) {
-  const email = String(address || '').trim();
+// Запись каталога несёт `key` — публичный ключ бота, заверенный подписью
+// издателя. Без него «В контакты» давало адрес без ключа, и первое письмо
+// боту шифровать было нечем. Принимаем и строку (адрес), и запись каталога:
+// для записи с валидным ключом ключ сохраняется (deps.setPeerKey).
+export async function addFromCatalog(entry, deps) {
+  const isObj = entry && typeof entry === 'object';
+  const email = String(isObj ? (entry.address || '') : (entry || '')).trim();
   if (!email) return false;
+  const key = isObj ? String(entry.key || '').trim().toLowerCase() : '';
   try {
+    if (/^[0-9a-f]{64}$/.test(key) && typeof deps.setPeerKey === 'function') {
+      deps.setPeerKey(email, key, null);
+      // Взаимность: бот узнаёт НАШ ключ из контактного handshake (invite).
+      // Без invite первое письмо боту он расшифровать не мог (нет нашего
+      // ключа) и молчал. Ошибка приглашения не должна ломать добавление.
+      const pub = String((deps.publicKey && deps.publicKey()) || '');
+      if (pub && typeof deps.sendContactInvite === 'function') {
+        try { await deps.sendContactInvite(email, pub); } catch (e) { /* не критично */ }
+      }
+    }
     await deps.addContact(email);
     deps.closePanel();
     deps.toast(deps.t('bots_catalog_added', { email }), 4000);

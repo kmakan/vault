@@ -265,6 +265,34 @@ async fn tick(
             m.body.len()
         );
         if !crypto.is_encrypted(&m.body) {
+            // Контактный handshake (invite/accept) — это НЕ шифрованный конверт,
+            // а base64url(JSON) с публичным ключом отправителя (см.
+            // vault-desktop/src/api.js sendContactInvite). Без этой ветки бот
+            // не узнавал ключ нового собеседника: первое письмо человека
+            // отбрасывалось как «not encrypted», а следующее — как «ретрай:
+            // нет ключа». Ключ из handshake — единственный способ боту
+            // ответить тому, кто пришёл из каталога.
+            if let Some(hs) = parse_contact_handshake(&m.body) {
+                if !crate::vault::identity::same_address(&hs.sender, me) {
+                    let mut c = contact_book
+                        .get(&hs.sender)
+                        .cloned()
+                        .unwrap_or_else(|| Contact::new(&hs.sender, "", &hs.public_key));
+                    c.public_key = hs.public_key.clone();
+                    if hs.pq_public_key.is_some() {
+                        c.pq_public_key = hs.pq_public_key.clone();
+                    }
+                    contact_book.add(c);
+                    contacts_dirty = true;
+                    tracing::debug!(
+                        "listen-handshake: uid={} kind={} from={} — ключ контакта выучен",
+                        m.id,
+                        hs.kind,
+                        hs.sender
+                    );
+                    continue;
+                }
+            }
             // стелс: чужие/служебные письма молча мимо
             tracing::debug!(
                 "listen-skip: uid={} from={} body_len={} (not encrypted)",
@@ -440,6 +468,54 @@ async fn tick(
     if contacts_dirty {
         let _ = contact_book.save_default();
     }
+}
+
+/// Контактный handshake из письма (invite/accept): base64url(JSON) без шифра.
+///
+/// Тело — `{"kind":"invite|accept","sender":"адрес","public_key":"<64 hex>",
+/// "pq_public_key":null|"…"}` (vault-desktop `sendContactInvite`). Возвращаем
+/// только то, что проверяемо: вид, адрес и 64-символьный hex-ключ. Чужой
+/// формат (не base64url, не JSON, другой kind, битый ключ) — None, письмо
+/// дальше идёт обычным «не наше» путём.
+fn parse_contact_handshake(body: &str) -> Option<Handshake> {
+    let text = crate::crypto::decode_url_safe_text(body.trim()).ok()?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    let kind = v.get("kind").and_then(|x| x.as_str()).unwrap_or("");
+    if kind != "invite" && kind != "accept" {
+        return None;
+    }
+    let sender = v
+        .get("sender")
+        .and_then(|x| x.as_str())
+        .map(str::trim)
+        .filter(|s| s.contains('@'))?
+        .to_string();
+    let public_key = v
+        .get("public_key")
+        .and_then(|x| x.as_str())
+        .map(|s| s.trim().to_ascii_lowercase())?;
+    if public_key.len() != 64 || !public_key.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let pq_public_key = v
+        .get("pq_public_key")
+        .and_then(|x| x.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    Some(Handshake {
+        kind: kind.to_string(),
+        sender,
+        public_key,
+        pq_public_key,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Handshake {
+    kind: String,
+    sender: String,
+    public_key: String,
+    pq_public_key: Option<String>,
 }
 
 /// Книга ключей для перебора: контакты **плюс** хранилище peer-ключей.
@@ -975,6 +1051,51 @@ mod tests {
             Some("vault-msg@ya.ru"),
             "и это видно в логе как диагноз"
         );
+    }
+
+    /// Бот узнаёт ключ нового собеседника из контактного handshake (invite):
+    /// без этого первое письмо человека из каталога отбрасывалось как «not
+    /// encrypted», а второе — как «нет ключа».
+    #[test]
+    fn handshake_invite_learns_sender_key() {
+        use base64::Engine as _;
+        let key = "ab".repeat(32);
+        let payload = serde_json::json!({
+            "kind": "invite",
+            "sender": "user@example.org",
+            "sender_name": "Человек",
+            "public_key": key,
+            "pq_public_key": null
+        });
+        let body = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(payload.to_string().as_bytes());
+        let hs = parse_contact_handshake(&body).expect("invite разобран");
+        assert_eq!(hs.kind, "invite");
+        assert_eq!(hs.sender, "user@example.org");
+        assert_eq!(hs.public_key, key);
+        assert_eq!(hs.pq_public_key, None);
+
+        // accept с PQ-ключом
+        let payload2 = serde_json::json!({
+            "kind": "accept",
+            "sender": "peer@example.org",
+            "public_key": "CD".repeat(32),
+            "pq_public_key": "AAAA"
+        });
+        let body2 = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(payload2.to_string().as_bytes());
+        let hs2 = parse_contact_handshake(&body2).expect("accept разобран");
+        assert_eq!(hs2.public_key, "cd".repeat(32));
+        assert_eq!(hs2.pq_public_key.as_deref(), Some("AAAA"));
+
+        // не handshake — None (обычное письмо/чужой формат)
+        assert!(parse_contact_handshake("просто текст").is_none());
+        let bad_key = serde_json::json!({"kind": "invite", "sender": "x@y.z", "public_key": "xyz"});
+        let bad = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bad_key.to_string());
+        assert!(parse_contact_handshake(&bad).is_none(), "битый ключ отвергается");
+        let other_kind = serde_json::json!({"kind": "group-invite", "sender": "x@y.z", "public_key": key});
+        let ob = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(other_kind.to_string());
+        assert!(parse_contact_handshake(&ob).is_none(), "не контактный вид — мимо");
     }
 }
 

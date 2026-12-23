@@ -919,6 +919,11 @@ pub fn provider_hosts(email: &str) -> (&'static str, &'static str, u16) {
         ("imap.zoho.com", "smtp.zoho.com", 587)
     } else if email.ends_with("@ro.ru") {
         ("mail.rambler.ru", "smtp.rambler.ru", 465)
+    } else if email.ends_with("@vault-msg.tech") || email.ends_with("@vault-msg.ru") {
+        // Почтовый домен проекта: IMAP и submission живут на mail.<домен>
+        // (993/SSL и 587/STARTTLS). Без этой ветки бот на домене проекта
+        // уходил бы в ветку по умолчанию — на gmail.
+        ("mail.vault-msg.tech", "mail.vault-msg.tech", 587)
     } else {
         ("imap.gmail.com", "smtp.gmail.com", 587)
     }
@@ -1821,5 +1826,20 @@ mod tests {
             _ => panic!("Expected FolderChats"),
         }
         assert!(matches!(Command::parse("/fch"), Command::Unknown(_)));
+    }
+
+    /// Домен проекта обслуживается своим сервером: бот/клиент на @vault-msg.tech
+    /// не должен уходить на gmail (ветка по умолчанию).
+    #[test]
+    fn provider_hosts_own_domain() {
+        assert_eq!(
+            provider_hosts("weather@vault-msg.tech"),
+            ("mail.vault-msg.tech", "mail.vault-msg.tech", 587)
+        );
+        // Чужой домен по-прежнему падает в прежнюю ветку по умолчанию.
+        assert_eq!(
+            provider_hosts("user@example.org"),
+            ("imap.gmail.com", "smtp.gmail.com", 587)
+        );
     }
 }

@@ -1,7 +1,144 @@
 {
   "version": 1,
-  "updated_ms": 1796668927592,
-  "entries": [],
-  "sig": "CEiiQuw+kbKy33rM3b9EMF7krRiwVZui8jiU1srqff+swpnIhYxTbK7rfa39yS8hlGZeYPgxgvcForXnIl95Bw==",
+  "updated_ms": 1798015710458,
+  "entries": [
+    {
+      "id": "vault.calc",
+      "address": "calc@vault-msg.tech",
+      "key": "c87cdca6ab5847abd3cc9b1fc1c89ec0814c8e8deea5d006cccae691f84ba32c",
+      "names": {
+        "en": "Calculator",
+        "ru": "Калькулятор",
+        "zh": "计算器"
+      },
+      "descriptions": {
+        "en": "Arithmetic and unit conversion: /calc (1250*0.13+50)/2, '100 km in miles', '36.6 c in f'.",
+        "ru": "Арифметика и конвертация единиц: /calc (1250*0.13+50)/2, «100 км в мили», «36.6 c в f».",
+        "zh": "算术与单位换算：/calc (1250*0.13+50)/2、'100 км в мили'、'36.6 c в f'。"
+      },
+      "docs": "https://vault-msg.ru/bots.html",
+      "api": 1
+    },
+    {
+      "id": "vault.notes",
+      "address": "notes@vault-msg.tech",
+      "key": "457b181f3389b9953b2c68a7c9efb60f7d4791954c66209fd530099844ff7359",
+      "names": {
+        "en": "Notes",
+        "ru": "Заметки",
+        "zh": "笔记"
+      },
+      "descriptions": {
+        "en": "Short personal notes: /note text, /notes list, /del number, /clear. Stored by the bot, not in the cloud.",
+        "ru": "Короткие личные заметки: /note текст, /notes — список, /del номер, /clear. Хранятся у бота, не в облаке.",
+        "zh": "简短个人笔记：/note 内容、/notes 列表、/del 编号、/clear。保存在机器人本地，不上传云端。"
+      },
+      "docs": "https://vault-msg.ru/bots.html",
+      "api": 1
+    },
+    {
+      "id": "vault.passgen",
+      "address": "passgen@vault-msg.tech",
+      "key": "b5c637a1bf6ec6a2b6c7e2436c034cf11d8fa0e461309e3320cbee0687ee1922",
+      "names": {
+        "en": "Passwords",
+        "ru": "Пароли",
+        "zh": "密码"
+      },
+      "descriptions": {
+        "en": "Password and passphrase generator: /pass 20 3 (three 20-char passwords), /phrase 4 (four words).",
+        "ru": "Генератор паролей и парольных фраз: /pass 20 3 — три пароля по 20, /phrase 4 — фраза из 4 слов.",
+        "zh": "密码与短语口令生成器：/pass 20 3 生成三个 20 位密码，/phrase 4 生成四词口令。"
+      },
+      "docs": "https://vault-msg.ru/bots.html",
+      "api": 1
+    },
+    {
+      "id": "vault.poll",
+      "address": "poll@vault-msg.tech",
+      "key": "55f4ddda1a8aaf6f9a552df05d6eefda87526555b5c76d8065151fff8a982c22",
+      "names": {
+        "en": "Polls",
+        "ru": "Опросы",
+        "zh": "投票"
+      },
+      "descriptions": {
+        "en": "Chat polls: /poll Question | yes | no, vote with /vote 1 2, results with /results 1.",
+        "ru": "Опросы в чате: /poll Вопрос | да | нет, голос — /vote 1 2, итоги — /results 1.",
+        "zh": "聊天投票：/poll 问题 | 是 | 否，/vote 1 2 投票，/results 1 查看结果。"
+      },
+      "docs": "https://vault-msg.ru/bots.html",
+      "api": 1
+    },
+    {
+      "id": "vault.quotes",
+      "address": "quotes@vault-msg.tech",
+      "key": "4ccb13e299788425b3f25a7dec64ee77f95d2fb04765c03e322cc0edba22905f",
+      "names": {
+        "en": "Quotes",
+        "ru": "Цитаты",
+        "zh": "名言"
+      },
+      "descriptions": {
+        "en": "Quotes and proverbs: /quote for a random one, /quote Seneca by author, /quote list for authors.",
+        "ru": "Цитаты и пословицы: /quote — случайная, /quote Сенека — по автору, /quote list — все авторы.",
+        "zh": "名言与谚语：/quote 随机一条，/quote Сенека 按作者，/quote list 查看作者列表。"
+      },
+      "docs": "https://vault-msg.ru/bots.html",
+      "api": 1
+    },
+    {
+      "id": "vault.rates",
+      "address": "rates@vault-msg.tech",
+      "key": "1a2f41251352f811f15b72631012cd9d57ca6e6fd040dad76e20933abc692171",
+      "names": {
+        "en": "Exchange rates",
+        "ru": "Курсы валют",
+        "zh": "汇率"
+      },
+      "descriptions": {
+        "en": "Russian Central Bank rates for today: /rates, or a single currency: /rates USD.",
+        "ru": "Курсы ЦБ РФ на сегодня: /rates, уточнить валюту — /rates USD или /rates евро.",
+        "zh": "今日俄罗斯央行汇率：/rates，指定货币：/rates USD。"
+      },
+      "docs": "https://vault-msg.ru/bots.html",
+      "api": 1
+    },
+    {
+      "id": "vault.remind",
+      "address": "remind@vault-msg.tech",
+      "key": "5e5fee528285ee48591ebbcd4ec937414ed7929d6104461f32686cb1308c7c27",
+      "names": {
+        "en": "Reminders",
+        "ru": "Напоминания",
+        "zh": "提醒"
+      },
+      "descriptions": {
+        "en": "Reminds at the right time: /remind 10m text, /remind 18:30 text, /remind 25.12 10:00 text. List: /reminders.",
+        "ru": "Напомнит в нужное время: /remind 10m текст, /remind 18:30 текст, /remind 25.12 10:00 текст. Список — /reminders.",
+        "zh": "定时提醒：/remind 10m 内容、/remind 18:30 内容、/remind 25.12 10:00 内容，列表 /reminders。"
+      },
+      "docs": "https://vault-msg.ru/bots.html",
+      "api": 1
+    },
+    {
+      "id": "vault.weather",
+      "address": "weather@vault-msg.tech",
+      "key": "f25732ea9cd38745abaf6c273dbd323d005ea9f2850377b7600864deb5ebb177",
+      "names": {
+        "en": "Weather",
+        "ru": "Погода",
+        "zh": "天气"
+      },
+      "descriptions": {
+        "en": "Weather by city name: just write 'Moscow' or /weather Berlin — now, wind and today's forecast.",
+        "ru": "Погода по названию города: напишите «Москва» или /weather Berlin — сейчас, ветер и прогноз на день.",
+        "zh": "按城市名查天气：直接发送城市名或 /weather Berlin，含当前天气、风和当日预报。"
+      },
+      "docs": "https://vault-msg.ru/bots.html",
+      "api": 1
+    }
+  ],
+  "sig": "AlayJiNdhilB5cYFnfyQvvZ9i2HgIdXP65+KX0JWxPLqPK3R0b2oXARGxRjp24sM+5Cr24LOCka6Zj1fPXwVDg==",
   "pub": "8977429f7915873db1c1ec3bbc2d8b8dbbb73784aa0bb8e148680e416b6d1593"
 }
