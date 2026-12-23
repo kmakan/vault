@@ -34,5 +34,8 @@ export default {
     { name: 'политика по умолчанию принадлежит чужому владельцу',
       pattern: '            let mut p = VideoPolicy::private(owner_fp, req.now);',
       replacement: '            let mut p = VideoPolicy::private("owner:wrong", req.now);' },
+    { name: 'отозванное разрешение всё равно получает обновлённый оффер',
+      pattern: '            .is_some_and(|doc| doc.active);',
+      replacement: '            .is_some();' },
   ],
 };

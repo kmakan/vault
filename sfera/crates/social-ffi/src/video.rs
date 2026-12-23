@@ -1715,6 +1715,27 @@ pub fn build_replica_offer_at(
     Ok(Some(offer))
 }
 
+/// Видео владельца, у которых есть активное разрешение на реплики: им нужно
+/// переслать обновлённый оффер после фоновой репликации (новые/заменённые
+/// шифроблобы + locators). Полученные записи (replicas) пропускаются.
+pub fn replica_offer_refresh_ids(keys_dir: &Path) -> Result<Vec<String>, CommandError> {
+    let records = video_store::load_records_checked(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let mut ids = Vec::new();
+    for record in records {
+        if record.received {
+            continue;
+        }
+        let active = video_store::load_replica(keys_dir, &record.video_id)
+            .map_err(|e| CommandError::backend(format!("video store: {e}")))?
+            .is_some_and(|doc| doc.active);
+        if active {
+            ids.push(record.video_id);
+        }
+    }
+    Ok(ids)
+}
+
 pub fn get_replica_at(
     keys_dir: &Path,
     video_id: &str,
@@ -3126,6 +3147,15 @@ mod tests {
         assert_eq!(st.videos, 1);
         assert_eq!(st.views, 1);
         assert_eq!(st.completions, 1);
+        // Активное разрешение на реплики попадает в список для пересылки оффера.
+        let seed = "11".repeat(32);
+        let doc = sign_replica(&seed, &dto.video_id, &["bob:fp".to_string()], 1, true).unwrap();
+        video_store::save_replica(dir.path(), &doc).unwrap();
+        assert_eq!(replica_offer_refresh_ids(dir.path()).unwrap(), vec![dto.video_id.clone()]);
+        // Неактивное разрешение (отозвано) в пересылку оффера не попадает.
+        let off = sign_replica(&seed, &dto.video_id, &["bob:fp".to_string()], 2, false).unwrap();
+        video_store::save_replica(dir.path(), &off).unwrap();
+        assert!(replica_offer_refresh_ids(dir.path()).unwrap().is_empty());
         assert!(play.url.ends_with(&format!("/video/{}/{}", dto.video_id, play.blob_id)));
         let opened = video_store::open_video_range(
             dir.path(),

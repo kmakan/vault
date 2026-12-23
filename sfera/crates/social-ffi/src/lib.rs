@@ -5180,7 +5180,21 @@ async fn social_video_replicate_pending(
 ) -> Result<video::VideoReplicationReport, CommandError> {
     let keys_dir = state.keys_dir().to_path_buf();
     let store = video::video_store_handle(&keys_dir)?;
-    video::replicate_pending_at(&keys_dir, store.as_ref()).await
+    let report = video::replicate_pending_at(&keys_dir, store.as_ref()).await?;
+    // Фоновая репликация могла добавить/заменить шифроблобы: держателям реплик
+    // уходит обновлённый оффер с новыми locators (иначе они не догрузят новые).
+    if report.uploaded > 0 {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if let Ok(ids) = video::replica_offer_refresh_ids(&keys_dir) {
+            for id in ids {
+                let _ = send_replica_offer(&state, &id, now);
+            }
+        }
+    }
+    Ok(report)
 }
 
 #[tauri::command]
