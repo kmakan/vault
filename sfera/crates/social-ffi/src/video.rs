@@ -335,6 +335,9 @@ pub struct VideoOwnerItemDto {
     pub grants_count: usize,
     /// Сколько грантов ещё действуют на момент списка (не истёк expires_at).
     pub active_grants: usize,
+    /// Сколько раз видео открывали в плеере (локальный счётчик, без ПДн).
+    #[serde(default)]
+    pub views: u64,
     pub locators_count: usize,
     pub blobs_total: usize,
     /// Суммарный размер шифрованных данных рендишенов в байтах.
@@ -419,6 +422,7 @@ pub fn list_owner_at(keys_dir: &Path) -> Result<Vec<VideoOwnerItemDto>, CommandE
                     .filter(|g| g.grant.expires_at.map(|e| e > now).unwrap_or(true))
                     .count()
             },
+            views: video_store::views_for(keys_dir, &r.video_id).unwrap_or(0),
             locators_count: video_store::locators_for(keys_dir, &r.video_id)
                 .map(|v| v.len())
                 .unwrap_or(0),
@@ -617,6 +621,8 @@ pub fn play_at(keys_dir: &Path, req: VideoPlayRequest) -> Result<VideoPlayDto, C
             "video/mp4".to_string()
         }
     };
+    // Счётчик просмотров — локальный и без ПДн; ошибка записи не мешает показу.
+    let _ = video_store::record_view(keys_dir, &record.video_id);
     Ok(VideoPlayDto {
         v: API_VERSION,
         video_id: record.video_id.clone(),
@@ -3028,11 +3034,15 @@ mod tests {
         assert_eq!(list[0].video_id, dto.video_id);
         assert!(list[0].progressive_blob_id.is_some());
         assert_eq!(list[0].grants_count, 0);
+        assert_eq!(list[0].views, 0);
         let play = play_at(dir.path(), VideoPlayRequest {
             v: API_VERSION,
             video_id: dto.video_id.clone(),
         }).unwrap();
         assert_eq!(play.mime, "video/mp4");
+        // Открытие плеера — один просмотр в локальном счётчике (без ПДн).
+        assert_eq!(video_store::views_for(dir.path(), &dto.video_id).unwrap(), 1);
+        assert_eq!(list_owner_at(dir.path()).unwrap()[0].views, 1);
         assert!(play.url.ends_with(&format!("/video/{}/{}", dto.video_id, play.blob_id)));
         let opened = video_store::open_video_range(
             dir.path(),

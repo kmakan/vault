@@ -620,6 +620,7 @@ export default {
   video_replica_save: '保存副本',
   video_replica_saved: '允许副本数',
   video_grants_active: '授权',
+  video_views: '观看',
   video_replica_fetch: '下载副本密文',
   video_replica_fetch_placeholder: '副本视频 ID',
   video_replica_fetched: '已获取',

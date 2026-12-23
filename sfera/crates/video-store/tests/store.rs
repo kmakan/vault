@@ -410,6 +410,8 @@ fn rotate_policy_moves_id_keeps_blobs_and_rejects_received() {
         blob_id: blob('a'),
     };
     save_locators(&keys, &old_id, &[loc.clone()]).unwrap();
+    assert_eq!(video_store::record_view(&keys, &old_id).unwrap(), 1);
+    assert_eq!(video_store::record_view(&keys, &old_id).unwrap(), 2);
     let new_policy = VideoPolicy::private("owner:00", NOW + 1);
     let mut body = old_manifest.manifest.clone();
     body.ts = NOW + 1;
@@ -424,6 +426,9 @@ fn rotate_policy_moves_id_keeps_blobs_and_rejects_received() {
     assert_eq!(load_record(&keys, &new_id).unwrap().unwrap().file_key_hex, "11".repeat(32));
     assert_eq!(locators_for(&keys, &new_id).unwrap(), vec![loc.clone()]);
     assert!(locators_for(&keys, &old_id).unwrap().is_empty());
+    // Просмотры переезжают на новый video_id вместе с контентом.
+    assert_eq!(video_store::views_for(&keys, &new_id).unwrap(), 2);
+    assert_eq!(video_store::views_for(&keys, &old_id).unwrap(), 0);
 
     // Получательская запись не может менять политику.
     let mut recv_manifest = old_manifest.clone();
@@ -453,6 +458,40 @@ fn rotate_policy_moves_id_keeps_blobs_and_rejects_received() {
         video_store::rotate_policy_record(&keys, &recv_id, m2, p2),
         Err(StoreError::InvalidManifest(_))
     ));
+}
+
+#[test]
+fn views_counter_roundtrip_delete_and_rotate() {
+    let dir = tempdir().unwrap();
+    let keys = dir.path().join("keys");
+    let manifest = sign(vec![single_rendition(blob('a'), 10)]);
+    let video_id = manifest_id(&manifest.manifest).unwrap();
+    save_record(
+        &keys,
+        &VideoRecord {
+            v: STORE_VERSION,
+            video_id: video_id.clone(),
+            manifest,
+            policy: VideoPolicy::private("owner:00", NOW),
+            file_key_hex: "11".repeat(32),
+            grants: Vec::new(),
+            received: false,
+            imported_at: NOW,
+        },
+    )
+    .unwrap();
+    assert_eq!(video_store::views_for(&keys, &video_id).unwrap(), 0);
+    assert_eq!(video_store::record_view(&keys, &video_id).unwrap(), 1);
+    assert_eq!(video_store::record_view(&keys, &video_id).unwrap(), 2);
+    assert_eq!(video_store::record_view(&keys, "other").unwrap(), 1);
+    assert_eq!(video_store::views_for(&keys, &video_id).unwrap(), 2);
+    video_store::set_views(&keys, &video_id, 10).unwrap();
+    assert_eq!(video_store::views_for(&keys, &video_id).unwrap(), 10);
+    // Удаление видео убирает его счётчик, чужой счётчик не трогает.
+    assert!(video_store::delete_record(&keys, &video_id).unwrap());
+    assert_eq!(video_store::views_for(&keys, &video_id).unwrap(), 0);
+    assert_eq!(video_store::views_for(&keys, "other").unwrap(), 1);
+    assert!(!video_store::remove_views(&keys, &video_id).unwrap());
 }
 
 #[test]

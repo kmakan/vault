@@ -30,6 +30,8 @@ pub const REPORTS_FILE: &str = "reports.json";
 pub const REPLICAS_FILE: &str = "replicas.json";
 pub const GRANT_RECIPIENTS_FILE: &str = "grant_recipients.json";
 pub const REPLICA_OFFERS_FILE: &str = "replica_offers.json";
+/// Локальный счётчик просмотров (без ПДн): video_id → сколько раз открывали плеер.
+pub const VIEWS_FILE: &str = "views.json";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct VideoRecord {
@@ -495,6 +497,17 @@ struct StoredPositions {
 
 fn positions_path(keys_dir: &Path) -> PathBuf {
     video_root(keys_dir).join(POSITIONS_FILE)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct StoredViews {
+    v: u8,
+    #[serde(default)]
+    videos: BTreeMap<String, u64>,
+}
+
+fn views_path(keys_dir: &Path) -> PathBuf {
+    video_root(keys_dir).join(VIEWS_FILE)
 }
 
 fn blocklist_path(keys_dir: &Path) -> PathBuf {
@@ -997,6 +1010,91 @@ pub fn remove_position(keys_dir: &Path, video_id: &str) -> Result<bool, StoreErr
     Ok(removed)
 }
 
+/// Сколько раз видео открывали в плеере (локальный счётчик, без ПДн).
+pub fn views_for(keys_dir: &Path, video_id: &str) -> Result<u64, StoreError> {
+    let path = views_path(keys_dir);
+    if !path.exists() {
+        return Ok(0);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let doc: StoredViews =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    Ok(doc.videos.get(video_id).copied().unwrap_or(0))
+}
+
+/// Увеличить счётчик просмотров видео на 1 и вернуть новое значение.
+pub fn record_view(keys_dir: &Path, video_id: &str) -> Result<u64, StoreError> {
+    let path = views_path(keys_dir);
+    let mut doc = if path.exists() {
+        let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+        let doc: StoredViews =
+            serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+        if doc.v != STORE_VERSION {
+            return Err(StoreError::UnsupportedVersion(doc.v));
+        }
+        doc
+    } else {
+        StoredViews {
+            v: STORE_VERSION,
+            videos: BTreeMap::new(),
+        }
+    };
+    let next = doc
+        .videos
+        .get(video_id)
+        .copied()
+        .unwrap_or(0)
+        .saturating_add(1);
+    doc.videos.insert(video_id.to_string(), next);
+    let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&path, &body)?;
+    Ok(next)
+}
+
+/// Записать счётчик просмотров значением (перенос при смене политики).
+pub fn set_views(keys_dir: &Path, video_id: &str, count: u64) -> Result<(), StoreError> {
+    let path = views_path(keys_dir);
+    let mut doc = if path.exists() {
+        let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+        let doc: StoredViews =
+            serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+        if doc.v != STORE_VERSION {
+            return Err(StoreError::UnsupportedVersion(doc.v));
+        }
+        doc
+    } else {
+        StoredViews {
+            v: STORE_VERSION,
+            videos: BTreeMap::new(),
+        }
+    };
+    doc.videos.insert(video_id.to_string(), count);
+    let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+    write_atomic(&path, &body)
+}
+
+pub fn remove_views(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError> {
+    let path = views_path(keys_dir);
+    if !path.exists() {
+        return Ok(false);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+    let mut doc: StoredViews =
+        serde_json::from_str(&text).map_err(|e| StoreError::Json(e.to_string()))?;
+    if doc.v != STORE_VERSION {
+        return Err(StoreError::UnsupportedVersion(doc.v));
+    }
+    let removed = doc.videos.remove(video_id).is_some();
+    if removed {
+        let body = serde_json::to_vec(&doc).map_err(|e| StoreError::Json(e.to_string()))?;
+        write_atomic(&path, &body)?;
+    }
+    Ok(removed)
+}
+
 pub fn save_locators(
     keys_dir: &Path,
     video_id: &str,
@@ -1094,6 +1192,7 @@ pub fn delete_record(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError
     }
     let _ = remove_locators(keys_dir, video_id);
     let _ = remove_position(keys_dir, video_id);
+    let _ = remove_views(keys_dir, video_id);
     let _ = remove_sku(keys_dir, video_id);
     let _ = remove_replica(keys_dir, video_id);
     let _ = remove_replica_offer(keys_dir, video_id);
@@ -1178,6 +1277,12 @@ pub fn rotate_policy_record(
     if new_video_id != old_video_id {
         save_locators(keys_dir, &new_video_id, &locators)?;
         let _ = remove_locators(keys_dir, old_video_id);
+        // Просмотры — свойство контента, не политики: переносим на новый id.
+        let views = views_for(keys_dir, old_video_id).unwrap_or(0);
+        if views > 0 {
+            let _ = set_views(keys_dir, &new_video_id, views);
+        }
+        let _ = remove_views(keys_dir, old_video_id);
     }
     Ok(record)
 }
