@@ -345,6 +345,7 @@ export function createAppState({
       }),
     videoViewComplete: (videoId) =>
       bridge.videoViewComplete({ v: state.apiVersion, video_id: videoId }),
+    videoStats: () => bridge.videoStats({ v: state.apiVersion }),
     videoUpdateVisibility: (videoId, visibility, passwordRequired, validForSeconds) =>
       bridge.videoUpdateVisibility({
         v: state.apiVersion,

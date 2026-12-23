@@ -630,6 +630,36 @@ pub fn view_complete_at(
     })
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoStatsRequest {
+    pub v: u8,
+}
+
+/// Сводка локальной аналитики владельца: сколько видео и сколько показов.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoStatsDto {
+    pub v: u8,
+    pub videos: u64,
+    pub views: u64,
+    pub completions: u64,
+}
+
+/// Сводка просмотров и досмотров по своим видео (счётчики на устройстве, без ПДн).
+pub fn stats_at(keys_dir: &Path, req: VideoStatsRequest) -> Result<VideoStatsDto, CommandError> {
+    check(req.v)?;
+    let records = video_store::load_records_checked(keys_dir)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    let ids: Vec<String> = records.into_iter().map(|r| r.video_id).collect();
+    let totals = video_store::totals_for(keys_dir, &ids)
+        .map_err(|e| CommandError::backend(format!("video store: {e}")))?;
+    Ok(VideoStatsDto {
+        v: API_VERSION,
+        videos: ids.len() as u64,
+        views: totals.views,
+        completions: totals.completions,
+    })
+}
+
 /// URL прогрессивного MP4 для `<video>`: Rust проверяет, что блоб есть в
 /// локальном хранилище и принадлежит манифесту.
 pub fn play_at(keys_dir: &Path, req: VideoPlayRequest) -> Result<VideoPlayDto, CommandError> {
@@ -3092,6 +3122,10 @@ mod tests {
             v: API_VERSION,
             video_id: "no-such-video".into(),
         }).is_err());
+        let st = stats_at(dir.path(), VideoStatsRequest { v: API_VERSION }).unwrap();
+        assert_eq!(st.videos, 1);
+        assert_eq!(st.views, 1);
+        assert_eq!(st.completions, 1);
         assert!(play.url.ends_with(&format!("/video/{}/{}", dto.video_id, play.blob_id)));
         let opened = video_store::open_video_range(
             dir.path(),

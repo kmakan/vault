@@ -622,6 +622,7 @@ export default {
   video_grants_active: '授权',
   video_views: '观看',
   video_completions: '看完',
+  video_stats_line: '汇总：视频 {videos} · 观看 {views} · 看完 {completions}',
   video_replica_fetch: '下载副本密文',
   video_replica_fetch_placeholder: '副本视频 ID',
   video_replica_fetched: '已获取',

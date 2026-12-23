@@ -117,8 +117,11 @@ api.videoCatalog = async (query, source, visibility, sort) => { issued.push('cat
 api.videoPositionGet = async (id) => ({ v: 1, video_id: id, position_ms: 1200 });
 api.videoPositionSet = async (id, ms) => { issued.push('pos:' + id + ':' + ms); return { v: 1, video_id: id, position_ms: ms }; };
 api.videoViewComplete = async (id) => ({ v: 1, video_id: id, completions: 1 });
+api.videoStats = async () => ({ v: 1, videos: 1, views: 5, completions: 2 });
 api.videoUpdateVisibility = async (id, vis, pw, secs) => { issued.push('vis:' + id + ':' + vis + ':' + pw + ':' + secs); return { v: 1, old_video_id: id, video_id: 'v2', visibility: vis, policy_hash: 'h' }; };
 
+await ctrl.loadStats();
+check(ctrl.stats?.value?.views === 5 && ctrl.stats.value.completions === 2 && ctrl.stats.value.videos === 1, 'сводка аналитики из Rust');
 await ctrl.openAccess('v1');
 check(ctrl.accessVideoId.value === 'v1' && ctrl.grants.value.length === 1, 'openAccess загружает гранты');
 await ctrl.issuePublic();

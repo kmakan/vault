@@ -497,6 +497,14 @@ fn views_counter_roundtrip_delete_and_rotate() {
     video_store::set_completions(&keys, &video_id, 4).unwrap();
     assert_eq!(video_store::views_for(&keys, &video_id).unwrap(), 10);
     assert_eq!(video_store::completions_for(&keys, &video_id).unwrap(), 4);
+    // Сводка по списку видео: складывает только известные записи.
+    let totals = video_store::totals_for(
+        &keys,
+        &[video_id.clone(), "other".to_string(), "missing".to_string()],
+    )
+    .unwrap();
+    assert_eq!(totals.views, 11);
+    assert_eq!(totals.completions, 4);
     // Удаление видео убирает его счётчики, чужие не трогает.
     assert!(video_store::delete_record(&keys, &video_id).unwrap());
     assert_eq!(video_store::views_for(&keys, &video_id).unwrap(), 0);

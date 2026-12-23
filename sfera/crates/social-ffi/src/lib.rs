@@ -5891,6 +5891,14 @@ fn social_video_view_complete(
 }
 
 #[tauri::command]
+fn social_video_stats(
+    state: tauri::State<'_, SferaState>,
+    req: video::VideoStatsRequest,
+) -> Result<video::VideoStatsDto, CommandError> {
+    video::stats_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
 fn social_video_revoke_grant(
     state: tauri::State<'_, SferaState>,
     req: video::VideoRevokeGrantRequest,
@@ -6259,6 +6267,7 @@ pub fn handles(command: &str) -> bool {
             | "social_video_position_get"
             | "social_video_position_set"
             | "social_video_view_complete"
+            | "social_video_stats"
             | "social_video_catalog"
             | "social_video_storage_get"
             | "social_video_storage_set"
@@ -6469,6 +6478,7 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_position_get,
         social_video_position_set,
         social_video_view_complete,
+        social_video_stats,
         social_video_catalog,
         social_video_storage_get,
         social_video_storage_set,

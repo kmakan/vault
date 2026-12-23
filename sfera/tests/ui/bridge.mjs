@@ -91,6 +91,7 @@ const bridge = createBridge(async (name, args) => {
   if (name === COMMANDS.videoPositionGet) return { v: 1, video_id: 'v', position_ms: 1200 };
   if (name === COMMANDS.videoPositionSet) return { v: 1, video_id: 'v', position_ms: 4200 };
   if (name === COMMANDS.videoViewComplete) return { v: 1, video_id: 'v', completions: 1 };
+  if (name === COMMANDS.videoStats) return { v: 1, videos: 2, views: 7, completions: 1 };
   return null;
 });
 
@@ -283,6 +284,10 @@ calls.length = 0;
 const comp = await bridge.videoViewComplete({ v: 1, video_id: 'v' });
 check(comp.completions === 1, 'video completion DTO');
 check(calls[0].name === COMMANDS.videoViewComplete && calls[0].args.req.video_id === 'v', 'view complete arg');
+calls.length = 0;
+const vstats = await bridge.videoStats({ v: 1 });
+check(vstats.views === 7 && vstats.videos === 2 && vstats.completions === 1, 'video stats DTO');
+check(calls[0].name === COMMANDS.videoStats && calls[0].args.req.v === 1, 'video stats arg');
 
 try { createBridge(null); } catch { threw = true; }
 check(threw, 'missing invoke must fail early');

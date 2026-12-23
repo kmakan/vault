@@ -1121,6 +1121,26 @@ pub fn set_completions(keys_dir: &Path, video_id: &str, count: u64) -> Result<()
     save_views_doc(keys_dir, &doc)
 }
 
+/// Суммарная локальная аналитика по переданным видео (без ПДн).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VideoTotals {
+    pub views: u64,
+    pub completions: u64,
+}
+
+/// Сложить счётчики просмотров и досмотров по списку видео.
+pub fn totals_for(keys_dir: &Path, video_ids: &[String]) -> Result<VideoTotals, StoreError> {
+    let doc = load_views_doc(keys_dir)?;
+    let mut totals = VideoTotals::default();
+    for id in video_ids {
+        if let Some(stats) = doc.videos.get(id) {
+            totals.views = totals.views.saturating_add(stats.views);
+            totals.completions = totals.completions.saturating_add(stats.completions);
+        }
+    }
+    Ok(totals)
+}
+
 pub fn remove_views(keys_dir: &Path, video_id: &str) -> Result<bool, StoreError> {
     let mut doc = load_views_doc(keys_dir)?;
     if doc.videos.remove(video_id).is_none() {
