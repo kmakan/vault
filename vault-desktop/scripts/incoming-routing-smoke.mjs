@@ -355,13 +355,30 @@ await run('второй ящик: письмо открылось ключом, 
   plain: MSG,
   keyAddress: 'bob@old',
   keyPublic: 'BOBKEY',
-  ctxOver: { peerKeys: { 'bob@x': 'STALE' } },
+  ctxOver: { peerKeys: {} },
   expect: () => {
     ok('бейдж переехал на новый адрес', globalThis.__state.unread['bob@x'] === 1);
     ok('личность переименована bob@old → bob@x',
       globalThis.__state.renamed.some(([a, b]) => a === 'bob@old' && b === 'bob@x'));
     ok('ключ записан за новым адресом',
       globalThis.__state.peerKeyWrites.some(([e, k]) => e === 'bob@x' && k === 'BOBKEY'));
+  },
+});
+
+// КОНФЛИКТ ПРИВЯЗКИ (инцидент 24.12.2026): адрес from уже привязан к ДРУГОМУ
+// отпечатку (STALE ≠ BOBKEY). Это не «смена почты», а подмена From — ренейм
+// запрещён (key_store DEDUP затёр бы чужой контакт), письмо идёт владельцу ключа.
+await run('адрес from привязан к другому ключу — ренейм запрещён, бейдж у владельца ключа', {
+  kind: { kind: 'message', env_id: 'm1' },
+  plain: MSG,
+  keyAddress: 'bob@old',
+  keyPublic: 'BOBKEY',
+  ctxOver: { peerKeys: { 'bob@x': 'STALE' } },
+  expect: () => {
+    ok('ренейм НЕ выполнен', globalThis.__state.renamed.length === 0);
+    ok('бейдж у владельца ключа bob@old', globalThis.__state.unread['bob@old'] === 1);
+    ok('ключ НЕ записан за чужим адресом bob@x',
+      !globalThis.__state.peerKeyWrites.some(([e]) => e === 'bob@x'));
   },
 });
 

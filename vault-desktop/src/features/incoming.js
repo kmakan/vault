@@ -210,6 +210,9 @@ async function routeLetter(deps, m, from) {
   let chatKey = null; // email (1:1) или 'group:<id>'
   let title = '';
   let envId = ''; // id конверта (общий для relay-копии и email-копии)
+  // Кому принадлежит письмо (для msg.from). Обычно from; при конфликте адреса
+  // (From подменён, ключ принадлежит другому известному контакту) — владельцу ключа.
+  let senderAddr = from;
   // Решение «письмо свежее для уведомления» — из ядра (поле fresh ответа
   // классификатора). Фронт его только переносит в хвост countAndNotify.
   let fresh = false;
@@ -391,6 +394,28 @@ async function routeLetter(deps, m, from) {
           return null;
         }
         console.log('[identity] fingerprint match:', matched.knownEmail, '→', from, '— смена почты (poll)');
+        // КОНФЛИКТ АДРЕСА (инцидент 24.12.2026): from — уже известный контакт
+        // с СОБСТВЕННЫМ ключом, а письмо открылось ключом другого контакта
+        // (knownEmail). Это не «смена почты», а подмена From (например, наш
+        // почтовый релей переписал адрес отправителя). Ренейм через key_store
+        // DEDUP затирает существующий контакт и ломает оба чата — поэтому
+        // автора считаем владельцем ключа и НЕ переименовываем.
+        const fromKeyOwn = deps.peerKeys[from] || deps.peerKeys[String(from).toLowerCase()] || null;
+        const addrConflict = !!(fromKeyOwn && String(fromKeyOwn).toLowerCase() !== String(matched.env.key).toLowerCase());
+        if (addrConflict) {
+          console.warn('[identity] адрес', from, 'уже известен с другим ключом — ренейм на',
+            matched.knownEmail, 'запрещён (подмена From?)');
+          const envC = matched.env;
+          if (envC && (matched.kind === 'profile' || envC.name || envC.avatar || typeof envC.bio === 'string')) {
+            api.saveProfile(matched.knownEmail, envC.name, envC.avatar, envC.ts || 0,
+              typeof envC.bio === 'string' ? envC.bio : undefined);
+          }
+          senderAddr = matched.knownEmail;
+          chatKey = deps.canonicalOf(matched.knownEmail) || matched.knownEmail;
+          const lpC = deps.localProfileOf(matched.knownEmail);
+          title = (lpC && lpC.name) || (envC && envC.name) || deps.nameOf(matched.knownEmail) || matched.knownEmail;
+          if (matched.kind === 'profile') { deps.processedUnreadIds.add(m.uid + '|' + (m.folder || 'INBOX')); return null; }
+        } else {
         // ПОЛНЫЙ ренейм личности — паритет с путём из App.vue (loadMessages):
         // списки пометок, alias-словарь, relay-токены, счётчики, профиль,
         // история. Без этого слои рассинхронизировались: имя/почта расходились,
@@ -427,6 +452,7 @@ async function routeLetter(deps, m, from) {
         const lp = deps.localProfileOf(from);
         title = (lp && lp.name) || from;
         if (matched.kind === 'profile') { deps.processedUnreadIds.add(m.uid + '|' + (m.folder || 'INBOX')); return null; }
+        }
       }
     } catch (e) { /* не наше письмо */ }
   }
@@ -534,7 +560,7 @@ async function routeLetter(deps, m, from) {
   // персист получает db_history_save. bridge = parity с CLI M1.8.1.
   let msg = {
     id: envId || m.message_id || (m.uid + "|" + (m.folder || "INBOX")),
-    from,
+    from: senderAddr,
     to: deps.email || "",
     ts: m.date ? Math.floor(new Date(m.date).getTime()) : 0,
     text: "",

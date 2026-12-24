@@ -139,6 +139,21 @@ pub fn add_peer_key_at(keys_dir: &Path, key: StoredPeerKey) -> Result<()> {
     // email = собеседник сменил почту → переименовываем, а не создаём дубль.
     if let Some(idx) = keys.iter().position(|k| k.public_key == key.public_key) {
         if !identity::same_address(&keys[idx].email, &key.email) {
+            // КОНФЛИКТ ПРИВЯЗКИ (инцидент 24.12.2026): целевой адрес уже
+            // принадлежит ДРУГОМУ отпечатку. Личность — отпечаток, адрес —
+            // транспорт; переименование здесь затёрло бы чужой контакт и
+            // потеряло его ключ (так icemaksim@gmail.com подменился ключом
+            // заказчика при подменённом From). Отказываем — данные целы.
+            if let Some(other) = keys.iter().position(|k| {
+                identity::same_address(&k.email, &key.email) && k.public_key != key.public_key
+            }) {
+                return Err(anyhow!(
+                    "address {} is already bound to another fingerprint ({}); refusing to rebind to {}",
+                    key.email,
+                    &keys[other].public_key[..12.min(keys[other].public_key.len())],
+                    &key.public_key[..12.min(key.public_key.len())]
+                ));
+            }
             keys[idx].email = key.email.clone();
             keys[idx].label = key.label;
             // PQ: новый ek обновляет; None НЕ трогает существующий.
@@ -410,6 +425,24 @@ mod tests {
             "запись переименована: {}",
             keys[0].email
         );
+    }
+
+    /// Тот же ключ, но целевой адрес занят ДРУГИМ отпечатком — конфликт
+    /// привязки (инцидент 24.12.2026: подмена From переписала icemaksim).
+    /// Отказ, существующая запись и второй контакт остаются целы.
+    #[test]
+    fn add_peer_refuses_rebind_over_other_fingerprint() {
+        let dir = TempDir::new().unwrap();
+        add_peer_key_at(dir.path(), peer("icemaksim@gmail.com", "c73ce55a")).unwrap();
+        add_peer_key_at(dir.path(), peer("office@domain.tld", "e3d97808")).unwrap();
+        let err = add_peer_key_at(dir.path(), peer("icemaksim@gmail.com", "e3d97808")).unwrap_err();
+        assert!(err.to_string().contains("another fingerprint"), "отказ: {err}");
+        let keys = load_peer_keys_at(dir.path()).unwrap();
+        assert_eq!(keys.len(), 2, "оба контакта целы");
+        let icm = keys.iter().find(|k| k.email == "icemaksim@gmail.com").unwrap();
+        assert_eq!(icm.public_key, "c73ce55a");
+        let off = keys.iter().find(|k| k.email == "office@domain.tld").unwrap();
+        assert_eq!(off.public_key, "e3d97808");
     }
 
     /// Тот же адрес в другом написании обновляет ту же запись, а не заводит

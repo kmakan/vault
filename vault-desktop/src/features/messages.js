@@ -290,8 +290,20 @@ export async function loadMessages(deps, email) {
                   // идёт по нижнему регистру (иначе «Peer@x» снова попадал бы
                   // в удаление как «старый адрес»).
                   const senderNorm = String(sender).toLowerCase();
+                  // Личность = отпечаток (публичный ключ), email — только транспорт.
+                  // Если адрес sender УЖЕ привязан к ДРУГОМУ отпечатку — это не
+                  // «смена почты» того же человека, а конфликт привязки
+                  // (подмена From, инцидент 24.12.2026). Ренейм запрещён: иначе
+                  // key_store DEDUP затирает существующий контакт, а письмо
+                  // принадлежит отпечатку env.key (его канонический адрес oldEmail).
+                  const senderKeyOwn = identityStore.state.peerKeys[sender]
+                    || identityStore.state.peerKeys[senderNorm] || null;
+                  const bindingConflict = !!(senderKeyOwn
+                    && String(senderKeyOwn).toLowerCase() !== String(env.key).toLowerCase());
                   const oldEmail = findKnownPeerByKey(identityStore.state.peerKeys, env.key, sender);
-                  if (oldEmail) {
+                  if (bindingConflict) {
+                    console.warn('[identity] адрес', sender, 'уже привязан к другому отпечатку — ренейм на', oldEmail, 'запрещён');
+                  } else if (oldEmail) {
                     // ANTI-PING-PONG: старое письмо (ts ≤ порога) не должно
                     // переименовывать назад — пропускаем письмо целиком
                     // (его содержимое уже в истории после миграции чата).
