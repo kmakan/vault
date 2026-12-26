@@ -219,6 +219,12 @@ pub struct Subscription {
     /// до её появления. Пусто — лицензия ещё не привязана к аккаунту.
     #[serde(default)]
     pub account_pub: String,
+    /// Докуда оплачено платное размещение в каталоге ботов (unix-сек, 0 = не
+    /// куплено). ADR-012: надстройка к подписке; подпись каталога выдаётся по
+    /// этому сроку (`GET /admin/featured`), сам каталог остаётся статическим
+    /// подписанным JSON.
+    #[serde(default)]
+    pub featured_until: u64,
 }
 
 /// Запись «fp аккаунта → выданный ему read-токен».
@@ -586,6 +592,7 @@ mod tests {
                 revoked: false,
                 token: String::new(),
                 account_pub: String::new(),
+                featured_until: 0,
             },
         );
         let st = PersistedState::snapshot(
@@ -743,6 +750,7 @@ mod tests {
                 revoked: true,
                 token: String::new(),
                 account_pub: String::new(),
+                featured_until: 0,
             },
         );
         let st = PersistedState::snapshot(

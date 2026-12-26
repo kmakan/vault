@@ -438,6 +438,8 @@ impl YkProvider {
     /// Цена в копейках (ЮKassa требует целые копейки). @paid-tokens-spec §2.
     /// Цена надстройки «бот-профиль» за месяц (ADR-011).
     pub const BOT_PROFILE_MONTH_KOPECKS: u64 = 9_900;
+    /// Цена надстройки «платное размещение в каталоге ботов» за месяц (ADR-012).
+    pub const FEATURED_MONTH_KOPECKS: u64 = 49_000;
 
     /// Стоимость необязательной надстройки за весь срок оплаты.
     ///
@@ -446,6 +448,7 @@ impl YkProvider {
     pub fn addon_kopecks(addon: &Option<String>, months: u32) -> u64 {
         match addon.as_deref() {
             Some("bot_profile") => Self::BOT_PROFILE_MONTH_KOPECKS * u64::from(months),
+            Some("featured") => Self::FEATURED_MONTH_KOPECKS * u64::from(months),
             _ => 0,
         }
     }

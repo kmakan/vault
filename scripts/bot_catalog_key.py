@@ -12,6 +12,12 @@
     python3 scripts/bot_catalog_key.py feature bots/catalog/entries.json vault.hermes -10
     python3 scripts/bot_catalog_key.py sign bots/catalog/entries.json bots/catalog/index.json
 
+    # оплаченные слоты (из GET /admin/featured релея): выставить featured тем
+    # ботам, чей ключ (key) совпал с оплатившим аккаунтом (fp = первые 8 байт
+    # ключа), затем пересобрать подпись
+    python3 scripts/bot_catalog_key.py apply-slots bots/catalog/entries.json slots.json
+    python3 scripts/bot_catalog_key.py sign bots/catalog/entries.json bots/catalog/index.json
+
     # 2) проверить готовый файл
     python3 scripts/bot_catalog_key.py verify bots/catalog/index.json
 
@@ -154,6 +160,63 @@ def cmd_feature(entries_path: str, bot_id: str, rank: str) -> int:
     return 0
 
 
+def key_to_fp(key_hex: str) -> str:
+    """Отпечаток аккаунта Vault из публичного ключа (hex, 32 байта).
+
+    Формат тот же, что в приложении и релее: первые 8 байт через двоеточие
+    + `:****`. Нужен, чтобы сопоставить оплативший аккаунт (fp) с записью
+    каталога (`key`) без ручного списка.
+    """
+    raw = bytes.fromhex(key_hex.strip())
+    if len(raw) != 32:
+        raise SystemExit("ключ записи должен быть 32 байта hex")
+    return ":".join(f"{b:02x}" for b in raw[:8]) + ":****"
+
+
+def cmd_apply_slots(entries_path: str, slots_path: str) -> int:
+    """Выдать платное размещение по оплаченным слотам (ADR-012).
+
+    Вход slots.json — ответ `GET /admin/featured` релея:
+    `{"slots":[{"fp":"aa:bb:..:****","featured_until":...}]}`. Запись получает
+    `featured=-10`, если её `key` даёт тот же fp. Правит только entries.json;
+    подпись — отдельным шагом `sign` (ключ издателя остаётся у владельца).
+    """
+    path = Path(entries_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    entries = data.get("entries") if isinstance(data, dict) else data
+    if not isinstance(entries, list):
+        raise SystemExit("ожидали список записей или {\"entries\": [...]}")
+    slots_raw = json.loads(Path(slots_path).read_text(encoding="utf-8"))
+    slots = slots_raw.get("slots") if isinstance(slots_raw, dict) else slots_raw
+    if not isinstance(slots, list):
+        raise SystemExit("ожидали {\"slots\": [...]}")
+    active = {str(s.get("fp", "")).strip().lower() for s in slots if s.get("fp")}
+    if not active:
+        print("активных оплаченных слотов нет — entries.json не изменён")
+        return 0
+    matched: set[str] = set()
+    applied = 0
+    for e in entries:
+        fp = key_to_fp(e.get("key", "")).lower()
+        if fp in active:
+            matched.add(fp)
+            if e.get("featured") != -10:
+                e["featured"] = -10
+                applied += 1
+    if applied:
+        if isinstance(data, dict):
+            data["entries"] = entries
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        else:
+            path.write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"слоты: активных {len(active)}, применено {applied}, изменённых записей {len(matched)}")
+    for fp in sorted(active - matched):
+        print(f"  без записи в каталоге: {fp} (добавьте бота вручную или поясните автору)")
+    if applied:
+        print("не забудьте пересобрать подпись: sign")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 2:
         print(__doc__)
@@ -163,6 +226,8 @@ def main(argv: list[str]) -> int:
         return cmd_sign(argv[2], argv[3])
     if cmd == "feature" and len(argv) == 5:
         return cmd_feature(argv[2], argv[3], argv[4])
+    if cmd == "apply-slots" and len(argv) == 4:
+        return cmd_apply_slots(argv[2], argv[3])
     if cmd == "verify" and len(argv) == 3:
         return cmd_verify(argv[2])
     if cmd == "pub":

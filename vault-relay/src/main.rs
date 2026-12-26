@@ -321,6 +321,23 @@ impl AppState {
         Some(until)
     }
 
+    /// Продлить надстройку «платное размещение в каталоге ботов» (ADR-012).
+    ///
+    /// Как и «бот-профиль»: продление идёт от `max(сейчас, текущий срок)`, срок
+    /// живёт в персисте релея, клиент сам себе слот выдать не может. Возвращает
+    /// новый срок или `None`, если подписки нет.
+    pub fn grant_featured(&self, sub: &str, months: u32) -> Option<u64> {
+        let add = u64::from(months.clamp(1, 24)) * 30 * 86_400;
+        let until = {
+            let mut subs = self.subscriptions.lock().expect("subscriptions lock");
+            let s = subs.get_mut(sub)?;
+            s.featured_until = s.featured_until.max(now()).saturating_add(add);
+            s.featured_until
+        };
+        self.persist();
+        Some(until)
+    }
+
     /// Сохранить подписку (персист: купленный Pro не должен теряться при
     /// рестарте релея).
     pub fn save_subscription(
@@ -347,6 +364,8 @@ impl AppState {
                     // Привязка к аккаунту — отдельным шагом (`bind_subscription_account`):
                     // при покупке релей знает только устройство-покупателя.
                     account_pub: String::new(),
+                    // Платное размещение покупается отдельно, как и бот-профиль.
+                    featured_until: 0,
                 },
             );
         }
@@ -1654,6 +1673,13 @@ pub fn addon_status_body(app: &AppState, t: &vault_relay::tokens::Token) -> serd
             _ => (0, false),
         }
     };
+    let (featured_until, featured_active) = {
+        let subs = app.subscriptions.lock().expect("subscriptions lock");
+        match subs.get(&t.sub.to_string()) {
+            Some(s) if t.sub != 0 => (s.featured_until, !s.revoked && s.featured_until > now()),
+            _ => (0, false),
+        }
+    };
     let limit = daily_limit_for_token_with_bot(t, app.free_daily_limit, active);
     serde_json::json!({
         "bot_profile": active,
@@ -1661,6 +1687,9 @@ pub fn addon_status_body(app: &AppState, t: &vault_relay::tokens::Token) -> serd
         "daily_bonus": BOT_PROFILE_DAILY_BONUS,
         "daily_limit": limit,
         "month_price_rub": vault_relay::payments::YkProvider::BOT_PROFILE_MONTH_KOPECKS as f64 / 100.0,
+        "featured": featured_active,
+        "featured_until": featured_until,
+        "featured_month_price_rub": vault_relay::payments::YkProvider::FEATURED_MONTH_KOPECKS as f64 / 100.0,
     })
 }
 
@@ -1878,8 +1907,15 @@ pub async fn metrics(State(app): State<Arc<AppState>>) -> Response {
             .filter(|s| !s.revoked && s.bot_profile_until > now())
             .count()
     };
+    // ADR-012: сколько подписок сейчас с оплаченным слотом в каталоге ботов.
+    let featured_slots = {
+        let subs = app.subscriptions.lock().expect("subscriptions lock");
+        subs.values()
+            .filter(|s| !s.revoked && s.featured_until > now())
+            .count()
+    };
     let body = format!(
-        "pub_ok {}\npub_hdr {}\npub_anon {}\npub_tok {}\npoll_hits {}\nws_sessions {}\nrejected {}\nqueued {}\nregister_ok {}\nregister_reuse {}\nregister_keep {}\nlimit_hit {}\nchannel_pub {}\nbot_profiles {}\n",
+        "pub_ok {}\npub_hdr {}\npub_anon {}\npub_tok {}\npoll_hits {}\nws_sessions {}\nrejected {}\nqueued {}\nregister_ok {}\nregister_reuse {}\nregister_keep {}\nlimit_hit {}\nchannel_pub {}\nbot_profiles {}\nfeatured_slots {}\n",
         m.pub_ok.load(Ordering::Relaxed),
         m.pub_hdr.load(Ordering::Relaxed),
         m.pub_anon.load(Ordering::Relaxed),
@@ -1894,6 +1930,7 @@ pub async fn metrics(State(app): State<Arc<AppState>>) -> Response {
         m.limit_hit.load(Ordering::Relaxed),
         m.channel_pub.load(Ordering::Relaxed),
         bot_profiles,
+        featured_slots,
     );
     ([("content-type", "text/plain")], body).into_response()
 }
@@ -2802,6 +2839,41 @@ async fn admin_bot_profile_set(
         .into_response()
 }
 
+/// GET /admin/featured — оплаченные слоты «платное размещение в каталоге
+/// ботов» (ADR-012).
+///
+/// Отдаёт только действующие слоты (подписка не отозвана, срок в будущем):
+/// по этому списку оператор вносит бота в `entries.json` и подписывает каталог
+/// (`scripts/bot_catalog_key.py feature ... && sign ...`). Ключ издателя
+/// остаётся вне релея — каталог по-прежнему статический подписанный JSON.
+async fn admin_featured_slots(
+    State(app): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
+    if !admin_ok(&app, &headers) {
+        return err(StatusCode::NOT_FOUND, "not found");
+    }
+    let mut slots: Vec<serde_json::Value> = {
+        let subs = app.subscriptions.lock().expect("subscriptions lock");
+        subs.iter()
+            .filter(|(_, s)| !s.revoked && s.featured_until > now())
+            .map(|(id, s)| {
+                serde_json::json!({
+                    "sub": id,
+                    "fp": s.fp,
+                    "featured_until": s.featured_until,
+                })
+            })
+            .collect()
+    };
+    slots.sort_by(|a, b| {
+        a.get("featured_until")
+            .and_then(|v| v.as_u64())
+            .cmp(&b.get("featured_until").and_then(|v| v.as_u64()))
+    });
+    AxumJson(serde_json::json!({ "slots": slots })).into_response()
+}
+
 /// POST /admin/test-code — выдать персональный код тестеру.
 async fn admin_test_code_create(
     State(app): State<Arc<AppState>>,
@@ -3332,6 +3404,11 @@ fn grant_paid_checkout(
     // и ровно на оплаченный срок — клиент сам себе её выдать не может.
     if checkout.addon == "bot_profile" {
         app.grant_bot_profile(&sub.to_string(), checkout.months);
+    }
+    // Надстройка «платное размещение в каталоге ботов» (ADR-012): тот же
+    // принцип — только после подтверждённой оплаты и ровно на оплаченный срок.
+    if checkout.addon == "featured" {
+        app.grant_featured(&sub.to_string(), checkout.months);
     }
     // Адрес очереди (topic) — тот же hash, что и у любого read-токена.
     let topic = vault_relay::parse(&app.keys, &token)
@@ -4699,6 +4776,7 @@ async fn main() {
         .route("/admin/test-codes", get(admin_test_codes_list))
         .route("/admin/revoke", post(admin_revoke))
         .route("/admin/bot-profile", post(admin_bot_profile_set))
+        .route("/admin/featured", get(admin_featured_slots))
         // Учёт оплат и налог НПД: страница (браузер, Basic) и JSON (curl).
         .route("/admin/accounting", get(admin_accounting_page))
         .route("/admin/payments", get(admin_accounting_json))
@@ -8157,6 +8235,18 @@ mod tests {
             "срок в будущем"
         );
         assert_eq!(on["month_price_rub"], serde_json::json!(99.0));
+        // ADR-012: платное размещение — отдельная надстройка со своим сроком.
+        assert_eq!(off["featured"], serde_json::json!(false));
+        assert_eq!(off["featured_until"], serde_json::json!(0));
+        let f_until = app.grant_featured("1", 1).expect("слот на месяц");
+        assert!(f_until > now() as u64);
+        let with_featured = addon_status_body(&app, &pro);
+        assert_eq!(with_featured["featured"], serde_json::json!(true));
+        assert_eq!(
+            with_featured["featured_month_price_rub"],
+            serde_json::json!(490.0),
+            "слот featured — 490 ₽/мес"
+        );
     }
 
     /// ADR-011: цена надстройки прибавляется к цене тарифа, а неизвестное имя
@@ -8179,6 +8269,46 @@ mod tests {
             "неизвестная надстройка не стоит денег"
         );
         assert_eq!(YkProvider::addon_kopecks(&None, 12), 0, "без надстройки — только тариф");
+    }
+
+    /// ADR-012: слот «платное размещение» стоит 490 ₽/мес отдельно от тарифа,
+    /// продлевается от максимума, а оплаченный чекаут включает его в персист.
+    #[test]
+    fn featured_slot_pricing_grant_and_checkout_grant() {
+        use vault_relay::payments::YkProvider;
+        let base = YkProvider::amount_kopecks(Plan::Pro, 1);
+        assert_eq!(
+            base + YkProvider::addon_kopecks(&Some("featured".to_string()), 1),
+            63_900,
+            "Pro 149 ₽ + featured 490 ₽ = 639 ₽"
+        );
+        assert_eq!(
+            YkProvider::addon_kopecks(&Some("featured".to_string()), 12),
+            588_000,
+            "год слота — 5 880 ₽"
+        );
+        let app = limit_app(keys(), 100, false);
+        app.save_subscription(7, Plan::Pro, "fp-owner", now() + 1_000, "tok-7");
+        assert!(app.grant_featured("999", 1).is_none(), "неизвестная подписка не создаёт запись");
+        let first = app.grant_featured("7", 1).expect("первый месяц слота");
+        let second = app.grant_featured("7", 1).expect("продление слота");
+        assert_eq!(second - first, 30 * 86_400, "продление прибавляет месяц к сроку");
+        // Оплаченный чекаут с addon=featured включает слот на срок покупки.
+        let mut checkout = yk_checkout("chk-feat", "pay-feat", "fp-buyer", 0);
+        checkout.addon = "featured".to_string();
+        let body = grant_paid_checkout(&app, &checkout);
+        let sub = body["sub"].as_u64().expect("id подписки в теле выдачи");
+        let until = {
+            let subs = app.subscriptions.lock().expect("subscriptions lock");
+            subs.get(&sub.to_string()).expect("подписка сохранена").featured_until
+        };
+        assert!(until > now() as u64, "слот включён после оплаты");
+        assert_eq!(
+            { let subs = app.subscriptions.lock().expect("subscriptions lock");
+              subs.get(&sub.to_string()).unwrap().bot_profile_until },
+            0,
+            "featured не выдаёт бот-профиль"
+        );
     }
 
     /// ADR-011: срок надстройки продлевается от максимума (сейчас, текущий
