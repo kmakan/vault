@@ -123,6 +123,15 @@ h1{font-size:24px;margin:16px 0 8px}p{color:#aeb3d6;font-size:14px;line-height:1
     }
 
     const host = req.headers['x-site-host'] || req.headers.host || process.env.SITE_HOST || 'vault-msg.ru'
+    // Слэш в конце адреса — не отдельная страница: 301 на канонический адрес
+    // (иначе /sfera/ уходил в 404, хотя /sfera отвечает 200).
+    const docsIndexes = ['/docs/', '/vault/docs/', '/sfera/docs/']
+    if (url.pathname.length > 1 && url.pathname.endsWith('/') && !docsIndexes.includes(url.pathname)) {
+      const target = url.pathname.replace(/\/+$/, '') + (url.search || '')
+      res.writeHead(301, { Location: target })
+      res.end()
+      return
+    }
     const result = await render({ url: req.url || '/', host: String(host) })
     const stateJson = JSON.stringify(result.state).replace(/</g, '\\u003c')
     const domain = result.state.site?.domain || 'vault-msg.ru'
