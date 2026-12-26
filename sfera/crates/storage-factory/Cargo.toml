@@ -13,4 +13,5 @@ storage-local = { path = "../storage-local" }
 storage-webdav = { path = "../storage-webdav" }
 storage-s3 = { path = "../storage-s3" }
 storage-yandex = { path = "../storage-yandex" }
+storage-relay = { path = "../storage-relay" }
 storage-keychain = { path = "../storage-keychain" }

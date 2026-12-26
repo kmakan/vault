@@ -5881,7 +5881,10 @@ fn social_video_storage_set(
     state: tauri::State<'_, SferaState>,
     req: video::VideoStorageSetRequest,
 ) -> Result<video::VideoStorageDto, CommandError> {
-    video::storage_set_at(state.keys_dir(), req)
+    // Pro-пресет «relay»: токен подписки берём из активной лицензии, если
+    // пользователь не ввёл секрет вручную (сам токен он не видит).
+    let token = state.call(|app| Ok(app.license().map(|l| l.token.clone())))?;
+    video::storage_set_with_license_at(state.keys_dir(), req, token.as_deref())
 }
 
 #[tauri::command]

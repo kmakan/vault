@@ -93,6 +93,19 @@ pub static PRESETS: &[StoragePreset] = &[
         hint: "OAuth: только кнопка входа; токены в OS keychain",
     },
     StoragePreset {
+        id: "relay",
+        label: "Релей Vault (Pro-кэш)",
+        kind: StoreKind::Vault,
+        endpoint: None,
+        region: None,
+        bucket_template: None,
+        auth: AuthKind::Token,
+        public_link: false,
+        range: true,
+        max_file_mb: 32,
+        hint: "Облачный кеш видео в релее (Pro): адрес релея и токен подписки; видео шифруется на устройстве",
+    },
+    StoragePreset {
         id: "custom",
         label: "Другое",
         kind: StoreKind::Local,
@@ -143,6 +156,7 @@ pub fn preset_fields(id: &str) -> &'static [&'static str] {
         "webdav" => &["url", "login", "password"],
         "selectel" => &["endpoint", "region", "bucket", "access_key", "secret_key"],
         "yandex" => &[], // OAuth: только кнопка входа
+        "relay" => &["url", "secret"],
         "custom" => &["url", "login", "secret", "bucket", "region"],
         _ => &[],
     }
@@ -159,7 +173,7 @@ mod tests {
 
     #[test]
     fn mvp_catalog_has_all_main_providers() {
-        for id in ["device", "nextcloud", "webdav", "selectel", "yandex", "custom"] {
+        for id in ["device", "nextcloud", "webdav", "selectel", "yandex", "relay", "custom"] {
             assert!(preset(id).is_some(), "missing preset {id}");
         }
     }
@@ -197,5 +211,11 @@ mod tests {
         let s = preset("selectel").unwrap();
         assert_eq!(s.kind, StoreKind::S3);
         assert_eq!(s.auth, AuthKind::Keys);
+        // Phase 6.1: релейный кеш видео — Pro-хранилище с токеном подписки.
+        let r = preset("relay").unwrap();
+        assert_eq!(r.kind, StoreKind::Vault);
+        assert_eq!(r.auth, AuthKind::Token);
+        assert!(r.range, "Range нужен для чтения видео кусками");
+        assert!(!r.public_link, "секреты не в capability URL");
     }
 }

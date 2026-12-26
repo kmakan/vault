@@ -37,6 +37,7 @@ members = [
     "crates/storage-s3",
     "crates/storage-keychain",
     "crates/storage-yandex",
+    "crates/storage-relay",
     "crates/social-media",
     "crates/social-rights",
     "crates/social-contacts",

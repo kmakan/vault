@@ -13,6 +13,7 @@ use std::sync::Arc;
 use storage_api::{BlobStore, StorageError};
 use storage_keychain::SecretStore;
 use storage_providers::{preset, is_deferred};
+use storage_relay::{RelayConfig, RelayStore};
 use storage_s3::{S3Config, S3Store};
 use storage_webdav::{WebDavConfig, WebDavStore};
 
@@ -82,6 +83,16 @@ pub fn build_store(
             let boxed = storage_yandex::store_from_keychain(&secrets)?;
             Ok(Arc::from(boxed))
         }
+        "relay" => {
+            // Pro-кэш видео: адрес релея + read-токен подписки (секрет).
+            // Токен живёт в keychain/секрете, в Locator не попадает.
+            let url = creds
+                .url
+                .clone()
+                .ok_or_else(|| StorageError::InvalidLocator("url required".into()))?;
+            let cfg = RelayConfig::new(url, p.id).with_token(creds.secret.clone().unwrap_or_default());
+            Ok(Arc::new(RelayStore::new(cfg)?))
+        }
         "custom" => Err(StorageError::Backend(
             "custom preset requires explicit adapter selection".into(),
         )),
@@ -109,6 +120,21 @@ mod tests {
     fn device_requires_root() {
         let err = build_store("device", &Credentials::default()).err().expect("must fail");
         assert!(err.to_string().contains("local_root"));
+    }
+
+    #[test]
+    fn relay_builds_with_url_and_token() {
+        let creds = Credentials {
+            url: Some("https://vault-msg.tech".into()),
+            secret: Some("v2-token".into()),
+            ..Default::default()
+        };
+        let store = build_store("relay", &creds).unwrap();
+        assert_eq!(store.caps().kind, storage_api::StoreKind::Vault);
+        assert_eq!(store.caps().auth, storage_api::AuthKind::Token);
+        assert!(store.caps().range);
+        let bad = build_store("relay", &Credentials::default()).err().expect("must fail");
+        assert!(bad.to_string().contains("url"));
     }
 
     #[test]

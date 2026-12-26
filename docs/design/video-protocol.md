@@ -79,7 +79,8 @@
 
 ## 8. Хранение и офлайн
 
-- Настройки видео-хранилища отдельно от общего store (`video-storage`): устройство / API пользователя / Sfera Storage.
+- Настройки видео-хранилища отдельно от общего store (`video-storage`): устройство / API пользователя / Sfera Storage / релейный кеш «relay» (Pro).
+- Пресет `relay` (26.12.2026): адаптер `storage-relay` (крейт `sfera/crates/storage-relay`, `BlobStore` поверх `/relay/video/*`: тикеты put/get/delete на каждую операцию, PUT/GET/DELETE чанка, Range, `stat` через `Range: bytes=0-0`), проходит `storage-conformance::run` на in-process заглушке релея. Каталог (`storage-providers`: `StoreKind::Vault`, `AuthKind::Token`, range=true, max 32 МиБ) + фабрика (`build_store("relay", …)`) + `video-storage` (validate требует url, needs_secret=true). Секрет — read-токен подписки: `social_video_storage_set` при пустом секрете берёт `LicenseGrant.token` активной лицензии (руками токен не копируют); явный секрет главнее.
 - Фоновая репликация раз в 30 с догружает недостающие блобы и locators; удаление видео удаляет запись, блобы, locators, позицию, SKU, реплики.
 - Прогрессивный MP4 (`<профиль>-mp4`) играется через Range; позиция просмотра сохраняется на `pause`/`ended`.
 
@@ -141,7 +142,10 @@
   тикетом на другой blob — 403; просроченный тикет — 410; использованный
   put-тикет — 409.
 - Включение: `VAULT_RELAY_VIDEO_CACHE=<каталог>` (без него роуты отвечают
-  503), `VAULT_RELAY_VIDEO_CACHE_BYTES` — квота. Сейчас сервер хранит кеш
-  локально; подключение клиентского locator «relay» в Sfera — следующий шаг.
+  503), `VAULT_RELAY_VIDEO_CACHE_BYTES` — квота. **26.12.2026 включён на проде**:
+  каталог `~/vault-relay/video-cache` (0700), квота 1 ГиБ; без тикета DELETE
+  отвечает 403 (роут живой).
+- Клиентский locator «relay»: адаптер и пресет есть (см. §8); осталось — выбор
+  пресета в APK-сборке и приёмка на устройстве (0.2.0 на модерации RuStore).
 - Проверки: `cd vault-relay && cargo test` (юниты `video_chunks` + HTTP-тесты
   релея: тикет обязателен, чужой blob не отдаётся, Range, лимиты).

@@ -108,7 +108,7 @@ impl VideoStorageConfig {
         let p = preset(&self.preset)
             .ok_or_else(|| StorageConfigError::UnknownPreset(self.preset.clone()))?;
         if p.id != "device" {
-            if matches!(p.id, "webdav" | "nextcloud") && self.url.as_deref().unwrap_or("").trim().is_empty() {
+            if matches!(p.id, "webdav" | "nextcloud" | "relay") && self.url.as_deref().unwrap_or("").trim().is_empty() {
                 return Err(StorageConfigError::Invalid("url required".into()));
             }
             if p.id == "selectel" && self.bucket.as_deref().unwrap_or("").trim().is_empty() {
@@ -119,7 +119,7 @@ impl VideoStorageConfig {
     }
 
     pub fn needs_secret(&self) -> bool {
-        matches!(self.preset.as_str(), "webdav" | "nextcloud" | "selectel")
+        matches!(self.preset.as_str(), "webdav" | "nextcloud" | "selectel" | "relay")
     }
 }
 

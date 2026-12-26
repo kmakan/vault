@@ -837,16 +837,16 @@ impl std::fmt::Debug for VideoStorageSetRequest {
 }
 
 fn storage_presets() -> Vec<VideoStoragePresetDto> {
-    ["device", "nextcloud", "webdav", "selectel"]
+    ["device", "nextcloud", "webdav", "selectel", "relay"]
         .iter()
         .filter_map(|id| storage_providers::preset(id))
         .map(|p| VideoStoragePresetDto {
             id: p.id.to_string(),
             label: p.label.to_string(),
             hint: p.hint.to_string(),
-            needs_url: matches!(p.id, "nextcloud" | "webdav" | "selectel"),
+            needs_url: matches!(p.id, "nextcloud" | "webdav" | "selectel" | "relay"),
             needs_login: matches!(p.id, "nextcloud" | "webdav" | "selectel"),
-            needs_secret: matches!(p.id, "nextcloud" | "webdav" | "selectel"),
+            needs_secret: matches!(p.id, "nextcloud" | "webdav" | "selectel" | "relay"),
             needs_bucket: p.id == "selectel",
             needs_region: p.id == "selectel",
         })
@@ -899,6 +899,18 @@ pub fn storage_set_at(
     keys_dir: &Path,
     req: VideoStorageSetRequest,
 ) -> Result<VideoStorageDto, CommandError> {
+    storage_set_with_license_at(keys_dir, req, None)
+}
+
+/// Как `storage_set_at`, но для Pro-пресета «relay» умеет взять read-токен
+/// подписки из активной лицензии приложения, если секрет не введён: токен
+/// секретный, руками его не копируют. Явно введённый секрет главнее лицензии;
+/// для остальных пресетов параметр игнорируется.
+pub fn storage_set_with_license_at(
+    keys_dir: &Path,
+    req: VideoStorageSetRequest,
+    license_token: Option<&str>,
+) -> Result<VideoStorageDto, CommandError> {
     check(req.v)?;
     let cfg = VideoStorageConfig {
         v: video_storage::STORAGE_VERSION,
@@ -910,12 +922,29 @@ pub fn storage_set_at(
     };
     cfg.validate()
         .map_err(|e| CommandError::input(format!("video storage: {e}")))?;
-    let mut secret = None;
+    let mut secret = req
+        .secret
+        .clone()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     if cfg.needs_secret() {
-        if let Some(s) = req.secret.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            video_storage::save_secret(s)
+        // Для «relay» пустой секрет заполняется токеном подписки из лицензии.
+        let from_license = if cfg.preset == "relay" {
+            license_token.map(str::trim).filter(|s| !s.is_empty())
+        } else {
+            None
+        };
+        let chosen = req
+            .secret
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or(from_license)
+            .map(str::to_string);
+        if let Some(chosen) = chosen {
+            video_storage::save_secret(&chosen)
                 .map_err(|e| CommandError::backend(format!("video storage: {e}")))?;
-            secret = Some(s.to_string());
+            secret = Some(chosen);
         } else {
             secret = video_storage::load_secret()
                 .map_err(|e| CommandError::backend(format!("video storage: {e}")))?;
