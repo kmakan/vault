@@ -1,7 +1,7 @@
 # Vault Sfera — план видео-стриминга (эфиры) в распределённой архитектуре
 
 **Дата:** 26.12.2026  
-**Статус:** план (Phase L0), к реализации — L0–L4  
+**Статус:** план; **L0 и L1 выполнены 26.12.2026**, следующий — L2 (loopback-эфир)  
 **Связано:** ADR-013 (распределённый видеохостинг), `docs/design/video-protocol.md` (VOD-протокол),
 ADR-005 (логика в Rust, JS — фронт), ADR-004 (модульная архитектура), ADR-006 (local-first, `VAULTBLOB1`).
 
@@ -211,7 +211,7 @@ LiveGrantV1 {
 Оценки — рабочие дни одного разработчика с ИИ; каждая задача заканчивается коммитом, тестами и
 прогоном регрессий.
 
-### L0 — Решение, границы, спайки (1–2 дня)
+### L0 — Решение, границы, спайки (1–2 дня) — **сделано 26.12.2026**
 
 - Утвердить этот документ; завести карточку-эпик и задачи L0–L5 в канбане (`vault`).
 - Спайк 1: **MSE + H.264/AAC в целевых WebView** (Tauri WebKitGTK на Linux, Android WebView):
@@ -222,8 +222,18 @@ LiveGrantV1 {
 - Написать `scripts/video-live-boundary-check.mjs` (правила зависимостей/запрещённых файлов,
   красный на демо-нарушении) и добавить в `npm run test:contract` Sfera (аддитивно).
 - **Гейт L0:** существующие `npm run test:contract`, `cargo test` зелёные; boundary-check зелёный.
+- **Итог L0 (26.12.2026):** спайки проведены, `scripts/video-live-boundary-check.mjs` написан
+  (selftest 5/5: пустое дерево зелёное, нарушения ловятся) и подключён в `npm run test:contract`.
+  Результаты спайков:
+  - *кодек/MSE:* локально `webkit2gtk-4.1` 2.54.6, gstreamer-плагины `avdec_h264`, `h264parse`,
+    `qtdemux`, `mp4mux`, `appsrc` на месте → путь fMP4 H.264/AAC в WebKitGTK возможен; окончательная
+    проверка живого MSE — на этапе L4 (pre-check в окне Tauri), Android WebView — на устройстве/эмуляторе.
+  - *ffmpeg:* 6 с `testsrc` 640×360@30 + AAC → fMP4 2 с: 3 сегмента 125–172 КБ (600 кбит/с),
+    wall 0.26 с, CPU 0.76 с (libx264 ultrafast, GOP 60) — сегментатор на десктопе дешёвый.
+  - *outbox:* `enqueue_envelope` хранит `wire` строкой, `seal_payload` принимает произвольный
+    JSON-текст → новый kind эфира не требует правок логики `social-delivery`.
 
-### L1 — `video-live`: чистые правила (3–5 дней)
+### L1 — `video-live`: чистые правила (3–5 дней) — **сделано 26.12.2026**
 
 - Манифест/грант/подписи/`live_id`/канонизация; `LiveVisibility` + `evaluate` (уровни как у VOD,
   свои типы); HKDF эпох; контейнер `VAULTLIVE1` (encrypt/decrypt, отклонение чужого live/повтора/разрыва);
@@ -232,6 +242,14 @@ LiveGrantV1 {
   live_id, границы `seq`/`epoch`, пароль/link/PQ-grant round-trip);
   мутационный набор `scripts/rust-mutations/sets/video-live.mjs` (≥ 25 мутаций) в `gate:rust-mutations`.
 - **Гейт L1:** `cargo test -p video-live`, мутационный набор убит 100%, density-gate без дыр.
+- **Итог L1 (26.12.2026):** крейт `sfera/crates/video-live` создан: `LivePolicy`/`evaluate`
+  (8 уровней видимости + пароль/оплата/срок/блокировка), `LiveManifestV1` (подпись, `live_id`,
+  валидация рендишенов/границ), `LiveGrantV1` (Public/PQ/Password/LinkHkdf, `key_gen`, отзыв
+  ротацией), `derive_epoch_key`/`epoch_for_seq`, контейнер `VAULTLIVE1`
+  (`seal_segment`/`open_segment`/`open_segment_at`, AAD live_id+epoch+seq, проверка монотонности),
+  автомат `LiveSession`. Тесты: **36 passed** (`tests/live.rs`); набор `rust-video-live` —
+  **36/36 мутаций поймано**; `video-boundary-check` и `video-live-boundary-check` зелёные;
+  `npm run test:contract` зелёный; `cargo fmt -p video-live` применён только к новому крейту.
 
 ### L2 — Локальный эфир (loopback, без релея и UI) (4–6 дней)
 

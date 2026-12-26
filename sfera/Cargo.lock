@@ -5028,6 +5028,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "video-live"
+version = "0.1.0"
+dependencies = [
+ "aead",
+ "argon2",
+ "chacha20poly1305",
+ "hex",
+ "hkdf",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2",
+ "social-delivery",
+ "social-keys",
+ "social-model",
+]
+
+[[package]]
 name = "video-manifest"
 version = "0.1.0"
 dependencies = [
