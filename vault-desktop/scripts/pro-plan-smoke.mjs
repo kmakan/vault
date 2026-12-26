@@ -246,6 +246,15 @@ console.log('4. buyPro');
   }
   calls.length = 0; toasts.length = 0;
   {
+    // ADR-012: тумблер «платное размещение в каталоге» шлёт addon=featured.
+    const d = deps({ checkout_id: 'co_feat' }, { token: 'v2', plan: 'pro', paid_until: NOW + 30 * DAY }, 1);
+    d.featuredSlot = true;
+    d.checkout = async (plan, m, addon) => { calls.push(['checkout', plan, m, addon]); return { checkout_id: 'co_feat' }; };
+    await P.buyPro(d);
+    check('featured-слот: addon=featured доходит до кассы', calls[0] && calls[0][3] === 'featured', calls);
+  }
+  calls.length = 0; toasts.length = 0;
+  {
     const d = deps({ checkout_id: 'co_nobot' }, { token: 'v2', plan: 'pro', paid_until: NOW + 30 * DAY }, 1);
     d.checkout = async (plan, m, addon) => { calls.push(['checkout', plan, m, addon]); return { checkout_id: 'co_nobot' }; };
     await P.buyPro(d);

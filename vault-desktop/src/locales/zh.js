@@ -719,6 +719,7 @@ export default {
   pro_period_months: '{n} 个月',
   pro_period_lifetime: '永久',
   pro_bot_profile: '机器人配置：每天 +500 次操作（+99 ₽/月）',
+  pro_featured_slot: '机器人目录置顶推荐：顶部首行，带广告标记（+490 ₽/月）',
   bots_catalog_title: '机器人目录',
   bots_catalog_close: '关闭',
   bots_catalog_hint: '平台机器人列表。目录签名在本设备上校验：未签名的目录不会显示。',

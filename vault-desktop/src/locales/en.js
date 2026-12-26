@@ -725,6 +725,7 @@ export default {
   pro_period_months: '{n} months',
   pro_period_lifetime: 'lifetime',
   pro_bot_profile: 'Bot profile: +500 actions a day (+99 ₽/month)',
+  pro_featured_slot: 'Featured bot placement in the catalogue: top row, Ad badge (+490 ₽/month)',
   bots_catalog_title: 'Bot catalog',
   bots_catalog_close: 'Close',
   bots_catalog_hint: 'Bots of the platform. The catalog signature is verified on this device: an unsigned catalog is not shown.',

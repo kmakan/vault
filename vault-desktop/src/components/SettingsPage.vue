@@ -355,8 +355,15 @@
         <!-- Надстройка «бот-профиль» (ADR-011): +500 действий в сутки для
              аккаунта бота. Включается сервером только после оплаты. -->
         <label v-if="purchasesAllowed" style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:2px">
-          <input type="checkbox" v-model="proBotProfile" :disabled="proBusy">
+          <input type="checkbox" v-model="proBotProfile" :disabled="proBusy" @change="proBotProfile && (proFeaturedSlot = false)">
           <span>{{ t('pro_bot_profile') }}</span>
+        </label>
+        <!-- Надстройка «платное размещение в каталоге ботов» (ADR-012): слот
+             featured на 490 ₽/мес; взаимоисключающая с бот-профилем — сервер
+             принимает одну надстройку на заказ. -->
+        <label v-if="purchasesAllowed" style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:2px">
+          <input type="checkbox" v-model="proFeaturedSlot" :disabled="proBusy" @change="proFeaturedSlot && (proBotProfile = false)">
+          <span>{{ t('pro_featured_slot') }}</span>
         </label>
         <div v-if="purchasesAllowed" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px">
           <button v-for="p in proPlans" :key="p.months" class="btn-primary"
@@ -628,6 +635,7 @@ export default {
       // Тумблер надстройки «бот-профиль»: по умолчанию выключен — это
       // осознанная доплата, а не скрытая галочка.
       proBotProfile: false,
+      proFeaturedSlot: false,
       // Мобильный режим: на телефоне список разделов и контент
       // отдельные «экраны» (v-show), на десктопе оба видны всегда.
       isMobile: window.matchMedia('(max-width: 767px)').matches,
@@ -831,6 +839,7 @@ export default {
         const r = await ProPlan.buyPro({
           months,
           botProfile: this.proBotProfile,
+          featuredSlot: this.proFeaturedSlot,
           checkout: (plan, m, addon) => relayClient.purchaseCheckout(this.email || 'anon', plan, m, this.currentLocale, addon),
           verify: (id) => relayClient.purchaseVerify(this.email || 'anon', id),
           open: (url) => this.openExternalLink(url),

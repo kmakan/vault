@@ -50,6 +50,9 @@ export const PRO_PLAN = 'pro';
 /// Надстройка «бот-профиль» (ADR-011): +500 действий в сутки к тарифу.
 /// Покупка той же кнопкой, что и тариф, — отдельный SKU не нужен.
 export const PRO_ADDON_BOT = 'bot_profile';
+/// Надстройка «платное размещение в каталоге ботов» (ADR-012): 490 ₽/мес,
+/// верх каталога + плашка «реклама» (не больше трёх слотов сразу).
+export const PRO_ADDON_FEATURED = 'featured';
 // Период по умолчанию, если человек ничего не выбрал: МЕСЯЦ. Годовая подписка
 // в неизвестном приложении с порога не продаётся, поэтому вход — дешёвый.
 export const PRO_DEFAULT_MONTHS = 1;
@@ -301,7 +304,9 @@ export async function buyPro(deps) {
   const months = Number.isFinite(asked) && asked >= 0 ? asked : PRO_DEFAULT_MONTHS;
   // Надстройку выбирает человек тумблером; сервер сам решает, что она стоит
   // и когда включать (после подтверждённой оплаты).
-  const addon = deps.botProfile ? PRO_ADDON_BOT : '';
+  // Надстройка одна на заказ: «бот-профиль» (ADR-011) или «платное
+  // размещение в каталоге ботов» (ADR-012); экран не даёт отметить обе.
+  const addon = deps.featuredSlot ? PRO_ADDON_FEATURED : (deps.botProfile ? PRO_ADDON_BOT : '');
   const res = await deps.checkout(PRO_PLAN, months, addon);
   if (!res || res.error) {
     const why = (res && res.error) || 'network';
