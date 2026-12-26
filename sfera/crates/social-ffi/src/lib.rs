@@ -5790,6 +5790,10 @@ fn video_grant_for_order_impl(
             Some(now.saturating_add(u64::from(purchase.days) * 86_400))
         },
     )?;
+    // Пакет собирается из АКТУАЛЬНОЙ записи: `record` выше загружена до выдачи
+    // и нового гранта в ней нет — prepare_grant_delivery_to отвечал «video grant
+    // not found», и авто-выдача считала заказ failed (грант при этом оставался).
+    let record = video::load_issuable(state.keys_dir(), &purchase.video_id)?;
     let (delivery_id, address, wire) = video::prepare_grant_delivery_to(
         state.keys_dir(),
         &record,
@@ -8667,6 +8671,297 @@ mod tests {
         assert_eq!((report.sealed, report.skipped), (0, 1));
         assert_eq!(report.recipients.len(), 1, "согласие было включено");
         assert_eq!(report.recipients[0].fp, peer_fp.as_str());
+    }
+
+    /// E2E платного видео (план, Task 5.3a): SKU → оффер-ссылка → заказ →
+    /// авто-счёт → квитанция → авто-грант → доставка конвертом → импорт
+    /// пакета получателем → play. Ни один шаг не подменён ручной выдачей:
+    /// цепочка идёт тем же путём, что в приложении (без ffmpeg — запись-фикстура).
+    #[test]
+    fn paid_video_offer_order_auto_grant_delivery_import_play_end_to_end() {
+        use video_manifest::{
+            manifest_id, sign_manifest, VideoManifestV1, VideoRendition, MANIFEST_KIND, MANIFEST_VERSION,
+        };
+        use video_policy::{VideoCapabilities, VideoPolicy};
+        use video_store::{save_locators, save_record, VideoRecord, STORE_VERSION};
+        const BUYER_SEED: &str = "0200000000000000000000000000000000000000000000000000000000000002";
+        const PROVIDER_SEED: &str = "0400000000000000000000000000000000000000000000000000000000000004";
+        const NOW: u64 = 1_000;
+        const PRICE: u64 = 14_900;
+        const DAYS: u32 = 30;
+
+        let author_dir = tempfile::tempdir().unwrap();
+        let buyer_dir = tempfile::tempdir().unwrap();
+        let author_enc = social_keys::EncryptionIdentity::generate([31u8; 32]).unwrap();
+        let buyer_enc = social_keys::EncryptionIdentity::generate([41u8; 32]).unwrap();
+        social_keys::save_at(&author_dir.path().join("keys"), &author_enc).unwrap();
+        social_keys::save_at(&buyer_dir.path().join("keys"), &buyer_enc).unwrap();
+
+        let author_state = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed(SEED).unwrap(),
+                Arc::new(LocalStore::new(author_dir.path().join("blobs")).unwrap()),
+                RetryPolicy::default(),
+                Quota::new(60, 200_000, 10, 0),
+            ),
+            None,
+        )
+        .with_keys_dir(author_dir.path().join("keys"));
+        let buyer_state = SferaState::new(
+            SferaApp::new(
+                Identity::from_seed(BUYER_SEED).unwrap(),
+                Arc::new(LocalStore::new(buyer_dir.path().join("blobs")).unwrap()),
+                RetryPolicy::default(),
+                Quota::new(60, 200_000, 10, 0),
+            ),
+            None,
+        )
+        .with_keys_dir(buyer_dir.path().join("keys"));
+        let author_fp = author_state.call(|app| Ok(app.identity().fingerprint().clone())).unwrap();
+        let buyer_fp = buyer_state.call(|app| Ok(app.identity().fingerprint().clone())).unwrap();
+        let author_pub = social_model::post::public_key_hex(SEED).unwrap();
+        author_state
+            .call(|app| {
+                app.set_encryption_identity(author_enc.sender_material());
+                app.set_link_contacts(vec![social_link::LinkedContact {
+                    fp: buyer_fp.clone(),
+                    pub_key: String::new(),
+                    label: String::new(),
+                    x25519_pub: buyer_enc.x25519_public_hex().into(),
+                    pq_ek: buyer_enc.pq_ek_b64().into(),
+                    address: "buyer@example.org".into(),
+                }]);
+                Ok(())
+            })
+            .unwrap();
+        buyer_state
+            .call(|app| {
+                app.set_encryption_identity(buyer_enc.sender_material());
+                app.set_link_contacts(vec![social_link::LinkedContact {
+                    fp: author_fp.clone(),
+                    pub_key: author_pub.clone(),
+                    label: String::new(),
+                    x25519_pub: author_enc.x25519_public_hex().into(),
+                    pq_ek: author_enc.pq_ek_b64().into(),
+                    address: "author@example.org".into(),
+                }]);
+                Ok(())
+            })
+            .unwrap();
+
+        // Владелец публикует платное видео (фикстура: тот же manifest/policy/record,
+        // что у publish_at, но без запуска ffmpeg — формат проверяется подписью).
+        let author_keys = author_state.keys_dir().to_path_buf();
+        let blob_id = storage_api::BlobId::from_bytes([0xaa; 32]);
+        let mut policy = VideoPolicy::private(author_fp.as_str(), NOW);
+        policy.visibility = video_policy::VideoVisibility::Subscribers;
+        policy.channel_id = Some("cafe".into());
+        policy.capabilities = VideoCapabilities::public_read();
+        policy.constraints.paid_required = true;
+        let manifest = VideoManifestV1 {
+            v: MANIFEST_VERSION,
+            kind: MANIFEST_KIND.into(),
+            author: social_model::Author::from_public_key_hex(&author_pub).unwrap(),
+            ts: NOW,
+            title: "Paid lesson".into(),
+            description: String::new(),
+            duration_ms: 1_000,
+            width: 640,
+            height: 360,
+            renditions: vec![VideoRendition {
+                name: "360p-mp4".into(),
+                mime: "video/mp4".into(),
+                blob_id: Some(blob_id),
+                playlist_blob_id: None,
+                init_blob_id: None,
+                segments: Vec::new(),
+                width: 640,
+                height: 360,
+                bitrate_bps: 600_000,
+                size: 100,
+            }],
+            poster_blob_id: None,
+            storyboard_blob_id: None,
+            captions: Vec::new(),
+            chapters: Vec::new(),
+            policy_hash: policy.hash(),
+        };
+        let signed = sign_manifest(SEED, &manifest).unwrap();
+        let video_id = manifest_id(&signed.manifest).unwrap();
+        save_record(
+            &author_keys,
+            &VideoRecord {
+                v: STORE_VERSION,
+                video_id: video_id.clone(),
+                manifest: signed,
+                policy: policy.clone(),
+                file_key_hex: "11".repeat(32),
+                grants: Vec::new(),
+                received: false,
+                imported_at: NOW,
+            },
+        )
+        .unwrap();
+        save_locators(
+            &author_keys,
+            &video_id,
+            &[storage_api::Locator {
+                store_id: "local".into(),
+                uri: "/tmp/not-used".into(),
+                blob_id,
+            }],
+        )
+        .unwrap();
+
+        // Цена: владелец выставил SKU, витрина отдаёт оффер-ссылку.
+        let sku = video::set_sku_at(
+            &author_keys,
+            SEED,
+            author_fp.as_str(),
+            video::VideoSkuSetRequest {
+                v: API_VERSION,
+                video_id: video_id.clone(),
+                price_kopecks: PRICE,
+                period_days: DAYS,
+                now: NOW,
+            },
+        )
+        .unwrap();
+        assert!(sku.active);
+        let offers = video::offers_at(&author_keys).unwrap();
+        let offer = offers
+            .iter()
+            .find(|o| o.video_id == video_id)
+            .expect("видео с ценой попало в витрину");
+        let parsed = video::parse_offer_link(&offer.offer_link).unwrap();
+        assert_eq!(parsed.video_id, video_id);
+        assert_eq!(parsed.price_kopecks, PRICE);
+
+        // Покупатель открывает оффер-ссылку и создаёт заказ; заказ уезжает почтой.
+        let event = buyer_state
+            .mutate(|app| {
+                create_order_from_dto(
+                    app,
+                    OrderRequestDto {
+                        v: API_VERSION,
+                        ts: 1_100,
+                        items: vec![social_orders::OrderItem {
+                            sku: parsed.sku.clone(),
+                            quantity: 1,
+                        }],
+                        slot: None,
+                        note: Some(format!("video offer {}", parsed.video_id)),
+                        to: Some(parsed.owner_fp.clone()),
+                    },
+                )
+            })
+            .unwrap();
+        let order_id = event.order_id.clone();
+        buyer_state
+            .call(|app| {
+                app.deliver_order(&order_id, 1_100)
+                    .map(|_| ())
+                    .map_err(CommandError::from)
+            })
+            .unwrap();
+        let order_env: social_delivery::SealedEnvelope = buyer_state
+            .call(|app| {
+                let item = app
+                    .outbox()
+                    .due(1_150)
+                    .into_iter()
+                    .find(|item| item.to.as_deref() == Some("author@example.org"))
+                    .ok_or_else(|| CommandError::backend("order envelope is not queued"))?;
+                serde_json::from_str(item.envelope.as_deref().unwrap_or_default())
+                    .map_err(|e| CommandError::backend(e.to_string()))
+            })
+            .unwrap();
+        let received = author_state.receive_envelope_at(&order_env, 1_150).unwrap();
+        assert_eq!(received.kind.as_deref(), Some("order"));
+
+        // Фоновая обработка сама принимает заявку и выставляет счёт по SKU.
+        let invoiced = auto_grant_video_orders(&author_state, 1_200).unwrap();
+        assert_eq!(invoiced.invoiced, 1, "заявка получает счёт по цене SKU");
+
+        // Платёж подтверждён квитанцией провайдера — заказ становится покупкой.
+        let provider = Identity::from_seed(PROVIDER_SEED).unwrap().author().clone();
+        let receipt = social_receipt::PaymentReceiptV1::new(
+            order_id.clone(),
+            author_fp.as_str(),
+            "yk-video-e2e-1",
+            PRICE,
+            social_receipt::DEFAULT_CURRENCY,
+            1_300,
+            provider.clone(),
+        )
+        .unwrap()
+        .sign(PROVIDER_SEED)
+        .unwrap();
+        author_state
+            .call(|app| {
+                app.set_payment_provider(provider.clone());
+                app.attach_payment_proof(order_id.clone(), receipt, &provider, 1_310)
+                    .map_err(CommandError::from)?;
+                Ok(())
+            })
+            .unwrap();
+
+        // Авто-грант выдаёт адресный грант и ставит пакет в исходящие.
+        let granted = auto_grant_video_orders(&author_state, 1_400).unwrap();
+        assert_eq!((granted.granted, granted.failed), (1, 0));
+        let again = auto_grant_video_orders(&author_state, 1_410).unwrap();
+        assert_eq!(
+            (again.granted, again.already),
+            (0, 1),
+            "один платёж — одна выдача: повторный проход не плодит гранты"
+        );
+
+        // Пакет доступа едет тому, кто заплатил, и принимается как обычная почта.
+        let access_env: social_delivery::SealedEnvelope = author_state
+            .call(|app| {
+                let item = app
+                    .outbox()
+                    .due(1_450)
+                    .into_iter()
+                    .find(|item| item.to.as_deref() == Some("buyer@example.org"))
+                    .ok_or_else(|| CommandError::backend("video access envelope is not queued"))?;
+                serde_json::from_str(item.envelope.as_deref().unwrap_or_default())
+                    .map_err(|e| CommandError::backend(e.to_string()))
+            })
+            .unwrap();
+        let accepted = buyer_state.receive_envelope_at(&access_env, 1_450).unwrap();
+        assert_eq!(accepted.kind.as_deref(), Some("video_access"));
+
+        // Получатель видит видео в inbox и открывает его плеером.
+        let inbox = video::inbox_at(buyer_state.keys_dir()).unwrap();
+        assert_eq!(inbox.len(), 1);
+        assert_eq!(inbox[0].video_id, video_id);
+        let play = video::inbox_play_at(
+            buyer_state.keys_dir(),
+            buyer_fp.as_str(),
+            buyer_enc.x25519_private_hex(),
+            buyer_enc.pq_seed_hex(),
+            video::VideoInboxPlayRequest {
+                v: API_VERSION,
+                video_id: video_id.clone(),
+                now: 1_500,
+                password: None,
+                link_secret: None,
+            },
+        )
+        .unwrap();
+        assert!(play.url.contains(&video_id));
+        let saved = video_store::load_record(buyer_state.keys_dir(), &video_id)
+            .unwrap()
+            .expect("полученное видео материализовано в video-store");
+        assert!(saved.received);
+        assert_eq!(saved.grants.len(), 1);
+        assert_eq!(saved.grants[0].grant.subject, order_id);
+        assert_eq!(
+            saved.grants[0].grant.expires_at,
+            Some(1_400 + u64::from(DAYS) * 86_400),
+            "срок доступа — дни из заказа от момента выдачи"
+        );
     }
 }
 
