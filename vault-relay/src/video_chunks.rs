@@ -40,6 +40,7 @@ pub fn now_unix() -> u64 {
 pub enum Action {
     Put,
     Get,
+    Delete,
 }
 
 impl Action {
@@ -47,6 +48,7 @@ impl Action {
         match s.trim() {
             "put" => Some(Action::Put),
             "get" => Some(Action::Get),
+            "delete" => Some(Action::Delete),
             _ => None,
         }
     }
@@ -55,6 +57,7 @@ impl Action {
         match self {
             Action::Put => "put",
             Action::Get => "get",
+            Action::Delete => "delete",
         }
     }
 }
@@ -368,6 +371,33 @@ impl VideoChunkCache {
         })
     }
 
+    /// Удалить блоб из кеша по одноразовому тикету `delete`.
+    ///
+    /// Нужен для клиентского провайдера хранилища «relay» (Pro-кэш): контракт
+    /// `BlobStore` требует, чтобы после `delete` блоб перестал существовать, а
+    /// квота вернулась. Отсутствующий блоб — `NotFound` (не тихий успех).
+    pub fn delete(&self, blob_id: &str, ticket: &str, now: u64) -> Result<u64, CacheError> {
+        if !is_blob_id(blob_id) {
+            return Err(CacheError::BadBlobId);
+        }
+        let mut inner = self.inner.lock().map_err(|_| CacheError::Io)?;
+        {
+            let t = inner.tickets.get_mut(ticket).ok_or(CacheError::BadTicket)?;
+            if t.action != Action::Delete { return Err(CacheError::WrongAction); }
+            if t.blob_id != blob_id { return Err(CacheError::BadTicket); }
+            if t.used { return Err(CacheError::TicketUsed); }
+            if now >= t.expires_at { return Err(CacheError::TicketExpired); }
+            t.used = true;
+        }
+        let path = self.blob_path(blob_id);
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(CacheError::NotFound),
+            Err(_) => return Err(CacheError::Io),
+        }
+        Ok(inner.sizes.remove(blob_id).unwrap_or(0))
+    }
+
     pub fn has_blob(&self, blob_id: &str) -> bool {
         self.blob_path(blob_id).is_file()
     }
@@ -543,5 +573,30 @@ mod tests {
         let (tg, _) = c.issue(&id, Action::Get, 5).unwrap();
         assert_eq!(c.get(&id, &tg, None, 5).map(|_| ()), Err(CacheError::NotFound));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_ticket_removes_blob_and_frees_quota() {
+        let dir = tmp_dir("delete");
+        let cache = VideoChunkCache::new(dir.clone(), 1024, 1024, 60);
+        let payload = b"blob-for-delete".to_vec();
+        let id = sha256_hex(&payload);
+        let now = 100;
+        let (tp, _) = cache.issue(&id, Action::Put, now).unwrap();
+        cache.put(&id, &tp, &payload, now).unwrap();
+        assert_eq!(cache.used_bytes(), payload.len() as u64);
+        // delete-тикет нужен именно на delete: get-тикет не удаляет
+        let (tg, _) = cache.issue(&id, Action::Get, now).unwrap();
+        assert!(matches!(
+            cache.delete(&id, &tg, now),
+            Err(CacheError::WrongAction)
+        ));
+        assert!(cache.has_blob(&id), "чужой тикет не трогает блоб");
+        let (td, _) = cache.issue(&id, Action::Delete, now).unwrap();
+        let freed = cache.delete(&id, &td, now).unwrap();
+        assert_eq!(freed, payload.len() as u64);
+        assert_eq!(cache.used_bytes(), 0, "квота освобождена");
+        assert!(!cache.has_blob(&id), "блоб удалён с диска");
+        assert!(matches!(cache.delete(&id, &td, now), Err(CacheError::TicketUsed)));
     }
 }

@@ -2173,6 +2173,36 @@ async fn relay_video_chunk_get(
     }
 }
 
+/// DELETE /relay/video/chunk/<blob_id>?ticket=… — удаление шифроблоба из кеша
+/// (тикет `delete`, одноразовый). Возвращает освобождённую квоту.
+async fn relay_video_chunk_delete(
+    State(app): State<Arc<AppState>>,
+    Path(blob_id): Path<String>,
+    Query(q): Query<VideoChunkQuery>,
+) -> Response {
+    let Some(cache) = app.video_cache.as_ref() else {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "video cache disabled");
+    };
+    let Some(ticket) = q.ticket.as_deref().filter(|t| !t.is_empty()) else {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::FORBIDDEN, "ticket required");
+    };
+    let cache = cache.clone();
+    let blob_id2 = blob_id.clone();
+    let ticket = ticket.to_string();
+    let now = video_chunks::now_unix();
+    let res = tokio::task::spawn_blocking(move || cache.delete(&blob_id2, &ticket, now)).await;
+    match res {
+        Ok(Ok(freed)) => (
+            StatusCode::OK,
+            AxumJson(serde_json::json!({ "ok": true, "blob_id": blob_id, "freed": freed })),
+        )
+            .into_response(),
+        Ok(Err(e)) => video_cache_err(e),
+        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "task join"),
+    }
+}
+
 fn video_cache_err(e: video_chunks::CacheError) -> Response {
     use video_chunks::CacheError as E;
     let code = match e {
@@ -4766,6 +4796,7 @@ async fn main() {
             "/relay/video/chunk/:blob_id",
             get(relay_video_chunk_get)
                 .put(relay_video_chunk_put)
+                .delete(relay_video_chunk_delete)
                 .layer(DefaultBodyLimit::max(
                     video_chunks::DEFAULT_MAX_CHUNK_BYTES as usize,
                 )),
@@ -5020,6 +5051,103 @@ mod tests {
                 .status(),
             StatusCode::SERVICE_UNAVAILABLE
         );
+    }
+
+    #[tokio::test]
+    async fn video_chunk_delete_by_ticket_frees_quota_and_hides_blob() {
+        let k = keys();
+        let (token, _) = fresh_topic(&k, 4_102_444_800);
+        let dir = video_tmp("del");
+        let app = video_app(k, &dir);
+        let payload = b"encrypted-segment-to-delete";
+        let blob_id = vault_relay::video_chunks::sha256_hex(payload);
+        let (_, j) = resp_json(
+            relay_video_ticket(
+                State(app.clone()),
+                auth_headers(&token),
+                Json(VideoTicketReq {
+                    blob_id: blob_id.clone(),
+                    action: "put".into(),
+                    size: None,
+                }),
+            )
+            .await,
+        )
+        .await;
+        let tput = j["ticket"].as_str().expect("ticket").to_string();
+        let resp = relay_video_chunk_put(
+            State(app.clone()),
+            Path(blob_id.clone()),
+            Query(VideoChunkQuery { ticket: Some(tput) }),
+            axum::body::Bytes::from_static(payload),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        // delete-тикет на другой blob — 403
+        let (_, j) = resp_json(
+            relay_video_ticket(
+                State(app.clone()),
+                auth_headers(&token),
+                Json(VideoTicketReq {
+                    blob_id: blob_id.clone(),
+                    action: "delete".into(),
+                    size: None,
+                }),
+            )
+            .await,
+        )
+        .await;
+        let tdel = j["ticket"].as_str().expect("ticket").to_string();
+        let resp = relay_video_chunk_delete(
+            State(app.clone()),
+            Path("d".repeat(64)),
+            Query(VideoChunkQuery { ticket: Some(tdel.clone()) }),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+        // удаление: 200, квота освобождена
+        let (st, j) = resp_json(
+            relay_video_chunk_delete(
+                State(app.clone()),
+                Path(blob_id.clone()),
+                Query(VideoChunkQuery { ticket: Some(tdel.clone()) }),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(j["freed"], serde_json::json!(payload.len() as u64));
+        // повторный delete тем же тикетом — 409
+        let resp = relay_video_chunk_delete(
+            State(app.clone()),
+            Path(blob_id.clone()),
+            Query(VideoChunkQuery { ticket: Some(tdel) }),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::CONFLICT);
+        // блоба больше нет: get → 404
+        let (_, j) = resp_json(
+            relay_video_ticket(
+                State(app.clone()),
+                auth_headers(&token),
+                Json(VideoTicketReq {
+                    blob_id: blob_id.clone(),
+                    action: "get".into(),
+                    size: None,
+                }),
+            )
+            .await,
+        )
+        .await;
+        let tget = j["ticket"].as_str().expect("ticket").to_string();
+        let resp = relay_video_chunk_get(
+            State(app),
+            Path(blob_id),
+            Query(VideoChunkQuery { ticket: Some(tget) }),
+            HeaderMap::new(),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
