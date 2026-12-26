@@ -126,6 +126,28 @@ its author, so a reader can verify that the page was not altered on the way.
 A public post is public: it is not end-to-end encrypted and anyone with the link can read
 it. Do not publish private content there.
 
+## 9.1. Video: publishing, access rights and paid access
+
+In the **Video** section of the profile, videos are encrypted on your device and stay
+yours: the owner decides who may watch. The server (relay or cloud storage) sees only
+encrypted segments in the VAULTBLOB1 format and their size.
+
+What you can do:
+
+- upload a video (MP4) and publish it to the chosen audience;
+- access rights: public, link, password, contacts, spheres, selected people, channel
+  subscribers or owner only;
+- expiry and revocation: an expired or revoked grant stops working;
+- paid access: the owner sets a price and a period (SKU). The buyer opens the offer
+  link and places an order; after a confirmed payment access is granted automatically
+  (a repeated pass over the same payment does not grant twice), a refund revokes access;
+- storage: device, your own API storage (S3/WebDAV) or Sfera Storage — a cloud copy
+  available even when your device is off (part of Pro);
+- replicas: allow another device or contact to keep encrypted blocks only;
+- owner analytics: views and completions without personal data.
+
+Playback: built-in player (HLS or progressive MP4) with seeking.
+
 ## 10. Paid channels and monetisation (plans)
 
 Paid channels and subscriptions are on the roadmap, not in the current build. When they
