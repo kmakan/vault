@@ -62,5 +62,11 @@ export default {
     { name: 'SeqWindow не запоминает highest',
       pattern: '        if self.highest.map_or(true, |h| seq > h) {',
       replacement: '        if false {' },
+    { name: 'видео использует ключ комнаты без отдельного вывода',
+      pattern: '    h.update(ROOM_VIDEO_KEY_DOMAIN);\n    h.update(raw);\n    h.update(room_id.as_bytes());',
+      replacement: '    h.update(raw);' },
+    { name: 'видео-ключ не привязан к комнате',
+      pattern: '    h.update(room_id.as_bytes());',
+      replacement: '    let _ = room_id.as_bytes();' },
   ],
 };
