@@ -237,15 +237,37 @@ button:focus-visible {
   .rail-btn { font-size: 10px; letter-spacing: -0.2px; }
 }
 
-/* L7: видеокомната — превью камеры и дальний кадр */
+/* L7: видеокомната — сетка плиток (локальное превью + по плитке на пира) */
+.room-video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 8px 0;
+}
+.room-video-tile {
+  position: relative;
+  min-width: 0;
+}
 .room-video-local,
 .room-video-remote {
   width: 100%;
-  max-width: 360px;
   aspect-ratio: 16 / 9;
   border-radius: 8px;
   background: #000;
   display: block;
-  margin: 8px 0;
   object-fit: cover;
+}
+.room-video-name {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 1px 5px;
+  border-radius: 4px;
 }

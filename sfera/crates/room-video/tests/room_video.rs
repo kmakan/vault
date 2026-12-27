@@ -143,3 +143,19 @@ fn seq_window_rejects_duplicates_and_old_frames() {
     assert!(!narrow.accept(0));
     assert!(!narrow.accept(1));
 }
+
+#[test]
+fn video_frame_stable_vector() {
+    // Вектор фиксирует вывод отдельного ключа видео-дорожки
+    // (SHA-256(домен ‖ ключ комнаты ‖ room_id)), nonce и AAD: любое изменение
+    // криптосхемы ломает байты кадра, а не только «открывается/не открывается».
+    let payload = vec![1u8, 2, 3, 4, 250, 0, 42];
+    let frame = seal_video_frame(&key(), "room0001aa", "aa:bb", 7, 123_456, true, &payload).unwrap();
+    let hexed: String = frame.iter().map(|b| format!("{:02x}", b)).collect();
+    assert_eq!(
+        hexed,
+        "5346564944454f3101010000000000000007000000000001e240000561613a6262d1c0203c732a9ffeca4f2cf5757d2b9cd8aabe57445db2"
+    );
+    let opened = open_video_frame(&key(), "room0001aa", &frame).unwrap();
+    assert_eq!(opened.payload, payload);
+}

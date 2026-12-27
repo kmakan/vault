@@ -42,8 +42,15 @@
     <p v-if="joinStatus" class="muted">{{ joinStatus }}</p>
     <hr />
     <h3>{{ api.t('profile_room_video_title') }}</h3>
-    <video ref="localVideo" class="room-video-local" autoplay muted playsinline></video>
-    <canvas ref="remoteCanvas" class="room-video-remote" width="320" height="180"></canvas>
+    <div class="room-video-grid">
+      <div class="room-video-tile">
+        <video ref="localVideo" class="room-video-local" autoplay muted playsinline></video>
+      </div>
+      <div v-for="peer in remotePeers" :key="peer.sender" class="room-video-tile">
+        <canvas :ref="(el) => bindRemoteCanvas(peer.sender, el)" class="room-video-remote" width="320" height="180"></canvas>
+        <span class="room-video-name">{{ peer.label }}<template v-if="peer.codec"> · {{ peer.codec }}</template></span>
+      </div>
+    </div>
     <button v-if="!videoJoined" class="ghost" :disabled="videoJoining || !joinUrl.trim() || !joinRoom.trim() || !joinToken.trim() || !joinKey.trim()" @click="joinVideoRoomNow">
       {{ api.t('profile_room_video_join_btn') }}
     </button>
@@ -62,6 +69,6 @@ const props = defineProps({ api: { type: Object, required: true } });
 const {
   title, mode, busy, status, rooms, joinUrl, joinToken, joinRoom, joinKey,
   joining, joined, joinStatus, randomHex, loadRooms, createRoom, joinRoomNow, leaveRoom,
-  localVideo, remoteCanvas, videoJoining, videoJoined, videoStatus, joinVideoRoomNow, leaveVideoRoom,
+  localVideo, videoJoining, videoJoined, videoStatus, remotePeers, bindRemoteCanvas, joinVideoRoomNow, leaveVideoRoom,
 } = createRoomsSectionController(props);
 </script>

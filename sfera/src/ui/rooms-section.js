@@ -24,12 +24,57 @@ let audio = null;
 let unsub = null;
 // Видеокомната L7 (отдельный WS /relay/video-room-ws и адаптер room_video.js)
 const localVideo = ref(null);
-const remoteCanvas = ref(null);
 const videoJoining = ref(false);
 const videoJoined = ref(false);
 const videoStatus = ref('');
+const remotePeers = ref([]);
 let video = null;
 let videoUnsub = null;
+let videoAudio = null;
+let peersTimer = null;
+const videoCanvases = new Map();
+
+function peerLabel(sender) {
+  const s = String(sender ?? '');
+  if (!s) return 'peer';
+  return s.length > 12 ? s.slice(0, 6) + '…' + s.slice(-4) : s;
+}
+
+function ensurePeer(sender, now = Date.now()) {
+  const id = String(sender ?? '');
+  let p = remotePeers.value.find((x) => x.sender === id);
+  if (!p) {
+    p = { sender: id, label: peerLabel(id), lastAt: now, seq: 0, codec: '' };
+    remotePeers.value.push(p);
+  }
+  p.lastAt = now;
+  return p;
+}
+
+function bindRemoteCanvas(sender, el) {
+  const id = String(sender ?? '');
+  if (el) {
+    videoCanvases.set(id, el);
+    video?.attachCanvas(id, el);
+  } else {
+    videoCanvases.delete(id);
+    video?.detachCanvas(id);
+  }
+}
+
+function prunePeers() {
+  const now = Date.now();
+  const alive = [];
+  for (const p of remotePeers.value) {
+    if (now - p.lastAt > 15000) {
+      try { video?.dropPeer(p.sender); } catch { /* ignore */ }
+      videoCanvases.delete(p.sender);
+    } else {
+      alive.push(p);
+    }
+  }
+  if (alive.length !== remotePeers.value.length) remotePeers.value = alive;
+}
 
 function randomHex(bytes) {
   const arr = new Uint8Array(bytes);
@@ -99,21 +144,6 @@ function leaveRoom() {
   joinStatus.value = props.api.t('profile_room_closed');
 }
 
-async function drawRemoteFrame(bytes) {
-  const canvas = remoteCanvas.value;
-  if (!canvas || !bytes?.length) return;
-  try {
-    if (typeof createImageBitmap === 'function') {
-      const img = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
-      const ctx = canvas.getContext?.('2d');
-      if (ctx) ctx.drawImage(img, 0, 0, canvas.width || 320, canvas.height || 180);
-      img.close?.();
-    }
-  } catch {
-    /* битый/несовместимый кадр — пропускаем, соединение не ломаем */
-  }
-}
-
 async function joinVideoRoomNow() {
   if (videoJoining.value || videoJoined.value) return;
   videoJoining.value = true; videoStatus.value = '';
@@ -130,25 +160,57 @@ async function joinVideoRoomNow() {
     videoUnsub = video.on((ev) => {
       if (ev?.t === 'full') videoStatus.value = props.api.t('profile_room_full');
       else if (ev?.t === 'closed') { videoJoined.value = false; videoStatus.value = props.api.t('profile_room_closed'); }
-      else if (ev?.t === 'frame') drawRemoteFrame(ev.bytes);
+      else if (ev?.t === 'peer') ensurePeer(ev.sender);
+      else if (ev?.t === 'frame') {
+        const p = ensurePeer(ev.sender, Date.now());
+        p.seq = Number(ev.seq) || 0;
+        p.codec = String(ev.codec ?? '');
+      }
     });
     await video.connect();
-    await video.startCamera({ videoEl: localVideo.value, canvasEl: remoteCanvas.value });
+    await video.startCamera({ videoEl: localVideo.value, canvasEl: null });
+    // Голос идёт параллельно своим WS (голосовая комната); камера/видео — в
+    // /relay/video-room-ws. Недоступность микрофона не отменяет видео.
+    try {
+      videoAudio = createRoomAudio({
+        api: props.api,
+        wsUrl: `${base}/relay/room-ws`,
+        token: joinToken.value.trim(),
+        roomId: joinRoom.value.trim(),
+        keyHex: joinKey.value.trim(),
+        cap: 4,
+        paid: false,
+      });
+      await videoAudio.connect();
+      await videoAudio.startMic();
+    } catch {
+      try { videoAudio?.close(); } catch { /* ignore */ }
+      videoAudio = null;
+    }
+    if (peersTimer) clearInterval(peersTimer);
+    peersTimer = setInterval(prunePeers, 2000);
     videoJoined.value = true;
     videoStatus.value = props.api.t('profile_room_video_joined');
   } catch (e) {
     videoStatus.value = props.api.t('profile_room_video_join_fail') + ': ' + (e?.message ?? e);
     try { videoUnsub?.(); } catch { /* ignore */ }
     try { video?.close(); } catch { /* ignore */ }
-    video = null; videoUnsub = null; videoJoined.value = false;
+    try { videoAudio?.close(); } catch { /* ignore */ }
+    if (peersTimer) { clearInterval(peersTimer); peersTimer = null; }
+    video = null; videoUnsub = null; videoAudio = null; videoJoined.value = false;
+    remotePeers.value = []; videoCanvases.clear();
   }
   videoJoining.value = false;
 }
 
 function leaveVideoRoom() {
+  if (peersTimer) { clearInterval(peersTimer); peersTimer = null; }
   try { videoUnsub?.(); } catch { /* ignore */ }
+  for (const p of remotePeers.value) { try { video?.dropPeer(p.sender); } catch { /* ignore */ } }
   try { video?.close(); } catch { /* ignore */ }
-  video = null; videoUnsub = null; videoJoined.value = false;
+  try { videoAudio?.close(); } catch { /* ignore */ }
+  video = null; videoUnsub = null; videoAudio = null; videoJoined.value = false;
+  remotePeers.value = []; videoCanvases.clear();
   videoStatus.value = props.api.t('profile_room_closed');
 }
 
@@ -168,10 +230,11 @@ onMounted(loadRooms);
     joined,
     joinStatus,
     localVideo,
-    remoteCanvas,
     videoJoining,
     videoJoined,
     videoStatus,
+    remotePeers,
+    bindRemoteCanvas,
     randomHex,
     loadRooms,
     createRoom,

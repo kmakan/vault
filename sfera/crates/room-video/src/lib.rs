@@ -20,6 +20,11 @@ use social_model::room::RoomKeyV1;
 
 /// Домен AAD видеокадра комнаты.
 pub const ROOM_VIDEO_AAD: &[u8] = b"sfera-room-video:v1\0";
+/// Домен вывода ключа видео-дорожки из ключа комнаты (`RoomKeyV1`):
+/// аудио-дорожка использует ключ комнаты напрямую, видео — отдельный ключ,
+/// выведенный из ключа комнаты и `room_id` (утечка/повтор nonce в одной
+/// дорожке не затрагивает другую).
+pub const ROOM_VIDEO_KEY_DOMAIN: &[u8] = b"sfera-room-video-key:v1\0";
 /// Магия контейнера кадра.
 pub const FRAME_MAGIC: &[u8; 8] = b"SFVIDEO1";
 pub const FRAME_VERSION: u8 = 1;
@@ -45,7 +50,7 @@ pub struct OpenedVideoFrame {
     pub payload: Vec<u8>,
 }
 
-fn parse_key(key_hex: &str) -> Result<Key, String> {
+fn parse_key_bytes(key_hex: &str) -> Result<[u8; 32], String> {
     let k = key_hex.trim().to_ascii_lowercase();
     let bytes = hex::decode(&k).map_err(|_| "room key must be hex".to_string())?;
     if bytes.len() != 32 {
@@ -54,9 +59,21 @@ fn parse_key(key_hex: &str) -> Result<Key, String> {
     if bytes.iter().all(|b| *b == 0) {
         return Err("room key must not be all zeros".to_string());
     }
+    let mut raw = [0u8; 32];
+    raw.copy_from_slice(&bytes);
+    Ok(raw)
+}
+
+/// Ключ видео-дорожки: SHA-256(домен ‖ ключ комнаты ‖ room_id), 32 байта.
+fn derive_key(raw: &[u8; 32], room_id: &str) -> Key {
+    let mut h = Sha256::new();
+    h.update(ROOM_VIDEO_KEY_DOMAIN);
+    h.update(raw);
+    h.update(room_id.as_bytes());
+    let digest = h.finalize();
     let mut key = Key::default();
-    key.copy_from_slice(&bytes);
-    Ok(key)
+    key.copy_from_slice(&digest[..32]);
+    key
 }
 
 fn nonce_for(sender: &str, seq: u64) -> Nonce {
@@ -158,7 +175,8 @@ pub fn seal_video_frame(
     if header.len() + plaintext.len() + TAG_LEN > MAX_VIDEO_FRAME {
         return Err("video frame too large".to_string());
     }
-    let key = parse_key(key_hex)?;
+    let raw = parse_key_bytes(key_hex)?;
+    let key = derive_key(&raw, room_id);
     let cipher = ChaCha20Poly1305::new(&key);
     let aad = aad_for(room_id, &header);
     let ct = cipher
@@ -190,7 +208,8 @@ pub fn open_video_frame(
         return Err("video frame too large".to_string());
     }
     let (header, header_len) = parse_header(frame)?;
-    let key = parse_key(key_hex)?;
+    let raw = parse_key_bytes(key_hex)?;
+    let key = derive_key(&raw, room_id);
     let cipher = ChaCha20Poly1305::new(&key);
     let aad = aad_for(room_id, &frame[..header_len]);
     let pt = cipher
@@ -224,7 +243,7 @@ pub fn key_from_room_key(key: &RoomKeyV1, room_id: &str, now_ms: u64) -> Result<
     if key.expires_at <= now_ms {
         return Err("room key expired".to_string());
     }
-    parse_key(&key.key_hex)?;
+    parse_key_bytes(&key.key_hex)?;
     Ok(key.key_hex.trim().to_ascii_lowercase())
 }
 
