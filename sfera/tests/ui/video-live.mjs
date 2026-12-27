@@ -50,6 +50,27 @@ const api = {
     calls.push('block:' + req.live_id + ':' + req.blocked);
     return { v: 1, live_id: req.live_id, blocked: req.blocked };
   },
+  videoLiveManifest: async (liveId) => {
+    calls.push('manifest:' + liveId);
+    return { manifest: { live_id: liveId, title: 'Манифест' }, sig: 'm' };
+  },
+  videoLivePublish: async (req) => {
+    calls.push('publish:' + req.source + ':' + req.live_id);
+    return { v: 1, live_id: req.live_id, source: req.source, segment_ms: 2000 };
+  },
+  videoLiveGrantAudience: async (req) => {
+    calls.push('audience:' + req.live_id);
+    return {
+      v: 1,
+      live_id: req.live_id,
+      issued: [{ fingerprint: 'aa:bb', grant_id: 'g1' }],
+      skipped: [{ fingerprint: 'cc:dd', reason: 'no_keys' }],
+    };
+  },
+  videoLiveGrantAddressed: async (req) => {
+    calls.push('addressed:' + req.subject_kind + ':' + req.recipient_fp);
+    return { v: 1, live_id: req.live_id, grant: { grant: { subject: req.recipient_fp }, sig: 'g' } };
+  },
 };
 
 const ctrl = createVideoLiveSectionController({ api });
@@ -101,6 +122,33 @@ check(ctrl.ttlMs.value === 120000, 'TTL из Rust');
 await ctrl.blockLive('b'.repeat(64), true);
 check(calls.includes('block:' + 'b'.repeat(64) + ':true'), 'blockLive вызывает videoLiveBlock');
 check(ctrl.busy.value === false, 'busy сбрасывается');
+
+// вещание: тестовый сигнал и файл — параметры едут в Rust одним запросом
+ctrl.publishSource.value = 'test';
+ctrl.publishDurationSec.value = 15;
+const pub = await ctrl.publishLive('a'.repeat(64));
+check(calls.includes('publish:test:' + 'a'.repeat(64)), 'publishLive вызывает videoLivePublish');
+check(pub?.segment_ms === 2000 && ctrl.publishStatus.value === 'video_live_published', 'статус вещания');
+ctrl.publishSource.value = 'file';
+ctrl.publishPath.value = '/tmp/live.mp4';
+await ctrl.publishLive('a'.repeat(64));
+check(calls.includes('publish:file:' + 'a'.repeat(64)), 'file-источник передаётся в Rust');
+
+// PQ-гранты: аудитория и адресный (fingerprint/entitlement)
+const aud = await ctrl.grantAudience('a'.repeat(64));
+check(calls.includes('audience:' + 'a'.repeat(64)), 'grantAudience вызывает videoLiveGrantAudience');
+check(aud?.issued.length === 1 && ctrl.audienceStatus.value === 'video_live_audience_ready: 1 / 1', 'сводка аудитории');
+ctrl.addressedFp.value = 'cc:dd';
+ctrl.addressedKind.value = 'entitlement';
+ctrl.addressedSubject.value = 'ent-1';
+ctrl.manifestJson.value = '';
+ctrl.grantJson.value = '';
+const addr = await ctrl.grantAddressed('a'.repeat(64));
+check(calls.includes('addressed:entitlement:cc:dd'), 'grantAddressed передаёт вид и отпечаток');
+check(Boolean(addr?.grant), 'адресный грант возвращён');
+check(ctrl.manifestJson.value.includes('manifest'), 'манифест подставлен для передачи');
+check(ctrl.grantJson.value.includes('grant'), 'грант подставлен для передачи');
+check(calls.includes('manifest:' + 'a'.repeat(64)), 'манифест читается из Rust');
 
 // playLive: плеер создаётся переданной фабрикой, URL — sfera-live://
 const played = await ctrl.playLive('b'.repeat(64), {
@@ -205,6 +253,7 @@ const rustSrc = readFileSync(new URL('../../crates/social-ffi/src/lib.rs', impor
 for (const key of [
   'videoLiveStart', 'videoLiveStop', 'videoLiveState', 'videoLiveManifest',
   'videoLiveGrant', 'videoLiveJoin', 'videoLiveList', 'videoLiveBlock', 'videoLiveWatch',
+  'videoLiveGrantAddressed', 'videoLiveGrantAudience', 'videoLivePublish',
 ]) {
   const cmd = COMMANDS[key];
   check(typeof cmd === 'string' && cmd.startsWith('social_video_live_'), `COMMANDS.${key} = ${cmd}`);

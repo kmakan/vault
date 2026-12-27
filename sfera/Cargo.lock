@@ -3591,6 +3591,7 @@ dependencies = [
  "video-issue",
  "video-live",
  "video-live-net",
+ "video-live-pipeline",
  "video-manifest",
  "video-moderation",
  "video-pipeline",

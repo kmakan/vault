@@ -6227,12 +6227,34 @@ fn social_video_live_join(
     let contacts = state.call(|app| Ok(app.contacts().clone()))?;
     let me = Fingerprint::from_str(&fp);
     let is_contact = contacts.contacts().any(|c| c.fp.same(&me));
+    // Подписка на платный канал из политики эфира (Subscribers).
+    let mut subscribed_channels = Vec::new();
+    if let Some(ch) = req.manifest.manifest.policy.subscribers_channel.clone() {
+        if let Ok(book) = load_paid_book(&state) {
+            if let Some(channel) = book.get(&ch) {
+                if channel.subscribers().any(|f| f == fp.as_str()) {
+                    subscribed_channels.push(ch);
+                }
+            }
+        }
+    }
+    let enc = state.encryption()?;
+    let keys = (
+        enc.x25519_private_hex().to_string(),
+        enc.pq_seed_hex().to_string(),
+    );
     let flags = video_live::ViewerFlags {
         is_contact,
-        subscribed_channels: Vec::new(),
+        subscribed_channels,
         has_entitlement: false,
     };
-    video_live::join_at(state.keys_dir(), &fp, &flags, req)
+    video_live::join_with_keys(
+        state.keys_dir(),
+        &fp,
+        &flags,
+        Some((keys.0.as_str(), keys.1.as_str())),
+        req,
+    )
 }
 
 #[tauri::command]
@@ -6258,16 +6280,118 @@ async fn social_video_live_watch(
 ) -> Result<video_live::VideoLiveWatchDto, CommandError> {
     check(req.v)?;
     let keys_dir = state.keys_dir().to_path_buf();
-    let token = state
-        .call(|app| Ok(app.license().map(|l| l.token.clone())))?
-        .filter(|t| !t.trim().is_empty())
-        .ok_or_else(|| CommandError::new("license", "license token is required for live relay"))?;
-    let relay_url = if req.relay_url.trim().is_empty() {
-        video_live::DEFAULT_RELAY_URL.to_string()
-    } else {
-        req.relay_url.trim().to_string()
-    };
+    let relay_url = live_relay_url_for(&state, &req.live_id, &req.relay_url)?;
+    let token = live_relay_token(&state)?;
     video_live::watch_at(&keys_dir, &relay_url, &token, req).await
+}
+
+fn live_relay_token(state: &SferaState) -> Result<String, CommandError> {
+    let from_license = state.call(|app| Ok(app.license().map(|l| l.token.clone())))?;
+    if let Some(t) = from_license.filter(|t| !t.trim().is_empty()) {
+        return Ok(t);
+    }
+    // Запасной путь: read-токен релея, введённый для Pro-пресета видеохранения.
+    match video_storage::load_secret() {
+        Ok(Some(s)) if !s.trim().is_empty() => Ok(s.trim().to_string()),
+        _ => Err(CommandError::new(
+            "license",
+            "relay read token is required for live",
+        )),
+    }
+}
+
+fn live_relay_url_for(
+    state: &SferaState,
+    live_id: &str,
+    requested: &str,
+) -> Result<String, CommandError> {
+    let req = requested.trim();
+    if !req.is_empty() {
+        return Ok(req.to_string());
+    }
+    if let Some(u) = video_live::stored_relay_url(state.keys_dir(), live_id)? {
+        if !u.trim().is_empty() {
+            return Ok(u);
+        }
+    }
+    if let Ok(Some(cfg)) = video_storage::load_config(state.keys_dir()) {
+        if cfg.preset == "relay" {
+            if let Some(u) = cfg.url.filter(|u| !u.trim().is_empty()) {
+                return Ok(u);
+            }
+        }
+    }
+    Ok(video_live::DEFAULT_RELAY_URL.to_string())
+}
+
+/// Адрес релея и read-токен для `sfera-live://` (лицензия или секрет
+/// Pro-пресета видеохранения).
+pub(crate) async fn live_relay_access(
+    state: &SferaState,
+    live_id: &str,
+) -> Result<(String, String), CommandError> {
+    let url = live_relay_url_for(state, live_id, "")?;
+    let token = live_relay_token(state)?;
+    Ok((url, token))
+}
+
+#[tauri::command]
+fn social_video_live_grant_addressed(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveAddressedGrantRequest,
+) -> Result<video_live::VideoLiveGrantDto, CommandError> {
+    check(req.v)?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    let contacts = state.call(|app| Ok(app.contacts().clone()))?;
+    let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+    let sender = state.encryption()?.sender_material();
+    video_live::grant_addressed_at(
+        state.keys_dir(),
+        &seed,
+        &fp,
+        &sender,
+        &contacts,
+        &linked,
+        req,
+    )
+}
+
+#[tauri::command]
+fn social_video_live_grant_audience(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveAudienceRequest,
+) -> Result<video_live::VideoLiveAudienceDto, CommandError> {
+    check(req.v)?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    let contacts = state.call(|app| Ok(app.contacts().clone()))?;
+    let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+    let sender = state.encryption()?.sender_material();
+    let book = load_paid_book(&state).ok();
+    video_live::grant_audience_at(
+        state.keys_dir(),
+        &seed,
+        &fp,
+        &sender,
+        &contacts,
+        &linked,
+        book.as_ref(),
+        req,
+    )
+}
+
+#[tauri::command]
+fn social_video_live_publish(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLivePublishRequest,
+) -> Result<video_live::VideoLivePublishDto, CommandError> {
+    check(req.v)?;
+    let keys_dir = state.keys_dir().to_path_buf();
+    let live_id = req.live_id.clone();
+    let relay_url = live_relay_url_for(&state, &live_id, req.relay_url.as_deref().unwrap_or(""))?;
+    let token = live_relay_token(&state)?;
+    video_live::start_publish_at(&keys_dir, &live_id, &relay_url, &token, req)
 }
 
 /// Какие команды обслуживает этот крейт. Оболочке нужно собрать несколько
@@ -6434,6 +6558,9 @@ pub fn handles(command: &str) -> bool {
             | "social_video_live_list"
             | "social_video_live_block"
             | "social_video_live_watch"
+            | "social_video_live_grant_addressed"
+            | "social_video_live_grant_audience"
+            | "social_video_live_publish"
     )
 }
 
@@ -6654,6 +6781,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_live_list,
         social_video_live_block,
         social_video_live_watch,
+        social_video_live_grant_addressed,
+        social_video_live_grant_audience,
+        social_video_live_publish,
     ]
 }
 

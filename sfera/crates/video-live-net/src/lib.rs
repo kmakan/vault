@@ -19,6 +19,8 @@ use serde::{Deserialize, Serialize};
 
 const AUTH_SCHEME: &str = "VaultRelay ";
 const RETRYABLE_STATUSES: [u16; 4] = [500, 502, 503, 504];
+/// Служебный `seq` init-сегмента эфира (совпадает с релеем).
+pub const LIVE_INIT_SEQ: u64 = u64::MAX;
 
 /// Настройки подключения к релею. Токен — секрет: в логи и адреса не попадает.
 #[derive(Clone, Debug)]
@@ -134,6 +136,9 @@ pub struct RemoteSegment {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionInfo {
     pub live_id: String,
+    /// Init-сегмент эфира (`init.blob`), если уже загружен.
+    #[serde(default)]
+    pub init: Option<RemoteSegment>,
     pub segments: Vec<RemoteSegment>,
     pub latest_seq: Option<u64>,
     pub ttl_ms: u64,
@@ -490,6 +495,16 @@ impl LiveNet {
             }
         }
         Err(last.unwrap_or_else(|| LiveNetError::Network("retries exhausted".into())))
+    }
+
+    /// Загрузить init-сегмент эфира (`seq = LIVE_INIT_SEQ`). Повтор того же
+    /// блоба идемпотентен на релее.
+    pub async fn put_init(
+        &self,
+        blob_id: &str,
+        bytes: &[u8],
+    ) -> Result<PutReceipt, LiveNetError> {
+        self.put_segment(blob_id, LIVE_INIT_SEQ, bytes).await
     }
 
     /// Метаданные эфира: список сегментов, `latest_seq`, `ttl_ms`.

@@ -1,22 +1,31 @@
 <script setup>
-// Раздел эфиров: свои эфиры (старт/стоп/гранты), принятые эфиры и плеер.
+// Раздел эфиров: свои эфиры (старт/вещание/стоп/гранты), принятые эфиры и плеер.
 // Только вызовы Rust-команд и показ DTO: ключей и прав здесь нет.
-import { onMounted, onUnmounted } from 'vue';
-import { createVideoLiveSectionController, VISIBILITIES } from '../ui/video-live-section.js';
+import { onMounted, onUnmounted, ref } from 'vue';
+import {
+  ADDRESSED_KINDS,
+  PUBLISH_SOURCES,
+  VISIBILITIES,
+  createVideoLiveSectionController,
+} from '../ui/video-live-section.js';
 
 const props = defineProps({ state: Object, api: Object });
+const videoEl = ref(null);
 const {
   lives, inbox, status, busy, title, visibility, passwordRequired, selectedFps, recording,
   grantKind, grantLiveId, grantPassword, grantStatus, grantUrl, grantSecret,
   manifestJson, grantJson, joinPassword, joinLinkSecret, joinStatus,
   watchLiveId, watchStatus, segments, latestSeq, ttlMs, playing, summary,
-  loadAll, startLive, stopLive, issueGrant, joinLive, watch, playLive, closePlayer, blockLive,
+  publishSource, publishPath, publishDurationSec, publishStatus, audienceStatus,
+  addressedFp, addressedKind, addressedSubject, addressedStatus,
+  loadAll, startLive, stopLive, publishLive, issueGrant, grantAudience, grantAddressed,
+  joinLive, watch, playLive, closePlayer, blockLive,
   visibilityKey, stateKey,
 } = createVideoLiveSectionController({ api: props.api, state: props.state });
 
 let refreshTimer = null;
 onMounted(() => { loadAll(); refreshTimer = setInterval(loadAll, 30000); });
-onUnmounted(() => { if (refreshTimer) clearInterval(refreshTimer); });
+onUnmounted(() => { clearInterval(refreshTimer); });
 </script>
 
 <template>
@@ -54,6 +63,27 @@ onUnmounted(() => { if (refreshTimer) clearInterval(refreshTimer); });
       {{ api.t('video_live_summary') }}: {{ summary.lives }} / {{ summary.inbox }} / {{ summary.segments }}
     </p>
 
+    <div class="video-live-publish">
+      <h3>{{ api.t('video_live_publish_title') }}</h3>
+      <select v-model="publishSource" :aria-label="api.t('video_live_source')">
+        <option v-for="s in PUBLISH_SOURCES" :key="s" :value="s">{{ api.t('video_live_source_' + s) }}</option>
+      </select>
+      <input
+        v-if="publishSource === 'file'"
+        v-model="publishPath"
+        type="text"
+        :placeholder="api.t('video_live_file_path')"
+      />
+      <input
+        v-if="publishSource !== 'file'"
+        v-model.number="publishDurationSec"
+        type="number"
+        min="1"
+        :placeholder="api.t('video_live_duration_sec')"
+      />
+      <p v-if="publishStatus" class="muted">{{ publishStatus }}</p>
+    </div>
+
     <h3>{{ api.t('video_live_own') }}</h3>
     <p v-if="!lives.length" class="muted">{{ api.t('video_live_empty') }}</p>
     <ul class="video-live-list">
@@ -61,14 +91,28 @@ onUnmounted(() => { if (refreshTimer) clearInterval(refreshTimer); });
         <b>{{ live.title }}</b>
         <span class="muted">{{ api.t(stateKey(live.state)) }}</span>
         <span class="muted">{{ api.t('video_live_dvr') }}: {{ live.dvr_seconds }}s</span>
+        <span v-if="live.publishing" class="muted">{{ api.t('video_live_publishing') }}</span>
+        <button
+          v-if="live.state === 'live' && !live.publishing"
+          type="button"
+          :disabled="busy"
+          @click="publishLive(live.live_id)"
+        >
+          {{ api.t('video_live_publish_action') }}
+        </button>
         <button v-if="live.state === 'live'" type="button" :disabled="busy" @click="stopLive(live.live_id)">
           {{ api.t('video_live_stop') }}
         </button>
         <button type="button" :disabled="busy" @click="grantLiveId = live.live_id">
           {{ api.t('video_live_grant_action') }}
         </button>
+        <button type="button" :disabled="busy" @click="grantAudience(live.live_id)">
+          {{ api.t('video_live_audience_action') }}
+        </button>
+        <p v-if="live.publish_error" class="muted">{{ live.publish_error }}</p>
       </li>
     </ul>
+    <p v-if="audienceStatus" class="muted">{{ audienceStatus }}</p>
 
     <div v-if="grantLiveId" class="video-live-grant">
       <h3>{{ api.t('video_live_grant_title') }}</h3>
@@ -88,6 +132,25 @@ onUnmounted(() => { if (refreshTimer) clearInterval(refreshTimer); });
       </button>
       <p v-if="grantStatus" class="muted">{{ grantStatus }}</p>
       <p v-if="grantUrl" class="muted">{{ api.t('video_live_link_ready') }}: {{ grantUrl }}</p>
+
+      <h3>{{ api.t('video_live_addressed_title') }}</h3>
+      <select v-model="addressedKind" :aria-label="api.t('video_live_addressed_kind')">
+        <option v-for="k in ADDRESSED_KINDS" :key="k" :value="k">
+          {{ api.t('video_live_addressed_' + k) }}
+        </option>
+      </select>
+      <input v-model="addressedFp" type="text" :placeholder="api.t('video_live_addressed_fp')" />
+      <input
+        v-if="addressedKind === 'entitlement'"
+        v-model="addressedSubject"
+        type="text"
+        :placeholder="api.t('video_live_addressed_subject')"
+      />
+      <button type="button" :disabled="busy" @click="grantAddressed(grantLiveId)">
+        {{ api.t('video_live_addressed_action') }}
+      </button>
+      <p v-if="addressedStatus" class="muted">{{ addressedStatus }}</p>
+      <p class="muted">{{ api.t('video_live_share_hint') }}</p>
     </div>
 
     <div class="video-live-join">
@@ -113,7 +176,7 @@ onUnmounted(() => { if (refreshTimer) clearInterval(refreshTimer); });
         <button type="button" :disabled="busy" @click="watch(item.live_id)">
           {{ api.t('video_live_watch') }}
         </button>
-        <button type="button" :disabled="busy" @click="playLive(item.live_id)">
+        <button type="button" :disabled="busy" @click="playLive(item.live_id, { video: videoEl })">
           {{ api.t('video_live_play') }}
         </button>
         <button type="button" :disabled="busy" @click="blockLive(item.live_id, true)">
@@ -128,10 +191,11 @@ onUnmounted(() => { if (refreshTimer) clearInterval(refreshTimer); });
         {{ api.t('video_live_segments') }}: {{ segments.length }} · {{ api.t('video_live_latest_seq') }}:
         {{ latestSeq ?? '—' }} · {{ api.t('video_live_dvr_ms') }}: {{ ttlMs }}
       </p>
-      <div v-if="playing" class="video-live-player">
-        <p class="muted">{{ playing.liveId }}</p>
+      <div class="video-live-player" v-show="playing">
+        <p class="muted">{{ playing?.liveId }}</p>
         <button type="button" @click="closePlayer">{{ api.t('video_live_close') }}</button>
       </div>
     </div>
+    <video ref="videoEl" class="video-live-video" v-show="playing" controls muted playsinline></video>
   </section>
 </template>

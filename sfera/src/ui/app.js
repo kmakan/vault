@@ -321,6 +321,9 @@ export function createAppState({
     videoLiveList: () => bridge.videoLiveList(),
     videoLiveBlock: (req) => bridge.videoLiveBlock({ v: state.apiVersion, ...req }),
     videoLiveWatch: (req) => bridge.videoLiveWatch({ v: state.apiVersion, ...req }),
+    videoLiveGrantAddressed: (req) => bridge.videoLiveGrantAddressed({ v: state.apiVersion, ...req }),
+    videoLiveGrantAudience: (req) => bridge.videoLiveGrantAudience({ v: state.apiVersion, ...req }),
+    videoLivePublish: (req) => bridge.videoLivePublish({ v: state.apiVersion, ...req }),
     videoSkuSet: (videoId, priceKopecks, periodDays, now) =>
       bridge.videoSkuSet({ v: state.apiVersion, video_id: videoId, price_kopecks: priceKopecks, period_days: periodDays, now }),
     videoSkuGet: (videoId) => bridge.videoSkuGet({ v: state.apiVersion, video_id: videoId }),

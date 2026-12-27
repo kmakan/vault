@@ -43,6 +43,9 @@ pub const DEFAULT_PUT_TICKET_TTL_SECS: u64 = 120;
 pub const DEFAULT_WATCH_TICKET_TTL_SECS: u64 = 300;
 /// Потолок одновременно живых тикетов (защита от роста памяти).
 pub const MAX_TICKETS: usize = 4096;
+/// Служебный `seq` init-сегмента эфира (`init.blob`): лежит в сессии рядом с
+/// медиасегментами, в `segments` не попадает и окном DVR не вытесняется.
+pub const LIVE_INIT_SEQ: u64 = u64::MAX;
 
 const SESSION_FILE: &str = "session.json";
 const SESSION_VERSION: u8 = 1;
@@ -162,6 +165,8 @@ pub struct LiveSegment {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionView {
     pub live_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub init: Option<LiveSegment>,
     pub segments: Vec<LiveSegment>,
     pub latest_seq: Option<u64>,
     pub ttl_ms: u64,
@@ -202,17 +207,21 @@ struct Ticket {
 struct SessionFile {
     v: u8,
     live_id: String,
+    #[serde(default)]
+    init: Option<LiveSegment>,
     segments: Vec<LiveSegment>,
 }
 
 #[derive(Default)]
 struct LiveState {
+    init: Option<LiveSegment>,
     segments: BTreeMap<u64, LiveSegment>,
 }
 
 impl LiveState {
     fn used_bytes(&self) -> u64 {
-        self.segments.values().map(|s| s.size).sum()
+        self.segments.values().map(|s| s.size).sum::<u64>()
+            + self.init.as_ref().map(|i| i.size).unwrap_or(0)
     }
 }
 
@@ -285,6 +294,10 @@ impl LiveCache {
 
     fn segment_path(&self, live_id: &str, seq: u64) -> PathBuf {
         self.live_dir(live_id).join(format!("seg_{seq:010}.blob"))
+    }
+
+    fn init_path(&self, live_id: &str) -> PathBuf {
+        self.live_dir(live_id).join("init.blob")
     }
 
     fn session_path(&self, live_id: &str) -> PathBuf {
@@ -452,11 +465,14 @@ impl LiveCache {
         self.gc_inner(&mut inner, now_ms);
 
         // Тот же (seq, blob) — идемпотентный повтор: квоту не удваивает.
-        if let Some(existing) = inner
-            .lives
-            .get(&live_id)
-            .and_then(|st| st.segments.get(&seq))
-        {
+        let existing_blob = inner.lives.get(&live_id).and_then(|st| {
+            if seq == LIVE_INIT_SEQ {
+                st.init.as_ref()
+            } else {
+                st.segments.get(&seq)
+            }
+        });
+        if let Some(existing) = existing_blob {
             if existing.blob_id == blob_id {
                 let size = existing.size;
                 if let Some(t) = inner.tickets.get_mut(ticket) {
@@ -486,17 +502,23 @@ impl LiveCache {
             return Err(LiveError::QuotaExceeded);
         }
 
-        write_atomic_private(&self.segment_path(&live_id, seq), bytes)?;
+        if seq == LIVE_INIT_SEQ {
+            write_atomic_private(&self.init_path(&live_id), bytes)?;
+        } else {
+            write_atomic_private(&self.segment_path(&live_id, seq), bytes)?;
+        }
         let st = inner.lives.entry(live_id.clone()).or_default();
-        st.segments.insert(
+        let seg = LiveSegment {
             seq,
-            LiveSegment {
-                seq,
-                blob_id: blob_id.to_string(),
-                size: len,
-                uploaded_at_ms: now_ms,
-            },
-        );
+            blob_id: blob_id.to_string(),
+            size: len,
+            uploaded_at_ms: now_ms,
+        };
+        if seq == LIVE_INIT_SEQ {
+            st.init = Some(seg);
+        } else {
+            st.segments.insert(seq, seg);
+        }
         write_session(&self.live_dir(&live_id), &live_id, st)?;
         if let Some(t) = inner.tickets.get_mut(ticket) {
             t.used = true;
@@ -537,10 +559,14 @@ impl LiveCache {
             .lives
             .get(&live_id)
             .and_then(|st| {
-                st.segments
-                    .iter()
-                    .find(|(_, s)| s.blob_id == blob_id)
-                    .map(|(seq, _)| *seq)
+                if st.init.as_ref().is_some_and(|i| i.blob_id == blob_id) {
+                    Some(LIVE_INIT_SEQ)
+                } else {
+                    st.segments
+                        .iter()
+                        .find(|(_, s)| s.blob_id == blob_id)
+                        .map(|(seq, _)| *seq)
+                }
             })
             .ok_or_else(|| {
                 let other = inner.lives.iter().any(|(lid, st)| {
@@ -554,7 +580,11 @@ impl LiveCache {
             })?;
         drop(inner);
 
-        let path = self.segment_path(&live_id, seq);
+        let path = if seq == LIVE_INIT_SEQ {
+            self.init_path(&live_id)
+        } else {
+            self.segment_path(&live_id, seq)
+        };
         let mut f = fs::File::open(&path).map_err(|_| LiveError::NotFound)?;
         let total = f.metadata().map_err(|_| LiveError::Io)?.len();
         let (start, end, partial) = match range_header {
@@ -610,6 +640,10 @@ impl LiveCache {
             }
         }
         self.gc_inner(&mut inner, now_ms);
+        let init = inner
+            .lives
+            .get(live_id)
+            .and_then(|st| st.init.clone());
         let segments: Vec<LiveSegment> = inner
             .lives
             .get(live_id)
@@ -618,6 +652,7 @@ impl LiveCache {
         let latest_seq = segments.iter().map(|s| s.seq).max();
         Ok(SessionView {
             live_id: live_id.to_string(),
+            init,
             segments,
             latest_seq,
             ttl_ms: self.retention_ms,
@@ -685,6 +720,7 @@ fn write_session(dir: &Path, live_id: &str, st: &LiveState) -> Result<(), LiveEr
     let file = SessionFile {
         v: SESSION_VERSION,
         live_id: live_id.to_string(),
+        init: st.init.clone(),
         segments: st.segments.values().cloned().collect(),
     };
     let bytes = serde_json::to_vec(&file).map_err(|_| LiveError::Io)?;
@@ -743,6 +779,17 @@ fn load_lives(dir: &Path) -> HashMap<String, LiveState> {
             if let Ok(sf) = serde_json::from_str::<SessionFile>(&text) {
                 if sf.v == SESSION_VERSION && sf.live_id == name {
                     valid = true;
+                    if let Some(mut init) = sf.init {
+                        if is_live_id(&init.blob_id) {
+                            let path = live_dir.join("init.blob");
+                            if let Ok(meta) = fs::metadata(&path) {
+                                if meta.is_file() && meta.len() > 0 {
+                                    init.size = meta.len();
+                                    st.init = Some(init);
+                                }
+                            }
+                        }
+                    }
                     for mut seg in sf.segments {
                         if !is_live_id(&seg.blob_id) {
                             continue;
@@ -760,19 +807,23 @@ fn load_lives(dir: &Path) -> HashMap<String, LiveState> {
                 }
             }
         }
-        // Сироты: файлы сегментов, не попавшие в индекс (в т.ч. при битом
-        // session.json), не должны жечь диск.
+        // Сироты: файлы сегментов/init, не попавшие в индекс (в т.ч. при
+        // битом session.json), не должны жечь диск.
         if let Ok(files) = fs::read_dir(&live_dir) {
             for f in files.flatten() {
                 let fname = f.file_name().to_string_lossy().to_string();
-                if let Some(seq) = segment_seq_from_file_name(&fname) {
+                if fname == "init.blob" {
+                    if st.init.is_none() {
+                        let _ = fs::remove_file(f.path());
+                    }
+                } else if let Some(seq) = segment_seq_from_file_name(&fname) {
                     if !st.segments.contains_key(&seq) {
                         let _ = fs::remove_file(f.path());
                     }
                 }
             }
         }
-        if valid && !st.segments.is_empty() {
+        if valid && (!st.segments.is_empty() || st.init.is_some()) {
             lives.insert(name, st);
         } else {
             let _ = fs::remove_file(live_dir.join(SESSION_FILE));
@@ -1201,5 +1252,67 @@ mod tests {
             assert_eq!(mode_of(&dir.join(&live_id).join(SESSION_FILE)), 0o600);
             let _ = fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn init_blob_is_stored_listed_and_served_separately_from_segments() {
+        let (c, dir) = cache("init-blob");
+        let live_id = live('c');
+        let now = 10_000;
+        let init = b"init-container-bytes";
+        let init_id = video_chunks::sha256_hex(init);
+        let t = c.issue_put(&live_id, &init_id, LIVE_INIT_SEQ, now).unwrap();
+        let r = c.put(&init_id, &t.ticket, init, now).unwrap();
+        assert_eq!(r.seq, LIVE_INIT_SEQ);
+        assert!(!r.idempotent);
+
+        // Повтор того же init идемпотентен, другой init на тот же слот — 409.
+        let t2 = c.issue_put(&live_id, &init_id, LIVE_INIT_SEQ, now).unwrap();
+        assert!(c.put(&init_id, &t2.ticket, init, now).unwrap().idempotent);
+        let other = b"another-init";
+        let other_id = video_chunks::sha256_hex(other);
+        let t3 = c
+            .issue_put(&live_id, &other_id, LIVE_INIT_SEQ, now)
+            .unwrap();
+        assert_eq!(
+            c.put(&other_id, &t3.ticket, other, now),
+            Err(LiveError::SeqConflict)
+        );
+
+        // Сегмент 0 и init живут вместе: init в сессии отдельно, в segments не входит.
+        let seg = payload(3);
+        let seg_id = video_chunks::sha256_hex(&seg);
+        let ts = c.issue_put(&live_id, &seg_id, 0, now).unwrap();
+        c.put(&seg_id, &ts.ticket, &seg, now).unwrap();
+        let w = c.issue_watch(&live_id, now).unwrap();
+        let view = c.session(&live_id, &w.ticket, now).unwrap();
+        assert_eq!(view.init.as_ref().unwrap().blob_id, init_id);
+        assert_eq!(view.init.as_ref().unwrap().seq, LIVE_INIT_SEQ);
+        assert_eq!(view.segments.len(), 1);
+        assert_eq!(view.latest_seq, Some(0));
+        assert_eq!(c.get(&init_id, &w.ticket, None, now).unwrap().bytes, init);
+
+        // Рестарт кеша перечитывает init из session.json.
+        drop(c);
+        let c2 = LiveCache::new(dir.clone(), cfg());
+        let w2 = c2.issue_watch(&live_id, now).unwrap();
+        let view2 = c2.session(&live_id, &w2.ticket, now).unwrap();
+        assert_eq!(view2.init.as_ref().unwrap().blob_id, init_id);
+        assert_eq!(view2.segments.len(), 1);
+
+        // init учитывается в квоте, но не вытесняется вместе со старым сегментом:
+        // seg0 (возраст 121 с) уходит по DVR, seg1 (свежий) жив, init остаётся.
+        let seg2 = payload(4);
+        let seg2_id = video_chunks::sha256_hex(&seg2);
+        let ts2 = c2.issue_put(&live_id, &seg2_id, 1, now + 60_000).unwrap();
+        c2.put(&seg2_id, &ts2.ticket, &seg2, now + 60_000).unwrap();
+        c2.gc(now + 121_000);
+        let w3 = c2.issue_watch(&live_id, now + 121_000).unwrap();
+        let view3 = c2.session(&live_id, &w3.ticket, now + 121_000).unwrap();
+        assert_eq!(view3.init.as_ref().unwrap().blob_id, init_id);
+        assert_eq!(view3.segments.len(), 1);
+        assert_eq!(view3.segments[0].seq, 1);
+        assert_eq!(c2.get(&init_id, &w3.ticket, None, now + 121_000).unwrap().bytes, init);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

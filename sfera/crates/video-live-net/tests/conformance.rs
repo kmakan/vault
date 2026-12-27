@@ -315,8 +315,18 @@ async fn spawn_stub(token: &'static str) -> (String, Shared) {
                                     json_response("200 OK", &bad)
                                 } else {
                                     let segs = s.lives.get(&live).cloned().unwrap_or_default();
+                                    let init_json = segs
+                                        .get(&video_live_net::LIVE_INIT_SEQ)
+                                        .map(|(b, d)| {
+                                            serde_json::json!({
+                                                "seq": video_live_net::LIVE_INIT_SEQ,
+                                                "blob_id": b, "size": d.len(),
+                                                "uploaded_at_ms": 1000,
+                                            })
+                                        });
                                     let mut list: Vec<(u64, String, usize)> = segs
                                         .iter()
+                                        .filter(|(seq, _)| **seq != video_live_net::LIVE_INIT_SEQ)
                                         .map(|(seq, (b, d))| (*seq, b.clone(), d.len()))
                                         .collect();
                                     list.sort_by_key(|(seq, _, _)| *seq);
@@ -330,15 +340,16 @@ async fn spawn_stub(token: &'static str) -> (String, Shared) {
                                         })
                                         .collect();
                                     let latest_seq = list.iter().map(|(seq, _, _)| *seq).max();
-                                    json_response(
-                                        "200 OK",
-                                        &serde_json::json!({
-                                            "live_id": live,
-                                            "segments": segments,
-                                            "latest_seq": latest_seq,
-                                            "ttl_ms": 120000,
-                                        }),
-                                    )
+                                    let mut body = serde_json::json!({
+                                        "live_id": live,
+                                        "segments": segments,
+                                        "latest_seq": latest_seq,
+                                        "ttl_ms": 120000,
+                                    });
+                                    if let Some(init) = init_json {
+                                        body["init"] = init;
+                                    }
+                                    json_response("200 OK", &body)
                                 }
                             }
                         }
@@ -419,6 +430,31 @@ fn net(base: &str, token: &str, live_id: &str) -> LiveNet {
             .with_retry_delay_ms(0),
     )
     .expect("client")
+}
+
+#[tokio::test]
+async fn put_init_is_listed_separately_and_readable() {
+    let (base, _st) = spawn_stub("good-token").await;
+    let live_id = live('c');
+    let net = net(&base, "good-token", &live_id);
+    let r_init = net.put_init(&blob(9), b"init-01").await.expect("put init");
+    assert_eq!(r_init.seq, video_live_net::LIVE_INIT_SEQ);
+    assert_eq!(r_init.blob_id, blob(9));
+    let r0 = net.put_segment(&blob(1), 0, b"seg-zero").await.expect("put seg");
+    assert_eq!(r0.seq, 0);
+    let watch = net.ticket_watch().await.expect("watch ticket");
+    let session = net.session(&watch).await.expect("session");
+    let init = session.init.expect("init in session");
+    assert_eq!(init.blob_id, blob(9));
+    assert_eq!(init.seq, video_live_net::LIVE_INIT_SEQ);
+    assert_eq!(session.segments.len(), 1);
+    assert_eq!(session.segments[0].seq, 0);
+    assert_eq!(session.latest_seq, Some(0));
+    let chunk = net
+        .get_segment(&watch, &init.blob_id)
+        .await
+        .expect("init bytes");
+    assert_eq!(chunk.bytes, b"init-01");
 }
 
 #[tokio::test]

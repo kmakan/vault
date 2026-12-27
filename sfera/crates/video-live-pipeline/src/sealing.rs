@@ -131,6 +131,43 @@ impl SealSpec<'_> {
     }
 }
 
+/// Зашифровать init-сегмент для уже подписанного эфира (`root_key`, `live_id`,
+/// `segment_ms`, `epoch_segments` из манифеста): чистая функция для FFI-публикатора.
+pub fn seal_init_at(
+    root_key: &[u8; video_live::ROOT_KEY_LEN],
+    live_id: &str,
+    segment_ms: u32,
+    epoch_segments: u32,
+    plaintext: &[u8],
+) -> Result<(BlobRef, Vec<u8>), PipelineError> {
+    let spec = SealSpec {
+        live_id,
+        root_key,
+        segment_ms,
+        epoch_segments,
+    };
+    spec.seal_init(plaintext)
+}
+
+/// Зашифровать медиасегмент `seq` для уже подписанного эфира: чистая функция
+/// для FFI-публикатора (та же семантика, что у `LoopbackLive::publish`).
+pub fn seal_media_at(
+    root_key: &[u8; video_live::ROOT_KEY_LEN],
+    live_id: &str,
+    segment_ms: u32,
+    epoch_segments: u32,
+    seq: u64,
+    plaintext: &[u8],
+) -> Result<(SealedSegmentIndex, Vec<u8>), PipelineError> {
+    let spec = SealSpec {
+        live_id,
+        root_key,
+        segment_ms,
+        epoch_segments,
+    };
+    spec.seal_media(seq, plaintext)
+}
+
 /// Расшифровать init-блоб и проверить его заголовок (флаг init, seq/epoch 0):
 /// AAD контейнера не покрывает `flags`, поэтому форма проверяется здесь.
 pub fn open_init(

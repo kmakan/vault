@@ -1,7 +1,7 @@
 // Sfera UI: контроллер раздела эфиров. Только вызовы Rust-команд и показ DTO:
-// права, ключи, подписи и формат сегментов решает Rust (ADR-006 §9.3).
+// права, ключи, подписи, шифрование и формат сегментов решает Rust.
 import { computed, ref } from 'vue';
-import { livePartUrl } from './video-live-player.js';
+import { createLivePlayer, livePartUrl } from './video-live-player.js';
 
 export const VISIBILITIES = Object.freeze([
   'public',
@@ -10,8 +10,12 @@ export const VISIBILITIES = Object.freeze([
   'contacts',
   'selected',
   'subscribers',
+  'entitlement',
   'private',
 ]);
+
+export const PUBLISH_SOURCES = Object.freeze(['test', 'file', 'camera']);
+export const ADDRESSED_KINDS = Object.freeze(['fingerprint', 'entitlement']);
 
 export function createVideoLiveSectionController({ api, state = null }) {
   const lives = ref([]);
@@ -40,15 +44,32 @@ export function createVideoLiveSectionController({ api, state = null }) {
   const latestSeq = ref(null);
   const ttlMs = ref(0);
   const playing = ref(null);
+  const publishSource = ref('test');
+  const publishPath = ref('');
+  const publishDurationSec = ref(30);
+  const publishStatus = ref('');
+  const audienceStatus = ref('');
+  const addressedFp = ref('');
+  const addressedKind = ref('fingerprint');
+  const addressedSubject = ref('');
+  const addressedStatus = ref('');
   const summary = computed(() => ({
     lives: lives.value.length,
     inbox: inbox.value.length,
     segments: segments.value.length,
     active: lives.value.filter((l) => l.state === 'live').length,
   }));
+  let pollTimer = null;
 
   function fail(key, e) {
     status.value = `${api.t(key)}: ${e?.message ?? e}`;
+  }
+
+  function stopPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
   }
 
   async function loadAll() {
@@ -109,6 +130,7 @@ export function createVideoLiveSectionController({ api, state = null }) {
   async function stopLive(liveId) {
     busy.value = true;
     status.value = '';
+    stopPolling();
     try {
       const dto = await api.videoLiveStop({ v: 1, live_id: liveId, now: Date.now() });
       await loadAll();
@@ -119,6 +141,43 @@ export function createVideoLiveSectionController({ api, state = null }) {
       return null;
     } finally {
       busy.value = false;
+    }
+  }
+
+  /// Запустить вещание эфира: ffmpeg-сегментатор и загрузка — в Rust-потоке.
+  async function publishLive(liveId) {
+    busy.value = true;
+    publishStatus.value = '';
+    try {
+      const dto = await api.videoLivePublish({
+        v: 1,
+        live_id: liveId,
+        source: publishSource.value,
+        path: publishSource.value === 'file' ? publishPath.value : null,
+        duration_ms: Math.max(1, Number(publishDurationSec.value) || 30) * 1000,
+        now: Date.now(),
+      });
+      publishStatus.value = api.t('video_live_published');
+      await loadAll();
+      return dto;
+    } catch (e) {
+      publishStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /// Подставить манифест и грант в поля подключения (для передачи получателю).
+  async function fillShare(liveId, grant) {
+    try {
+      const manifest = await api.videoLiveManifest(liveId);
+      manifestJson.value = JSON.stringify(manifest);
+      grantJson.value = JSON.stringify(grant);
+      return true;
+    } catch (e) {
+      grantStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return false;
     }
   }
 
@@ -139,9 +198,52 @@ export function createVideoLiveSectionController({ api, state = null }) {
       grantUrl.value = dto?.url ?? '';
       grantSecret.value = dto?.link_secret_hex ?? '';
       grantStatus.value = api.t('video_live_grant_ready');
+      if (dto?.grant) await fillShare(liveId, dto.grant);
       return dto;
     } catch (e) {
       grantStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /// PQ-гранты всей аудитории политики (contacts / selected / subscribers).
+  async function grantAudience(liveId) {
+    busy.value = true;
+    audienceStatus.value = '';
+    try {
+      const dto = await api.videoLiveGrantAudience({ v: 1, live_id: liveId, now: Date.now() });
+      const issued = dto?.issued?.length ?? 0;
+      const skipped = dto?.skipped?.length ?? 0;
+      audienceStatus.value = `${api.t('video_live_audience_ready')}: ${issued} / ${skipped}`;
+      return dto;
+    } catch (e) {
+      audienceStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /// Адресный PQ-грант одному получателю (fingerprint или entitlement).
+  async function grantAddressed(liveId) {
+    busy.value = true;
+    addressedStatus.value = '';
+    try {
+      const dto = await api.videoLiveGrantAddressed({
+        v: 1,
+        live_id: liveId,
+        recipient_fp: addressedFp.value.trim(),
+        subject_kind: addressedKind.value,
+        subject: addressedSubject.value.trim(),
+        now: Date.now(),
+      });
+      addressedStatus.value = api.t('video_live_addressed_ready');
+      if (dto?.grant) await fillShare(liveId, dto.grant);
+      return dto;
+    } catch (e) {
+      addressedStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
       return null;
     } finally {
       busy.value = false;
@@ -194,18 +296,73 @@ export function createVideoLiveSectionController({ api, state = null }) {
 
   /// Открыть плеер эфира: листинг из Rust, байты — по sfera-live://.
   async function playLive(liveId, options = {}) {
+    closePlayer();
     const info = await watch(liveId, options.relayUrl ?? '');
     if (!info) return null;
-    const player =
-      typeof options.createPlayer === 'function'
-        ? options.createPlayer({ liveId, session: info, urls: [livePartUrl(liveId, 'init')] })
-        : null;
+    if (typeof options.createPlayer === 'function') {
+      const player = options.createPlayer({
+        liveId,
+        session: info,
+        urls: [livePartUrl(liveId, 'init')],
+      });
+      playing.value = { liveId, initUrl: livePartUrl(liveId, 'init'), player };
+      return playing.value;
+    }
+    if (!options.video) return null;
+    const fetchBytes =
+      options.fetchBytes ??
+      (async (url) => {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`live fetch ${resp.status}`);
+        return new Uint8Array(await resp.arrayBuffer());
+      });
+    const player = createLivePlayer({
+      liveId,
+      video: options.video,
+      fetchBytes,
+      maxBufferSegments: 4,
+    });
     playing.value = { liveId, initUrl: livePartUrl(liveId, 'init'), player };
+    try {
+      await player.open();
+      await player.loadInit();
+      await player.pump(info);
+    } catch (e) {
+      watchStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+    }
+    const tickMs = Math.max(250, options.pollMs ?? 1000);
+    stopPolling();
+    pollTimer = setInterval(async () => {
+      if (!playing.value || playing.value.liveId !== liveId) return;
+      try {
+        const next = await api.videoLiveWatch({
+          v: 1,
+          live_id: liveId,
+          relay_url: options.relayUrl ?? '',
+          now: 0,
+        });
+        if (next) {
+          segments.value = next.segments ?? [];
+          latestSeq.value = next.latest_seq ?? null;
+          ttlMs.value = next.ttl_ms ?? 0;
+          await player.pump(next);
+        }
+      } catch (_) {
+        // временная ошибка опроса — повторим на следующем тике
+      }
+    }, tickMs);
     return playing.value;
   }
 
   function closePlayer() {
-    if (playing.value?.player?.close) playing.value.player.close();
+    stopPolling();
+    if (playing.value?.player?.close) {
+      try {
+        playing.value.player.close();
+      } catch (_) {
+        // закрытие плеера не должно ронять экран
+      }
+    }
     playing.value = null;
   }
 
@@ -251,10 +408,23 @@ export function createVideoLiveSectionController({ api, state = null }) {
     ttlMs,
     playing,
     summary,
+    publishSource,
+    publishPath,
+    publishDurationSec,
+    publishStatus,
+    audienceStatus,
+    addressedFp,
+    addressedKind,
+    addressedSubject,
+    addressedStatus,
     loadAll,
     startLive,
     stopLive,
+    publishLive,
     issueGrant,
+    grantAudience,
+    grantAddressed,
+    fillShare,
     joinLive,
     watch,
     playLive,

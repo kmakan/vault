@@ -32,7 +32,8 @@ pub use playlist::{
 };
 pub use recording::{assemble_recording, LocalRecorder, RecordingStats};
 pub use sealing::{
-    media_blob_name, open_init, write_index, BlobRef, LiveIndex, SealedSegmentIndex,
+    media_blob_name, open_init, seal_init_at, seal_media_at, write_index, BlobRef, LiveIndex,
+    SealedSegmentIndex,
 };
 
 pub const LIVE_INDEX_VERSION: u8 = 1;

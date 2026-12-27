@@ -182,6 +182,9 @@ export const COMMANDS = Object.freeze({
   videoLiveList: 'social_video_live_list',
   videoLiveBlock: 'social_video_live_block',
   videoLiveWatch: 'social_video_live_watch',
+  videoLiveGrantAddressed: 'social_video_live_grant_addressed',
+  videoLiveGrantAudience: 'social_video_live_grant_audience',
+  videoLivePublish: 'social_video_live_publish',
   videoOffers: 'social_video_offers',
   videoOrders: 'social_video_orders',
   videoOrderInvoice: 'social_video_order_invoice',
@@ -1080,6 +1083,18 @@ export function createBridge(invoke) {
 
     videoLiveWatch(req) {
       return invoke(COMMANDS.videoLiveWatch, { req });
+    },
+
+    videoLiveGrantAddressed(req) {
+      return invoke(COMMANDS.videoLiveGrantAddressed, { req });
+    },
+
+    videoLiveGrantAudience(req) {
+      return invoke(COMMANDS.videoLiveGrantAudience, { req });
+    },
+
+    videoLivePublish(req) {
+      return invoke(COMMANDS.videoLivePublish, { req });
     },
   };
 }

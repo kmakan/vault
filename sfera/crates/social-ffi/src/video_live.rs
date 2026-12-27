@@ -12,20 +12,31 @@
 //! Ключи (`root_key`) никогда не покидают Rust: в DTO их нет.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use serde::{Deserialize, Serialize};
+use social_contacts::ContactBook;
+use social_delivery::{RecipientKeyMaterial, SenderKeyMaterial};
+use social_link::LinkedContact;
+use social_model::Fingerprint;
+use social_paid::ChannelBook;
 use video_live::{
     check_grant, compose_grant, compose_manifest, decode_root_key, epoch_for_seq, evaluate,
     generate_link_secret, generate_root_key_hex, link_id, live_id as manifest_live_id,
     open_segment_at, unlock_grant_key, verify_grant, verify_manifest, wrap_key_link,
-    wrap_key_password, wrap_key_public, GrantSubjectKind, KeyWrap, LiveConstraints, LiveDeny,
-    LiveError, LivePolicy, LiveRendition, LiveVisibility, ViewerContext, DEFAULT_EPOCH_SEGMENTS,
-    DEFAULT_SEGMENT_MS, MAX_DVR_SECONDS,
+    wrap_key_password, wrap_key_pq, wrap_key_public, GrantSubjectKind, KeyWrap, LiveConstraints,
+    LiveDeny, LiveError, LivePolicy, LiveRendition, LiveVisibility, ViewerContext,
+    DEFAULT_EPOCH_SEGMENTS, DEFAULT_SEGMENT_MS, MAX_DVR_SECONDS,
 };
 pub use video_live::{SignedLiveGrant, SignedLiveManifest};
 use video_live_net::{LiveNet, LiveNetConfig, LiveNetError};
+use video_live_pipeline::{
+    open_init, run_segmenter, seal_init_at, seal_media_at, write_index, LiveIndex, LiveSource,
+    LocalRecorder, SegmenterConfig, LIVE_INDEX_VERSION,
+};
 
 use crate::{check, CommandError, API_VERSION};
 
@@ -137,6 +148,8 @@ struct StoredLive {
     init_base64: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     relay_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    publish_error: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -354,6 +367,10 @@ pub struct VideoLiveStateDto {
     pub recording: bool,
     #[serde(default)]
     pub latest_seq: Option<u64>,
+    #[serde(default)]
+    pub publishing: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publish_error: Option<String>,
     pub manifest: SignedLiveManifest,
 }
 
@@ -538,6 +555,7 @@ pub fn start_at(
         recording,
         init_base64: req.init_base64,
         relay_url: None,
+        publish_error: None,
     });
     save_json(&store_dir(keys_dir).join(LIVES_FILE), &file)?;
     Ok(VideoLiveStartDto {
@@ -572,6 +590,10 @@ pub fn stop_at(
     if live.state == "ended" {
         return Err(CommandError::input("live already ended"));
     }
+    if let Some(flag) = stop_flag_for(&req.live_id) {
+        flag.store(true, Ordering::SeqCst);
+    }
+    live.publish_error = None;
     live.state = "ended".into();
     live.ended_at_ms = Some(req.now);
     let dto = VideoLiveStopDto {
@@ -594,7 +616,7 @@ pub fn state_at(keys_dir: &Path, owner_fp: &str) -> Result<Vec<VideoLiveStateDto
         .filter(|l| l.owner_fp == owner_fp)
         .map(|l| VideoLiveStateDto {
             v: API_VERSION,
-            live_id: l.live_id,
+            live_id: l.live_id.clone(),
             title: l.manifest.manifest.title.clone(),
             owner_fp: l.owner_fp.clone(),
             state: l.state,
@@ -605,6 +627,8 @@ pub fn state_at(keys_dir: &Path, owner_fp: &str) -> Result<Vec<VideoLiveStateDto
             dvr_seconds: l.manifest.manifest.policy.dvr_seconds,
             recording: l.recording,
             latest_seq: l.last_seq,
+            publishing: is_publishing(&l.live_id),
+            publish_error: l.publish_error.clone(),
             manifest: l.manifest.clone(),
         })
         .collect();
@@ -677,7 +701,7 @@ pub fn grant_at(
         }
         GrantSubjectKind::Fingerprint | GrantSubjectKind::Entitlement => {
             return Err(CommandError::input(
-                "PQ/entitlement live grants are not available in this build",
+                "addressed PQ/entitlement grants: use video_live_grant_addressed",
             ));
         }
     };
@@ -725,6 +749,19 @@ pub fn join_at(
     flags: &ViewerFlags,
     req: VideoLiveJoinRequest,
 ) -> Result<VideoLiveJoinedDto, CommandError> {
+    join_with_keys(keys_dir, viewer_fp, flags, None, req)
+}
+
+/// Как `join_at`, но умеет развернуть PQ-hybrid грант (`Fingerprint`/
+/// `Entitlement`) приватными ключами получателя (Rust-side, из
+/// `EncryptionIdentity`). Ключи не покидают этот вызов.
+pub fn join_with_keys(
+    keys_dir: &Path,
+    viewer_fp: &str,
+    flags: &ViewerFlags,
+    viewer_keys: Option<(&str, &str)>,
+    req: VideoLiveJoinRequest,
+) -> Result<VideoLiveJoinedDto, CommandError> {
     check(req.v)?;
     if !verify_manifest(&req.manifest) {
         return Err(CommandError::input("live manifest signature is invalid"));
@@ -743,31 +780,47 @@ pub fn join_at(
         return Err(CommandError::input("live is blocked"));
     }
 
-    // Права: пароль/ссылка подтверждаются попыткой развернуть ключ.
+    // Права: пароль/ссылка/PQ-грант подтверждаются попыткой развернуть ключ.
     let grant_kind = req.grant.grant.subject_kind;
     if grant_kind == GrantSubjectKind::Fingerprint && req.grant.grant.subject.as_str() != viewer_fp
     {
         return Err(CommandError::input("grant is addressed to another viewer"));
     }
+    if grant_kind == GrantSubjectKind::Entitlement && req.grant.grant.subject.trim().is_empty() {
+        return Err(CommandError::input("entitlement grant has no subject"));
+    }
+    let (recipient_x, recipient_pq) = match viewer_keys {
+        Some((x, pq)) => (Some(x), Some(pq)),
+        None => (None, None),
+    };
     let unlocked = unlock_grant_key(
         &req.grant,
         &live_id,
         req.now,
         req.password.as_deref(),
         req.link_secret_hex.as_deref(),
-        None,
-        None,
+        recipient_x,
+        recipient_pq,
     );
+    if matches!(req.grant.grant.key_wrap, KeyWrap::PqHybrid { .. })
+        && (recipient_x.is_none() || recipient_pq.is_none())
+    {
+        return Err(CommandError::input(
+            "addressed grant: recipient keys are required",
+        ));
+    }
     let password_ok =
         matches!(req.grant.grant.key_wrap, KeyWrap::Password { .. }) && unlocked.is_ok();
     let has_link = matches!(req.grant.grant.key_wrap, KeyWrap::LinkHkdf { .. }) && unlocked.is_ok();
+    let has_entitlement =
+        flags.has_entitlement || (grant_kind == GrantSubjectKind::Entitlement && unlocked.is_ok());
     let is_owner = req.manifest.manifest.issuer.fp.as_str() == viewer_fp;
     let ctx = ViewerContext {
         viewer_fp: Some(viewer_fp.to_string()),
         is_owner,
         is_contact: flags.is_contact,
         subscribed_channels: flags.subscribed_channels.clone(),
-        has_entitlement: flags.has_entitlement,
+        has_entitlement,
         has_link,
         password_ok,
         blocked: false,
@@ -788,7 +841,10 @@ pub fn join_at(
         };
         return Err(CommandError::input(format!("access denied: {reason}")));
     }
-    let root_key = unlocked.map_err(live_err)?;
+    let root_key = match unlocked {
+        Ok(k) => k,
+        Err(e) => return Err(CommandError::input(format!("access denied: {e}"))),
+    };
     let root_key_hex = hex::encode(root_key);
 
     let mut inbox = load_inbox(keys_dir)?;
@@ -1044,35 +1100,42 @@ pub async fn serve_live_part(
         return not_found("bad live_id");
     }
     if part == "init" {
-        return match live_init_bytes(state.keys_dir(), live_id) {
-            Ok(Some(bytes)) => crate::MediaResponse {
+        if let Ok(Some(bytes)) = live_init_bytes(state.keys_dir(), live_id) {
+            return crate::MediaResponse {
+                status: 200,
+                mime: "video/mp4".into(),
+                bytes,
+                content_range: None,
+            };
+        }
+        let (relay_url, token) = match crate::live_relay_access(state, live_id).await {
+            Ok(v) => v,
+            Err(e) => return not_found(&e.message),
+        };
+        return match serve_live_init(state.keys_dir(), &relay_url, &token, live_id).await {
+            Ok(bytes) => crate::MediaResponse {
                 status: 200,
                 mime: "video/mp4".into(),
                 bytes,
                 content_range: None,
             },
-            Ok(None) => not_found("live init is not available"),
             Err(e) => not_found(&e.message),
         };
     }
     let Ok(seq) = part.parse::<u64>() else {
         return not_found("bad live part");
     };
-    let token = match state.call(|app| Ok(app.license().map(|l| l.token.clone()))) {
-        Ok(Some(t)) if !t.trim().is_empty() => t,
-        _ => {
+    let (relay_url, token) = match crate::live_relay_access(state, live_id).await {
+        Ok(v) => v,
+        Err(e) => {
+            let status = if e.code == "license" { 403 } else { 404 };
             return crate::MediaResponse {
-                status: 403,
+                status,
                 mime: "text/plain".into(),
-                bytes: b"license token required".to_vec(),
+                bytes: e.message.as_bytes().to_vec(),
                 content_range: None,
-            }
+            };
         }
-    };
-    let relay_url = match live_meta(state.keys_dir(), live_id) {
-        Ok((_, _, Some(u))) => u,
-        Ok((_, _, None)) => DEFAULT_RELAY_URL.to_string(),
-        Err(e) => return not_found(&e.message),
     };
     match serve_live_segment(state.keys_dir(), &relay_url, &token, live_id, seq).await {
         Ok(bytes) => crate::MediaResponse {
@@ -1083,6 +1146,677 @@ pub async fn serve_live_part(
         },
         Err(e) => not_found(&e.message),
     }
+}
+
+/// Прочитать init-сегмент эфира из релея и расшифровать его.
+pub async fn serve_live_init(
+    keys_dir: &Path,
+    relay_url: &str,
+    token: &str,
+    live_id: &str,
+) -> Result<Vec<u8>, CommandError> {
+    let (_manifest, root_key, _) = live_meta(keys_dir, live_id)?;
+    let net = LiveNet::new(
+        LiveNetConfig::new(relay_url, token, live_id)
+            .with_retries(1)
+            .with_timeout_ms(8_000),
+    )
+    .map_err(net_err)?;
+    let watch = net.ticket_watch().await.map_err(net_err)?;
+    let info = net.session(&watch).await.map_err(net_err)?;
+    let init = info
+        .init
+        .ok_or_else(|| CommandError::input("live init is not uploaded"))?;
+    let chunk = net
+        .get_segment(&watch, &init.blob_id)
+        .await
+        .map_err(net_err)?;
+    open_init(&root_key, live_id, &chunk.bytes)
+        .map_err(|e| CommandError::input(format!("live init: {e}")))
+}
+
+// ───────────────────── гранты адресату / аудитории (PQ, Entitlement) ─────────────────────
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveAudienceRequest {
+    pub v: u8,
+    pub live_id: String,
+    pub now: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveAudienceIssuedDto {
+    pub fingerprint: String,
+    pub grant_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveAudienceSkippedDto {
+    pub fingerprint: String,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveAudienceDto {
+    pub v: u8,
+    pub live_id: String,
+    pub issued: Vec<VideoLiveAudienceIssuedDto>,
+    pub skipped: Vec<VideoLiveAudienceSkippedDto>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveAddressedGrantRequest {
+    pub v: u8,
+    pub live_id: String,
+    pub recipient_fp: String,
+    pub subject_kind: GrantSubjectKind,
+    #[serde(default)]
+    pub subject: String,
+    #[serde(default)]
+    pub expires_at: Option<u64>,
+    pub now: u64,
+}
+
+/// Ключевой материал получателя для PQ-конверта: по цепочке linked-контакта
+/// (fp, затем адрес контакта), как у адресных видео-грантов.
+fn find_recipient_material(
+    recipient_fp: &str,
+    contacts: &ContactBook,
+    linked: &[LinkedContact],
+) -> Result<RecipientKeyMaterial, &'static str> {
+    let contact = contacts.contacts().find(|c| c.fp.as_str() == recipient_fp);
+    let lc = linked
+        .iter()
+        .find(|lc| lc.fp.as_str() == recipient_fp)
+        .or_else(|| {
+            contact
+                .filter(|c| !c.address.is_empty())
+                .and_then(|c| linked.iter().find(|lc| lc.address == c.address))
+        })
+        .ok_or("no_keys")?;
+    let delivery_fp = Fingerprint::from_public_key_hex(&lc.x25519_pub).map_err(|_| "bad_keys")?;
+    let mut material = RecipientKeyMaterial::from_linked(lc);
+    material.fp = delivery_fp;
+    if !material.can_seal() {
+        return Err("missing_keys");
+    }
+    Ok(material)
+}
+
+fn store_grant(
+    keys_dir: &Path,
+    live_id: &str,
+    signed: &SignedLiveGrant,
+    now_ms: u64,
+) -> Result<(), CommandError> {
+    let mut grants = load_grants(keys_dir)?;
+    grants.grants.push(StoredGrant {
+        live_id: live_id.to_string(),
+        grant: signed.clone(),
+        link_secret_hex: None,
+        link_id: None,
+        created_at_ms: now_ms,
+    });
+    save_json(&store_dir(keys_dir).join(GRANTS_FILE), &grants)
+}
+
+fn compose_pq_grant(
+    keys_dir: &Path,
+    seed_hex: &str,
+    live: &StoredLive,
+    recipient_fp: &str,
+    kind: GrantSubjectKind,
+    subject: &str,
+    expires_at: Option<u64>,
+    now: u64,
+    sender: &SenderKeyMaterial,
+    material: &RecipientKeyMaterial,
+) -> Result<SignedLiveGrant, CommandError> {
+    let wrap = wrap_key_pq(&live.root_key_hex, sender, material).map_err(live_err)?;
+    let grant_id = format!("live:{}", &generate_link_secret()[..24]);
+    let signed = compose_grant(
+        seed_hex,
+        grant_id,
+        &live.live_id,
+        1,
+        kind,
+        subject.to_string(),
+        now,
+        expires_at.filter(|e| *e > now),
+        wrap,
+    )
+    .map_err(live_err)?;
+    if kind == GrantSubjectKind::Fingerprint && signed.grant.subject != recipient_fp {
+        return Err(CommandError::backend("grant subject mismatch"));
+    }
+    store_grant(keys_dir, &live.live_id, &signed, now)?;
+    Ok(signed)
+}
+
+/// Адресный PQ-грант одному получателю (Fingerprint или Entitlement).
+#[allow(clippy::too_many_arguments)]
+pub fn grant_addressed_at(
+    keys_dir: &Path,
+    seed_hex: &str,
+    owner_fp: &str,
+    sender: &SenderKeyMaterial,
+    contacts: &ContactBook,
+    linked: &[LinkedContact],
+    req: VideoLiveAddressedGrantRequest,
+) -> Result<VideoLiveGrantDto, CommandError> {
+    check(req.v)?;
+    if !matches!(
+        req.subject_kind,
+        GrantSubjectKind::Fingerprint | GrantSubjectKind::Entitlement
+    ) {
+        return Err(CommandError::input(
+            "addressed grant supports fingerprint and entitlement only",
+        ));
+    }
+    let lives = load_lives(keys_dir)?;
+    let live = lives
+        .lives
+        .iter()
+        .find(|l| l.live_id == req.live_id)
+        .ok_or_else(|| CommandError::input("live not found"))?;
+    if live.owner_fp != owner_fp {
+        return Err(CommandError::input("only the owner can issue live grants"));
+    }
+    let _ = decode_root_key(&live.root_key_hex).map_err(live_err)?;
+    let recipient_fp = req.recipient_fp.trim();
+    if recipient_fp.is_empty() {
+        return Err(CommandError::input("recipient_fp is required"));
+    }
+    let material = find_recipient_material(recipient_fp, contacts, linked)
+        .map_err(|why| CommandError::input(format!("recipient keys unavailable: {why}")))?;
+    let subject = if req.subject_kind == GrantSubjectKind::Fingerprint {
+        recipient_fp.to_string()
+    } else {
+        let s = req.subject.trim();
+        if s.is_empty() {
+            recipient_fp.to_string()
+        } else {
+            s.to_string()
+        }
+    };
+    let signed = compose_pq_grant(
+        keys_dir,
+        seed_hex,
+        live,
+        recipient_fp,
+        req.subject_kind,
+        &subject,
+        req.expires_at,
+        req.now,
+        sender,
+        &material,
+    )?;
+    Ok(VideoLiveGrantDto {
+        v: API_VERSION,
+        live_id: req.live_id,
+        grant: signed,
+        link_secret_hex: None,
+        link_id: None,
+        url: None,
+    })
+}
+
+/// PQ-гранты всей аудитории политики эфира: Contacts / Selected / Subscribers.
+#[allow(clippy::too_many_arguments)]
+pub fn grant_audience_at(
+    keys_dir: &Path,
+    seed_hex: &str,
+    owner_fp: &str,
+    sender: &SenderKeyMaterial,
+    contacts: &ContactBook,
+    linked: &[LinkedContact],
+    paid_book: Option<&ChannelBook>,
+    req: VideoLiveAudienceRequest,
+) -> Result<VideoLiveAudienceDto, CommandError> {
+    check(req.v)?;
+    let lives = load_lives(keys_dir)?;
+    let live = lives
+        .lives
+        .iter()
+        .find(|l| l.live_id == req.live_id)
+        .ok_or_else(|| CommandError::input("live not found"))?;
+    if live.owner_fp != owner_fp {
+        return Err(CommandError::input("only the owner can issue live grants"));
+    }
+    let _ = decode_root_key(&live.root_key_hex).map_err(live_err)?;
+    let policy = &live.manifest.manifest.policy;
+    let mut candidates: Vec<String> = match policy.visibility {
+        LiveVisibility::Contacts => contacts
+            .contacts()
+            .map(|c| c.fp.as_str().to_string())
+            .collect(),
+        LiveVisibility::Selected => policy.selected.clone(),
+        LiveVisibility::Subscribers => {
+            let ch = policy.subscribers_channel.as_deref().ok_or_else(|| {
+                CommandError::input("subscribers policy needs subscribers_channel")
+            })?;
+            let book =
+                paid_book.ok_or_else(|| CommandError::backend("paid channel book unavailable"))?;
+            let channel = book
+                .get(ch)
+                .ok_or_else(|| CommandError::input("subscribers channel not found"))?;
+            if channel.creator().as_str() != owner_fp {
+                return Err(CommandError::input(
+                    "subscribers channel belongs to another creator",
+                ));
+            }
+            channel
+                .subscribers()
+                .filter(|fp| *fp != owner_fp)
+                .map(str::to_string)
+                .collect()
+        }
+        _ => {
+            return Err(CommandError::input(
+                "this visibility does not use audience grants",
+            ));
+        }
+    };
+    candidates.sort();
+    candidates.dedup();
+    let mut issued = Vec::new();
+    let mut skipped = Vec::new();
+    for fp in candidates {
+        if fp == owner_fp {
+            continue;
+        }
+        let material = match find_recipient_material(&fp, contacts, linked) {
+            Ok(m) => m,
+            Err(why) => {
+                skipped.push(VideoLiveAudienceSkippedDto {
+                    fingerprint: fp,
+                    reason: why.to_string(),
+                });
+                continue;
+            }
+        };
+        match compose_pq_grant(
+            keys_dir,
+            seed_hex,
+            live,
+            &fp,
+            GrantSubjectKind::Fingerprint,
+            &fp,
+            None,
+            req.now,
+            sender,
+            &material,
+        ) {
+            Ok(signed) => issued.push(VideoLiveAudienceIssuedDto {
+                fingerprint: fp,
+                grant_id: signed.grant.grant_id.clone(),
+            }),
+            Err(e) => skipped.push(VideoLiveAudienceSkippedDto {
+                fingerprint: fp,
+                reason: e.message,
+            }),
+        }
+    }
+    Ok(VideoLiveAudienceDto {
+        v: API_VERSION,
+        live_id: req.live_id,
+        issued,
+        skipped,
+    })
+}
+
+// ───────────────────── публикация эфира в релей (ffmpeg → VAULTLIVE1) ─────────────────────
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLivePublishRequest {
+    pub v: u8,
+    pub live_id: String,
+    /// `test` (testsrc, по умолчанию) | `file` | `camera`.
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub device: Option<String>,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
+    #[serde(default)]
+    pub fps: Option<u32>,
+    #[serde(default)]
+    pub relay_url: Option<String>,
+    #[serde(default)]
+    pub now: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLivePublishDto {
+    pub v: u8,
+    pub live_id: String,
+    pub source: String,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+    pub segment_ms: u32,
+}
+
+static PUBLISHING: Mutex<Vec<(String, Arc<AtomicBool>)>> = Mutex::new(Vec::new());
+
+fn publish_lock() -> std::sync::MutexGuard<'static, Vec<(String, Arc<AtomicBool>)>> {
+    PUBLISHING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn is_publishing(live_id: &str) -> bool {
+    publish_lock().iter().any(|(l, _)| l == live_id)
+}
+
+fn stop_flag_for(live_id: &str) -> Option<Arc<AtomicBool>> {
+    publish_lock()
+        .iter()
+        .find(|(l, _)| l == live_id)
+        .map(|(_, f)| f.clone())
+}
+
+fn register_publishing(live_id: &str, flag: Arc<AtomicBool>) {
+    publish_lock().push((live_id.to_string(), flag));
+}
+
+fn unregister_publishing(live_id: &str) {
+    publish_lock().retain(|(l, _)| l != live_id);
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Адрес релея, запомненный для эфира (из watch/join), если есть.
+pub fn stored_relay_url(keys_dir: &Path, live_id: &str) -> Result<Option<String>, CommandError> {
+    Ok(live_meta(keys_dir, live_id)?.2)
+}
+
+fn record_published_seq(keys_dir: &Path, live_id: &str, seq: u64) -> Result<(), CommandError> {
+    let mut file = load_lives(keys_dir)?;
+    let Some(live) = file.lives.iter_mut().find(|l| l.live_id == live_id) else {
+        return Ok(());
+    };
+    live.last_seq = Some(live.last_seq.map_or(seq, |v| v.max(seq)));
+    save_json(&store_dir(keys_dir).join(LIVES_FILE), &file)
+}
+
+fn set_publish_error(keys_dir: &Path, live_id: &str, err: Option<&str>) {
+    let Ok(mut file) = load_lives(keys_dir) else {
+        return;
+    };
+    let Some(live) = file.lives.iter_mut().find(|l| l.live_id == live_id) else {
+        return;
+    };
+    live.publish_error = err.map(str::to_string);
+    let _ = save_json(&store_dir(keys_dir).join(LIVES_FILE), &file);
+}
+
+fn finish_publish(keys_dir: &Path, live_id: &str, now: u64) {
+    let Ok(mut file) = load_lives(keys_dir) else {
+        return;
+    };
+    let Some(live) = file.lives.iter_mut().find(|l| l.live_id == live_id) else {
+        return;
+    };
+    if live.state == "live" {
+        live.state = "ended".into();
+        live.ended_at_ms = Some(now);
+    }
+    let _ = save_json(&store_dir(keys_dir).join(LIVES_FILE), &file);
+}
+
+/// Разобрать источник из запроса и проверить границы (решения — здесь, не в JS).
+fn parse_source(
+    req: &VideoLivePublishRequest,
+) -> Result<(LiveSource, String, Option<u64>), CommandError> {
+    let kind = req.source.trim().to_ascii_lowercase();
+    let kind = if kind.is_empty() {
+        "test".to_string()
+    } else {
+        kind
+    };
+    let width = req.width.unwrap_or(640);
+    let height = req.height.unwrap_or(360);
+    let fps = req.fps.unwrap_or(30);
+    if width < 16
+        || height < 16
+        || width > 1920
+        || height > 1080
+        || width % 2 != 0
+        || height % 2 != 0
+    {
+        return Err(CommandError::input(
+            "width/height must be even in 16..=1920/1080",
+        ));
+    }
+    if fps < video_live_pipeline::MIN_CAPTURE_FPS || fps > video_live_pipeline::MAX_CAPTURE_FPS {
+        return Err(CommandError::input("fps out of range"));
+    }
+    match kind.as_str() {
+        "test" | "testsrc" => {
+            let duration_ms = req.duration_ms.unwrap_or(30_000);
+            if duration_ms < 500 || duration_ms > video_live_pipeline::MAX_CAPTURE_DURATION_MS {
+                return Err(CommandError::input("duration_ms out of range"));
+            }
+            Ok((
+                LiveSource::TestPattern {
+                    width,
+                    height,
+                    fps,
+                    duration_ms,
+                },
+                kind,
+                Some(duration_ms),
+            ))
+        }
+        "camera" => {
+            let duration_ms = req.duration_ms.unwrap_or(30_000);
+            if duration_ms < 500 || duration_ms > video_live_pipeline::MAX_CAPTURE_DURATION_MS {
+                return Err(CommandError::input("duration_ms out of range"));
+            }
+            let device = req
+                .device
+                .clone()
+                .filter(|d| !d.trim().is_empty())
+                .unwrap_or_else(|| "/dev/video0".to_string());
+            Ok((
+                LiveSource::Camera {
+                    device,
+                    width,
+                    height,
+                    fps,
+                    duration_ms,
+                },
+                kind,
+                Some(duration_ms),
+            ))
+        }
+        "file" => {
+            let path = req
+                .path
+                .clone()
+                .filter(|p| !p.trim().is_empty())
+                .ok_or_else(|| CommandError::input("file source needs path"))?;
+            let p = PathBuf::from(&path);
+            if !p.is_file() {
+                return Err(CommandError::input("file source not found"));
+            }
+            Ok((LiveSource::File(p), kind, None))
+        }
+        _ => Err(CommandError::input("source must be test, file or camera")),
+    }
+}
+
+/// Запустить публикацию эфира в фоне: ffmpeg-сегментатор → `VAULTLIVE1` →
+/// загрузка init+сегментов в релей (реальное время по `segment_ms`) → запись
+/// в `recording.mp4`. Возвращается сразу; `stop_at`/`stop` останавливает.
+#[allow(clippy::too_many_arguments)]
+pub fn start_publish_at(
+    keys_dir: &Path,
+    live_id: &str,
+    relay_url: &str,
+    token: &str,
+    req: VideoLivePublishRequest,
+) -> Result<VideoLivePublishDto, CommandError> {
+    check(req.v)?;
+    if relay_url.trim().is_empty() || token.trim().is_empty() {
+        return Err(CommandError::input(
+            "relay url and token are required to publish",
+        ));
+    }
+    if req.live_id != live_id {
+        return Err(CommandError::input("live_id mismatch"));
+    }
+    let lives = load_lives(keys_dir)?;
+    let live = lives
+        .lives
+        .iter()
+        .find(|l| l.live_id == live_id)
+        .ok_or_else(|| CommandError::input("live not found"))?;
+    if live.state != "live" {
+        return Err(CommandError::input("live is not live"));
+    }
+    let root_key = decode_root_key(&live.root_key_hex).map_err(live_err)?;
+    let segment_ms = live.manifest.manifest.segment_ms;
+    let epoch_segments = live.manifest.manifest.epoch_segments;
+    let started_at_ms = live.started_at_ms;
+    let (source, kind, duration_ms) = parse_source(&req)?;
+    if is_publishing(live_id) {
+        return Err(CommandError::input("live publish is already running"));
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    register_publishing(live_id, stop.clone());
+    let keys_dir = keys_dir.to_path_buf();
+    let live_id_owned = live_id.to_string();
+    let relay_url = relay_url.trim().to_string();
+    let token = token.trim().to_string();
+    std::thread::spawn(move || {
+        let res = publish_worker(
+            &keys_dir,
+            &live_id_owned,
+            &root_key,
+            segment_ms,
+            epoch_segments,
+            started_at_ms,
+            &relay_url,
+            &token,
+            source,
+            stop,
+        );
+        set_publish_error(
+            &keys_dir,
+            &live_id_owned,
+            res.as_ref().err().map(|s| s.as_str()),
+        );
+        unregister_publishing(&live_id_owned);
+        finish_publish(&keys_dir, &live_id_owned, now_ms());
+    });
+    Ok(VideoLivePublishDto {
+        v: API_VERSION,
+        live_id: live_id.to_string(),
+        source: kind,
+        duration_ms,
+        segment_ms,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn publish_worker(
+    keys_dir: &Path,
+    live_id: &str,
+    root_key: &[u8; video_live::ROOT_KEY_LEN],
+    segment_ms: u32,
+    epoch_segments: u32,
+    started_at_ms: u64,
+    relay_url: &str,
+    token: &str,
+    source: LiveSource,
+    stop: Arc<AtomicBool>,
+) -> Result<(), String> {
+    let work = store_dir(keys_dir).join(live_id).join("publish");
+    let raw_dir = work.join("raw");
+    ensure_private_dir(&work).map_err(|e| e.message)?;
+    if raw_dir.exists() {
+        std::fs::remove_dir_all(&raw_dir).map_err(|e| format!("raw dir: {e}"))?;
+    }
+    ensure_private_dir(&raw_dir).map_err(|e| e.message)?;
+    let cfg = SegmenterConfig {
+        segment_ms,
+        ..SegmenterConfig::default()
+    };
+    let raw = run_segmenter("ffmpeg", &source, &cfg, &raw_dir).map_err(|e| e.to_string())?;
+    let init_plain = raw.init_bytes().map_err(|e| e.to_string())?;
+    let (init_blob, init_container) =
+        seal_init_at(root_key, live_id, segment_ms, epoch_segments, &init_plain)
+            .map_err(|e| e.to_string())?;
+    let mut recorder = LocalRecorder::begin(&work.join("recording.mp4"), &init_plain)
+        .map_err(|e| e.to_string())?;
+    let media = raw.media.clone();
+    let uploaded: Result<Vec<video_live_pipeline::SealedSegmentIndex>, String> = (|| {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| format!("live publish runtime: {e}"))?;
+        let net = LiveNet::new(
+            LiveNetConfig::new(relay_url, token, live_id)
+                .with_retries(2)
+                .with_timeout_ms(10_000),
+        )
+        .map_err(|e| e.to_string())?;
+        rt.block_on(net.put_init(&init_blob.blob_id, &init_container))
+            .map_err(|e| e.to_string())?;
+        let mut entries = Vec::new();
+        for (idx, path) in media.iter().enumerate() {
+            let seq = idx as u64;
+            if stop.load(Ordering::SeqCst) {
+                break;
+            }
+            // Реальное время: сегмент seq выкладывается к своему времени в эфире.
+            let target_ms =
+                started_at_ms.saturating_add((seq + 1).saturating_mul(segment_ms as u64));
+            loop {
+                if stop.load(Ordering::SeqCst) {
+                    return Ok(entries);
+                }
+                let now = now_ms();
+                if now >= target_ms {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis((target_ms - now).min(100)));
+            }
+            let plain = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let (entry, container) =
+                seal_media_at(root_key, live_id, segment_ms, epoch_segments, seq, &plain)
+                    .map_err(|e| e.to_string())?;
+            rt.block_on(net.put_segment(&entry.blob.blob_id, seq, &container))
+                .map_err(|e| e.to_string())?;
+            recorder.append(seq, &plain).map_err(|e| e.to_string())?;
+            record_published_seq(keys_dir, live_id, seq).map_err(|e| e.message)?;
+            entries.push(entry);
+        }
+        Ok(entries)
+    })();
+    let finish = recorder.finish().map_err(|e| e.to_string());
+    let entries = uploaded?;
+    finish?;
+    let index = LiveIndex {
+        v: LIVE_INDEX_VERSION,
+        live_id: live_id.to_string(),
+        segment_ms,
+        epoch_segments,
+        init: init_blob,
+        segments: entries,
+    };
+    let _ = write_index(&work, &index);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1783,5 +2517,298 @@ mod tests {
     fn manifest_version_field_is_current() {
         assert_eq!(LIVE_VERSION, 1);
         assert_eq!(API_VERSION, 1);
+    }
+
+    fn account_fp(seed: &str) -> String {
+        let pub_key = social_model::post::public_key_hex(seed).unwrap();
+        social_model::Fingerprint::from_public_key_hex(&pub_key)
+            .unwrap()
+            .as_str()
+            .to_string()
+    }
+
+    fn linked_for(
+        seed: &str,
+        enc: &social_keys::EncryptionIdentity,
+        address: &str,
+    ) -> LinkedContact {
+        let pub_key = social_model::post::public_key_hex(seed).unwrap();
+        LinkedContact {
+            fp: social_model::Fingerprint::from_public_key_hex(&pub_key).unwrap(),
+            pub_key,
+            label: "Peer".into(),
+            x25519_pub: enc.x25519_public_hex().to_string(),
+            pq_ek: enc.pq_ek_b64().to_string(),
+            address: address.into(),
+        }
+    }
+
+    fn bob_contact(bob_fp: &str) -> ContactBook {
+        use social_model::Fingerprint;
+        let mut book = ContactBook::new();
+        book.upsert(social_contacts::ContactRecord::contact(
+            Fingerprint::from_str(bob_fp),
+            social_rights::Role::Friend,
+            vec![],
+            false,
+        ));
+        book
+    }
+
+    #[test]
+    fn pq_audience_grants_and_selected_join_with_recipient_keys() {
+        const BOB_SEED: &str = "0200000000000000000000000000000000000000000000000000000000000000";
+        let owner = account_fp(SEED_OWNER);
+        let bob_fp = account_fp(BOB_SEED);
+        let bob_enc = social_keys::EncryptionIdentity::generate([21u8; 32]).unwrap();
+        let sender = social_keys::EncryptionIdentity::generate([55u8; 32])
+            .unwrap()
+            .sender_material();
+        let contacts = bob_contact(&bob_fp);
+        let linked = vec![linked_for(BOB_SEED, &bob_enc, "bob@example.org")];
+
+        let owner_dir = keys_dir("owner-selected");
+        let mut req = start_req(LiveVisibility::Selected);
+        req.selected = vec![bob_fp.clone()];
+        req.title = "Избранным".into();
+        let live = start_at(&owner_dir, SEED_OWNER, &owner, req).unwrap();
+
+        let aud = grant_audience_at(
+            &owner_dir,
+            SEED_OWNER,
+            &owner,
+            &sender,
+            &contacts,
+            &linked,
+            None,
+            VideoLiveAudienceRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                now: 1_800_000_000_500,
+            },
+        )
+        .unwrap();
+        assert_eq!(aud.issued.len(), 1, "грант выдан контакту из политики");
+        assert_eq!(aud.issued[0].fingerprint, bob_fp);
+        assert!(aud.skipped.is_empty());
+        let grant = load_grants(&owner_dir)
+            .unwrap()
+            .grants
+            .last()
+            .unwrap()
+            .grant
+            .clone();
+        assert!(verify_grant(&grant));
+        assert_eq!(grant.grant.subject_kind, GrantSubjectKind::Fingerprint);
+        assert!(matches!(grant.grant.key_wrap, KeyWrap::PqHybrid { .. }));
+
+        // Вход без приватных ключей получателя — явная ошибка, а не тишина.
+        let join_req = || VideoLiveJoinRequest {
+            v: API_VERSION,
+            manifest: live.manifest.clone(),
+            grant: grant.clone(),
+            password: None,
+            link_secret_hex: None,
+            init_base64: None,
+            now: 1_800_000_001_000,
+        };
+        let err = join_at(
+            &keys_dir("v-no-keys"),
+            &bob_fp,
+            &ViewerFlags::default(),
+            join_req(),
+        )
+        .unwrap_err();
+        assert!(
+            err.message.contains("recipient keys are required"),
+            "{}",
+            err.message
+        );
+
+        let viewer_dir = keys_dir("v-selected-pq");
+        let joined = join_with_keys(
+            &viewer_dir,
+            &bob_fp,
+            &ViewerFlags::default(),
+            Some((bob_enc.x25519_private_hex(), bob_enc.pq_seed_hex())),
+            join_req(),
+        )
+        .unwrap();
+        assert_eq!(joined.live_id, live.live_id);
+        assert_eq!(joined.title, "Избранным");
+
+        // Чужие ключи не открывают адресный грант.
+        let other_enc = social_keys::EncryptionIdentity::generate([77u8; 32]).unwrap();
+        let err = join_with_keys(
+            &keys_dir("v-wrong-keys"),
+            &bob_fp,
+            &ViewerFlags::default(),
+            Some((other_enc.x25519_private_hex(), other_enc.pq_seed_hex())),
+            join_req(),
+        )
+        .unwrap_err();
+        assert!(err.message.contains("access denied"), "{}", err.message);
+
+        // Контакты без linked-ключа попадают в skipped, а не роняют выдачу.
+        let aud2 = grant_audience_at(
+            &owner_dir,
+            SEED_OWNER,
+            &owner,
+            &sender,
+            &bob_contact(&account_fp(
+                "0300000000000000000000000000000000000000000000000000000000000000",
+            )),
+            &[],
+            None,
+            VideoLiveAudienceRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                now: 1_800_000_000_600,
+            },
+        )
+        .unwrap();
+        assert!(aud2.issued.is_empty());
+        assert_eq!(aud2.skipped.len(), 1);
+        assert_eq!(aud2.skipped[0].reason, "no_keys");
+    }
+
+    #[test]
+    fn addressed_entitlement_grant_sets_has_entitlement() {
+        const BOB_SEED: &str = "0200000000000000000000000000000000000000000000000000000000000000";
+        let owner = account_fp(SEED_OWNER);
+        let bob_fp = account_fp(BOB_SEED);
+        let bob_enc = social_keys::EncryptionIdentity::generate([22u8; 32]).unwrap();
+        let sender = social_keys::EncryptionIdentity::generate([56u8; 32])
+            .unwrap()
+            .sender_material();
+        let contacts = bob_contact(&bob_fp);
+        let linked = vec![linked_for(BOB_SEED, &bob_enc, "bob@example.org")];
+
+        let owner_dir = keys_dir("owner-ent");
+        let mut req = start_req(LiveVisibility::Entitlement);
+        req.title = "По праву доступа".into();
+        let live = start_at(&owner_dir, SEED_OWNER, &owner, req).unwrap();
+
+        let grant_dto = grant_addressed_at(
+            &owner_dir,
+            SEED_OWNER,
+            &owner,
+            &sender,
+            &contacts,
+            &linked,
+            VideoLiveAddressedGrantRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                recipient_fp: bob_fp.clone(),
+                subject_kind: GrantSubjectKind::Entitlement,
+                subject: "ent-1".into(),
+                expires_at: None,
+                now: 1_800_000_000_500,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            grant_dto.grant.grant.subject_kind,
+            GrantSubjectKind::Entitlement
+        );
+        assert_eq!(grant_dto.grant.grant.subject, "ent-1");
+        assert!(matches!(
+            grant_dto.grant.grant.key_wrap,
+            KeyWrap::PqHybrid { .. }
+        ));
+
+        let join_req = || VideoLiveJoinRequest {
+            v: API_VERSION,
+            manifest: live.manifest.clone(),
+            grant: grant_dto.grant.clone(),
+            password: None,
+            link_secret_hex: None,
+            init_base64: None,
+            now: 1_800_000_001_000,
+        };
+        // Чужой зритель без права — отказ.
+        let err = join_at(
+            &keys_dir("v-ent-denied"),
+            VIEWER_FP,
+            &ViewerFlags::default(),
+            join_req(),
+        )
+        .unwrap_err();
+        assert!(
+            err.message.contains("access denied")
+                || err.message.contains("recipient keys are required"),
+            "{}",
+            err.message
+        );
+
+        // Получатель с приватными ключами — вход (грант и есть подтверждение права).
+        let joined = join_with_keys(
+            &keys_dir("v-ent-ok"),
+            &bob_fp,
+            &ViewerFlags::default(),
+            Some((bob_enc.x25519_private_hex(), bob_enc.pq_seed_hex())),
+            join_req(),
+        )
+        .unwrap();
+        assert_eq!(joined.title, "По праву доступа");
+    }
+
+    #[test]
+    fn publish_request_validation_uses_rust_rules() {
+        let base = || VideoLivePublishRequest {
+            v: API_VERSION,
+            live_id: "a".repeat(64),
+            source: "test".into(),
+            path: None,
+            device: None,
+            duration_ms: Some(10_000),
+            width: None,
+            height: None,
+            fps: None,
+            relay_url: None,
+            now: 0,
+        };
+        let (src, kind, dur) = parse_source(&base()).unwrap();
+        assert_eq!(kind, "test");
+        assert_eq!(dur, Some(10_000));
+        assert!(matches!(
+            src,
+            LiveSource::TestPattern {
+                width: 640,
+                height: 360,
+                fps: 30,
+                duration_ms: 10_000
+            }
+        ));
+
+        let mut odd = base();
+        odd.width = Some(641);
+        assert!(parse_source(&odd).is_err(), "нечётная ширина — ошибка");
+
+        let mut fps = base();
+        fps.fps = Some(500);
+        assert!(parse_source(&fps).is_err(), "fps вне границ — ошибка");
+
+        let mut file = base();
+        file.source = "file".into();
+        assert!(parse_source(&file).is_err(), "file без пути — ошибка");
+        file.path = Some("/nonexistent/live-source.mp4".into());
+        assert!(parse_source(&file).is_err(), "несуществующий файл — ошибка");
+
+        let mut short = base();
+        short.duration_ms = Some(100);
+        assert!(
+            parse_source(&short).is_err(),
+            "слишком короткий тест-сигнал — ошибка"
+        );
+
+        // Публикация в несуществующий эфир отклоняется до запуска потока.
+        let dir = keys_dir("pub-validate");
+        let mut req = base();
+        req.live_id = "d".repeat(64);
+        let err =
+            start_publish_at(&dir, &"d".repeat(64), "http://127.0.0.1:1", "tok", req).unwrap_err();
+        assert!(err.message.contains("live not found"), "{}", err.message);
+        assert!(!is_publishing(&"d".repeat(64)));
     }
 }
