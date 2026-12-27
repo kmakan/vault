@@ -5046,6 +5046,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "video-live-pipeline"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "video-live",
+]
+
+[[package]]
 name = "video-manifest"
 version = "0.1.0"
 dependencies = [

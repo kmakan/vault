@@ -1,7 +1,7 @@
 # Vault Sfera — план видео-стриминга (эфиры) в распределённой архитектуре
 
 **Дата:** 26.12.2026  
-**Статус:** план; **L0 и L1 выполнены 26.12.2026**, следующий — L2 (loopback-эфир)  
+**Статус:** план; **L0, L1 (26.12.2026) и L2 (27.12.2026) выполнены**, следующий — L3 (релей)  
 **Связано:** ADR-013 (распределённый видеохостинг), `docs/design/video-protocol.md` (VOD-протокол),
 ADR-005 (логика в Rust, JS — фронт), ADR-004 (модульная архитектура), ADR-006 (local-first, `VAULTBLOB1`).
 
@@ -251,13 +251,36 @@ LiveGrantV1 {
   **36/36 мутаций поймано**; `video-boundary-check` и `video-live-boundary-check` зелёные;
   `npm run test:contract` зелёный; `cargo fmt -p video-live` применён только к новому крейту.
 
-### L2 — Локальный эфир (loopback, без релея и UI) (4–6 дней)
+### L2 — Локальный эфир (loopback, без релея и UI) (4–6 дней) — **сделано 27.12.2026**
 
 - `video-live-pipeline`: desktop ffmpeg-сегментатор (testsrc/реальный файл/камера) → fMP4 2 с →
   шифрование `video-live` → сегменты в каталог; локальный движок записи (для VOD-публикации);
   CLI/тест-харнесс `video-live-demo` (запуск 10 с, проверка N сегментов, декодирование всех).
 - Тесты без ffmpeg — на фикстуре-сегменте (как в VOD E2E), с ffmpeg — при наличии.
 - **Гейт L2:** тесты зелёные; `video-*` (VOD) тесты не изменились и зелёные.
+- **Итог L2 (27.12.2026):** крейт `sfera/crates/video-live-pipeline` создан (зависит только от
+  `video-live`, без VOD/комнат):
+  - `ffmpeg.rs` — `LiveSource` (`TestPattern` / `File` / `Camera` v4l2), детерминированные
+    аргументы fMP4-HLS (`-hls_segment_type fmp4`, `init.mp4`, `seg_%05d.m4s`, `live.m3u8`),
+    выравнивание GOP по границе сегмента (`fps*segment_ms % 1000 == 0`), `force_key_frames`,
+    чистка старых выходов, `run_segmenter`;
+  - `playlist.rs` — строгий разбор `live.m3u8` (порядок строк = `seq`, `#EXT-X-MAP` + `#EXT-X-ENDLIST`
+    обязательны, имя сегмента = `seg_<номер>.m4s`, без path traversal) и проверка raw-файлов на диске;
+  - `sealing.rs` — шифрование `VAULTLIVE1` ключом эпохи `HKDF(root_key, live_id, epoch)`: init-блоб
+    (epoch 0, флаг `INIT`) и медиасегменты (`flags 0`), `index.json` (0600); `open_init` проверяет
+    заголовок init (`flags` не входит в AAD контейнера);
+  - `recording.rs` — `LocalRecorder` (init + сегменты строго `0,1,2,…`, лимит 4 ГиБ, атомарный
+    `rename`, `0600`, временный файл убирается в `Drop`) — playable fMP4 для будущей публикации в VOD;
+  - `lib.rs` — `LoopbackLive`: манифест `video-live` → `live_id` → init-блоб → публикация сегментов
+    через автомат `LiveSession` → `index.json`; каталоги `0700`, файлы `0600`.
+  - Харнесс `video-live-demo` (10 с, testsrc 640×360@30 → 5 сегментов по 2 с): ~810 КБ шифроблобов,
+    `recording.mp4` декодируется `ffmpeg` (длительность 10.04 с), круговая расшифровка всех
+    сегментов и init совпадает с исходниками; JSON-сводка в stdout.
+  - Тесты: **11 passed** (`tests/pipeline.rs`; 2 — только при наличии ffmpeg/ffprobe); набор
+    `rust-video-live-pipeline` — **31/31 мутаций поймано**; `npm run test:contract` зелёный
+    (video-live-boundary-check: 2 крейта video-live*, нарушений 0); все `video-*` (VOD) крейты и
+    `video-live` — тесты зелёные, файлы VOD не изменены. `cargo fmt -p video-live-pipeline` применён
+    только к новому крейту.
 
 ### L3 — Релей `/relay/live/*` и `video-live-net` (3–5 дней)
 
@@ -353,4 +376,5 @@ LiveGrantV1 {
 
 L0 (спайки + boundary-check + карточки) и L1 (`video-live` + тесты + мутации) — их можно делать
 параллельно с текущими блокерами RuStore: они не требуют модерации, продакшн-аккаунтов и
-сторонних сервисов. Следующий шаг — L2 (loopback-эфир на десктопе), затем L3 (релей) и L4 (UI).
+сторонних сервисов. L2 (локальный loopback: сегментатор ffmpeg, шифрование, запись, харнесс) —
+тоже без релея и UI. Следующий шаг — L3 (релей `/relay/live/*` + `video-live-net`), затем L4 (UI).
