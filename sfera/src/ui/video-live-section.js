@@ -63,6 +63,14 @@ export function createVideoLiveSectionController({ api, state = null }) {
   const reportJson = ref('');
   const reportImportJson = ref('');
   const moderationStatus = ref('');
+  const bridgeBind = ref('');
+  const bridgeToken = ref('');
+  const bridgeUrl = ref('');
+  const bridgeStatus = ref('');
+  const peers = ref([]);
+  const peerUrl = ref('');
+  const peerToken = ref('');
+  const peerStatus = ref('');
   const summary = computed(() => ({
     lives: lives.value.length,
     inbox: inbox.value.length,
@@ -95,6 +103,17 @@ export function createVideoLiveSectionController({ api, state = null }) {
     }
     try {
       reports.value = await api.videoLiveReports();
+    } catch (e) {
+      fail('video_live_load_fail', e);
+    }
+    try {
+      peers.value = await api.videoLivePeerList();
+    } catch (e) {
+      fail('video_live_load_fail', e);
+    }
+    try {
+      const url = await api.videoLiveBridgeStatus();
+      if (url) bridgeUrl.value = url;
     } catch (e) {
       fail('video_live_load_fail', e);
     }
@@ -254,6 +273,82 @@ export function createVideoLiveSectionController({ api, state = null }) {
       return dto;
     } catch (e) {
       moderationStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /// L6: поднять локальный мост раздачи закешированных шифрованных сегментов.
+  async function startBridge() {
+    busy.value = true;
+    bridgeStatus.value = '';
+    try {
+      const dto = await api.videoLiveBridgeStart({
+        v: 1,
+        bind: bridgeBind.value.trim() ? bridgeBind.value.trim() : null,
+        token: bridgeToken.value,
+      });
+      bridgeUrl.value = dto?.url ?? '';
+      bridgeStatus.value = api.t('video_live_bridge_started');
+      return dto;
+    } catch (e) {
+      bridgeStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function stopBridge() {
+    busy.value = true;
+    bridgeStatus.value = '';
+    try {
+      await api.videoLiveBridgeStop();
+      bridgeUrl.value = '';
+      bridgeStatus.value = api.t('video_live_bridge_stopped');
+      return true;
+    } catch (e) {
+      bridgeStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return false;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /// L6: добавить пира-мост (секрет уходит в Rust-store, в DTO его нет).
+  async function addPeer() {
+    busy.value = true;
+    peerStatus.value = '';
+    try {
+      const list = await api.videoLivePeerAdd({
+        v: 1,
+        url: peerUrl.value,
+        token: peerToken.value,
+      });
+      peers.value = list ?? [];
+      peerUrl.value = '';
+      peerToken.value = '';
+      peerStatus.value = api.t('video_live_peer_added');
+      return list;
+    } catch (e) {
+      peerStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function removePeer(url) {
+    busy.value = true;
+    peerStatus.value = '';
+    try {
+      const list = await api.videoLivePeerRemove(url);
+      peers.value = list ?? [];
+      peerStatus.value = api.t('video_live_peer_removed');
+      return list;
+    } catch (e) {
+      peerStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
       return null;
     } finally {
       busy.value = false;
@@ -518,11 +613,23 @@ export function createVideoLiveSectionController({ api, state = null }) {
     reportJson,
     reportImportJson,
     moderationStatus,
+    bridgeBind,
+    bridgeToken,
+    bridgeUrl,
+    bridgeStatus,
+    peers,
+    peerUrl,
+    peerToken,
+    peerStatus,
     loadAll,
     startLive,
     stopLive,
     publishLive,
     publishToVod,
+    startBridge,
+    stopBridge,
+    addPeer,
+    removePeer,
     reportLive,
     importReport,
     moderateReport,

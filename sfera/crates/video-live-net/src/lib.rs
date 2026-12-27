@@ -12,10 +12,15 @@
 //! одноразовый, поэтому `put_segment` на каждой попытке выписывает новый тикет
 //! (повтор того же `(seq, blob)` на релее идемпотентен).
 
+use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::header::{HeaderValue, AUTHORIZATION, CONTENT_RANGE, CONTENT_TYPE, RANGE};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 
 const AUTH_SCHEME: &str = "VaultRelay ";
 const RETRYABLE_STATUSES: [u16; 4] = [500, 502, 503, 504];
@@ -617,4 +622,306 @@ impl LiveNet {
             partial: false,
         })
     }
+}
+
+// ───────────────────── L6: локальный кеш-мост (реплики шифротекста) ─────────────────────
+
+/// Заголовок с общим секретом моста (capability, не ключ расшифровки).
+pub const BRIDGE_AUTH_HEADER: &str = "x-vault-live-bridge";
+/// Путь раздачи: `/live-replica/<live_id>/<blob_id>`.
+pub const BRIDGE_PATH_PREFIX: &str = "/live-replica/";
+/// Потолок одного блоба (как у сегмента эфира).
+pub const MAX_BRIDGE_BLOB_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_BRIDGE_REQUEST_BYTES: usize = 8 * 1024;
+const MIN_BRIDGE_TOKEN_LEN: usize = 16;
+const MAX_BRIDGE_TOKEN_LEN: usize = 128;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BridgeError {
+    InvalidConfig(String),
+    InvalidId(String),
+    Unauthorized,
+    NotFound,
+    InvalidBlob(String),
+    TooLarge,
+    Network(String),
+}
+
+impl std::fmt::Display for BridgeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            BridgeError::InvalidConfig(m) => write!(f, "bridge config: {m}"),
+            BridgeError::InvalidId(m) => write!(f, "bridge id: {m}"),
+            BridgeError::Unauthorized => write!(f, "bridge unauthorized"),
+            BridgeError::NotFound => write!(f, "bridge blob not found"),
+            BridgeError::InvalidBlob(m) => write!(f, "bridge blob: {m}"),
+            BridgeError::TooLarge => write!(f, "bridge blob too large"),
+            BridgeError::Network(m) => write!(f, "bridge network: {m}"),
+        }
+    }
+}
+
+/// `live_id`/`blob_id` — ровно 64 hex-символа.
+pub fn valid_bridge_id(id: &str) -> bool {
+    id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Секрет моста: 16..=128 символов без пробелов (не ключ, но и не пустой).
+pub fn valid_bridge_token(token: &str) -> bool {
+    (MIN_BRIDGE_TOKEN_LEN..=MAX_BRIDGE_TOKEN_LEN).contains(&token.len())
+        && !token.chars().any(|c| c.is_whitespace())
+}
+
+/// SHA-256 блоба в hex (имя блоба в релее и кеше).
+pub fn replica_blob_id(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+/// Проверка шифрованного блоба: не пуст, ≤ 8 МиБ, SHA-256 == blob_id.
+/// Ключи не нужны: мост раздаёт только шифротекст.
+pub fn check_replica_bytes(blob_id: &str, bytes: &[u8]) -> Result<(), BridgeError> {
+    if !valid_bridge_id(blob_id) {
+        return Err(BridgeError::InvalidId("blob_id".into()));
+    }
+    if bytes.is_empty() {
+        return Err(BridgeError::InvalidBlob("empty blob".into()));
+    }
+    if bytes.len() as u64 > MAX_BRIDGE_BLOB_BYTES {
+        return Err(BridgeError::TooLarge);
+    }
+    if !replica_blob_id(bytes).eq_ignore_ascii_case(blob_id) {
+        return Err(BridgeError::InvalidBlob("sha256 mismatch".into()));
+    }
+    Ok(())
+}
+
+/// Разобрать путь моста `/live-replica/<live_id>/<blob_id>` (с ?query допустим).
+pub fn parse_bridge_path(path: &str) -> Option<(String, String)> {
+    let path = path.split('?').next().unwrap_or("");
+    let rest = path.strip_prefix(BRIDGE_PATH_PREFIX)?;
+    let (live, blob) = rest.split_once('/')?;
+    if !valid_bridge_id(live) || !valid_bridge_id(blob) {
+        return None;
+    }
+    Some((live.to_ascii_lowercase(), blob.to_ascii_lowercase()))
+}
+
+type BlobSource = Arc<dyn Fn(&str, &str) -> Option<Vec<u8>> + Send + Sync + 'static>;
+
+/// Запущенный локальный мост: раздаёт только уже закешированный шифротекст.
+pub struct BridgeServer {
+    pub addr: SocketAddr,
+    pub url: String,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl BridgeServer {
+    /// Остановить мост (задачи соединений завершатся сами).
+    pub fn stop(self) {
+        self.task.abort();
+    }
+}
+
+/// Поднять HTTP-мост на `bind` (например `127.0.0.1:0` или `0.0.0.0:7391`).
+/// Каждый запрос: заголовок `x-vault-live-bridge: <token>`, GET
+/// `/live-replica/<live_id>/<blob_id>`; ответ — байты шифротекста.
+pub async fn start_bridge_server(
+    bind: &str,
+    token: String,
+    source: impl Fn(&str, &str) -> Option<Vec<u8>> + Send + Sync + 'static,
+) -> Result<BridgeServer, BridgeError> {
+    if !valid_bridge_token(&token) {
+        return Err(BridgeError::InvalidConfig(
+            "bridge token must be 16..=128 chars without spaces".into(),
+        ));
+    }
+    let listener = TcpListener::bind(bind)
+        .await
+        .map_err(|e| BridgeError::Network(format!("bind {bind}: {e}")))?;
+    let addr = listener
+        .local_addr()
+        .map_err(|e| BridgeError::Network(e.to_string()))?;
+    let token = Arc::new(token);
+    let source: BlobSource = Arc::new(source);
+    let task = tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let token = token.clone();
+            let source = source.clone();
+            tokio::spawn(async move {
+                let _ = serve_bridge_conn(&mut stream, &token, &source).await;
+            });
+        }
+    });
+    Ok(BridgeServer {
+        addr,
+        url: format!("http://{addr}"),
+        task,
+    })
+}
+
+async fn serve_bridge_conn(
+    stream: &mut TcpStream,
+    token: &str,
+    source: &BlobSource,
+) -> Result<(), BridgeError> {
+    let mut buf = vec![0u8; MAX_BRIDGE_REQUEST_BYTES];
+    let mut used = 0usize;
+    loop {
+        if used == buf.len() {
+            break;
+        }
+        let n = stream
+            .read(&mut buf[used..])
+            .await
+            .map_err(|e| BridgeError::Network(e.to_string()))?;
+        if n == 0 {
+            break;
+        }
+        used += n;
+        if buf[..used].windows(4).any(|w| w == b"\r\n\r\n") {
+            break;
+        }
+    }
+    let req = String::from_utf8_lossy(&buf[..used]);
+    let mut lines = req.split("\r\n");
+    let first = lines.next().unwrap_or("");
+    let mut parts = first.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let path = parts.next().unwrap_or("");
+    let mut auth: Option<String> = None;
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case(BRIDGE_AUTH_HEADER) {
+                auth = Some(v.trim().to_string());
+            }
+        }
+    }
+    let (code, reason, body): (u16, &str, Vec<u8>) = if method != "GET" {
+        (405, "Method Not Allowed", Vec::new())
+    } else if auth.as_deref() != Some(token) {
+        (401, "Unauthorized", Vec::new())
+    } else if let Some((live_id, blob_id)) = parse_bridge_path(path) {
+        match source(&live_id, &blob_id) {
+            Some(bytes) if check_replica_bytes(&blob_id, &bytes).is_ok() => (200, "OK", bytes),
+            _ => (404, "Not Found", Vec::new()),
+        }
+    } else {
+        (404, "Not Found", Vec::new())
+    };
+    let head = format!(
+        "HTTP/1.1 {code} {reason}\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    stream
+        .write_all(head.as_bytes())
+        .await
+        .map_err(|e| BridgeError::Network(e.to_string()))?;
+    if !body.is_empty() {
+        stream
+            .write_all(&body)
+            .await
+            .map_err(|e| BridgeError::Network(e.to_string()))?;
+    }
+    let _ = stream.shutdown().await;
+    Ok(())
+}
+
+/// Адрес пира-моста (секрет — общий capability, в логи не пишется).
+#[derive(Clone, Debug)]
+pub struct PeerEndpoint {
+    pub base_url: String,
+    pub token: String,
+}
+
+impl PeerEndpoint {
+    pub fn new(base_url: impl Into<String>, token: impl Into<String>) -> Self {
+        let mut base = base_url.into();
+        while base.ends_with('/') {
+            base.pop();
+        }
+        Self {
+            base_url: base,
+            token: token.into(),
+        }
+    }
+}
+
+/// URL блоба на мосту пира.
+pub fn bridge_blob_url(
+    peer: &PeerEndpoint,
+    live_id: &str,
+    blob_id: &str,
+) -> Result<String, BridgeError> {
+    if !valid_bridge_id(live_id) {
+        return Err(BridgeError::InvalidId("live_id".into()));
+    }
+    if !valid_bridge_id(blob_id) {
+        return Err(BridgeError::InvalidId("blob_id".into()));
+    }
+    Ok(format!(
+        "{}{}{}/{}",
+        peer.base_url,
+        BRIDGE_PATH_PREFIX,
+        live_id.to_ascii_lowercase(),
+        blob_id.to_ascii_lowercase()
+    ))
+}
+
+/// Скачать шифротекст с моста пира и проверить SHA-256 == blob_id.
+pub async fn fetch_from_bridge(
+    peer: &PeerEndpoint,
+    live_id: &str,
+    blob_id: &str,
+    timeout_ms: u64,
+) -> Result<Vec<u8>, BridgeError> {
+    let url = bridge_blob_url(peer, live_id, blob_id)?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_millis(timeout_ms.max(1)))
+        .build()
+        .map_err(|e| BridgeError::Network(e.to_string()))?;
+    let resp = client
+        .get(&url)
+        .header(BRIDGE_AUTH_HEADER, &peer.token)
+        .send()
+        .await
+        .map_err(|e| BridgeError::Network(e.to_string()))?;
+    match resp.status().as_u16() {
+        200 => {
+            let bytes = resp
+                .bytes()
+                .await
+                .map_err(|e| BridgeError::Network(e.to_string()))?;
+            if bytes.len() as u64 > MAX_BRIDGE_BLOB_BYTES {
+                return Err(BridgeError::TooLarge);
+            }
+            check_replica_bytes(blob_id, &bytes)?;
+            Ok(bytes.to_vec())
+        }
+        401 | 403 => Err(BridgeError::Unauthorized),
+        404 => Err(BridgeError::NotFound),
+        code => Err(BridgeError::Network(format!("peer status {code}"))),
+    }
+}
+
+/// Попробовать пиров по порядку; возвращает первый проверенный блоб.
+pub async fn fetch_from_peers(
+    peers: &[PeerEndpoint],
+    live_id: &str,
+    blob_id: &str,
+    timeout_ms: u64,
+) -> Result<Vec<u8>, BridgeError> {
+    if peers.is_empty() {
+        return Err(BridgeError::NotFound);
+    }
+    let mut last = BridgeError::NotFound;
+    for peer in peers {
+        match fetch_from_bridge(peer, live_id, blob_id, timeout_ms).await {
+            Ok(bytes) => return Ok(bytes),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }

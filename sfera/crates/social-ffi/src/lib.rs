@@ -6557,6 +6557,48 @@ fn social_video_live_replica_put(
     video_live::replica_put_at(state.keys_dir(), req)
 }
 
+#[tauri::command]
+async fn social_video_live_bridge_start(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveBridgeStartRequest,
+) -> Result<video_live::VideoLiveBridgeDto, CommandError> {
+    let keys_dir = state.keys_dir().to_path_buf();
+    video_live::bridge_start_at(&keys_dir, req).await
+}
+
+#[tauri::command]
+fn social_video_live_bridge_stop() -> Result<bool, CommandError> {
+    Ok(video_live::bridge_stop_at())
+}
+
+#[tauri::command]
+fn social_video_live_bridge_status() -> Result<Option<String>, CommandError> {
+    Ok(video_live::bridge_status_at())
+}
+
+#[tauri::command]
+fn social_video_live_peer_add(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLivePeerRequest,
+) -> Result<Vec<video_live::VideoLivePeerDto>, CommandError> {
+    video_live::add_peer_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
+fn social_video_live_peer_list(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<video_live::VideoLivePeerDto>, CommandError> {
+    video_live::list_peers_at(state.keys_dir())
+}
+
+#[tauri::command]
+fn social_video_live_peer_remove(
+    state: tauri::State<'_, SferaState>,
+    url: String,
+) -> Result<Vec<video_live::VideoLivePeerDto>, CommandError> {
+    video_live::remove_peer_at(state.keys_dir(), &url)
+}
+
 /// Какие команды обслуживает этот крейт. Оболочке нужно собрать несколько
 /// handler'ов в один `invoke_handler` (tauri допускает только один), поэтому
 /// список имён живёт рядом с командами, а не в оболочке.
@@ -6731,6 +6773,12 @@ pub fn handles(command: &str) -> bool {
             | "social_video_live_reports"
             | "social_video_live_replica_get"
             | "social_video_live_replica_put"
+            | "social_video_live_bridge_start"
+            | "social_video_live_bridge_stop"
+            | "social_video_live_bridge_status"
+            | "social_video_live_peer_add"
+            | "social_video_live_peer_list"
+            | "social_video_live_peer_remove"
     )
 }
 
@@ -6961,6 +7009,12 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_live_reports,
         social_video_live_replica_get,
         social_video_live_replica_put,
+        social_video_live_bridge_start,
+        social_video_live_bridge_stop,
+        social_video_live_bridge_status,
+        social_video_live_peer_add,
+        social_video_live_peer_list,
+        social_video_live_peer_remove,
     ]
 }
 

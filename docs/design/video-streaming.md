@@ -461,10 +461,23 @@ Init-сегмент едет тем же транспортом: `PUT /relay/liv
 - **Тест мок-пира:** A кладёт шифротекст → B принимает его от A и отдаёт расшифрованные сегмент
   и init из кеша с заведомо мёртвым адресом релея; подмена файла и чужой `blob_id` отклоняются,
   вне контекста гранта реплика запрещена.
-- **Гейт L6 (ядро):** `cargo test -p video-live` 40/40, `cargo test -p social-ffi --lib` 99/99,
-  мутационный набор `rust-video-live` — 60/60, `npm run test:contract`/`npm run build` зелёные,
-  старые тесты не задеты. Остаток L6: транспорт между устройствами (WebRTC data channel или
-  локальный кеш-мост) и UI-переключатель «раздавать сегменты».
+- **Транспорт L6 — локальный кеш-мост (27.12.2026):** `video-live-net`: HTTP-мост
+  (`start_bridge_server`, `BridgeServer::stop`) на `bind` с общим секретом `x-vault-live-bridge`
+  (16..=128 символов) и `GET /live-replica/<live_id>/<blob_id>`; отдаёт только блобы с верным
+  SHA-256 и ≤ 8 МиБ (`check_replica_bytes`, `replica_blob_id`, `valid_bridge_id/token`).
+  Клиент: `PeerEndpoint`, `fetch_from_bridge`, `fetch_from_peers` (пиры по порядку, мёртвый
+  пропускается, SHA-256 проверяется на клиенте — злой пир отклоняется). FFI: `bridge_start_at`/
+  `bridge_stop_at`/`bridge_status_at` (слушает `127.0.0.1:0` по умолчанию, отдаёт только кеш своего
+  store в контексте гранта), пиры в `video-live/peers.json` (секрет остаётся в Rust, DTO — только
+  url, лимит 8), `serve_live_segment`/`serve_live_init` после кеша спрашивают пиров, затем релей;
+  команды `social_video_live_bridge_start/stop/status`, `social_video_live_peer_add/list/remove`;
+  UI «Раздача сегментов (мост)»: bind/секрет, старт/стоп, URL моста, добавление/удаление пиров.
+- **Гейт L6:** `cargo test -p video-live` 40/40, `cargo test -p video-live-net` 11/11,
+  `cargo test -p social-ffi --lib` 101/101 (в т.ч. `video_live::` 18/18), мутационные наборы
+  `rust-video-live` — 60/60 и `rust-video-live-net` — 31/31, `npm run test:contract`/`npm run build`
+  зелёные; APK 0.2.1 пересобран, эмулятор: секция моста отрисована (`display:flex; gap:8px`),
+  0 крэшей; старые тесты не задеты. WebRTC data channel (NAT-to-NAT) остаётся опциональным
+  расширением поверх этого же протокола.
 
 ### L7 — Интерактивные видео-комнаты (опционально, 8–12 дней)
 
@@ -519,5 +532,5 @@ L0 (спайки + boundary-check + карточки) и L1 (`video-live` + те
 сторонних сервисов. L0–L5, закрытие пробелов MVP (init через релей, PQ/Entitlement-гранты,
 фоновый публикатор, MSE-плеер), запись → VOD, DVR/квоты по тарифу и жалобы сделаны
 26–27.12.2026; кеш эфиров включён на прод-релее 27.12.2026. Остаток — ручная desktop-проба
-ввода; ядро L6 (кеш/реплики шифротекста, мок-пир) сделано 27.12.2026, сетевой
-P2P-транспорт — следующий шаг.
+ввода; L6 (кеш/реплики шифротекста + локальный HTTP кеш-мост с секретом и проверкой SHA-256,
+UI раздачи и пиров) сделан 27.12.2026; WebRTC data channel — опциональное расширение.

@@ -5052,9 +5052,11 @@ dependencies = [
 name = "video-live-net"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
 ]
 

@@ -192,6 +192,12 @@ export const COMMANDS = Object.freeze({
   videoLiveReports: 'social_video_live_reports',
   videoLiveReplicaGet: 'social_video_live_replica_get',
   videoLiveReplicaPut: 'social_video_live_replica_put',
+  videoLiveBridgeStart: 'social_video_live_bridge_start',
+  videoLiveBridgeStop: 'social_video_live_bridge_stop',
+  videoLiveBridgeStatus: 'social_video_live_bridge_status',
+  videoLivePeerAdd: 'social_video_live_peer_add',
+  videoLivePeerList: 'social_video_live_peer_list',
+  videoLivePeerRemove: 'social_video_live_peer_remove',
   videoOffers: 'social_video_offers',
   videoOrders: 'social_video_orders',
   videoOrderInvoice: 'social_video_order_invoice',
@@ -1122,6 +1128,30 @@ export function createBridge(invoke) {
 
     videoLiveReplicaPut(req) {
       return invoke(COMMANDS.videoLiveReplicaPut, { req });
+    },
+
+    videoLiveBridgeStart(req) {
+      return invoke(COMMANDS.videoLiveBridgeStart, { req });
+    },
+
+    videoLiveBridgeStop() {
+      return invoke(COMMANDS.videoLiveBridgeStop);
+    },
+
+    videoLiveBridgeStatus() {
+      return invoke(COMMANDS.videoLiveBridgeStatus);
+    },
+
+    videoLivePeerAdd(req) {
+      return invoke(COMMANDS.videoLivePeerAdd, { req });
+    },
+
+    videoLivePeerList() {
+      return invoke(COMMANDS.videoLivePeerList);
+    },
+
+    videoLivePeerRemove(url) {
+      return invoke(COMMANDS.videoLivePeerRemove, { url });
     },
 
     videoLiveReportImport(json) {

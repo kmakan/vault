@@ -21,7 +21,9 @@ const {
   addressedFp, addressedKind, addressedSubject, addressedStatus, vodStatus,
   reports, reportLiveId, reportReason, reportDetail, reportStatus, reportJson,
   reportImportJson, moderationStatus,
+  bridgeBind, bridgeToken, bridgeUrl, bridgeStatus, peers, peerUrl, peerToken, peerStatus,
   loadAll, startLive, stopLive, publishLive, publishToVod, reportLive, importReport, moderateReport,
+  startBridge, stopBridge, addPeer, removePeer,
   issueGrant, grantAudience, grantAddressed,
   joinLive, watch, playLive, closePlayer, blockLive,
   visibilityKey, stateKey,
@@ -126,6 +128,36 @@ onUnmounted(() => { clearInterval(refreshTimer); });
     </ul>
     <p v-if="audienceStatus" class="muted">{{ audienceStatus }}</p>
     <p v-if="vodStatus" class="muted">{{ vodStatus }}</p>
+
+    <div class="video-live-bridge">
+      <h3>{{ api.t('video_live_bridge_title') }}</h3>
+      <input v-model="bridgeBind" type="text" :placeholder="api.t('video_live_bridge_bind')" />
+      <input v-model="bridgeToken" type="password" :placeholder="api.t('video_live_bridge_token')" />
+      <button type="button" :disabled="busy" @click="startBridge">
+        {{ api.t('video_live_bridge_start') }}
+      </button>
+      <button type="button" :disabled="busy" @click="stopBridge">
+        {{ api.t('video_live_bridge_stop') }}
+      </button>
+      <p v-if="bridgeUrl" class="muted">{{ api.t('video_live_bridge_url') }}: {{ bridgeUrl }}</p>
+      <p v-if="bridgeStatus" class="muted">{{ bridgeStatus }}</p>
+
+      <h3>{{ api.t('video_live_peers_title') }}</h3>
+      <input v-model="peerUrl" type="text" :placeholder="api.t('video_live_peer_url')" />
+      <input v-model="peerToken" type="password" :placeholder="api.t('video_live_bridge_token')" />
+      <button type="button" :disabled="busy" @click="addPeer">
+        {{ api.t('video_live_peer_add') }}
+      </button>
+      <p v-if="peerStatus" class="muted">{{ peerStatus }}</p>
+      <ul class="video-live-list">
+        <li v-for="p in peers" :key="p.url">
+          <span class="muted">{{ p.url }}</span>
+          <button type="button" :disabled="busy" @click="removePeer(p.url)">
+            {{ api.t('video_live_peer_remove') }}
+          </button>
+        </li>
+      </ul>
+    </div>
 
     <div v-if="grantLiveId" class="video-live-grant">
       <h3>{{ api.t('video_live_grant_title') }}</h3>
@@ -276,7 +308,8 @@ onUnmounted(() => { clearInterval(refreshTimer); });
 .video-live-publish,
 .video-live-grant,
 .video-live-join,
-.video-live-report {
+.video-live-report,
+.video-live-bridge {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -294,7 +327,8 @@ onUnmounted(() => { clearInterval(refreshTimer); });
 .video-live-join textarea,
 .video-live-report input,
 .video-live-report select,
-.video-live-report textarea {
+.video-live-report textarea,
+.video-live-bridge input {
   width: 100%;
 }
 

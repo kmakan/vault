@@ -35,7 +35,10 @@ use video_live::{
     DEFAULT_EPOCH_SEGMENTS, DEFAULT_SEGMENT_MS, MAX_DVR_SECONDS,
 };
 pub use video_live::{LiveReportReason, LiveReportV1, SignedLiveGrant, SignedLiveManifest};
-use video_live_net::{LiveNet, LiveNetConfig, LiveNetError};
+use video_live_net::{
+    fetch_from_peers, start_bridge_server, BridgeServer, LiveNet, LiveNetConfig, LiveNetError,
+    PeerEndpoint,
+};
 use video_live_pipeline::{
     open_init, run_segmenter, seal_init_at, seal_media_at, write_index, LiveIndex, LiveSource,
     LocalRecorder, SegmenterConfig, LIVE_INDEX_VERSION,
@@ -56,6 +59,10 @@ const COMPLAINTS_FILE: &str = "complaints.json";
 const PUBLISH_DIR: &str = "publish";
 const RECORDING_FILE: &str = "recording.mp4";
 const REPLICA_DIR: &str = "replica";
+const PEERS_FILE: &str = "peers.json";
+const MAX_BRIDGE_PEERS: usize = 8;
+const DEFAULT_BRIDGE_BIND: &str = "127.0.0.1:0";
+static BRIDGE: Mutex<Option<BridgeServer>> = Mutex::new(None);
 const STORE_VERSION: u8 = 1;
 const DEFAULT_DVR_SECONDS: u32 = 120;
 const DEFAULT_RELAY_STORE_ID: &str = "relay";
@@ -1257,6 +1264,198 @@ pub fn replica_get_at(
     })
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct StoredPeer {
+    url: String,
+    token: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct PeersFile {
+    #[serde(default = "default_v")]
+    v: u8,
+    #[serde(default)]
+    peers: Vec<StoredPeer>,
+}
+
+impl Default for PeersFile {
+    fn default() -> Self {
+        Self {
+            v: STORE_VERSION,
+            peers: Vec::new(),
+        }
+    }
+}
+
+fn load_peers(keys_dir: &Path) -> Result<PeersFile, CommandError> {
+    let file: PeersFile = load_json(&store_dir(keys_dir).join(PEERS_FILE))?;
+    if file.v != STORE_VERSION {
+        return Err(CommandError::input(format!(
+            "unsupported video-live peers version {}",
+            file.v
+        )));
+    }
+    Ok(file)
+}
+
+fn normalize_peer_url(url: &str) -> Result<String, CommandError> {
+    let u = url.trim().trim_end_matches('/').to_string();
+    let ok = (u.starts_with("http://") || u.starts_with("https://"))
+        && u.len() <= 300
+        && !u.chars().any(|c| c.is_whitespace());
+    if !ok {
+        return Err(CommandError::input(
+            "peer url must be http(s), without spaces, <= 300 chars",
+        ));
+    }
+    Ok(u)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLivePeerRequest {
+    pub v: u8,
+    pub url: String,
+    pub token: String,
+}
+
+/// Пир-мост в DTO: только адрес; общий секрет остаётся в Rust-store.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLivePeerDto {
+    pub v: u8,
+    pub url: String,
+}
+
+fn peer_dtos(file: &PeersFile) -> Vec<VideoLivePeerDto> {
+    file.peers
+        .iter()
+        .map(|p| VideoLivePeerDto {
+            v: API_VERSION,
+            url: p.url.clone(),
+        })
+        .collect()
+}
+
+pub fn add_peer_at(
+    keys_dir: &Path,
+    req: VideoLivePeerRequest,
+) -> Result<Vec<VideoLivePeerDto>, CommandError> {
+    check(req.v)?;
+    let url = normalize_peer_url(&req.url)?;
+    if !video_live_net::valid_bridge_token(&req.token) {
+        return Err(CommandError::input(
+            "bridge token must be 16..=128 chars without spaces",
+        ));
+    }
+    let mut file = load_peers(keys_dir)?;
+    if let Some(existing) = file.peers.iter_mut().find(|p| p.url == url) {
+        existing.token = req.token;
+    } else {
+        if file.peers.len() >= MAX_BRIDGE_PEERS {
+            return Err(CommandError::input("too many bridge peers"));
+        }
+        file.peers.push(StoredPeer {
+            url,
+            token: req.token,
+        });
+    }
+    save_json(&store_dir(keys_dir).join(PEERS_FILE), &file)?;
+    Ok(peer_dtos(&file))
+}
+
+pub fn list_peers_at(keys_dir: &Path) -> Result<Vec<VideoLivePeerDto>, CommandError> {
+    Ok(peer_dtos(&load_peers(keys_dir)?))
+}
+
+pub fn remove_peer_at(keys_dir: &Path, url: &str) -> Result<Vec<VideoLivePeerDto>, CommandError> {
+    let url = url.trim().trim_end_matches('/');
+    let mut file = load_peers(keys_dir)?;
+    file.peers.retain(|p| p.url != url);
+    save_json(&store_dir(keys_dir).join(PEERS_FILE), &file)?;
+    Ok(peer_dtos(&file))
+}
+
+fn peer_endpoints_at(keys_dir: &Path) -> Vec<PeerEndpoint> {
+    load_peers(keys_dir)
+        .map(|f| {
+            f.peers
+                .into_iter()
+                .map(|p| PeerEndpoint::new(p.url, p.token))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveBridgeStartRequest {
+    pub v: u8,
+    #[serde(default)]
+    pub bind: Option<String>,
+    pub token: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveBridgeDto {
+    pub v: u8,
+    pub url: String,
+    pub sharing: bool,
+}
+
+/// L6: поднять локальный мост раздачи закешированных шифрованных сегментов.
+/// Секрет моста задаёт пользователь (в DTO не возвращается).
+pub async fn bridge_start_at(
+    keys_dir: &Path,
+    req: VideoLiveBridgeStartRequest,
+) -> Result<VideoLiveBridgeDto, CommandError> {
+    check(req.v)?;
+    let bind = req
+        .bind
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_BRIDGE_BIND.to_string());
+    let keys = keys_dir.to_path_buf();
+    let source = move |live_id: &str, blob_id: &str| -> Option<Vec<u8>> {
+        if replica_context_at(&keys, live_id).is_err() || !video_live_net::valid_bridge_id(blob_id)
+        {
+            return None;
+        }
+        replica_read_blob(&keys, live_id, blob_id)
+    };
+    let server = start_bridge_server(&bind, req.token, source)
+        .await
+        .map_err(|e| CommandError::input(format!("live bridge: {e}")))?;
+    let url = server.url.clone();
+    if let Ok(mut guard) = BRIDGE.lock() {
+        if let Some(old) = guard.take() {
+            old.stop();
+        }
+        *guard = Some(server);
+    }
+    Ok(VideoLiveBridgeDto {
+        v: API_VERSION,
+        url,
+        sharing: true,
+    })
+}
+
+pub fn bridge_stop_at() -> bool {
+    match BRIDGE.lock() {
+        Ok(mut guard) => match guard.take() {
+            Some(server) => {
+                server.stop();
+                true
+            }
+            None => false,
+        },
+        Err(_) => false,
+    }
+}
+
+pub fn bridge_status_at() -> Option<String> {
+    BRIDGE
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().map(|s| s.url.clone()))
+}
+
 /// Расшифрованный init-сегмент эфира (из store; пусто, если не передан).
 pub fn live_init_bytes(keys_dir: &Path, live_id: &str) -> Result<Option<Vec<u8>>, CommandError> {
     let b64 = {
@@ -1318,17 +1517,31 @@ pub async fn serve_live_segment(
         .into_iter()
         .find(|s| s.seq == seq)
         .ok_or_else(|| CommandError::input("live segment not found"))?;
-    let chunk = net
-        .get_segment(&watch, &seg.blob_id)
-        .await
-        .map_err(net_err)?;
-    if replica_write_blob(keys_dir, live_id, &seg.blob_id, &chunk.bytes).is_ok() {
+    // Сначала пиры-мосты (L6): они отдают только проверенный шифротекст,
+    // поэтому трафик релея уменьшается; при неудаче — обычный GET chunk.
+    let peers = peer_endpoints_at(keys_dir);
+    let chunk_bytes = if !peers.is_empty() {
+        match fetch_from_peers(&peers, live_id, &seg.blob_id, 3_000).await {
+            Ok(bytes) => bytes,
+            Err(_) => net
+                .get_segment(&watch, &seg.blob_id)
+                .await
+                .map_err(net_err)?
+                .bytes,
+        }
+    } else {
+        net.get_segment(&watch, &seg.blob_id)
+            .await
+            .map_err(net_err)?
+            .bytes
+    };
+    if replica_write_blob(keys_dir, live_id, &seg.blob_id, &chunk_bytes).is_ok() {
         let mut idx = load_replica_index(keys_dir, live_id);
         idx.segments.insert(seq, seg.blob_id.clone());
         let _ = save_replica_index(keys_dir, live_id, &idx);
     }
     let (_header, plain) =
-        open_segment_at(&root_key, live_id, epoch_segments, seq, &chunk.bytes).map_err(live_err)?;
+        open_segment_at(&root_key, live_id, epoch_segments, seq, &chunk_bytes).map_err(live_err)?;
     Ok(plain)
 }
 
@@ -1423,16 +1636,28 @@ pub async fn serve_live_init(
     let init = info
         .init
         .ok_or_else(|| CommandError::input("live init is not uploaded"))?;
-    let chunk = net
-        .get_segment(&watch, &init.blob_id)
-        .await
-        .map_err(net_err)?;
-    if replica_write_blob(keys_dir, live_id, &init.blob_id, &chunk.bytes).is_ok() {
+    let peers = peer_endpoints_at(keys_dir);
+    let chunk_bytes = if !peers.is_empty() {
+        match fetch_from_peers(&peers, live_id, &init.blob_id, 3_000).await {
+            Ok(bytes) => bytes,
+            Err(_) => net
+                .get_segment(&watch, &init.blob_id)
+                .await
+                .map_err(net_err)?
+                .bytes,
+        }
+    } else {
+        net.get_segment(&watch, &init.blob_id)
+            .await
+            .map_err(net_err)?
+            .bytes
+    };
+    if replica_write_blob(keys_dir, live_id, &init.blob_id, &chunk_bytes).is_ok() {
         let mut idx = load_replica_index(keys_dir, live_id);
         idx.init = Some(init.blob_id.clone());
         let _ = save_replica_index(keys_dir, live_id, &idx);
     }
-    open_init(&root_key, live_id, &chunk.bytes)
+    open_init(&root_key, live_id, &chunk_bytes)
         .map_err(|e| CommandError::input(format!("live init: {e}")))
 }
 
@@ -3623,6 +3848,168 @@ mod tests {
 
         // Свой эфир — тоже валидный контекст для кеша.
         assert!(replica_context_at(&owner_dir, &live.live_id).is_ok());
+    }
+
+    #[test]
+    fn bridge_peers_store_validates_urls_tokens_and_hides_secrets() {
+        let dir = keys_dir("peers");
+        let token = "bridge-peer-secret-0123456789";
+        let list = add_peer_at(
+            &dir,
+            VideoLivePeerRequest {
+                v: API_VERSION,
+                url: " http://192.168.1.10:7391/ ".into(),
+                token: token.into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].url, "http://192.168.1.10:7391");
+        let json = serde_json::to_string(&list).unwrap();
+        assert!(!json.contains(token), "DTO пира не содержит секрет моста");
+        assert!(!json.contains("token"));
+
+        // повтор того же URL обновляет секрет, не дублирует запись
+        let same = add_peer_at(
+            &dir,
+            VideoLivePeerRequest {
+                v: API_VERSION,
+                url: "http://192.168.1.10:7391".into(),
+                token: "another-bridge-secret-012345".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(same.len(), 1);
+        let stored = load_peers(&dir).unwrap();
+        assert_eq!(stored.peers[0].token, "another-bridge-secret-012345");
+
+        assert!(add_peer_at(
+            &dir,
+            VideoLivePeerRequest {
+                v: API_VERSION,
+                url: "ftp://host".into(),
+                token: token.into(),
+            },
+        )
+        .is_err());
+        assert!(add_peer_at(
+            &dir,
+            VideoLivePeerRequest {
+                v: API_VERSION,
+                url: "http://host with space".into(),
+                token: token.into(),
+            },
+        )
+        .is_err());
+        assert!(add_peer_at(
+            &dir,
+            VideoLivePeerRequest {
+                v: API_VERSION,
+                url: "http://peer2:7391".into(),
+                token: "short".into(),
+            },
+        )
+        .is_err());
+
+        // лимит пиров
+        for i in 0..MAX_BRIDGE_PEERS - 1 {
+            add_peer_at(
+                &dir,
+                VideoLivePeerRequest {
+                    v: API_VERSION,
+                    url: format!("http://peer{i}:7391"),
+                    token: token.into(),
+                },
+            )
+            .unwrap();
+        }
+        let over = add_peer_at(
+            &dir,
+            VideoLivePeerRequest {
+                v: API_VERSION,
+                url: "http://peer-overflow:7391".into(),
+                token: token.into(),
+            },
+        )
+        .unwrap_err();
+        assert!(over.message.contains("too many"), "{}", over.message);
+
+        let left = remove_peer_at(&dir, "http://192.168.1.10:7391/").unwrap();
+        assert_eq!(left.len(), MAX_BRIDGE_PEERS - 1);
+        assert!(list_peers_at(&dir).unwrap().iter().all(|p| p.url != "http://192.168.1.10:7391"));
+    }
+
+    #[tokio::test]
+    async fn bridge_serves_cached_ciphertext_with_token_and_stops() {
+        let _ = bridge_stop_at();
+        let dir = keys_dir("bridge");
+        let live = start_at(&dir, SEED_OWNER, OWNER_FP, start_req(LiveVisibility::Public)).unwrap();
+        let blob = b"cached-cipher-blob-01".to_vec();
+        let blob_id = video_live::segment_blob_id(&blob);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&blob);
+        replica_put_at(
+            &dir,
+            VideoLiveReplicaPutRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: blob_id.clone(),
+                seq: Some(0),
+                is_init: false,
+                data_base64: b64.clone(),
+            },
+        )
+        .unwrap();
+
+        let token = "bridge-secret-0123456789";
+        let started = bridge_start_at(
+            &dir,
+            VideoLiveBridgeStartRequest {
+                v: API_VERSION,
+                bind: Some("127.0.0.1:0".into()),
+                token: token.into(),
+            },
+        )
+        .await
+        .unwrap();
+        assert!(started.sharing);
+        assert!(started.url.starts_with("http://127.0.0.1:"));
+        assert_eq!(bridge_status_at().as_deref(), Some(started.url.as_str()));
+
+        let peer = PeerEndpoint::new(&started.url, token);
+        let got = video_live_net::fetch_from_bridge(&peer, &live.live_id, &blob_id, 3_000)
+            .await
+            .unwrap();
+        assert_eq!(got, blob, "мост отдаёт закешированный шифротекст");
+
+        let bad = PeerEndpoint::new(&started.url, "wrong-bridge-secret-012345");
+        assert!(matches!(
+            video_live_net::fetch_from_bridge(&bad, &live.live_id, &blob_id, 3_000).await,
+            Err(video_live_net::BridgeError::Unauthorized)
+        ));
+
+        // отсутствующий блоб — 404
+        assert!(matches!(
+            video_live_net::fetch_from_bridge(&peer, &live.live_id, &"e".repeat(64), 3_000).await,
+            Err(video_live_net::BridgeError::NotFound)
+        ));
+
+        // слабый секрет отклоняется до запуска
+        assert!(bridge_start_at(
+            &dir,
+            VideoLiveBridgeStartRequest {
+                v: API_VERSION,
+                bind: Some("127.0.0.1:0".into()),
+                token: "short".into(),
+            },
+        )
+        .await
+        .is_err());
+
+        assert!(bridge_stop_at());
+        assert!(bridge_status_at().is_none());
+        assert!(!bridge_stop_at());
+        let after = video_live_net::fetch_from_bridge(&peer, &live.live_id, &blob_id, 1_000).await;
+        assert!(matches!(after, Err(video_live_net::BridgeError::Network(_))));
     }
 
 }

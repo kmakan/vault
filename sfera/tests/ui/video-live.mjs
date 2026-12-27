@@ -78,6 +78,30 @@ const api = {
     calls.push('moderate:' + action + ':' + sig);
     return { v: 1, reports: [] };
   },
+  videoLiveBridgeStatus: async () => {
+    calls.push('bridge-status');
+    return null;
+  },
+  videoLiveBridgeStart: async (req) => {
+    calls.push('bridge-start:' + req.token.length);
+    return { v: 1, url: 'http://127.0.0.1:7391', sharing: true };
+  },
+  videoLiveBridgeStop: async () => {
+    calls.push('bridge-stop');
+    return true;
+  },
+  videoLivePeerList: async () => {
+    calls.push('peer-list');
+    return [];
+  },
+  videoLivePeerAdd: async (req) => {
+    calls.push('peer-add:' + req.url);
+    return [{ v: 1, url: req.url }];
+  },
+  videoLivePeerRemove: async (url) => {
+    calls.push('peer-remove:' + url);
+    return [];
+  },
   videoLiveGrantAudience: async (req) => {
     calls.push('audience:' + req.live_id);
     return {
@@ -166,6 +190,23 @@ const moderated = await ctrl.moderateReport('sig1');
 check(calls.includes('moderate:dismiss:sig1'), 'moderateReport отклоняет жалобу');
 check(moderated?.reports?.length === 0 && ctrl.reports.value.length === 0, 'очередь очищена');
 check(ctrl.moderationStatus.value === 'video_live_report_dismissed', 'статус модерации');
+ctrl.bridgeToken.value = 'bridge-secret-0123456789';
+const bridge = await ctrl.startBridge();
+check(calls.some((c) => c.startsWith('bridge-start:')), 'startBridge вызывает videoLiveBridgeStart');
+check(bridge?.url === 'http://127.0.0.1:7391' && ctrl.bridgeUrl.value === bridge.url, 'URL моста сохранён');
+check(ctrl.bridgeStatus.value === 'video_live_bridge_started', 'статус моста');
+await ctrl.stopBridge();
+check(calls.includes('bridge-stop') && ctrl.bridgeUrl.value === '', 'stopBridge очищает URL');
+check(ctrl.bridgeStatus.value === 'video_live_bridge_stopped', 'статус остановки моста');
+ctrl.peerUrl.value = 'http://192.168.1.10:7391';
+ctrl.peerToken.value = 'bridge-peer-secret-0123456789';
+const peerList = await ctrl.addPeer();
+check(calls.includes('peer-add:http://192.168.1.10:7391'), 'addPeer вызывает videoLivePeerAdd');
+check(peerList.length === 1 && ctrl.peers.value.length === 1, 'пир в списке');
+check(ctrl.peerToken.value === '' && ctrl.peerStatus.value === 'video_live_peer_added', 'секрет пира очищен из формы');
+await ctrl.removePeer('http://192.168.1.10:7391');
+check(calls.includes('peer-remove:http://192.168.1.10:7391') && ctrl.peers.value.length === 0, 'removePeer убирает пира');
+check(ctrl.peerStatus.value === 'video_live_peer_removed', 'статус удаления пира');
 ctrl.publishSource.value = 'file';
 ctrl.publishPath.value = '/tmp/live.mp4';
 await ctrl.publishLive('a'.repeat(64));
@@ -294,6 +335,8 @@ for (const key of [
   'videoLivePublishToVod', 'videoLiveReport', 'videoLiveReportImport',
   'videoLiveReportModerate', 'videoLiveReports',
   'videoLiveReplicaGet', 'videoLiveReplicaPut',
+  'videoLiveBridgeStart', 'videoLiveBridgeStop', 'videoLiveBridgeStatus',
+  'videoLivePeerAdd', 'videoLivePeerList', 'videoLivePeerRemove',
 ]) {
   const cmd = COMMANDS[key];
   check(typeof cmd === 'string' && cmd.startsWith('social_video_live_'), `COMMANDS.${key} = ${cmd}`);

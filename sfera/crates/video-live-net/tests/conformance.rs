@@ -8,7 +8,11 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-use video_live_net::{LiveNet, LiveNetConfig, LiveNetError, PutTicket, WatchTicket};
+use video_live_net::{
+    bridge_blob_url, check_replica_bytes, fetch_from_bridge, fetch_from_peers, parse_bridge_path,
+    replica_blob_id, start_bridge_server, valid_bridge_id, valid_bridge_token, BridgeError,
+    LiveNet, LiveNetConfig, LiveNetError, PeerEndpoint, PutTicket, WatchTicket,
+};
 
 #[derive(Clone)]
 struct Ticket {
@@ -792,4 +796,152 @@ async fn retries_recover_from_transient_503_and_transport_drop() {
     let s = st.lock().unwrap();
     assert_eq!(s.drops, 1, "первая попытка оборвана");
     assert_eq!(s.session_attempts, 1, "вторая попытка дошла до сервера");
+}
+
+#[test]
+fn bridge_ids_tokens_and_blob_checks() {
+    assert!(valid_bridge_id(&"a".repeat(64)));
+    assert!(valid_bridge_id(&"A".repeat(64)));
+    assert!(!valid_bridge_id(&"a".repeat(63)));
+    assert!(!valid_bridge_id(&"g".repeat(64)));
+    assert!(!valid_bridge_id(""));
+    assert!(valid_bridge_token("bridge-secret-0123456789"));
+    assert!(!valid_bridge_token("short"));
+    assert!(!valid_bridge_token(&"x".repeat(129)));
+    assert!(!valid_bridge_token("has space in the token 123"));
+
+    let bytes = b"cipher-blob";
+    let id = replica_blob_id(bytes);
+    assert_eq!(id.len(), 64);
+    assert!(check_replica_bytes(&id, bytes).is_ok());
+    assert!(check_replica_bytes(&id.to_uppercase(), bytes).is_ok());
+    assert_eq!(
+        check_replica_bytes(&"b".repeat(64), bytes),
+        Err(BridgeError::InvalidBlob("sha256 mismatch".into()))
+    );
+    assert_eq!(
+        check_replica_bytes(&id, b""),
+        Err(BridgeError::InvalidBlob("empty blob".into()))
+    );
+    assert_eq!(
+        check_replica_bytes(&"z".repeat(64), bytes),
+        Err(BridgeError::InvalidId("blob_id".into()))
+    );
+    let huge = vec![0u8; 8 * 1024 * 1024 + 1];
+    assert_eq!(
+        check_replica_bytes(&replica_blob_id(&huge), &huge),
+        Err(BridgeError::TooLarge)
+    );
+
+    let live = "a".repeat(64);
+    let blob = "B".repeat(64);
+    let peer = PeerEndpoint::new("http://127.0.0.1:7391/", "bridge-secret-0123456789");
+    assert_eq!(
+        bridge_blob_url(&peer, &live, &blob).unwrap(),
+        format!("http://127.0.0.1:7391/live-replica/{live}/{}", blob.to_lowercase())
+    );
+    assert_eq!(
+        parse_bridge_path(&format!("/live-replica/{live}/{blob}?x=1")),
+        Some((live.clone(), blob.to_lowercase()))
+    );
+    assert_eq!(parse_bridge_path(&format!("/live-replica/{live}/short")), None);
+    assert_eq!(parse_bridge_path("/wrong"), None);
+    assert!(bridge_blob_url(&peer, "bad", &blob).is_err());
+}
+
+#[tokio::test]
+async fn bridge_serves_ciphertext_with_token_and_verifies_hash() {
+    let blob = b"cipher-payload-0001".to_vec();
+    let blob_id = replica_blob_id(&blob);
+    let live_id = live('a');
+    let key = format!("{live_id}:{blob_id}");
+    let store: Arc<Mutex<HashMap<String, Vec<u8>>>> = Arc::new(Mutex::new(HashMap::new()));
+    store.lock().unwrap().insert(key.clone(), blob.clone());
+    let store2 = store.clone();
+    let token = "bridge-secret-0123456789".to_string();
+    let server = start_bridge_server("127.0.0.1:0", token.clone(), move |live, id| {
+        store2
+            .lock()
+            .unwrap()
+            .get(&format!("{live}:{id}"))
+            .cloned()
+    })
+    .await
+    .unwrap();
+    assert!(server.url.starts_with("http://127.0.0.1:"));
+    let peer = PeerEndpoint::new(&server.url, token.clone());
+    let got = fetch_from_bridge(&peer, &live_id, &blob_id, 3000)
+        .await
+        .unwrap();
+    assert_eq!(got, blob, "мост отдаёт шифротекст байт-в-байт");
+
+    // без/с неверным секретом — 401
+    let bad_peer = PeerEndpoint::new(&server.url, "wrong-secret-0123456789");
+    assert_eq!(
+        fetch_from_bridge(&bad_peer, &live_id, &blob_id, 3000).await,
+        Err(BridgeError::Unauthorized)
+    );
+
+    // нет такого блоба — 404
+    let missing = replica_blob_id(b"other-blob");
+    assert_eq!(
+        fetch_from_bridge(&peer, &live_id, &missing, 3000).await,
+        Err(BridgeError::NotFound)
+    );
+
+    // сервер отдаёт только блоб с верным SHA-256: подмена → 404
+    store
+        .lock()
+        .unwrap()
+        .insert(format!("{live_id}:{missing}"), b"poison".to_vec());
+    assert_eq!(
+        fetch_from_bridge(&peer, &live_id, &missing, 3000).await,
+        Err(BridgeError::NotFound)
+    );
+
+    // пиры по порядку: мёртвый первый не мешает второму
+    let dead = PeerEndpoint::new("http://127.0.0.1:1", token.clone());
+    let ok = fetch_from_peers(&[dead, peer.clone()], &live_id, &blob_id, 3000)
+        .await
+        .unwrap();
+    assert_eq!(ok, blob);
+    assert_eq!(
+        fetch_from_peers(&[], &live_id, &blob_id, 100).await,
+        Err(BridgeError::NotFound)
+    );
+
+    // слабый секрет сервер не принимает
+    let weak = start_bridge_server("127.0.0.1:0", "short".into(), |_, _| None).await;
+    assert!(matches!(weak, Err(BridgeError::InvalidConfig(_))));
+
+    server.stop();
+    let after = fetch_from_bridge(&peer, &live_id, &blob_id, 1500).await;
+    assert!(matches!(after, Err(BridgeError::Network(_))), "{after:?}");
+}
+
+#[tokio::test]
+async fn bridge_client_rejects_tampered_peer_bytes() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let rogue = tokio::spawn(async move {
+        let (mut s, _) = listener.accept().await.unwrap();
+        let mut buf = [0u8; 4096];
+        let _ = s.read(&mut buf).await;
+        let body = b"tampered-body";
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        s.write_all(head.as_bytes()).await.unwrap();
+        s.write_all(body).await.unwrap();
+    });
+    let live_id = live('b');
+    let blob_id = replica_blob_id(b"expected-body");
+    let peer = PeerEndpoint::new(format!("http://{addr}"), "bridge-secret-0123456789");
+    let res = fetch_from_bridge(&peer, &live_id, &blob_id, 3000).await;
+    assert!(
+        matches!(res, Err(BridgeError::InvalidBlob(_))),
+        "клиент сам сверяет SHA-256: {res:?}"
+    );
+    rogue.await.unwrap();
 }
