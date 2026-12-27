@@ -214,6 +214,12 @@ export default {
   profile_room_join_btn: 'Войти в голосовую комнату',
   profile_room_leave_btn: 'Выйти из комнаты',
   profile_room_joined: 'Подключено, микрофон включён',
+  profile_room_video_title: 'Видеокомната (L7)',
+  profile_room_video_join_btn: 'Войти в видеокомнату',
+  profile_room_video_leave_btn: 'Выйти из видео',
+  profile_room_video_joined: 'Видео подключено, камера включена',
+  profile_room_video_join_fail: 'Не удалось войти в видеокомнату',
+
   profile_room_join_fail: 'Не удалось войти',
   profile_room_full: 'Комната заполнена',
   profile_room_closed: 'Комната закрыта',

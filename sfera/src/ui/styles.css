@@ -236,3 +236,16 @@ button:focus-visible {
 @media (max-width: 420px) {
   .rail-btn { font-size: 10px; letter-spacing: -0.2px; }
 }
+
+/* L7: видеокомната — превью камеры и дальний кадр */
+.room-video-local,
+.room-video-remote {
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background: #000;
+  display: block;
+  margin: 8px 0;
+  object-fit: cover;
+}

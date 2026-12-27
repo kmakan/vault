@@ -4010,6 +4010,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "room-video"
+version = "0.1.0"
+dependencies = [
+ "aead",
+ "chacha20poly1305",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "social-model",
+]
+
+[[package]]
 name = "rusqlite"
 version = "0.31.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4781,6 +4794,7 @@ dependencies = [
  "base64 0.22.1",
  "dirs 5.0.1",
  "hex",
+ "room-video",
  "serde",
  "serde_json",
  "sfera-billing",

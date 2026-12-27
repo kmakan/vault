@@ -514,8 +514,19 @@ Init-сегмент едет тем же транспортом: `PUT /relay/liv
   3/3). Прод-релей обновлён 27.12.2026 (PID 2857788): `/relay/video-room-ws` и `/relay/room-ws`
   с WS-заголовками без токена → 401 `token required`, `/health` ok, state загружен (fcm=19,
   ringtone=21, fp=9/8), `live_sessions 0 / live_bytes 0`.
-- Остаток L7: захват/показ видео-дорожки в UI комнаты (`createRoomVideo`), отдельное шифрование
-  видео-дорожки от аудио, живая приёмка SFU-комнаты.
+- **UI видеокомнаты (27.12.2026):** адаптер `sfera/src/ui/room_video.js` (`createRoomVideo`:
+  WS `/relay/video-room-ws`, камера → canvas JPEG → `api.roomVideoSeal` → WS; приём → `open` →
+  событие кадра; закрытие гасит трек без утечек); контроллер `rooms-section.js` (`joinVideoRoomNow`/
+  `leaveVideoRoom`/`drawRemoteFrame`) и секция в `RoomsSection.vue` — кнопки «Войти в
+  видеокомнату»/«Выйти из видео», локальное `<video muted playsinline autoplay>` и дальний
+  `<canvas>`; локали ru/en/zh (+5 ключей, паритет 711), стили `.room-video-local/remote`; смоук
+  `tests/ui/room-video.mjs` (`room-video: ok`, включён в `test:contract`). APK **0.2.2**
+  (versionCode 2002, `CN=Sfera`) собран и проверен на эмуляторе `sfera-test`: 8 вкладок, 0
+  крэшей; CDP-проба Профиля: секция `rooms-section`, заголовок видеокомнаты, кнопка «Join video
+  room», `<video>` и `<canvas>` 355×200, `muted/playsInline/autoplay=true`; копия в
+  `~/vault-releases/sfera-0.2.2/` + `SHA256SUMS.txt`.
+- Остаток L7: отдельное шифрование видео-дорожки от аудио (сейчас видео и аудио — разные
+  домены/контейнеры, но общий ключ комнаты), живая приёмка SFU-комнаты с двумя устройствами.
 
 ## 8. Тесты, гейты и мутации
 
@@ -564,5 +575,6 @@ L0 (спайки + boundary-check + карточки) и L1 (`video-live` + те
 26–27.12.2026; кеш эфиров включён на прод-релее 27.12.2026. Остаток — ручная desktop-проба
 ввода; L6 (кеш/реплики шифротекста + локальный HTTP кеш-мост с секретом и проверкой SHA-256,
 UI раздачи и пиров) сделан 27.12.2026; L7: ядро `room-video`, WS-маршрут
-`/relay/video-room-ws` (выложен на прод) и FFI/JS-команды `social_room_video_*` — 27.12.2026;
-остаток — захват/показ видео в UI комнаты и живая приёмка SFU.
+`/relay/video-room-ws` (выложен на прод), FFI/JS-команды `social_room_video_*` и UI комнаты
+(`room_video.js`, APK 0.2.2 проверен на эмуляторе) — 27.12.2026; остаток — живая приёмка SFU
+комнаты с двумя устройствами.

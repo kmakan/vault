@@ -213,6 +213,12 @@ export default {
   profile_room_join_btn: 'Join voice room',
   profile_room_leave_btn: 'Leave room',
   profile_room_joined: 'Connected, microphone on',
+  profile_room_video_title: 'Video room (L7)',
+  profile_room_video_join_btn: 'Join video room',
+  profile_room_video_leave_btn: 'Leave video',
+  profile_room_video_joined: 'Video connected, camera on',
+  profile_room_video_join_fail: 'Failed to join video room',
+
   profile_room_join_fail: 'Failed to join',
   profile_room_full: 'Room is full',
   profile_room_closed: 'Room closed',

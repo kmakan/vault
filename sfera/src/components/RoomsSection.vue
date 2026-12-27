@@ -40,6 +40,17 @@
       {{ api.t('profile_room_leave_btn') }}
     </button>
     <p v-if="joinStatus" class="muted">{{ joinStatus }}</p>
+    <hr />
+    <h3>{{ api.t('profile_room_video_title') }}</h3>
+    <video ref="localVideo" class="room-video-local" autoplay muted playsinline></video>
+    <canvas ref="remoteCanvas" class="room-video-remote" width="320" height="180"></canvas>
+    <button v-if="!videoJoined" class="ghost" :disabled="videoJoining || !joinUrl.trim() || !joinRoom.trim() || !joinToken.trim() || !joinKey.trim()" @click="joinVideoRoomNow">
+      {{ api.t('profile_room_video_join_btn') }}
+    </button>
+    <button v-else class="ghost" @click="leaveVideoRoom">
+      {{ api.t('profile_room_video_leave_btn') }}
+    </button>
+    <p v-if="videoStatus" class="muted">{{ videoStatus }}</p>
   </div>
 </template>
 
@@ -51,5 +62,6 @@ const props = defineProps({ api: { type: Object, required: true } });
 const {
   title, mode, busy, status, rooms, joinUrl, joinToken, joinRoom, joinKey,
   joining, joined, joinStatus, randomHex, loadRooms, createRoom, joinRoomNow, leaveRoom,
+  localVideo, remoteCanvas, videoJoining, videoJoined, videoStatus, joinVideoRoomNow, leaveVideoRoom,
 } = createRoomsSectionController(props);
 </script>

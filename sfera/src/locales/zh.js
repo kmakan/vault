@@ -213,6 +213,12 @@ export default {
   profile_room_join_btn: '加入语音房间',
   profile_room_leave_btn: '离开房间',
   profile_room_joined: '已连接，麦克风已开启',
+  profile_room_video_title: '视频房间 (L7)',
+  profile_room_video_join_btn: '加入视频房间',
+  profile_room_video_leave_btn: '离开视频',
+  profile_room_video_joined: '视频已连接，摄像头已开启',
+  profile_room_video_join_fail: '加入视频房间失败',
+
   profile_room_join_fail: '加入失败',
   profile_room_full: '房间已满',
   profile_room_closed: '房间已关闭',

@@ -2,6 +2,7 @@
 // Решения транспорта/ключа — в Rust, WebSocket/микрофон — адаптер room_audio.js.
 import { ref, onMounted } from 'vue';
 import { createRoomAudio } from './room_audio.js';
+import { createRoomVideo } from './room_video.js';
 
 export function createRoomsSectionController(props) {
 // Модуль «Голосовые комнаты»: только вызовы api.*, правила/шифр — Rust,
@@ -21,6 +22,14 @@ const joined = ref(false);
 const joinStatus = ref('');
 let audio = null;
 let unsub = null;
+// Видеокомната L7 (отдельный WS /relay/video-room-ws и адаптер room_video.js)
+const localVideo = ref(null);
+const remoteCanvas = ref(null);
+const videoJoining = ref(false);
+const videoJoined = ref(false);
+const videoStatus = ref('');
+let video = null;
+let videoUnsub = null;
 
 function randomHex(bytes) {
   const arr = new Uint8Array(bytes);
@@ -90,6 +99,59 @@ function leaveRoom() {
   joinStatus.value = props.api.t('profile_room_closed');
 }
 
+async function drawRemoteFrame(bytes) {
+  const canvas = remoteCanvas.value;
+  if (!canvas || !bytes?.length) return;
+  try {
+    if (typeof createImageBitmap === 'function') {
+      const img = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+      const ctx = canvas.getContext?.('2d');
+      if (ctx) ctx.drawImage(img, 0, 0, canvas.width || 320, canvas.height || 180);
+      img.close?.();
+    }
+  } catch {
+    /* битый/несовместимый кадр — пропускаем, соединение не ломаем */
+  }
+}
+
+async function joinVideoRoomNow() {
+  if (videoJoining.value || videoJoined.value) return;
+  videoJoining.value = true; videoStatus.value = '';
+  try {
+    const base = joinUrl.value.trim().replace(/\/+$/, '');
+    video = createRoomVideo({
+      api: props.api,
+      wsUrl: `${base}/relay/video-room-ws`,
+      token: joinToken.value.trim(),
+      roomId: joinRoom.value.trim(),
+      keyHex: joinKey.value.trim(),
+      sender: 'me:' + randomHex(4),
+    });
+    videoUnsub = video.on((ev) => {
+      if (ev?.t === 'full') videoStatus.value = props.api.t('profile_room_full');
+      else if (ev?.t === 'closed') { videoJoined.value = false; videoStatus.value = props.api.t('profile_room_closed'); }
+      else if (ev?.t === 'frame') drawRemoteFrame(ev.bytes);
+    });
+    await video.connect();
+    await video.startCamera({ videoEl: localVideo.value, canvasEl: remoteCanvas.value });
+    videoJoined.value = true;
+    videoStatus.value = props.api.t('profile_room_video_joined');
+  } catch (e) {
+    videoStatus.value = props.api.t('profile_room_video_join_fail') + ': ' + (e?.message ?? e);
+    try { videoUnsub?.(); } catch { /* ignore */ }
+    try { video?.close(); } catch { /* ignore */ }
+    video = null; videoUnsub = null; videoJoined.value = false;
+  }
+  videoJoining.value = false;
+}
+
+function leaveVideoRoom() {
+  try { videoUnsub?.(); } catch { /* ignore */ }
+  try { video?.close(); } catch { /* ignore */ }
+  video = null; videoUnsub = null; videoJoined.value = false;
+  videoStatus.value = props.api.t('profile_room_closed');
+}
+
 onMounted(loadRooms);
 
   return {
@@ -105,10 +167,17 @@ onMounted(loadRooms);
     joining,
     joined,
     joinStatus,
+    localVideo,
+    remoteCanvas,
+    videoJoining,
+    videoJoined,
+    videoStatus,
     randomHex,
     loadRooms,
     createRoom,
     joinRoomNow,
-    leaveRoom
+    leaveRoom,
+    joinVideoRoomNow,
+    leaveVideoRoom
   };
 }
