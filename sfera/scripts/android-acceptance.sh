@@ -7,7 +7,7 @@
 # разрешения экрана.
 #
 # Использование:
-#   bash sfera/scripts/android-acceptance.sh            # поднять/переиспользовать AVD, поставить APK, прогнать 7 вкладок
+#   bash sfera/scripts/android-acceptance.sh            # поднять/переиспользовать AVD, поставить APK, прогнать 8 вкладок
 #   bash sfera/scripts/android-acceptance.sh --stop     # выключить эмулятор
 #   APK=~/Downloads/sfera-0.1.0.apk bash ...            # свой APK
 set -u
@@ -63,7 +63,7 @@ PORT=$PORT python3 - <<'PY'
 import json, asyncio, os, urllib.request
 import websockets
 PORT=int(os.environ['PORT'])
-TABS=['Лента','Контакты','Каналы','Заказы','Создать','Хранилище','Профиль']
+TABS=['Лента','Контакты','Каналы','Заказы','Создать','Хранилище','Эфир','Профиль']
 def target():
     for t in json.load(urllib.request.urlopen(f'http://127.0.0.1:{PORT}/json',timeout=5)):
         if t.get('type')=='page': return t
