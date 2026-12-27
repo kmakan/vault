@@ -16,6 +16,7 @@ export const VISIBILITIES = Object.freeze([
 
 export const PUBLISH_SOURCES = Object.freeze(['test', 'file', 'camera']);
 export const ADDRESSED_KINDS = Object.freeze(['fingerprint', 'entitlement']);
+export const REPORT_REASONS = Object.freeze(['spam', 'abuse', 'illegal', 'minor', 'other']);
 
 export function createVideoLiveSectionController({ api, state = null }) {
   const lives = ref([]);
@@ -54,6 +55,14 @@ export function createVideoLiveSectionController({ api, state = null }) {
   const addressedSubject = ref('');
   const addressedStatus = ref('');
   const vodStatus = ref('');
+  const reports = ref([]);
+  const reportLiveId = ref('');
+  const reportReason = ref('spam');
+  const reportDetail = ref('');
+  const reportStatus = ref('');
+  const reportJson = ref('');
+  const reportImportJson = ref('');
+  const moderationStatus = ref('');
   const summary = computed(() => ({
     lives: lives.value.length,
     inbox: inbox.value.length,
@@ -81,6 +90,11 @@ export function createVideoLiveSectionController({ api, state = null }) {
     }
     try {
       inbox.value = await api.videoLiveList();
+    } catch (e) {
+      fail('video_live_load_fail', e);
+    }
+    try {
+      reports.value = await api.videoLiveReports();
     } catch (e) {
       fail('video_live_load_fail', e);
     }
@@ -181,6 +195,65 @@ export function createVideoLiveSectionController({ api, state = null }) {
       return dto;
     } catch (e) {
       vodStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /// L5: подписать жалобу на принятый эфир (Rust решает, можно ли жаловать).
+  async function reportLive(liveId) {
+    busy.value = true;
+    reportStatus.value = '';
+    reportJson.value = '';
+    try {
+      const dto = await api.videoLiveReport({
+        v: 1,
+        live_id: liveId,
+        reason: reportReason.value,
+        detail: reportDetail.value,
+        now: Date.now(),
+      });
+      reportJson.value = JSON.stringify(dto);
+      reportStatus.value = api.t('video_live_report_done');
+      return dto;
+    } catch (e) {
+      reportStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /// L5: владелец принимает подписанную жалобу (JSON) в свою очередь.
+  async function importReport() {
+    busy.value = true;
+    moderationStatus.value = '';
+    try {
+      const list = await api.videoLiveReportImport(reportImportJson.value);
+      reports.value = list;
+      reportImportJson.value = '';
+      moderationStatus.value = api.t('video_live_report_import_done');
+      return list;
+    } catch (e) {
+      moderationStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /// L5: владелец отклоняет жалобу (Rust убирает её из очереди).
+  async function moderateReport(sig, action = 'dismiss') {
+    busy.value = true;
+    moderationStatus.value = '';
+    try {
+      const dto = await api.videoLiveReportModerate(sig, action);
+      reports.value = dto?.reports ?? [];
+      moderationStatus.value = api.t('video_live_report_dismissed');
+      return dto;
+    } catch (e) {
+      moderationStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
       return null;
     } finally {
       busy.value = false;
@@ -437,11 +510,22 @@ export function createVideoLiveSectionController({ api, state = null }) {
     addressedSubject,
     addressedStatus,
     vodStatus,
+    reports,
+    reportLiveId,
+    reportReason,
+    reportDetail,
+    reportStatus,
+    reportJson,
+    reportImportJson,
+    moderationStatus,
     loadAll,
     startLive,
     stopLive,
     publishLive,
     publishToVod,
+    reportLive,
+    importReport,
+    moderateReport,
     issueGrant,
     grantAudience,
     grantAddressed,

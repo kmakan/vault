@@ -62,6 +62,22 @@ const api = {
     calls.push('vod:' + req.live_id);
     return { v: 1, live_id: req.live_id, video_id: 'vid1', title: 'Запись', duration_ms: 6000 };
   },
+  videoLiveReports: async () => {
+    calls.push('reports');
+    return [];
+  },
+  videoLiveReport: async (req) => {
+    calls.push('report:' + req.reason + ':' + req.live_id);
+    return { v: 1, live_id: req.live_id, reason: req.reason, detail: req.detail, sig: 'sig1' };
+  },
+  videoLiveReportImport: async (json) => {
+    calls.push('report-import:' + json.length);
+    return [{ sig: 'sig1', live_id: 'a'.repeat(64), reason: 'spam', detail: 'd' }];
+  },
+  videoLiveReportModerate: async (sig, action) => {
+    calls.push('moderate:' + action + ':' + sig);
+    return { v: 1, reports: [] };
+  },
   videoLiveGrantAudience: async (req) => {
     calls.push('audience:' + req.live_id);
     return {
@@ -136,6 +152,20 @@ check(pub?.segment_ms === 2000 && ctrl.publishStatus.value === 'video_live_publi
 const vod = await ctrl.publishToVod('a'.repeat(64));
 check(calls.includes('vod:' + 'a'.repeat(64)), 'publishToVod вызывает videoLivePublishToVod');
 check(vod?.video_id === 'vid1' && ctrl.vodStatus.value.includes('video_live_vod_done'), 'статус публикации в VOD');
+ctrl.reportDetail.value = 'спам';
+const rep = await ctrl.reportLive('a'.repeat(64));
+check(calls.includes('report:spam:' + 'a'.repeat(64)), 'reportLive вызывает videoLiveReport');
+check(rep?.sig === 'sig1' && ctrl.reportJson.value.includes('sig1'), 'JSON жалобы сохранён');
+check(ctrl.reportStatus.value === 'video_live_report_done', 'статус жалобы');
+ctrl.reportImportJson.value = '{"sig":"sig1"}';
+const imported = await ctrl.importReport();
+check(calls.some((c) => c.startsWith('report-import:')), 'importReport вызывает videoLiveReportImport');
+check(imported.length === 1 && ctrl.reports.value.length === 1, 'жалоба в очереди владельца');
+check(ctrl.moderationStatus.value === 'video_live_report_import_done', 'статус импорта');
+const moderated = await ctrl.moderateReport('sig1');
+check(calls.includes('moderate:dismiss:sig1'), 'moderateReport отклоняет жалобу');
+check(moderated?.reports?.length === 0 && ctrl.reports.value.length === 0, 'очередь очищена');
+check(ctrl.moderationStatus.value === 'video_live_report_dismissed', 'статус модерации');
 ctrl.publishSource.value = 'file';
 ctrl.publishPath.value = '/tmp/live.mp4';
 await ctrl.publishLive('a'.repeat(64));
@@ -261,7 +291,8 @@ for (const key of [
   'videoLiveStart', 'videoLiveStop', 'videoLiveState', 'videoLiveManifest',
   'videoLiveGrant', 'videoLiveJoin', 'videoLiveList', 'videoLiveBlock', 'videoLiveWatch',
   'videoLiveGrantAddressed', 'videoLiveGrantAudience', 'videoLivePublish',
-  'videoLivePublishToVod',
+  'videoLivePublishToVod', 'videoLiveReport', 'videoLiveReportImport',
+  'videoLiveReportModerate', 'videoLiveReports',
 ]) {
   const cmd = COMMANDS[key];
   check(typeof cmd === 'string' && cmd.startsWith('social_video_live_'), `COMMANDS.${key} = ${cmd}`);

@@ -426,7 +426,10 @@ Init-сегмент едет тем же транспортом: `PUT /relay/liv
   `import_report_at`/`reports_at`/`moderate_report_at("dismiss")` со своим файлом
   `video-live/complaints.json`; команда `social_video_live_report` при связанном контакте-владельце
   отправляет жалобу шифрованным конвертом (как VOD), иначе возвращает подписанный JSON;
-  blocklist эфиров/владельцев — из L4.
+  blocklist эфиров/владельцев — из L4. UI раздела «Эфир»: кнопка «Пожаловаться» у принятого
+  эфира (причина/подробности → подписанный JSON), у владельца — очередь «Жалобы на мои эфиры»
+  (N), вставка JSON и «Отклонить»; в bridge/app — `videoLiveReport*`. Проверено в эмуляторе на
+  APK 0.2.1: раздел отрисован (`display:flex; gap:8px`), 0 крэшей.
 - **Гейт L5:** `cargo test -p video-live` — 38/38, `cargo test -p social-ffi --lib` — 98/98
   (в т.ч. `video_live::` 15/15, VOD `video::` без изменений), `video-policy`/`video-moderation`/
   `video-sku` — зелёные, `npm run test:contract` и `npm run build` зелёные, мутационный набор

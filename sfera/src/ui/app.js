@@ -325,6 +325,10 @@ export function createAppState({
     videoLiveGrantAudience: (req) => bridge.videoLiveGrantAudience({ v: state.apiVersion, ...req }),
     videoLivePublish: (req) => bridge.videoLivePublish({ v: state.apiVersion, ...req }),
     videoLivePublishToVod: (req) => bridge.videoLivePublishToVod({ v: state.apiVersion, ...req }),
+    videoLiveReport: (req) => bridge.videoLiveReport({ v: state.apiVersion, ...req }),
+    videoLiveReports: () => bridge.videoLiveReports(),
+    videoLiveReportImport: (json) => bridge.videoLiveReportImport(json),
+    videoLiveReportModerate: (sig, action) => bridge.videoLiveReportModerate(sig, action),
     videoSkuSet: (videoId, priceKopecks, periodDays, now) =>
       bridge.videoSkuSet({ v: state.apiVersion, video_id: videoId, price_kopecks: priceKopecks, period_days: periodDays, now }),
     videoSkuGet: (videoId) => bridge.videoSkuGet({ v: state.apiVersion, video_id: videoId }),

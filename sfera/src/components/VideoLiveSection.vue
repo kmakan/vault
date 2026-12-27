@@ -5,6 +5,7 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import {
   ADDRESSED_KINDS,
   PUBLISH_SOURCES,
+  REPORT_REASONS,
   VISIBILITIES,
   createVideoLiveSectionController,
 } from '../ui/video-live-section.js';
@@ -18,7 +19,10 @@ const {
   watchLiveId, watchStatus, segments, latestSeq, ttlMs, playing, summary,
   publishSource, publishPath, publishDurationSec, publishStatus, audienceStatus,
   addressedFp, addressedKind, addressedSubject, addressedStatus, vodStatus,
-  loadAll, startLive, stopLive, publishLive, publishToVod, issueGrant, grantAudience, grantAddressed,
+  reports, reportLiveId, reportReason, reportDetail, reportStatus, reportJson,
+  reportImportJson, moderationStatus,
+  loadAll, startLive, stopLive, publishLive, publishToVod, reportLive, importReport, moderateReport,
+  issueGrant, grantAudience, grantAddressed,
   joinLive, watch, playLive, closePlayer, blockLive,
   visibilityKey, stateKey,
 } = createVideoLiveSectionController({ api: props.api, state: props.state });
@@ -191,8 +195,48 @@ onUnmounted(() => { clearInterval(refreshTimer); });
         <button type="button" :disabled="busy" @click="blockLive(item.live_id, true)">
           {{ api.t('video_live_block') }}
         </button>
+        <button type="button" :disabled="busy" @click="reportLiveId = item.live_id">
+          {{ api.t('video_live_report_action') }}
+        </button>
       </li>
     </ul>
+
+    <div v-if="reportLiveId" class="video-live-report">
+      <h3>{{ api.t('video_live_report_title') }}</h3>
+      <select v-model="reportReason" :aria-label="api.t('video_live_report_reason')">
+        <option v-for="r in REPORT_REASONS" :key="r" :value="r">
+          {{ api.t('video_live_report_reason_' + r) }}
+        </option>
+      </select>
+      <input v-model="reportDetail" type="text" :placeholder="api.t('video_live_report_detail')" />
+      <button type="button" :disabled="busy" @click="reportLive(reportLiveId)">
+        {{ api.t('video_live_report_send') }}
+      </button>
+      <p v-if="reportStatus" class="muted">{{ reportStatus }}</p>
+      <textarea v-if="reportJson" v-model="reportJson" readonly
+        :aria-label="api.t('video_live_report_title')"></textarea>
+    </div>
+
+    <div class="video-live-report">
+      <h3>{{ api.t('video_live_reports_title') }} ({{ reports.length }})</h3>
+      <p v-if="!reports.length" class="muted">{{ api.t('video_live_reports_empty') }}</p>
+      <ul class="video-live-list">
+        <li v-for="r in reports" :key="r.sig">
+          <b>{{ r.reason }}</b>
+          <span class="muted">{{ r.live_id }}</span>
+          <span v-if="r.detail">{{ r.detail }}</span>
+          <button type="button" :disabled="busy" @click="moderateReport(r.sig)">
+            {{ api.t('video_live_report_dismiss') }}
+          </button>
+        </li>
+      </ul>
+      <textarea v-model="reportImportJson" :aria-label="api.t('video_live_report_import_action')"
+        :placeholder="api.t('video_live_report_import_action')"></textarea>
+      <button type="button" :disabled="busy" @click="importReport">
+        {{ api.t('video_live_report_import_action') }}
+      </button>
+      <p v-if="moderationStatus" class="muted">{{ moderationStatus }}</p>
+    </div>
 
     <div v-if="watchLiveId" class="video-live-watch">
       <p v-if="watchStatus" class="muted">{{ watchStatus }}</p>
@@ -231,7 +275,8 @@ onUnmounted(() => { clearInterval(refreshTimer); });
 .video-live-start,
 .video-live-publish,
 .video-live-grant,
-.video-live-join {
+.video-live-join,
+.video-live-report {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -246,11 +291,15 @@ onUnmounted(() => { clearInterval(refreshTimer); });
 .video-live-grant input:not([type='checkbox']),
 .video-live-grant select,
 .video-live-join input,
-.video-live-join textarea {
+.video-live-join textarea,
+.video-live-report input,
+.video-live-report select,
+.video-live-report textarea {
   width: 100%;
 }
 
-.video-live-join textarea {
+.video-live-join textarea,
+.video-live-report textarea {
   min-height: 72px;
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
   font-size: 12px;
