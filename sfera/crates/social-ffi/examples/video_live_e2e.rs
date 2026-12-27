@@ -248,6 +248,51 @@ async fn main() -> Result<(), String> {
         st.state, st.latest_seq, rec_len
     );
 
+    // 6b. L5: запись эфира → VOD существующим путём `video::publish_at`.
+    let rec_info = social_ffi::video_live::vod_recording_at(&owner_dir, &owner, &started.live_id)
+        .map_err(|e| format!("vod recording: {} {}", e.code, e.message))?;
+    let vdto = social_ffi::video::publish_at(
+        &owner_dir,
+        owner_seed,
+        &owner,
+        social_ffi::video::VideoPublishRequest {
+            v: 1,
+            input_path: rec_info.path.to_string_lossy().into_owned(),
+            work_dir: Some(out.join("vod-work").to_string_lossy().into_owned()),
+            title: rec_info.title.clone(),
+            description: rec_info.description.clone(),
+            policy: None,
+            visibility: Some(video_policy::VideoVisibility::Unlisted),
+            password_required: false,
+            spheres: vec![],
+            selected_fps: vec![],
+            channel_id: None,
+            now: now_ms(),
+        },
+    )
+    .map_err(|e| format!("vod publish: {} {}", e.code, e.message))?;
+    let owner_items = social_ffi::video::list_owner_at(&owner_dir)
+        .map_err(|e| format!("vod list: {}", e.message))?;
+    if !owner_items.iter().any(|i| i.video_id == vdto.video_id) {
+        return Err("published VOD is not listed in owner items".into());
+    }
+    let play = social_ffi::video::play_at(
+        &owner_dir,
+        social_ffi::video::VideoPlayRequest {
+            v: 1,
+            video_id: vdto.video_id.clone(),
+        },
+    )
+    .map_err(|e| format!("vod play: {} {}", e.code, e.message))?;
+    println!(
+        "vod published video_id={} duration_ms={} items={} play_mime={} play_url_len={}",
+        vdto.video_id,
+        vdto.duration_ms,
+        owner_items.len(),
+        play.mime,
+        play.url.len()
+    );
+
     // 7. Парольный эфир: неверный пароль — отказ, верный — вход (без вещания).
     let pw_live = start_at(
         &owner_dir,

@@ -431,6 +431,10 @@ Init-сегмент едет тем же транспортом: `PUT /relay/liv
   (в т.ч. `video_live::` 15/15, VOD `video::` без изменений), `video-policy`/`video-moderation`/
   `video-sku` — зелёные, `npm run test:contract` и `npm run build` зелёные, мутационный набор
   `rust-video-live` — 46/46.
+- **E2E записи → VOD (27.12.2026, локальный релей):** `examples/video_live_e2e.rs` после эфира 8 с
+  публикует `recording.mp4` через `vod_recording_at` + `video::publish_at`: в `video/videos.json`
+  запись «Приёмка эфира (запись эфира)» `duration_ms=8021`, рендишены `240p/360p/360p-mp4`,
+  `list_owner_at` — 1, `play_at` — `video/mp4`, `E2E_OK`.
 
 ### L6 — P2P и реплики сегментов (опционально, 5–8 дней)
 
