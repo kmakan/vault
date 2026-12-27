@@ -153,6 +153,48 @@ h1 {
   color: var(--accent-secondary);
 }
 
+/* Формы: базовый вид полей и зазор между элементами. Раньше нестилизованные
+   input/select/textarea/button в карточках прилепали друг к другу, а фокусная
+   рамка браузера (outline без offset) заходила на соседей. */
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']),
+select,
+textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  min-height: 36px;
+  max-width: 100%;
+}
+
+textarea {
+  resize: vertical;
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='file']):focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* Стек полей: элементы формы не прилепают и не перекрываются при фокусе. */
+.card .form-stack,
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 @media (max-width: 720px) {
   .app {
     flex-direction: column;

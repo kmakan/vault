@@ -199,3 +199,118 @@ onUnmounted(() => { clearInterval(refreshTimer); });
     <video ref="videoEl" class="video-live-video" v-show="playing" controls muted playsinline></video>
   </section>
 </template>
+
+<style scoped>
+/* Формы эфиров: поля и кнопки не прилепают друг к другу; фокусная рамка с
+   outline-offset из styles.css не перекрывает соседей. */
+.video-live-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.video-live-section h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.video-live-section h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.video-live-start,
+.video-live-publish,
+.video-live-grant,
+.video-live-join {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.video-live-start input:not([type='checkbox']),
+.video-live-start select,
+.video-live-publish input:not([type='checkbox']),
+.video-live-publish select,
+.video-live-grant input:not([type='checkbox']),
+.video-live-grant select,
+.video-live-join input,
+.video-live-join textarea {
+  width: 100%;
+}
+
+.video-live-join textarea {
+  min-height: 72px;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.video-live-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.video-live-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.video-live-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.video-live-list li > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.video-live-watch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.video-live-player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.video-live-video {
+  width: 100%;
+  max-height: 420px;
+  border-radius: var(--radius-md);
+  background: #000;
+}
+
+.video-live-section button:not(.primary) {
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.video-live-section button:not(.primary):hover:not(:disabled) {
+  border-color: var(--accent-primary);
+}
+
+.video-live-section button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+</style>
