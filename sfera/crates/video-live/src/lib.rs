@@ -69,6 +69,12 @@ pub const REPORT_VERSION: u8 = 1;
 pub const REPORT_KIND: &str = "vault_video_live_report";
 pub const REPORT_SIGN_DOMAIN: &[u8] = b"vault-video-live-report:v1\0";
 
+pub const REPLICA_VERSION: u8 = 1;
+pub const REPLICA_KIND: &str = "vault_video_live_replica";
+pub const REPLICA_SIGN_DOMAIN: &[u8] = b"vault-video-live-replica:v1\0";
+/// Потолок разрешения реплики (2 ГиБ) — больше одного живого эфира не кешируем.
+pub const MAX_REPLICA_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
 // ─────────────────────────── ошибки ───────────────────────────
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1400,4 +1406,134 @@ pub fn verify_report(report: &LiveReportV1) -> bool {
             &report.reporter,
             &report.sig,
         )
+}
+
+// ─────────────────────────── реплики сегментов (L6) ───────────────────────────
+
+/// Разрешение владельца эфира конкретному зрителю-хранителю (свой домен).
+/// Означает только «этому пиру можно кешировать и отдавать шифротекст»:
+/// ключей и прав на расшифровку документ не даёт.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveReplicaPermissionV1 {
+    pub v: u8,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub issuer: Author,
+    pub live_id: String,
+    pub replica: String,
+    pub max_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<u64>,
+    pub created_at: u64,
+    #[serde(default)]
+    pub sig: String,
+}
+
+impl LiveReplicaPermissionV1 {
+    pub fn unsigned(&self) -> Self {
+        Self {
+            sig: String::new(),
+            ..self.clone()
+        }
+    }
+}
+
+pub fn sign_replica_permission(
+    seed_hex: &str,
+    live_id: &str,
+    replica: &str,
+    max_bytes: u64,
+    expires_at: Option<u64>,
+    created_at: u64,
+) -> Result<LiveReplicaPermissionV1, LiveError> {
+    let pub_key = signing::public_key_hex(seed_hex).map_err(LiveError::BadAuthor)?;
+    let issuer = Author::from_public_key_hex(&pub_key).map_err(LiveError::BadAuthor)?;
+    let live = live_id.trim().to_ascii_lowercase();
+    let peer = replica.trim().to_string();
+    if live.is_empty() || peer.is_empty() {
+        return Err(LiveError::BadPolicy(
+            "replica permission live/replica is empty".into(),
+        ));
+    }
+    if max_bytes == 0 || max_bytes > MAX_REPLICA_BYTES {
+        return Err(LiveError::BadPolicy(format!(
+            "replica max_bytes {max_bytes} out of range"
+        )));
+    }
+    let mut permission = LiveReplicaPermissionV1 {
+        v: REPLICA_VERSION,
+        kind: REPLICA_KIND.into(),
+        issuer,
+        live_id: live,
+        replica: peer,
+        max_bytes,
+        expires_at,
+        created_at,
+        sig: String::new(),
+    };
+    permission.sig =
+        signing::sign_with_domain(REPLICA_SIGN_DOMAIN, seed_hex, &permission.unsigned())
+            .map_err(LiveError::Sign)?;
+    Ok(permission)
+}
+
+pub fn verify_replica_permission(permission: &LiveReplicaPermissionV1) -> bool {
+    permission.v == REPLICA_VERSION
+        && permission.kind == REPLICA_KIND
+        && !permission.live_id.trim().is_empty()
+        && !permission.replica.trim().is_empty()
+        && permission.max_bytes > 0
+        && permission.max_bytes <= MAX_REPLICA_BYTES
+        && signing::verify_with_domain(
+            REPLICA_SIGN_DOMAIN,
+            &permission.unsigned(),
+            &permission.issuer,
+            &permission.sig,
+        )
+}
+
+/// Проверить разрешение для конкретного эфира, пира и объёма в момент `now`.
+pub fn check_replica_permission(
+    permission: &LiveReplicaPermissionV1,
+    live_id: &str,
+    replica_fp: &str,
+    bytes_len: u64,
+    now: u64,
+) -> Result<(), LiveError> {
+    if !verify_replica_permission(permission) {
+        return Err(LiveError::Sign("invalid replica permission".into()));
+    }
+    if !permission.live_id.eq_ignore_ascii_case(live_id.trim()) {
+        return Err(LiveError::Crypto(
+            "replica permission is for another live".into(),
+        ));
+    }
+    if !permission
+        .replica
+        .trim()
+        .eq_ignore_ascii_case(replica_fp.trim())
+    {
+        return Err(LiveError::Crypto(
+            "replica permission is for another peer".into(),
+        ));
+    }
+    if let Some(exp) = permission.expires_at {
+        if now >= exp {
+            return Err(LiveError::Crypto("replica permission has expired".into()));
+        }
+    }
+    if bytes_len > permission.max_bytes {
+        return Err(LiveError::Crypto("replica max_bytes exceeded".into()));
+    }
+    Ok(())
+}
+
+/// Годится ли шифрованный блоб для кеша/реплики: не пуст, не больше лимита
+/// сегмента и SHA-256(bytes) совпадает с `blob_id` (без ключей и расшифровки).
+pub fn replica_blob_ok(blob_id: &str, bytes: &[u8]) -> bool {
+    let id = blob_id.trim();
+    !id.is_empty()
+        && !bytes.is_empty()
+        && bytes.len() <= MAX_SEGMENT_BYTES
+        && segment_blob_id(bytes).eq_ignore_ascii_case(id)
 }

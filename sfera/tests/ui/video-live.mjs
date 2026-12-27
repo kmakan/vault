@@ -293,6 +293,7 @@ for (const key of [
   'videoLiveGrantAddressed', 'videoLiveGrantAudience', 'videoLivePublish',
   'videoLivePublishToVod', 'videoLiveReport', 'videoLiveReportImport',
   'videoLiveReportModerate', 'videoLiveReports',
+  'videoLiveReplicaGet', 'videoLiveReplicaPut',
 ]) {
   const cmd = COMMANDS[key];
   check(typeof cmd === 'string' && cmd.startsWith('social_video_live_'), `COMMANDS.${key} = ${cmd}`);

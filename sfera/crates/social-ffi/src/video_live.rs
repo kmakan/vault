@@ -11,6 +11,7 @@
 //!
 //! Ключи (`root_key`) никогда не покидают Rust: в DTO их нет.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -26,7 +27,8 @@ use social_paid::ChannelBook;
 use video_live::{
     check_grant, clamp_dvr_seconds, compose_grant, compose_manifest, decode_root_key,
     epoch_for_seq, evaluate, generate_link_secret, generate_root_key_hex, link_id,
-    live_id as manifest_live_id, open_segment_at, relay_quota_bytes, sign_report,
+    live_id as manifest_live_id, open_segment_at, relay_quota_bytes, replica_blob_ok,
+    sign_report,
     unlock_grant_key, verify_grant, verify_manifest, verify_report, wrap_key_link,
     wrap_key_password, wrap_key_pq, wrap_key_public, GrantSubjectKind, KeyWrap, LiveConstraints,
     LiveDeny, LiveError, LivePolicy, LiveRendition, LiveVisibility, ViewerContext,
@@ -53,6 +55,7 @@ const BLOCKED_FILE: &str = "blocked.json";
 const COMPLAINTS_FILE: &str = "complaints.json";
 const PUBLISH_DIR: &str = "publish";
 const RECORDING_FILE: &str = "recording.mp4";
+const REPLICA_DIR: &str = "replica";
 const STORE_VERSION: u8 = 1;
 const DEFAULT_DVR_SECONDS: u32 = 120;
 const DEFAULT_RELAY_STORE_ID: &str = "relay";
@@ -1076,6 +1079,184 @@ pub async fn watch_at(
     })
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct ReplicaIndex {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    init: Option<String>,
+    #[serde(default)]
+    segments: BTreeMap<u64, String>,
+}
+
+fn replica_live_dir(keys_dir: &Path, live_id: &str) -> PathBuf {
+    store_dir(keys_dir).join(REPLICA_DIR).join(live_id)
+}
+
+fn replica_blob_path(keys_dir: &Path, live_id: &str, blob_id: &str) -> PathBuf {
+    replica_live_dir(keys_dir, live_id)
+        .join("blobs")
+        .join(blob_id)
+}
+
+fn replica_index_path(keys_dir: &Path, live_id: &str) -> PathBuf {
+    replica_live_dir(keys_dir, live_id).join("index.json")
+}
+
+fn load_replica_index(keys_dir: &Path, live_id: &str) -> ReplicaIndex {
+    std::fs::read_to_string(replica_index_path(keys_dir, live_id))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn save_replica_index(keys_dir: &Path, live_id: &str, index: &ReplicaIndex) -> Result<(), CommandError> {
+    save_json(&replica_index_path(keys_dir, live_id), index)
+}
+
+/// Контекст гранта: кешировать/отдавать шифротекст можно только для эфира,
+/// который есть у зрителя в inbox (вход по гранту) или это его собственный.
+fn replica_context_at(keys_dir: &Path, live_id: &str) -> Result<(), CommandError> {
+    if load_lives(keys_dir)?.lives.iter().any(|l| l.live_id == live_id) {
+        return Ok(());
+    }
+    if load_inbox(keys_dir)?.lives.iter().any(|l| l.live_id == live_id) {
+        return Ok(());
+    }
+    Err(CommandError::input(
+        "live is not in own store or joined inbox",
+    ))
+}
+
+/// Прочитать блоб из локального кеша реплики; битый/подменённый файл
+/// удаляется и не отдаётся (SHA-256 == blob_id проверяется при каждом чтении).
+fn replica_read_blob(keys_dir: &Path, live_id: &str, blob_id: &str) -> Option<Vec<u8>> {
+    let path = replica_blob_path(keys_dir, live_id, blob_id);
+    let bytes = std::fs::read(&path).ok()?;
+    if !replica_blob_ok(blob_id, &bytes) {
+        let _ = std::fs::remove_file(&path);
+        return None;
+    }
+    Some(bytes)
+}
+
+fn replica_write_blob(
+    keys_dir: &Path,
+    live_id: &str,
+    blob_id: &str,
+    bytes: &[u8],
+) -> Result<(), CommandError> {
+    if !replica_blob_ok(blob_id, bytes) {
+        return Err(CommandError::input("replica blob hash or size mismatch"));
+    }
+    let path = replica_blob_path(keys_dir, live_id, blob_id);
+    let parent = path
+        .parent()
+        .ok_or_else(|| CommandError::backend("replica blob path has no parent"))?;
+    ensure_private_dir(parent)?;
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes)
+        .map_err(|e| CommandError::backend(format!("replica blob write: {e}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp, &path)
+        .map_err(|e| CommandError::backend(format!("replica blob rename: {e}")))?;
+    Ok(())
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveReplicaPutRequest {
+    pub v: u8,
+    pub live_id: String,
+    pub blob_id: String,
+    #[serde(default)]
+    pub seq: Option<u64>,
+    #[serde(default)]
+    pub is_init: bool,
+    pub data_base64: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveReplicaPutDto {
+    pub v: u8,
+    pub live_id: String,
+    pub blob_id: String,
+    pub size: u64,
+    pub stored: bool,
+}
+
+/// L6: принять шифрованный сегмент от пира/релея в локальный кеш реплики.
+/// Ключи не нужны: только SHA-256(bytes) == blob_id, лимит сегмента и контекст гранта.
+pub fn replica_put_at(
+    keys_dir: &Path,
+    req: VideoLiveReplicaPutRequest,
+) -> Result<VideoLiveReplicaPutDto, CommandError> {
+    check(req.v)?;
+    replica_context_at(keys_dir, &req.live_id)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(req.data_base64.as_bytes())
+        .map_err(|e| CommandError::input(format!("replica base64: {e}")))?;
+    replica_write_blob(keys_dir, &req.live_id, &req.blob_id, &bytes)?;
+    let mut index = load_replica_index(keys_dir, &req.live_id);
+    let mut changed = false;
+    if req.is_init && index.init.as_deref() != Some(req.blob_id.as_str()) {
+        index.init = Some(req.blob_id.clone());
+        changed = true;
+    }
+    if let Some(seq) = req.seq {
+        if index.segments.get(&seq) != Some(&req.blob_id) {
+            index.segments.insert(seq, req.blob_id.clone());
+            changed = true;
+        }
+    }
+    if changed {
+        save_replica_index(keys_dir, &req.live_id, &index)?;
+    }
+    Ok(VideoLiveReplicaPutDto {
+        v: API_VERSION,
+        live_id: req.live_id,
+        blob_id: req.blob_id,
+        size: bytes.len() as u64,
+        stored: true,
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveReplicaGetRequest {
+    pub v: u8,
+    pub live_id: String,
+    pub blob_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveReplicaBlobDto {
+    pub v: u8,
+    pub live_id: String,
+    pub blob_id: String,
+    pub size: u64,
+    pub data_base64: String,
+}
+
+/// L6: отдать шифрованный сегмент из кеша реплики (только в контексте гранта,
+/// без ключей: получатель всё равно не расшифрует чужое без своего гранта).
+pub fn replica_get_at(
+    keys_dir: &Path,
+    req: VideoLiveReplicaGetRequest,
+) -> Result<VideoLiveReplicaBlobDto, CommandError> {
+    check(req.v)?;
+    replica_context_at(keys_dir, &req.live_id)?;
+    let bytes = replica_read_blob(keys_dir, &req.live_id, &req.blob_id)
+        .ok_or_else(|| CommandError::input("replica blob is not cached"))?;
+    Ok(VideoLiveReplicaBlobDto {
+        v: API_VERSION,
+        live_id: req.live_id,
+        blob_id: req.blob_id,
+        size: bytes.len() as u64,
+        data_base64: base64::engine::general_purpose::STANDARD.encode(&bytes),
+    })
+}
+
 /// Расшифрованный init-сегмент эфира (из store; пусто, если не передан).
 pub fn live_init_bytes(keys_dir: &Path, live_id: &str) -> Result<Option<Vec<u8>>, CommandError> {
     let b64 = {
@@ -1114,6 +1295,16 @@ pub async fn serve_live_segment(
     let _ = stored_relay;
     let epoch_segments = manifest.manifest.epoch_segments;
     let _ = epoch_for_seq(seq, epoch_segments).map_err(live_err)?;
+    // Сначала локальный кеш реплики (L6): шифротекст из сети/от пира уже лежит
+    // под SHA-256-именем — релей для повторного просмотра не нужен.
+    let index = load_replica_index(keys_dir, live_id);
+    if let Some(blob_id) = index.segments.get(&seq) {
+        if let Some(chunk) = replica_read_blob(keys_dir, live_id, blob_id) {
+            let (_header, plain) = open_segment_at(&root_key, live_id, epoch_segments, seq, &chunk)
+                .map_err(live_err)?;
+            return Ok(plain);
+        }
+    }
     let net = LiveNet::new(
         LiveNetConfig::new(relay_url, token, live_id)
             .with_retries(1)
@@ -1131,6 +1322,11 @@ pub async fn serve_live_segment(
         .get_segment(&watch, &seg.blob_id)
         .await
         .map_err(net_err)?;
+    if replica_write_blob(keys_dir, live_id, &seg.blob_id, &chunk.bytes).is_ok() {
+        let mut idx = load_replica_index(keys_dir, live_id);
+        idx.segments.insert(seq, seg.blob_id.clone());
+        let _ = save_replica_index(keys_dir, live_id, &idx);
+    }
     let (_header, plain) =
         open_segment_at(&root_key, live_id, epoch_segments, seq, &chunk.bytes).map_err(live_err)?;
     Ok(plain)
@@ -1209,6 +1405,13 @@ pub async fn serve_live_init(
     live_id: &str,
 ) -> Result<Vec<u8>, CommandError> {
     let (_manifest, root_key, _) = live_meta(keys_dir, live_id)?;
+    let index = load_replica_index(keys_dir, live_id);
+    if let Some(blob_id) = index.init.as_deref() {
+        if let Some(chunk) = replica_read_blob(keys_dir, live_id, blob_id) {
+            return open_init(&root_key, live_id, &chunk)
+                .map_err(|e| CommandError::input(format!("live init: {e}")));
+        }
+    }
     let net = LiveNet::new(
         LiveNetConfig::new(relay_url, token, live_id)
             .with_retries(1)
@@ -1224,6 +1427,11 @@ pub async fn serve_live_init(
         .get_segment(&watch, &init.blob_id)
         .await
         .map_err(net_err)?;
+    if replica_write_blob(keys_dir, live_id, &init.blob_id, &chunk.bytes).is_ok() {
+        let mut idx = load_replica_index(keys_dir, live_id);
+        idx.init = Some(init.blob_id.clone());
+        let _ = save_replica_index(keys_dir, live_id, &idx);
+    }
     open_init(&root_key, live_id, &chunk.bytes)
         .map_err(|e| CommandError::input(format!("live init: {e}")))
 }
@@ -3238,6 +3446,183 @@ mod tests {
         assert_eq!(res.live_id, live.live_id);
         assert!(res.reports.is_empty());
         assert!(reports_at(&owner_dir).unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn replica_cache_verifies_sha256_shares_ciphertext_and_serves_offline() {
+        let owner_dir = keys_dir("rep-cache-own");
+        let live = start_at(&owner_dir, SEED_OWNER, OWNER_FP, start_req(LiveVisibility::Public)).unwrap();
+        let root_hex = load_lives(&owner_dir).unwrap().lives[0].root_key_hex.clone();
+        let root = decode_root_key(&root_hex).unwrap();
+        let epoch_segments = live.manifest.manifest.epoch_segments;
+        let epoch = epoch_for_seq(0, epoch_segments).unwrap();
+        let key = video_live::derive_epoch_key(&root, &live.live_id, epoch);
+        let nonce = video_live::fresh_segment_nonce();
+        let plain = b"plain-fmp4-segment-0".to_vec();
+        let container =
+            video_live::seal_segment(&live.live_id, &key, epoch, 0, 0, &plain, &nonce).unwrap();
+        let blob_id = video_live::segment_blob_id(&container);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&container);
+        let (init_ref, init_container) = video_live_pipeline::seal_init_at(
+            &root,
+            &live.live_id,
+            live.segment_ms,
+            epoch_segments,
+            b"init-mp4",
+        )
+        .unwrap();
+        let init_b64 = base64::engine::general_purpose::STANDARD.encode(&init_container);
+
+        let g = grant_at(
+            &owner_dir,
+            SEED_OWNER,
+            OWNER_FP,
+            VideoLiveGrantRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                subject_kind: GrantSubjectKind::Public,
+                subject: String::new(),
+                password: None,
+                expires_at: None,
+                now: 1_800_000_000_500,
+            },
+        )
+        .unwrap();
+        let join_req = || VideoLiveJoinRequest {
+            v: API_VERSION,
+            manifest: live.manifest.clone(),
+            grant: g.grant.clone(),
+            password: None,
+            link_secret_hex: None,
+            init_base64: None,
+            now: 1_800_000_001_000,
+        };
+
+        // Зритель A получил сегмент от релея и положил шифротекст в кеш реплики.
+        let a_dir = keys_dir("rep-cache-a");
+        join_at(&a_dir, VIEWER_FP, &ViewerFlags::default(), join_req()).unwrap();
+        let put = replica_put_at(
+            &a_dir,
+            VideoLiveReplicaPutRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: blob_id.clone(),
+                seq: Some(0),
+                is_init: false,
+                data_base64: b64.clone(),
+            },
+        )
+        .unwrap();
+        assert!(put.stored);
+        assert_eq!(put.size, container.len() as u64);
+        let got = replica_get_at(
+            &a_dir,
+            VideoLiveReplicaGetRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: blob_id.clone(),
+            },
+        )
+        .unwrap();
+        let got_bytes = base64::engine::general_purpose::STANDARD
+            .decode(got.data_base64.as_bytes())
+            .unwrap();
+        assert_eq!(got_bytes, container, "пир получает байт-в-байт шифротекст");
+
+        // Пир B принял шифротекст от A (мок-пир) и отдаёт расшифрованный
+        // сегмент и init из кеша БЕЗ релея (заведомо мёртвый адрес).
+        let b_dir = keys_dir("rep-cache-b");
+        join_at(&b_dir, VIEWER_FP, &ViewerFlags::default(), join_req()).unwrap();
+        replica_put_at(
+            &b_dir,
+            VideoLiveReplicaPutRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: blob_id.clone(),
+                seq: Some(0),
+                is_init: false,
+                data_base64: b64.clone(),
+            },
+        )
+        .unwrap();
+        replica_put_at(
+            &b_dir,
+            VideoLiveReplicaPutRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: init_ref.blob_id.clone(),
+                seq: None,
+                is_init: true,
+                data_base64: init_b64,
+            },
+        )
+        .unwrap();
+        let dead = "http://127.0.0.1:1";
+        let served = serve_live_segment(&b_dir, dead, "bogus", &live.live_id, 0)
+            .await
+            .unwrap();
+        assert_eq!(served, plain, "сегмент из кеша расшифрован без релея");
+        let init_plain = serve_live_init(&b_dir, dead, "bogus", &live.live_id)
+            .await
+            .unwrap();
+        assert_eq!(init_plain, b"init-mp4", "init из кеша без релея");
+
+        // Подмена файла в кеше: SHA-256 не сходится → файл удаляется, не отдаётся.
+        let cache_path = replica_blob_path(&b_dir, &live.live_id, &blob_id);
+        std::fs::write(&cache_path, b"poisoned-bytes").unwrap();
+        let err = replica_get_at(
+            &b_dir,
+            VideoLiveReplicaGetRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: blob_id.clone(),
+            },
+        )
+        .unwrap_err();
+        assert!(err.message.contains("not cached"), "{}", err.message);
+        assert!(!cache_path.exists(), "битый блоб удалён из кеша");
+
+        // Вне контекста гранта (эфира нет в inbox/своих) реплика запрещена.
+        let stranger = keys_dir("rep-cache-stranger");
+        assert!(replica_get_at(
+            &stranger,
+            VideoLiveReplicaGetRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: blob_id.clone(),
+            },
+        )
+        .is_err());
+        assert!(replica_put_at(
+            &stranger,
+            VideoLiveReplicaPutRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: blob_id.clone(),
+                seq: Some(0),
+                is_init: false,
+                data_base64: b64.clone(),
+            },
+        )
+        .is_err());
+
+        // Неверный blob_id (хеш не сходится) не принимается.
+        let bad = replica_put_at(
+            &a_dir,
+            VideoLiveReplicaPutRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: "f".repeat(64),
+                seq: Some(1),
+                is_init: false,
+                data_base64: b64,
+            },
+        )
+        .unwrap_err();
+        assert!(bad.message.contains("mismatch"), "{}", bad.message);
+
+        // Свой эфир — тоже валидный контекст для кеша.
+        assert!(replica_context_at(&owner_dir, &live.live_id).is_ok());
     }
 
 }

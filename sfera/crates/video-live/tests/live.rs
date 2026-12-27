@@ -1211,3 +1211,74 @@ fn live_report_signs_verifies_and_rejects_tampering() {
         Err(LiveError::BadPolicy(_))
     ));
 }
+
+#[test]
+fn replica_permission_signs_verifies_and_checks_scope() {
+    let live = "cd".repeat(32);
+    let p = sign_replica_permission(
+        SEED_A,
+        &live,
+        " aa:bb ",
+        1024 * 1024,
+        Some(NOW + 3600),
+        NOW,
+    )
+    .unwrap();
+    assert_eq!(p.v, REPLICA_VERSION);
+    assert_eq!(p.kind, REPLICA_KIND);
+    assert_eq!(p.live_id, live);
+    assert_eq!(p.replica, "aa:bb");
+    assert!(verify_replica_permission(&p));
+    assert!(check_replica_permission(&p, &live.to_uppercase(), "AA:BB", 1024 * 1024, NOW).is_ok());
+    assert!(check_replica_permission(&p, &live, "cc:dd", 100, NOW).is_err());
+    assert!(check_replica_permission(&p, &"ef".repeat(32), "aa:bb", 100, NOW).is_err());
+    assert!(check_replica_permission(&p, &live, "aa:bb", 1024 * 1024 + 1, NOW).is_err());
+    assert!(check_replica_permission(&p, &live, "aa:bb", 100, NOW + 3600).is_err());
+    let mut bad = p.clone();
+    bad.max_bytes = MAX_REPLICA_BYTES;
+    assert!(!verify_replica_permission(&bad));
+    // Правильно подписанные, но чужие kind/версия/границы max_bytes отклоняются
+    let sign_forged = |x: &LiveReplicaPermissionV1| {
+        let mut y = x.clone();
+        y.sig = social_model::post::sign_with_domain(REPLICA_SIGN_DOMAIN, SEED_A, &y.unsigned())
+            .unwrap();
+        y
+    };
+    let mut bad_kind = p.clone();
+    bad_kind.kind = "vault_video_live_grant".into();
+    assert!(!verify_replica_permission(&sign_forged(&bad_kind)));
+    let mut bad_ver = p.clone();
+    bad_ver.v = 2;
+    assert!(!verify_replica_permission(&sign_forged(&bad_ver)));
+    let mut zero_max = p.clone();
+    zero_max.max_bytes = 0;
+    assert!(!verify_replica_permission(&sign_forged(&zero_max)));
+    let mut huge_max = p.clone();
+    huge_max.max_bytes = MAX_REPLICA_BYTES + 1;
+    assert!(!verify_replica_permission(&sign_forged(&huge_max)));
+    assert!(matches!(
+        sign_replica_permission(SEED_A, &live, "aa:bb", 0, None, NOW),
+        Err(LiveError::BadPolicy(_))
+    ));
+    assert!(matches!(
+        sign_replica_permission(SEED_A, &live, "aa:bb", MAX_REPLICA_BYTES + 1, None, NOW),
+        Err(LiveError::BadPolicy(_))
+    ));
+    assert!(matches!(
+        sign_replica_permission(SEED_A, " ", "aa:bb", 1, None, NOW),
+        Err(LiveError::BadPolicy(_))
+    ));
+}
+
+#[test]
+fn replica_blob_accepts_only_matching_sha256_and_limit() {
+    let bytes = b"ciphertext-segment";
+    let id = segment_blob_id(bytes);
+    assert!(replica_blob_ok(&id, bytes));
+    assert!(replica_blob_ok(&id.to_uppercase(), bytes));
+    assert!(!replica_blob_ok("ab".repeat(32).as_str(), bytes));
+    assert!(!replica_blob_ok("", bytes));
+    assert!(!replica_blob_ok(&id, b""));
+    assert!(!replica_blob_ok(&segment_blob_id(b""), b""));
+    assert!(!replica_blob_ok(&segment_blob_id(&vec![0u8; MAX_SEGMENT_BYTES + 1]), &vec![0u8; MAX_SEGMENT_BYTES + 1]));
+}

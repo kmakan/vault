@@ -190,6 +190,8 @@ export const COMMANDS = Object.freeze({
   videoLiveReportImport: 'social_video_live_report_import',
   videoLiveReportModerate: 'social_video_live_report_moderate',
   videoLiveReports: 'social_video_live_reports',
+  videoLiveReplicaGet: 'social_video_live_replica_get',
+  videoLiveReplicaPut: 'social_video_live_replica_put',
   videoOffers: 'social_video_offers',
   videoOrders: 'social_video_orders',
   videoOrderInvoice: 'social_video_order_invoice',
@@ -1112,6 +1114,14 @@ export function createBridge(invoke) {
 
     videoLiveReports() {
       return invoke(COMMANDS.videoLiveReports);
+    },
+
+    videoLiveReplicaGet(req) {
+      return invoke(COMMANDS.videoLiveReplicaGet, { req });
+    },
+
+    videoLiveReplicaPut(req) {
+      return invoke(COMMANDS.videoLiveReplicaPut, { req });
     },
 
     videoLiveReportImport(json) {

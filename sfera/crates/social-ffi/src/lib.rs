@@ -6541,6 +6541,22 @@ fn social_video_live_reports(
     video_live::reports_at(state.keys_dir())
 }
 
+#[tauri::command]
+fn social_video_live_replica_get(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveReplicaGetRequest,
+) -> Result<video_live::VideoLiveReplicaBlobDto, CommandError> {
+    video_live::replica_get_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
+fn social_video_live_replica_put(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveReplicaPutRequest,
+) -> Result<video_live::VideoLiveReplicaPutDto, CommandError> {
+    video_live::replica_put_at(state.keys_dir(), req)
+}
+
 /// Какие команды обслуживает этот крейт. Оболочке нужно собрать несколько
 /// handler'ов в один `invoke_handler` (tauri допускает только один), поэтому
 /// список имён живёт рядом с командами, а не в оболочке.
@@ -6713,6 +6729,8 @@ pub fn handles(command: &str) -> bool {
             | "social_video_live_report_import"
             | "social_video_live_report_moderate"
             | "social_video_live_reports"
+            | "social_video_live_replica_get"
+            | "social_video_live_replica_put"
     )
 }
 
@@ -6941,6 +6959,8 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_live_report_import,
         social_video_live_report_moderate,
         social_video_live_reports,
+        social_video_live_replica_get,
+        social_video_live_replica_put,
     ]
 }
 
