@@ -1338,9 +1338,22 @@ struct RoomHub {
 }
 
 static ROOM_HUB: std::sync::OnceLock<tokio::sync::Mutex<RoomHub>> = std::sync::OnceLock::new();
+/// Видеокомнаты L7 — отдельный хаб, чтобы не смешивать голосовые комнаты.
+static VIDEO_ROOM_HUB: std::sync::OnceLock<tokio::sync::Mutex<RoomHub>> =
+    std::sync::OnceLock::new();
 
 fn room_hub() -> &'static tokio::sync::Mutex<RoomHub> {
     ROOM_HUB.get_or_init(|| {
+        tokio::sync::Mutex::new(RoomHub {
+            rooms: vault_relay::room_sfu::SfuRooms::new(),
+            tx: HashMap::new(),
+            next: 1,
+        })
+    })
+}
+
+fn video_room_hub() -> &'static tokio::sync::Mutex<RoomHub> {
+    VIDEO_ROOM_HUB.get_or_init(|| {
         tokio::sync::Mutex::new(RoomHub {
             rooms: vault_relay::room_sfu::SfuRooms::new(),
             tx: HashMap::new(),
@@ -1381,11 +1394,70 @@ pub async fn room_ws(
     ws.on_upgrade(move |socket| async move { room_serve(socket, room, cap, paid).await })
 }
 
+/// GET /relay/video-room-ws — видеокомната L7 (отдельный хаб от голосовых
+/// комнат): вход по read-токену, кадры непрозрачны; бесплатно mesh ≤ 4,
+/// платный SFU ≤ 32 только с платным тарифом токена.
+pub async fn video_room_ws(
+    State(app): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<RoomQuery>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let tok = require_read(&app, &headers).or_else(|| {
+        q.token.as_deref().and_then(|raw| {
+            let t = vault_relay::parse(&app.keys, raw)?;
+            if token_revoked(&app, &t.hash) {
+                return None;
+            }
+            (t.scope == Scope::Read || t.scope == Scope::ChannelRead).then_some(t)
+        })
+    });
+    let Some(tok) = tok else {
+        return err(StatusCode::UNAUTHORIZED, "token required");
+    };
+    if tok.is_expired() {
+        return err(StatusCode::PAYMENT_REQUIRED, "subscription expired");
+    }
+    if q.room.is_empty() || q.room.len() > 64 {
+        return err(StatusCode::BAD_REQUEST, "room required");
+    }
+    let paid = q.paid != 0;
+    let paid_plan = matches!(
+        tok.plan,
+        vault_relay::tokens::Plan::Pro | vault_relay::tokens::Plan::Business
+    );
+    let cap = match vault_relay::room_sfu::video_room_cap(paid_plan, paid, q.cap) {
+        Ok(cap) => cap,
+        Err(msg) => {
+            let status = if msg.contains("plan") {
+                StatusCode::PAYMENT_REQUIRED
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            return err(status, msg);
+        }
+    };
+    let room = q.room;
+    ws.on_upgrade(move |socket| async move {
+        room_serve_hub(video_room_hub(), socket, room, cap, paid).await
+    })
+}
+
 async fn room_serve(socket: axum::extract::ws::WebSocket, room: String, cap: u16, paid: bool) {
+    room_serve_hub(room_hub(), socket, room, cap, paid).await
+}
+
+async fn room_serve_hub(
+    hub: &'static tokio::sync::Mutex<RoomHub>,
+    socket: axum::extract::ws::WebSocket,
+    room: String,
+    cap: u16,
+    paid: bool,
+) {
     use futures_util::{SinkExt, StreamExt};
     let (mut tx, mut rx) = socket.split();
     let (conn_id, mut sub) = {
-        let mut hub = room_hub().lock().await;
+        let mut hub = hub.lock().await;
         let fresh = hub.rooms.peers_in(&room) == 0 && !hub.tx.contains_key(&room);
         if fresh {
             hub.rooms.create_room(&room, if cap == 0 { 8 } else { cap.min(512) }, paid);
@@ -1437,7 +1509,7 @@ async fn room_serve(socket: axum::extract::ws::WebSocket, room: String, cap: u16
                     Message::Close(_) => break,
                     _ => continue,
                 };
-                let mut hub = room_hub().lock().await;
+                let mut hub = hub.lock().await;
                 let targets = hub.rooms.route(&room, conn_id, &bytes);
                 if !targets.is_empty() {
                     if let Some(s) = hub.tx.get(&room) {
@@ -1448,7 +1520,7 @@ async fn room_serve(socket: axum::extract::ws::WebSocket, room: String, cap: u16
         }
     }
     send_task.abort();
-    let mut hub = room_hub().lock().await;
+    let mut hub = hub.lock().await;
     hub.rooms.leave(&room, conn_id);
     if hub.rooms.peers_in(&room) == 0 {
         hub.tx.remove(&room);
@@ -5015,6 +5087,7 @@ async fn main() {
         .route("/relay/poll", get(relay_poll))
         .route("/relay/ws", get(relay_ws))
         .route("/relay/room-ws", get(room_ws))
+        .route("/relay/video-room-ws", get(video_room_ws))
         .route("/metrics", get(metrics))
         .route("/health", get(health))
         // alias: клиентские baseUrl заканчиваются на /relay → зовут /relay/health

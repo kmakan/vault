@@ -9,6 +9,39 @@
 
 use std::collections::HashMap;
 
+/// Лимиты видеокомнаты (L7, план docs/design/video-streaming.md):
+/// бесплатно mesh ≤ 4, платно SFU ≤ 32.
+pub const VIDEO_MESH_MAX_PARTICIPANTS: u16 = 4;
+pub const VIDEO_SFU_MAX_PARTICIPANTS: u16 = 32;
+
+/// Потолок видеокомнаты по тарифу токена и запросу клиента.
+/// Платный SFU без платного тарифа — ошибка (релей не даёт обойти оплату).
+pub fn video_room_cap(
+    paid_plan: bool,
+    request_paid: bool,
+    requested_cap: u16,
+) -> Result<u16, &'static str> {
+    if request_paid && !paid_plan {
+        return Err("paid plan required for video sfu");
+    }
+    if request_paid {
+        Ok(if requested_cap == 0 {
+            VIDEO_SFU_MAX_PARTICIPANTS
+        } else {
+            requested_cap.min(VIDEO_SFU_MAX_PARTICIPANTS)
+        })
+    } else {
+        if requested_cap > VIDEO_MESH_MAX_PARTICIPANTS {
+            return Err("mesh video room supports at most 4 participants");
+        }
+        Ok(if requested_cap == 0 {
+            VIDEO_MESH_MAX_PARTICIPANTS
+        } else {
+            requested_cap
+        })
+    }
+}
+
 /// Участник комнаты: id соединения (не личность) и ключ-маршрут получателя.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Participant {
@@ -168,4 +201,25 @@ mod tests {
         sfu.create_room("", 4, false);
         assert_eq!(sfu.join("", 1), Err(JoinError::UnknownRoom));
     }
+    #[test]
+    fn video_room_cap_enforces_mesh_and_paid_sfu_limits() {
+        assert_eq!(video_room_cap(false, false, 0), Ok(4));
+        assert_eq!(video_room_cap(false, false, 4), Ok(4));
+        assert_eq!(
+            video_room_cap(false, false, 5),
+            Err("mesh video room supports at most 4 participants")
+        );
+        assert_eq!(
+            video_room_cap(false, true, 8),
+            Err("paid plan required for video sfu"),
+            "SFU без платного тарифа закрыт"
+        );
+        assert_eq!(video_room_cap(true, true, 0), Ok(32));
+        assert_eq!(video_room_cap(true, true, 16), Ok(16));
+        assert_eq!(video_room_cap(true, true, 100), Ok(32), "потолок SFU 32");
+        // платный тариф может открыть и mesh-комнату (не SFU)
+        assert_eq!(video_room_cap(true, false, 0), Ok(4));
+        assert_eq!(video_room_cap(true, false, 5), Err("mesh video room supports at most 4 participants"));
+    }
+
 }
