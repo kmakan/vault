@@ -30,6 +30,7 @@ mod requests;
 mod blocked;
 mod saved;
 pub mod video;
+pub mod video_live;
 
 pub use stream::{
     media_url, parse_http_range, parse_media_path, resolve_range, serve_range, serve_video_range,
@@ -6165,6 +6166,110 @@ fn social_video_policy_evaluate(
     video::policy_evaluate(req)
 }
 
+
+// ───────────────────── Эфиры: video-live (L4, video-streaming.md) ─────────────────────
+
+#[tauri::command]
+fn social_video_live_start(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveStartRequest,
+) -> Result<video_live::VideoLiveStartDto, CommandError> {
+    check(req.v)?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video_live::start_at(state.keys_dir(), &seed, &fp, req)
+}
+
+#[tauri::command]
+fn social_video_live_stop(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveStopRequest,
+) -> Result<video_live::VideoLiveStopDto, CommandError> {
+    check(req.v)?;
+    let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video_live::stop_at(state.keys_dir(), &fp, req)
+}
+
+#[tauri::command]
+fn social_video_live_state(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<video_live::VideoLiveStateDto>, CommandError> {
+    let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video_live::state_at(state.keys_dir(), &fp)
+}
+
+#[tauri::command]
+fn social_video_live_manifest(
+    state: tauri::State<'_, SferaState>,
+    live_id: String,
+) -> Result<video_live::SignedLiveManifest, CommandError> {
+    video_live::manifest_at(state.keys_dir(), &live_id)
+}
+
+#[tauri::command]
+fn social_video_live_grant(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveGrantRequest,
+) -> Result<video_live::VideoLiveGrantDto, CommandError> {
+    check(req.v)?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video_live::grant_at(state.keys_dir(), &seed, &fp, req)
+}
+
+#[tauri::command]
+fn social_video_live_join(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveJoinRequest,
+) -> Result<video_live::VideoLiveJoinedDto, CommandError> {
+    check(req.v)?;
+    let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    let contacts = state.call(|app| Ok(app.contacts().clone()))?;
+    let me = Fingerprint::from_str(&fp);
+    let is_contact = contacts.contacts().any(|c| c.fp.same(&me));
+    let flags = video_live::ViewerFlags {
+        is_contact,
+        subscribed_channels: Vec::new(),
+        has_entitlement: false,
+    };
+    video_live::join_at(state.keys_dir(), &fp, &flags, req)
+}
+
+#[tauri::command]
+fn social_video_live_list(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<video_live::VideoLiveJoinedDto>, CommandError> {
+    video_live::list_at(state.keys_dir())
+}
+
+#[tauri::command]
+fn social_video_live_block(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveBlockRequest,
+) -> Result<video_live::VideoLiveBlockDto, CommandError> {
+    check(req.v)?;
+    video_live::block_at(state.keys_dir(), req)
+}
+
+#[tauri::command]
+async fn social_video_live_watch(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveWatchRequest,
+) -> Result<video_live::VideoLiveWatchDto, CommandError> {
+    check(req.v)?;
+    let keys_dir = state.keys_dir().to_path_buf();
+    let token = state
+        .call(|app| Ok(app.license().map(|l| l.token.clone())))?
+        .filter(|t| !t.trim().is_empty())
+        .ok_or_else(|| CommandError::new("license", "license token is required for live relay"))?;
+    let relay_url = if req.relay_url.trim().is_empty() {
+        video_live::DEFAULT_RELAY_URL.to_string()
+    } else {
+        req.relay_url.trim().to_string()
+    };
+    video_live::watch_at(&keys_dir, &relay_url, &token, req).await
+}
+
 /// Какие команды обслуживает этот крейт. Оболочке нужно собрать несколько
 /// handler'ов в один `invoke_handler` (tauri допускает только один), поэтому
 /// список имён живёт рядом с командами, а не в оболочке.
@@ -6320,6 +6425,15 @@ pub fn handles(command: &str) -> bool {
             | "social_video_blocked_videos"
             | "social_video_backup_export"
             | "social_video_backup_import"
+            | "social_video_live_start"
+            | "social_video_live_stop"
+            | "social_video_live_state"
+            | "social_video_live_manifest"
+            | "social_video_live_grant"
+            | "social_video_live_join"
+            | "social_video_live_list"
+            | "social_video_live_block"
+            | "social_video_live_watch"
     )
 }
 
@@ -6531,6 +6645,15 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_blocked_videos,
         social_video_backup_export,
         social_video_backup_import,
+        social_video_live_start,
+        social_video_live_stop,
+        social_video_live_state,
+        social_video_live_manifest,
+        social_video_live_grant,
+        social_video_live_join,
+        social_video_live_list,
+        social_video_live_block,
+        social_video_live_watch,
     ]
 }
 

@@ -4820,6 +4820,8 @@ dependencies = [
  "video-grant",
  "video-inbox",
  "video-issue",
+ "video-live",
+ "video-live-net",
  "video-manifest",
  "video-moderation",
  "video-pipeline",
@@ -5239,6 +5241,7 @@ dependencies = [
  "storage-keychain",
  "storage-local",
  "storage-providers",
+ "storage-relay",
  "storage-s3",
  "storage-webdav",
  "storage-yandex",
@@ -5267,6 +5270,17 @@ name = "storage-providers"
 version = "0.1.0"
 dependencies = [
  "storage-api",
+]
+
+[[package]]
+name = "storage-relay"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "reqwest 0.12.28",
+ "serde_json",
+ "storage-api",
+ "tokio",
 ]
 
 [[package]]
@@ -6432,6 +6446,33 @@ dependencies = [
  "social-delivery",
  "video-grant",
  "video-policy",
+]
+
+[[package]]
+name = "video-live"
+version = "0.1.0"
+dependencies = [
+ "aead",
+ "argon2",
+ "chacha20poly1305",
+ "hex",
+ "hkdf",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "social-delivery",
+ "social-model",
+]
+
+[[package]]
+name = "video-live-net"
+version = "0.1.0"
+dependencies = [
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

@@ -4,9 +4,9 @@ import { TABS, COMPANION, companionLabelKey, createShell, tabForShortcut } from 
 
 function fail(msg) { console.error(`FAIL: ${msg}`); process.exit(1); }
 
-if (TABS.length !== 7) fail(`expected 7 tabs, got ${TABS.length}`);
+if (TABS.length !== 8) fail(`expected 8 tabs, got ${TABS.length}`);
 const ids = TABS.map((t) => t.id).join(',');
-if (ids !== 'feed,contacts,channels,orders,create,storage,profile') fail(`unexpected tabs: ${ids}`);
+if (ids !== 'feed,contacts,channels,orders,create,storage,live,profile') fail(`unexpected tabs: ${ids}`);
 for (const t of TABS) {
   if (!t.labelKey.startsWith('nav_')) fail(`tab ${t.id} must use a locale key`);
 }
@@ -31,7 +31,7 @@ TABS.forEach((tab, i) => {
   const got = tabForShortcut(key(`Digit${i + 1}`));
   if (got !== tab.id) fail(`Ctrl+${i + 1} должен открывать ${tab.id}, получено ${got}`);
 });
-if (tabForShortcut(key('Digit8')) !== null) fail('Ctrl+8 не должен открывать вкладку');
+if (tabForShortcut(key('Digit9')) !== null) fail('Ctrl+9 не должен открывать вкладку');
 // Ввод в поле не перехватывается: человек пишет пост, а не листает вкладки.
 for (const tag of ['INPUT', 'TEXTAREA', 'SELECT']) {
   if (tabForShortcut(key('Digit2', tag)) !== null) fail(`Ctrl+2 внутри ${tag} не должен переключать вкладку`);
@@ -45,4 +45,4 @@ if (tabForShortcut(key('Digit2', 'BODY', { altKey: true })) !== null) fail('Alt+
 if (tabForShortcut(key('Digit2', 'BODY', { metaKey: true })) !== null) fail('Meta+Ctrl не наш случай');
 if (tabForShortcut(key('KeyA')) !== null) fail('нецифровая клавиша не переключает');
 
-console.log('OK: Sfera UI shell — 7 вкладок, Ctrl+1…7, контекстная кнопка мессенджера');
+console.log('OK: Sfera UI shell — 8 вкладок, Ctrl+1…8, контекстная кнопка мессенджера');

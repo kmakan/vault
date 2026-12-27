@@ -11,6 +11,7 @@ export const TABS = Object.freeze([
   { id: 'orders', labelKey: 'nav_orders' },
   { id: 'create', labelKey: 'nav_create' },
   { id: 'storage', labelKey: 'nav_storage' },
+  { id: 'live', labelKey: 'nav_live' },
   { id: 'profile', labelKey: 'nav_profile' },
 ]);
 

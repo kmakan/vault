@@ -8,6 +8,7 @@ import ChannelsView from './views/ChannelsView.vue';
 import OrdersView from './views/OrdersView.vue';
 import CreateView from './views/CreateView.vue';
 import StorageView from './views/StorageView.vue';
+import LiveView from './views/LiveView.vue';
 import ProfileView from './views/ProfileView.vue';
 import MediaPreview from './components/MediaPreview.vue';
 
@@ -23,6 +24,7 @@ const VIEWS = {
   orders: OrdersView,
   create: CreateView,
   storage: StorageView,
+  live: LiveView,
   profile: ProfileView,
 };
 

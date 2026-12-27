@@ -1,7 +1,7 @@
 # Vault Sfera — план видео-стриминга (эфиры) в распределённой архитектуре
 
 **Дата:** 26.12.2026  
-**Статус:** план; **L0, L1 (26.12.2026), L2 и L3 (27.12.2026) выполнены**, следующий — L4 (FFI+UI)  
+**Статус:** план; **L0, L1 (26.12.2026), L2, L3 и L4 (27.12.2026) выполнены**, следующий — приёмка MVP (desktop ×2 + Android), затем L5  
 **Связано:** ADR-013 (распределённый видеохостинг), `docs/design/video-protocol.md` (VOD-протокол),
 ADR-005 (логика в Rust, JS — фронт), ADR-004 (модульная архитектура), ADR-006 (local-first, `VAULTBLOB1`).
 
@@ -340,6 +340,33 @@ LiveGrantV1 {
   (моки bridge, как в video.mjs); ручная приёмка desktop ×2 + Android ×1 (эмулятор) — вне продакшн-аккаунта.
 - **Гейт L4:** `npm run test:contract` (включая новый смоук и boundary), `npm run build` Sfera;
   все VOD/комнатные тесты зелёные; приёмка записана в notes/канбан.
+- **Итог L4 (27.12.2026):**
+  - `sfera/crates/social-ffi/src/video_live.rs` — DTO + свой store `<keys_dir>/video-live/`
+    (`lives.json`, `grants.json`, `inbox.json`, `blocked.json`; 0600/0700, атомарный rename):
+    `start_at` (подпись манифеста, `live_id`, root_key только в Rust), `stop_at`, `state_at`,
+    `manifest_at`, `grant_at` (public/link/password; `sfera://live/<id>#<secret>`),
+    `join_at` (verify манифеста/гранта, `check_grant`, blocklist, `evaluate`, `unlock_grant_key`,
+    inbox; init-base64 опционально), `list_at`, `block_at`, `watch_at` (тикет `watch` + `session`,
+    read-токен из лицензии, `DEFAULT_RELAY_URL`), `serve_live_segment`/`serve_live_part`
+    (`session` → `GET chunk` → `open_segment_at` → открытый fMP4; `init` из store).
+    9 юнит-тестов (start/stop/state/manifest, public/link/password гранты, contacts/selected
+    флаги, подмена/истёкший грант/блокировка, init/отсутствие эфира).
+  - `social-ffi/src/lib.rs`: `mod video_live` + 9 команд `social_video_live_{start,stop,state,
+    manifest,grant,join,list,block,watch}` в `handles()` и `generate_handler`.
+  - `src-tauri/src/lib.rs`: схема `sfera-live` (`/live/<live_id>/<seq|init>`) → `serve_live_part`.
+  - UI: `video-live-player.js` (MSE: init один раз, `pump`/`missingSequences` с лимитом
+    `maxBufferSegments`, `seek` в пределах буфера), `video-live-section.js` (контроллер),
+    `VideoLiveSection.vue`, `LiveView.vue`, вкладка `live` (`nav_live`, 8 вкладок, Ctrl+1…8),
+    9 команд в `bridge.js` и 9 методов `app.js`, локали ru/en/zh (53 ключа `video_live_*`).
+  - Смоук `tests/ui/video-live.mjs` (контроллер + MSE-плеер на fakes + сверка команд в Rust)
+    в `npm run test:contract`; `cargo check -p social-ffi --lib --tests` и
+    `src-tauri` check — ok; `npm run build` Sfera — 79 модулей.
+  - **Пробелы MVP (осознанно, до приёмки):** PQ-гранты (`Fingerprint`) и `Entitlement`
+    в этой сборке не выдаются/не принимаются (`grant_at` → понятная ошибка); init-сегмент
+    не едет через релей — передаётся в `join` полем `init_base64` (для ссылок/пароля нужен
+    отдельный путь доставки); фоновый публикатор ffmpeg-сегментов в FFI не подключён
+    (L2-харнесс и `video-live-net` покрыты своими тестами); ручная приёмка desktop ×2 и
+    Android ×1 — не проводилась.
 
 ### L5 — Запись → VOD, DVR-политика, подписки/оплата, модерация (4–6 дней)
 
@@ -410,6 +437,8 @@ LiveGrantV1 {
 
 L0 (спайки + boundary-check + карточки) и L1 (`video-live` + тесты + мутации) — их можно делать
 параллельно с текущими блокерами RuStore: они не требуют модерации, продакшн-аккаунтов и
-сторонних сервисов. L2 (локальный loopback: сегментатор ffmpeg, шифрование, запись, харнесс) и L3
-(релей `/relay/live/*` + клиент `video-live-net`, выложен с выключенным кешем эфиров) —
-тоже без UI и приёмки. Следующий шаг — L4 (FFI, UI эфира, приёмка MVP).
+сторонних сервисов. L2 (локальный loopback: сегментатор ffmpeg, шифрование, запись, харнесс), L3
+(релей `/relay/live/*` + клиент `video-live-net`, выложен с выключенным кешем эфиров) и L4
+(FFI + UI эфира + смоуки) — сделаны 27.12.2026. Следующий шаг — закрыть пробелы MVP
+(PQ-гранты, доставка init, фоновый публикатор), ручная приёмка MVP (desktop ×2 + Android ×1),
+затем L5 (запись → VOD, DVR-политика, подписки/оплата, модерация).

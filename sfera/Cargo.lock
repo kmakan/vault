@@ -3589,6 +3589,8 @@ dependencies = [
  "video-grant",
  "video-inbox",
  "video-issue",
+ "video-live",
+ "video-live-net",
  "video-manifest",
  "video-moderation",
  "video-pipeline",

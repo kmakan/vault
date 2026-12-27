@@ -207,6 +207,37 @@ fn register_media_scheme<R: tauri::Runtime>(
     )
 }
 
+/// Потоковый протокол эфира: `/live/<live_id>/<seq|init>` отдаёт уже
+/// расшифрованные fMP4-байты; ключи и транспорт остаются в `social-ffi`.
+fn parse_live_path(path: &str) -> Option<(String, String)> {
+    let rest = path.trim_start_matches('/').strip_prefix("live/")?;
+    let mut parts = rest.split('/');
+    let live_id = parts.next()?.to_string();
+    let part = parts.next()?.to_string();
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((live_id, part))
+}
+
+fn register_live_scheme<R: tauri::Runtime>(
+    builder: tauri::Builder<R>,
+) -> tauri::Builder<R> {
+    builder.register_asynchronous_uri_scheme_protocol(
+        social_ffi::video_live::LIVE_SCHEME,
+        |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let path = request.uri().path().to_string();
+            tauri::async_runtime::spawn(async move {
+                let state = app.state::<SferaState>();
+                let (live_id, part) = parse_live_path(&path).unwrap_or_default();
+                let res = social_ffi::video_live::serve_live_part(&state, &live_id, &part).await;
+                responder.respond(media_http_response(res));
+            });
+        },
+    )
+}
+
 fn invalid(msg: impl Into<String>) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidData, msg.into())
 }
@@ -360,7 +391,7 @@ fn dispatch<R: tauri::Runtime>(invoke: tauri::ipc::Invoke<R>) -> bool {
 /// на `run()`, а не на соседней функции.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    register_media_scheme(tauri::Builder::default())
+    register_live_scheme(register_media_scheme(tauri::Builder::default()))
         .setup(|app| {
             let state = build_state(app.handle())
                 .map_err(|e| std::io::Error::other(e.to_string()))?;

@@ -173,6 +173,15 @@ export const COMMANDS = Object.freeze({
   videoPositionSet: 'social_video_position_set',
   videoViewComplete: 'social_video_view_complete',
   videoStats: 'social_video_stats',
+  videoLiveStart: 'social_video_live_start',
+  videoLiveStop: 'social_video_live_stop',
+  videoLiveState: 'social_video_live_state',
+  videoLiveManifest: 'social_video_live_manifest',
+  videoLiveGrant: 'social_video_live_grant',
+  videoLiveJoin: 'social_video_live_join',
+  videoLiveList: 'social_video_live_list',
+  videoLiveBlock: 'social_video_live_block',
+  videoLiveWatch: 'social_video_live_watch',
   videoOffers: 'social_video_offers',
   videoOrders: 'social_video_orders',
   videoOrderInvoice: 'social_video_order_invoice',
@@ -1035,6 +1044,42 @@ export function createBridge(invoke) {
     // Запуск отправки явный: факт ответа сервера фиксирует outbox в Rust.
     syncOutbox(now) {
       return invoke(COMMANDS.syncOutbox, { now });
+    },
+
+    videoLiveStart(req) {
+      return invoke(COMMANDS.videoLiveStart, { req });
+    },
+
+    videoLiveStop(req) {
+      return invoke(COMMANDS.videoLiveStop, { req });
+    },
+
+    videoLiveState() {
+      return invoke(COMMANDS.videoLiveState);
+    },
+
+    videoLiveManifest(liveId) {
+      return invoke(COMMANDS.videoLiveManifest, { liveId });
+    },
+
+    videoLiveGrant(req) {
+      return invoke(COMMANDS.videoLiveGrant, { req });
+    },
+
+    videoLiveJoin(req) {
+      return invoke(COMMANDS.videoLiveJoin, { req });
+    },
+
+    videoLiveList() {
+      return invoke(COMMANDS.videoLiveList);
+    },
+
+    videoLiveBlock(req) {
+      return invoke(COMMANDS.videoLiveBlock, { req });
+    },
+
+    videoLiveWatch(req) {
+      return invoke(COMMANDS.videoLiveWatch, { req });
     },
   };
 }
