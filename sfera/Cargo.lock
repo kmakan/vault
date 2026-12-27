@@ -2933,6 +2933,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "room-video"
+version = "0.1.0"
+dependencies = [
+ "aead",
+ "chacha20poly1305",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "social-model",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

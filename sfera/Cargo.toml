@@ -41,6 +41,7 @@ members = [
     "crates/video-live",
     "crates/video-live-net",
     "crates/video-live-pipeline",
+    "crates/room-video",
     "crates/social-media",
     "crates/social-rights",
     "crates/social-contacts",

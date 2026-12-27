@@ -4012,4 +4012,215 @@ mod tests {
         assert!(matches!(after, Err(video_live_net::BridgeError::Network(_))));
     }
 
+    #[tokio::test]
+    async fn viewer_takes_segment_from_peer_bridge_without_relay_chunk() {
+        use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+        let _ = bridge_stop_at();
+
+        let owner_dir = keys_dir("peer-fallback-own");
+        let live = start_at(&owner_dir, SEED_OWNER, OWNER_FP, start_req(LiveVisibility::Public)).unwrap();
+        let root_hex = load_lives(&owner_dir).unwrap().lives[0].root_key_hex.clone();
+        let root = decode_root_key(&root_hex).unwrap();
+        let epoch_segments = live.manifest.manifest.epoch_segments;
+        let epoch = epoch_for_seq(0, epoch_segments).unwrap();
+        let key = video_live::derive_epoch_key(&root, &live.live_id, epoch);
+        let nonce = video_live::fresh_segment_nonce();
+        let plain = b"plain-segment-from-peer".to_vec();
+        let container =
+            video_live::seal_segment(&live.live_id, &key, epoch, 0, 0, &plain, &nonce).unwrap();
+        let blob_id = video_live::segment_blob_id(&container);
+        let size = container.len() as u64;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&container);
+        let (init_ref, init_container) = video_live_pipeline::seal_init_at(
+            &root,
+            &live.live_id,
+            live.segment_ms,
+            epoch_segments,
+            b"init-by-peer",
+        )
+        .unwrap();
+        let init_size = init_container.len() as u64;
+        let init_b64 = base64::engine::general_purpose::STANDARD.encode(&init_container);
+
+        let g = grant_at(
+            &owner_dir,
+            SEED_OWNER,
+            OWNER_FP,
+            VideoLiveGrantRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                subject_kind: GrantSubjectKind::Public,
+                subject: String::new(),
+                password: None,
+                expires_at: None,
+                now: 1_800_000_000_500,
+            },
+        )
+        .unwrap();
+        let join_req = || VideoLiveJoinRequest {
+            v: API_VERSION,
+            manifest: live.manifest.clone(),
+            grant: g.grant.clone(),
+            password: None,
+            link_secret_hex: None,
+            init_base64: None,
+            now: 1_800_000_001_000,
+        };
+
+        // Пир A: зритель, у которого сегмент уже в кеше реплики; поднимает мост.
+        let a_dir = keys_dir("peer-fallback-a");
+        join_at(&a_dir, VIEWER_FP, &ViewerFlags::default(), join_req()).unwrap();
+        replica_put_at(
+            &a_dir,
+            VideoLiveReplicaPutRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: blob_id.clone(),
+                seq: Some(0),
+                is_init: false,
+                data_base64: b64,
+            },
+        )
+        .unwrap();
+        replica_put_at(
+            &a_dir,
+            VideoLiveReplicaPutRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: init_ref.blob_id.clone(),
+                seq: None,
+                is_init: true,
+                data_base64: init_b64,
+            },
+        )
+        .unwrap();
+        let bridge_token = "bridge-secret-0123456789";
+        let bridge = bridge_start_at(
+            &a_dir,
+            VideoLiveBridgeStartRequest {
+                v: API_VERSION,
+                bind: Some("127.0.0.1:0".into()),
+                token: bridge_token.into(),
+            },
+        )
+        .await
+        .unwrap();
+
+        // Заглушка релея: отдаёт только тикет и session (зная blob_id), а GET chunk
+        // считает и отвечает 503 — успех докажет, что сегмент взят у пира.
+        let chunk_gets = Arc::new(AtomicUsize::new(0));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let live_id_stub = live.live_id.clone();
+        let blob_stub = blob_id.clone();
+        let init_blob_stub = init_ref.blob_id.clone();
+        let chunk_gets_stub = chunk_gets.clone();
+        let stub_task = tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let live_id = live_id_stub.clone();
+                let blob = blob_stub.clone();
+                let init_blob = init_blob_stub.clone();
+                let gets = chunk_gets_stub.clone();
+                tokio::spawn(async move {
+                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                    let mut buf = vec![0u8; 4096];
+                    let mut used = 0usize;
+                    loop {
+                        let Ok(n) = sock.read(&mut buf[used..]).await else { break };
+                        if n == 0 { break; }
+                        used += n;
+                        if buf[..used].windows(4).any(|w| w == b"\r\n\r\n") || used == buf.len() {
+                            break;
+                        }
+                    }
+                    let req = String::from_utf8_lossy(&buf[..used]);
+                    let mut line = req.lines().next().unwrap_or("").split_whitespace();
+                    let method = line.next().unwrap_or("");
+                    let path = line.next().unwrap_or("");
+                    let (status, body) = if method == "POST" && path == "/relay/live/ticket" {
+                        (
+                            "200 OK",
+                            serde_json::json!({
+                                "ok": true, "ticket": "t-stub", "action": "watch",
+                                "live_id": live_id, "expires_at_ms": 1_800_120_000u64, "ttl_secs": 300
+                            })
+                            .to_string(),
+                        )
+                    } else if method == "GET" && path.starts_with("/relay/live/session/") {
+                        (
+                            "200 OK",
+                            serde_json::json!({
+                                "live_id": live_id,
+                                "segments": [{"seq": 0, "blob_id": blob, "size": size, "uploaded_at_ms": 1000}],
+                                "init": {"seq": u64::MAX, "blob_id": init_blob, "size": init_size, "uploaded_at_ms": 1000},
+                                "latest_seq": 0, "ttl_ms": 120000
+                            })
+                            .to_string(),
+                        )
+                    } else if method == "GET" && path.starts_with("/relay/live/chunk/") {
+                        gets.fetch_add(1, AtomicOrdering::SeqCst);
+                        ("503 Service Unavailable", "{\"error\":\"chunk must not be used\"}".to_string())
+                    } else {
+                        ("404 Not Found", "{}".to_string())
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+
+        // Зритель B настроил пира A и получает сегмент через мост, не трогая chunk релея.
+        let b_dir = keys_dir("peer-fallback-b");
+        join_at(&b_dir, VIEWER_FP, &ViewerFlags::default(), join_req()).unwrap();
+        add_peer_at(
+            &b_dir,
+            VideoLivePeerRequest {
+                v: API_VERSION,
+                url: bridge.url.clone(),
+                token: bridge_token.into(),
+            },
+        )
+        .unwrap();
+        let relay_url = format!("http://{addr}");
+        let served = serve_live_segment(&b_dir, &relay_url, "relay-token-any", &live.live_id, 0)
+            .await
+            .unwrap();
+        assert_eq!(served, plain, "сегмент расшифрован из байт пира");
+        assert_eq!(
+            chunk_gets.load(AtomicOrdering::SeqCst),
+            0,
+            "GET chunk на релее не вызывался — трафик ушёл через пир"
+        );
+        // И после этого блоб B лежит в локальном кеше реплики (пир получил и сохранил).
+        let cached = replica_get_at(
+            &b_dir,
+            VideoLiveReplicaGetRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                blob_id: blob_id.clone(),
+            },
+        )
+        .unwrap();
+        assert_eq!(cached.size, size);
+
+        // init тоже берётся у пира, без chunk релея.
+        let init_served = serve_live_init(&b_dir, &relay_url, "relay-token-any", &live.live_id)
+            .await
+            .unwrap();
+        assert_eq!(init_served, b"init-by-peer".to_vec());
+        assert_eq!(
+            chunk_gets.load(AtomicOrdering::SeqCst),
+            0,
+            "init тоже не потребовал chunk релея"
+        );
+
+        stub_task.abort();
+        assert!(bridge_stop_at());
+    }
+
 }
