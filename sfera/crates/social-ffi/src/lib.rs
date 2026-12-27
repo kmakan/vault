@@ -31,6 +31,7 @@ mod blocked;
 mod saved;
 pub mod video;
 pub mod video_live;
+pub mod room_video;
 
 pub use stream::{
     media_url, parse_http_range, parse_media_path, resolve_range, serve_range, serve_video_range,
@@ -6599,6 +6600,27 @@ fn social_video_live_peer_remove(
     video_live::remove_peer_at(state.keys_dir(), &url)
 }
 
+#[tauri::command]
+fn social_room_video_seal(
+    req: room_video::RoomVideoSealRequest,
+) -> Result<room_video::RoomVideoFrameDto, CommandError> {
+    room_video::seal_at(req)
+}
+
+#[tauri::command]
+fn social_room_video_open(
+    req: room_video::RoomVideoOpenRequest,
+) -> Result<room_video::RoomVideoOpenedDto, CommandError> {
+    room_video::open_at(req)
+}
+
+#[tauri::command]
+fn social_room_video_plan(
+    req: room_video::RoomVideoPlanRequest,
+) -> Result<room_video::RoomVideoPlanDto, CommandError> {
+    room_video::plan_at(req)
+}
+
 /// Какие команды обслуживает этот крейт. Оболочке нужно собрать несколько
 /// handler'ов в один `invoke_handler` (tauri допускает только один), поэтому
 /// список имён живёт рядом с командами, а не в оболочке.
@@ -6779,6 +6801,9 @@ pub fn handles(command: &str) -> bool {
             | "social_video_live_peer_add"
             | "social_video_live_peer_list"
             | "social_video_live_peer_remove"
+            | "social_room_video_seal"
+            | "social_room_video_open"
+            | "social_room_video_plan"
     )
 }
 
@@ -7015,6 +7040,9 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_live_peer_add,
         social_video_live_peer_list,
         social_video_live_peer_remove,
+        social_room_video_seal,
+        social_room_video_open,
+        social_room_video_plan,
     ]
 }
 

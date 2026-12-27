@@ -40,6 +40,7 @@ video-replica = { path = "../video-replica" }
 video-live = { path = "../video-live" }
 video-live-net = { path = "../video-live-net" }
 video-live-pipeline = { path = "../video-live-pipeline" }
+room-video = { path = "../room-video" }
 storage-providers = { path = "../storage-providers" }
 video-pipeline = { path = "../video-pipeline" }
 video-transcode = { path = "../video-transcode" }

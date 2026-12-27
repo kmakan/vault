@@ -505,8 +505,17 @@ Init-сегмент едет тем же транспортом: `PUT /relay/liv
 - **Гейт L7 (ядро и транспорт):** `cargo test -p room-video` — 4/4, `cargo test -p vault-relay
   --lib room_sfu` — 4/4, мутационные наборы `rust-room-video` — 18/18 и `rust-room-sfu` — 10/10,
   `cargo check --bin vault-relay` ок; существующие `room_audio` и тесты звонков не менялись.
-  Остаток L7: FFI/UI комнаты (команды `social_room_video_*`), шифрование только дорожки видео
-  отдельно от аудио, живая приёмка SFU-комнаты.
+- **FFI/JS комнаты (27.12.2026):** `social-ffi/src/room_video.rs` — команды
+  `social_room_video_seal` (base64 payload → `SFVIDEO1`), `social_room_video_open`
+  (расшифровка/проверка → payload base64) и `social_room_video_plan` (режим/лимит по тарифу,
+  `{mode, allowed, error}`); ключ комнаты в DTO не возвращается. В bridge: `roomVideoSeal/Open/Plan`,
+  в `social.js`: `roomVideoSeal/Open/Plan` (только вызовы Rust); `rooms.mjs` проверяет команды в
+  Rust и передачу полей (`room-video: ok`). Тесты `social-ffi --lib` — 105/105 (`room_video::`
+  3/3). Прод-релей обновлён 27.12.2026 (PID 2857788): `/relay/video-room-ws` и `/relay/room-ws`
+  с WS-заголовками без токена → 401 `token required`, `/health` ok, state загружен (fcm=19,
+  ringtone=21, fp=9/8), `live_sessions 0 / live_bytes 0`.
+- Остаток L7: захват/показ видео-дорожки в UI комнаты (`createRoomVideo`), отдельное шифрование
+  видео-дорожки от аудио, живая приёмка SFU-комнаты.
 
 ## 8. Тесты, гейты и мутации
 
@@ -554,6 +563,6 @@ L0 (спайки + boundary-check + карточки) и L1 (`video-live` + те
 фоновый публикатор, MSE-плеер), запись → VOD, DVR/квоты по тарифу и жалобы сделаны
 26–27.12.2026; кеш эфиров включён на прод-релее 27.12.2026. Остаток — ручная desktop-проба
 ввода; L6 (кеш/реплики шифротекста + локальный HTTP кеш-мост с секретом и проверкой SHA-256,
-UI раздачи и пиров) сделан 27.12.2026; L7: ядро `room-video` и WS-маршрут
-`/relay/video-room-ws` с лимитами mesh/SFU — 27.12.2026; остаток — FFI/UI комнаты и живая
-приёмка SFU.
+UI раздачи и пиров) сделан 27.12.2026; L7: ядро `room-video`, WS-маршрут
+`/relay/video-room-ws` (выложен на прод) и FFI/JS-команды `social_room_video_*` — 27.12.2026;
+остаток — захват/показ видео в UI комнаты и живая приёмка SFU.

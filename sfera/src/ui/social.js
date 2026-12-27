@@ -59,6 +59,35 @@ export function createSocialApi({ state, bridge }) {
     async roomAudioOpen(keyHex, roomId, frameBase64) {
       return bridge.roomAudioOpen(String(keyHex ?? ''), String(roomId ?? ''), String(frameBase64 ?? ''));
     },
+    // Видеокадры комнаты (L7): контейнер SFVIDEO1 и AEAD — в Rust (`room-video`).
+    async roomVideoSeal(keyHex, roomId, sender, seq, tsMs, keyframe, payloadBase64) {
+      return bridge.roomVideoSeal({
+        v: Number(state.apiVersion ?? 1),
+        key_hex: String(keyHex ?? ''),
+        room_id: String(roomId ?? ''),
+        sender: String(sender ?? ''),
+        seq: Number(seq) || 0,
+        ts_ms: Number(tsMs) || 0,
+        keyframe: !!keyframe,
+        payload_base64: String(payloadBase64 ?? ''),
+      });
+    },
+    async roomVideoOpen(keyHex, roomId, frameBase64) {
+      return bridge.roomVideoOpen({
+        v: Number(state.apiVersion ?? 1),
+        key_hex: String(keyHex ?? ''),
+        room_id: String(roomId ?? ''),
+        frame_base64: String(frameBase64 ?? ''),
+      });
+    },
+    // Лимиты комнаты по тарифу: бесплатно mesh ≤ 4, Pro SFU ≤ 32 (решение — Rust).
+    async roomVideoPlan(paid, participants) {
+      return bridge.roomVideoPlan({
+        v: Number(state.apiVersion ?? 1),
+        paid: !!paid,
+        participants: Number(participants) || 0,
+      });
+    },
     // Билет на вход для участника (подписывает хост комнаты, TTL 5 мин).
     async issueRoomTicket(roomId, peerPubHex) {
       return bridge.issueRoomTicket(String(roomId ?? ''), String(peerPubHex ?? ''), Date.now());

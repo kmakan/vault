@@ -89,3 +89,31 @@ check(closeCalls >= 1, 'leave останавливает микрофон');
 check(ctrl.joinStatus.value === 'profile_room_closed', 'leave: статус closed');
 
 console.log('rooms: ok');
+
+// L7: команды видеокадров комнаты и обёртки social API (только вызовы Rust)
+import { readFileSync as readRust } from 'node:fs';
+import { COMMANDS as ROOM_COMMANDS } from '../../src/ui/bridge.js';
+import { createSocialApi as createRoomSocialApi } from '../../src/ui/social.js';
+const rustSrcRoomVideo = readRust(new URL('../../crates/social-ffi/src/lib.rs', import.meta.url), 'utf8');
+for (const key of ['roomVideoSeal', 'roomVideoOpen', 'roomVideoPlan']) {
+  const cmd = ROOM_COMMANDS[key];
+  check(typeof cmd === 'string' && cmd.startsWith('social_room_video_'), `COMMANDS.${key} = ${cmd}`);
+  check(new RegExp('fn ' + cmd + '\\s*[<(]').test(rustSrcRoomVideo), `команда ${cmd} есть в Rust`);
+}
+const rvSeen = [];
+const rvApi = createRoomSocialApi({
+  state: { apiVersion: 1, identity: { fp: 'aa' } },
+  bridge: {
+    roomVideoSeal: async (req) => { rvSeen.push(req); return { v: 1, frame_base64: 'AAA', frame_size: 3 }; },
+    roomVideoOpen: async (req) => { rvSeen.push(req); return { v: 1, seq: 1 }; },
+    roomVideoPlan: async (req) => { rvSeen.push(req); return { v: 1, mode: 'mesh', allowed: true }; },
+  },
+});
+await rvApi.roomVideoSeal('ab'.repeat(32), 'room0001aa', 'aa:bb', 7, 123, true, 'AAA');
+check(rvSeen[0].v === 1 && rvSeen[0].key_hex === 'ab'.repeat(32) && rvSeen[0].keyframe === true, 'roomVideoSeal передаёт поля в Rust');
+check(rvSeen[0].seq === 7 && rvSeen[0].ts_ms === 123 && rvSeen[0].payload_base64 === 'AAA', 'roomVideoSeal передаёт seq/ts/payload');
+await rvApi.roomVideoOpen('ab'.repeat(32), 'room0001aa', 'FRAME');
+check(rvSeen[1].frame_base64 === 'FRAME' && rvSeen[1].room_id === 'room0001aa', 'roomVideoOpen передаёт кадр');
+await rvApi.roomVideoPlan(true, 32);
+check(rvSeen[2].paid === true && rvSeen[2].participants === 32, 'roomVideoPlan передаёт тариф и число участников');
+console.log('room-video: ok');
