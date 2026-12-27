@@ -1,7 +1,7 @@
 # Vault Sfera — план видео-стриминга (эфиры) в распределённой архитектуре
 
 **Дата:** 26.12.2026  
-**Статус:** план; **L0–L4 (26–27.12.2026) выполнены, пробелы MVP закрыты и внутренняя приёмка пройдена (27.12.2026), кеш эфиров включён на прод-релее**; следующий — L5  
+**Статус:** план; **L0–L5 (26–27.12.2026) выполнены, пробелы MVP закрыты, приёмка пройдена, кеш эфиров включён на прод-релее**; следующий — L6 (опционально)  
 **Связано:** ADR-013 (распределённый видеохостинг), `docs/design/video-protocol.md` (VOD-протокол),
 ADR-005 (логика в Rust, JS — фронт), ADR-004 (модульная архитектура), ADR-006 (local-first, `VAULTBLOB1`).
 
@@ -406,6 +406,32 @@ Init-сегмент едет тем же транспортом: `PUT /relay/liv
 - Локальная модерация: blocklist эфиров, жалоба `LiveReportV1` шифрованным конвертом владельцу.
 - **Гейт L5:** тесты новых правил + существующие тесты оплаты/заказов зелёные.
 
+**Сделано (27.12.2026):**
+- **Запись → VOD:** `video_live::vod_recording_at` (владелец, эфир завершён, запись включена,
+  `recording.mp4` не пуст) + команда `social_video_live_publish_to_vod` — вызывает существующий
+  `video::publish_at` (VOD-крейты не менялись; по умолчанию видимость `Unlisted`, заголовок
+  «… (запись эфира)»); `VideoLiveStateDto.has_recording` + кнопка «Опубликовать запись в VOD»
+  в списке своих эфиров.
+- **DVR/квоты по тарифу:** `video-live`: `FREE_DVR_SECONDS=120`, `MAX_DVR_SECONDS=3600`,
+  `FREE_RELAY_QUOTA_BYTES=256 МиБ`, `PRO_RELAY_QUOTA_BYTES=2 ГиБ`, `dvr_limit_seconds`,
+  `clamp_dvr_seconds`, `relay_quota_bytes`; `start_with_plan_at` (в команде `social_video_live_start`
+  Pro определяется `license_active(now)`) урезает DVR бесплатного до 120 с, `dvr_seconds > MAX` —
+  ошибка; в `VideoLiveStartDto` добавлено `relay_quota_bytes`. Квоты релея — существующие
+  `per_live_quota_bytes` (256 МиБ) / `quota_bytes` (2 ГиБ) из env.
+- **Подписки/оплата:** путь L4 (`Subscribers` через `grant_audience_at` по `load_paid_book`,
+  `Entitlement`/`has_entitlement` в `join_with_keys`, платёжные крейты не менялись) подтверждён
+  тестами `video_live::` (15/15).
+- **Модерация:** `video-live::LiveReportV1` (свой домен `vault-video-live-report:v1\0`,
+  `sign_report`/`verify_report`), `report_at` (только принятый в inbox чужой эфир),
+  `import_report_at`/`reports_at`/`moderate_report_at("dismiss")` со своим файлом
+  `video-live/complaints.json`; команда `social_video_live_report` при связанном контакте-владельце
+  отправляет жалобу шифрованным конвертом (как VOD), иначе возвращает подписанный JSON;
+  blocklist эфиров/владельцев — из L4.
+- **Гейт L5:** `cargo test -p video-live` — 38/38, `cargo test -p social-ffi --lib` — 98/98
+  (в т.ч. `video_live::` 15/15, VOD `video::` без изменений), `video-policy`/`video-moderation`/
+  `video-sku` — зелёные, `npm run test:contract` и `npm run build` зелёные, мутационный набор
+  `rust-video-live` — 46/46.
+
 ### L6 — P2P и реплики сегментов (опционально, 5–8 дней)
 
 - Зрители кешируют просмотренные зашифрованные сегменты и отдают их другим (WebRTC data channel /
@@ -465,7 +491,7 @@ Init-сегмент едет тем же транспортом: `PUT /relay/liv
 
 L0 (спайки + boundary-check + карточки) и L1 (`video-live` + тесты + мутации) — их можно делать
 параллельно с текущими блокерами RuStore: они не требуют модерации, продакшн-аккаунтов и
-сторонних сервисов. L0–L4, закрытие пробелов MVP (init через релей, PQ/Entitlement-гранты,
-фоновый публикатор, MSE-плеер) и внутренняя приёмка сделаны 26–27.12.2026; кеш эфиров
-включён на прод-релее 27.12.2026. Следующий шаг — ручная desktop-проба ввода и L5
-(запись → VOD, DVR-политика, подписки/оплата, модерация).
+сторонних сервисов. L0–L5, закрытие пробелов MVP (init через релей, PQ/Entitlement-гранты,
+фоновый публикатор, MSE-плеер), запись → VOD, DVR/квоты по тарифу и жалобы сделаны
+26–27.12.2026; кеш эфиров включён на прод-релее 27.12.2026. Остаток — ручная desktop-проба
+ввода; следующий — L6 (P2P/реплики) при интересе.

@@ -712,6 +712,8 @@ export default {
   video_live_file_path: 'File path',
   video_live_duration_sec: 'Duration, s',
   video_live_publish_action: 'Start broadcasting',
+  video_live_vod_action: 'Publish recording to VOD',
+  video_live_vod_done: 'Recording published to VOD',
   video_live_publishing: 'Broadcasting',
   video_live_published: 'Broadcast started',
   video_live_audience_action: 'Audience grants',

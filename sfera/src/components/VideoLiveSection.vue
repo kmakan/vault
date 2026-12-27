@@ -17,8 +17,8 @@ const {
   manifestJson, grantJson, joinPassword, joinLinkSecret, joinStatus,
   watchLiveId, watchStatus, segments, latestSeq, ttlMs, playing, summary,
   publishSource, publishPath, publishDurationSec, publishStatus, audienceStatus,
-  addressedFp, addressedKind, addressedSubject, addressedStatus,
-  loadAll, startLive, stopLive, publishLive, issueGrant, grantAudience, grantAddressed,
+  addressedFp, addressedKind, addressedSubject, addressedStatus, vodStatus,
+  loadAll, startLive, stopLive, publishLive, publishToVod, issueGrant, grantAudience, grantAddressed,
   joinLive, watch, playLive, closePlayer, blockLive,
   visibilityKey, stateKey,
 } = createVideoLiveSectionController({ api: props.api, state: props.state });
@@ -103,6 +103,14 @@ onUnmounted(() => { clearInterval(refreshTimer); });
         <button v-if="live.state === 'live'" type="button" :disabled="busy" @click="stopLive(live.live_id)">
           {{ api.t('video_live_stop') }}
         </button>
+        <button
+          v-if="live.state !== 'live' && live.has_recording"
+          type="button"
+          :disabled="busy"
+          @click="publishToVod(live.live_id)"
+        >
+          {{ api.t('video_live_vod_action') }}
+        </button>
         <button type="button" :disabled="busy" @click="grantLiveId = live.live_id">
           {{ api.t('video_live_grant_action') }}
         </button>
@@ -113,6 +121,7 @@ onUnmounted(() => { clearInterval(refreshTimer); });
       </li>
     </ul>
     <p v-if="audienceStatus" class="muted">{{ audienceStatus }}</p>
+    <p v-if="vodStatus" class="muted">{{ vodStatus }}</p>
 
     <div v-if="grantLiveId" class="video-live-grant">
       <h3>{{ api.t('video_live_grant_title') }}</h3>

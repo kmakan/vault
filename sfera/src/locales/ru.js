@@ -713,6 +713,8 @@ export default {
   video_live_file_path: 'Путь к файлу',
   video_live_duration_sec: 'Длительность, с',
   video_live_publish_action: 'Начать вещание',
+  video_live_vod_action: 'Опубликовать запись в VOD',
+  video_live_vod_done: 'Запись опубликована в VOD',
   video_live_publishing: 'Идёт вещание',
   video_live_published: 'Вещание запущено',
   video_live_audience_action: 'Гранты аудитории',

@@ -1164,3 +1164,50 @@ fn public_wrap_normalizes_root_key_case() {
         Err(LiveError::InvalidKeyHex)
     ));
 }
+
+#[test]
+fn dvr_and_relay_quota_limits_follow_tariff() {
+    assert_eq!(dvr_limit_seconds(false), FREE_DVR_SECONDS);
+    assert_eq!(dvr_limit_seconds(true), MAX_DVR_SECONDS);
+    assert_eq!(clamp_dvr_seconds(MAX_DVR_SECONDS, false), FREE_DVR_SECONDS);
+    assert_eq!(clamp_dvr_seconds(60, false), 60);
+    assert_eq!(clamp_dvr_seconds(0, false), 0);
+    assert_eq!(clamp_dvr_seconds(MAX_DVR_SECONDS, true), MAX_DVR_SECONDS);
+    assert_eq!(clamp_dvr_seconds(MAX_DVR_SECONDS + 500, true), MAX_DVR_SECONDS);
+    assert_eq!(relay_quota_bytes(false), FREE_RELAY_QUOTA_BYTES);
+    assert_eq!(relay_quota_bytes(true), PRO_RELAY_QUOTA_BYTES);
+    assert!(FREE_RELAY_QUOTA_BYTES < PRO_RELAY_QUOTA_BYTES);
+}
+
+#[test]
+fn live_report_signs_verifies_and_rejects_tampering() {
+    let live = "ab".repeat(32);
+    let r = sign_report(SEED_A, &format!(" {} ", live.to_uppercase()), "aa:bb", LiveReportReason::Spam, "  bad stream  ", NOW).unwrap();
+    assert_eq!(r.v, REPORT_VERSION);
+    assert_eq!(r.kind, REPORT_KIND);
+    assert_eq!(r.live_id, live);
+    assert_eq!(r.detail, "bad stream");
+    assert!(verify_report(&r));
+    let mut bad_reason = r.clone();
+    bad_reason.reason = LiveReportReason::Other;
+    assert!(!verify_report(&bad_reason));
+    let mut bad_detail = r.clone();
+    bad_detail.detail = "changed".into();
+    assert!(!verify_report(&bad_detail));
+    // Правильно подписанные, но чужие kind/версия отклоняются самой проверкой полей
+    let mut bad_kind = r.clone();
+    bad_kind.kind = "vault_video_report".into();
+    bad_kind.sig = social_model::post::sign_with_domain(REPORT_SIGN_DOMAIN, SEED_A, &bad_kind.unsigned()).unwrap();
+    assert!(!verify_report(&bad_kind));
+    let mut bad_version = r.clone();
+    bad_version.v = 2;
+    bad_version.sig = social_model::post::sign_with_domain(REPORT_SIGN_DOMAIN, SEED_A, &bad_version.unsigned()).unwrap();
+    assert!(!verify_report(&bad_version));
+    let long = "x".repeat(2000);
+    let r2 = sign_report(SEED_A, &live, "aa:bb", LiveReportReason::Illegal, &long, NOW).unwrap();
+    assert_eq!(r2.detail.chars().count(), 1000);
+    assert!(matches!(
+        sign_report(SEED_A, "  ", "aa:bb", LiveReportReason::Other, "", NOW),
+        Err(LiveError::BadPolicy(_))
+    ));
+}

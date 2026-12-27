@@ -6177,7 +6177,8 @@ fn social_video_live_start(
     check(req.v)?;
     let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
     let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
-    video_live::start_at(state.keys_dir(), &seed, &fp, req)
+    let pro = state.call(|app| Ok(app.license_active(req.now / 1000)))?;
+    video_live::start_with_plan_at(state.keys_dir(), &seed, &fp, pro, req)
 }
 
 #[tauri::command]
@@ -6394,6 +6395,152 @@ fn social_video_live_publish(
     video_live::start_publish_at(&keys_dir, &live_id, &relay_url, &token, req)
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveVodPublishRequest {
+    pub v: u8,
+    pub live_id: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub visibility: Option<video_policy::VideoVisibility>,
+    pub now: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveVodPublishDto {
+    pub v: u8,
+    pub live_id: String,
+    pub video_id: String,
+    pub title: String,
+    pub duration_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub renditions: Vec<video::VideoRenditionDto>,
+    pub policy_hash: String,
+}
+
+/// L5: опубликовать локальную запись эфира в VOD существующим путём
+/// `video::publish_at` (VOD-крейты не меняются). Запись берётся из своего
+/// store, проверки — в `video_live::vod_recording_at`.
+#[tauri::command]
+async fn social_video_live_publish_to_vod(
+    state: tauri::State<'_, SferaState>,
+    req: VideoLiveVodPublishRequest,
+) -> Result<VideoLiveVodPublishDto, CommandError> {
+    check(req.v)?;
+    let keys_dir = state.keys_dir().to_path_buf();
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let fp = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    let visibility = req
+        .visibility
+        .or(Some(video_policy::VideoVisibility::Unlisted));
+    let now = req.now;
+    let title_override = req.title;
+    let desc_override = req.description;
+    let live_id = req.live_id.clone();
+    tokio::task::spawn_blocking(move || {
+        let rec = video_live::vod_recording_at(&keys_dir, &fp, &live_id)?;
+        let vreq = video::VideoPublishRequest {
+            v: req.v,
+            input_path: rec.path.to_string_lossy().into_owned(),
+            work_dir: None,
+            title: title_override.unwrap_or(rec.title),
+            description: desc_override.unwrap_or(rec.description),
+            policy: None,
+            visibility,
+            password_required: false,
+            spheres: Vec::new(),
+            selected_fps: Vec::new(),
+            channel_id: None,
+            now,
+        };
+        let dto = video::publish_at(&keys_dir, &seed, &fp, vreq)?;
+        Ok(VideoLiveVodPublishDto {
+            v: API_VERSION,
+            live_id: rec.live_id,
+            video_id: dto.video_id,
+            title: dto.title,
+            duration_ms: dto.duration_ms,
+            width: dto.width,
+            height: dto.height,
+            renditions: dto.renditions,
+            policy_hash: dto.policy_hash,
+        })
+    })
+    .await
+    .map_err(|e| CommandError::backend(format!("video live publish task: {e}")))?
+}
+
+#[tauri::command]
+fn social_video_live_report(
+    state: tauri::State<'_, SferaState>,
+    req: video_live::VideoLiveReportRequest,
+) -> Result<video_live::LiveReportV1, CommandError> {
+    check(req.v)?;
+    let seed = state.call(|app| Ok(app.identity().signing_seed().to_string()))?;
+    let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    let report = video_live::report_at(state.keys_dir(), &seed, &own, req)?;
+    // Если владелец эфира в связанных контактах — жалоба уходит шифрованным
+    // конвертом (тот же путь, что у VOD-жалоб); иначе остаётся подписанный JSON.
+    let linked = state.call(|app| Ok(app.link_contacts().to_vec()))?;
+    if let Some(lc) = linked.iter().find(|lc| lc.fp.as_str() == report.owner_fp) {
+        let mut material = social_delivery::RecipientKeyMaterial::from_linked(lc);
+        if let Ok(delivery_fp) = social_model::Fingerprint::from_public_key_hex(&lc.x25519_pub) {
+            material.fp = delivery_fp;
+            let address = lc.address.trim().to_string();
+            if material.can_seal() && !address.is_empty() {
+                let plaintext = serde_json::to_string(&report)
+                    .map_err(|e| CommandError::backend(format!("live report json: {e}")))?;
+                let envelope = social_delivery::seal_payload(
+                    &plaintext,
+                    &state.encryption()?.sender_material(),
+                    &material,
+                )
+                .map_err(|e| CommandError::input(e.to_string()))?;
+                let wire = serde_json::to_string(&envelope)
+                    .map_err(|e| CommandError::backend(format!("live report envelope: {e}")))?;
+                let delivery_id =
+                    format!("live-report:{}", &report.sig[..32.min(report.sig.len())]);
+                state.call(|app| {
+                    app.enqueue_envelope(delivery_id, address, wire, report.created_at)?;
+                    Ok(())
+                })?;
+            }
+        }
+    }
+    Ok(report)
+}
+
+#[tauri::command]
+fn social_video_live_report_import(
+    state: tauri::State<'_, SferaState>,
+    json: String,
+) -> Result<Vec<video_live::LiveReportV1>, CommandError> {
+    let report: video_live::LiveReportV1 =
+        serde_json::from_str(&json).map_err(|e| CommandError::input(format!("report json: {e}")))?;
+    let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video_live::import_report_at(state.keys_dir(), &own, report)
+}
+
+#[tauri::command]
+fn social_video_live_report_moderate(
+    state: tauri::State<'_, SferaState>,
+    sig: String,
+    action: String,
+) -> Result<video_live::VideoLiveModerationResult, CommandError> {
+    let own = state.call(|app| Ok(app.identity().fingerprint().as_str().to_string()))?;
+    video_live::moderate_report_at(state.keys_dir(), &own, &sig, &action)
+}
+
+#[tauri::command]
+fn social_video_live_reports(
+    state: tauri::State<'_, SferaState>,
+) -> Result<Vec<video_live::LiveReportV1>, CommandError> {
+    video_live::reports_at(state.keys_dir())
+}
+
 /// Какие команды обслуживает этот крейт. Оболочке нужно собрать несколько
 /// handler'ов в один `invoke_handler` (tauri допускает только один), поэтому
 /// список имён живёт рядом с командами, а не в оболочке.
@@ -6561,6 +6708,11 @@ pub fn handles(command: &str) -> bool {
             | "social_video_live_grant_addressed"
             | "social_video_live_grant_audience"
             | "social_video_live_publish"
+            | "social_video_live_publish_to_vod"
+            | "social_video_live_report"
+            | "social_video_live_report_import"
+            | "social_video_live_report_moderate"
+            | "social_video_live_reports"
     )
 }
 
@@ -6784,6 +6936,11 @@ pub fn social_commands_handler<R: tauri::Runtime>(
         social_video_live_grant_addressed,
         social_video_live_grant_audience,
         social_video_live_publish,
+        social_video_live_publish_to_vod,
+        social_video_live_report,
+        social_video_live_report_import,
+        social_video_live_report_moderate,
+        social_video_live_reports,
     ]
 }
 

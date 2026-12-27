@@ -60,6 +60,15 @@ pub const MAX_SEGMENT_BYTES: usize = 8 * 1024 * 1024;
 /// Разрешённые имена рендишенов эфира (MVP: источник и 480p).
 pub const LIVE_RENDITIONS: [&str; 2] = ["src", "480p"];
 
+/// Лимиты тарифа для эфира (план §7): бесплатный DVR-хвост и квоты релея.
+pub const FREE_DVR_SECONDS: u32 = 120;
+pub const FREE_RELAY_QUOTA_BYTES: u64 = 256 * 1024 * 1024;
+pub const PRO_RELAY_QUOTA_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+pub const REPORT_VERSION: u8 = 1;
+pub const REPORT_KIND: &str = "vault_video_live_report";
+pub const REPORT_SIGN_DOMAIN: &[u8] = b"vault-video-live-report:v1\0";
+
 // ─────────────────────────── ошибки ───────────────────────────
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1285,4 +1294,110 @@ impl LiveSession {
     pub fn is_watchable(&self) -> bool {
         matches!(self.state, LiveState::Live | LiveState::Ended)
     }
+}
+
+// ─────────────────────────── тарифы и DVR ───────────────────────────
+
+/// Предел DVR-окна по тарифу: бесплатный — `FREE_DVR_SECONDS`, Pro — `MAX_DVR_SECONDS`.
+pub fn dvr_limit_seconds(pro: bool) -> u32 {
+    if pro {
+        MAX_DVR_SECONDS
+    } else {
+        FREE_DVR_SECONDS
+    }
+}
+
+/// Запрошенное DVR-окно, урезанное до лимита тарифа; 0 (только live edge) сохраняется.
+pub fn clamp_dvr_seconds(requested: u32, pro: bool) -> u32 {
+    requested.min(dvr_limit_seconds(pro))
+}
+
+/// Квота релея на эфир по тарифу (байты).
+pub fn relay_quota_bytes(pro: bool) -> u64 {
+    if pro {
+        PRO_RELAY_QUOTA_BYTES
+    } else {
+        FREE_RELAY_QUOTA_BYTES
+    }
+}
+
+// ─────────────────────────── жалобы на эфир ───────────────────────────
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LiveReportReason {
+    Spam,
+    Abuse,
+    Illegal,
+    Minor,
+    Other,
+}
+
+/// Подписанная жалоба на эфир (свой домен, не VOD).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveReportV1 {
+    pub v: u8,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub live_id: String,
+    pub owner_fp: String,
+    pub reporter: Author,
+    pub reason: LiveReportReason,
+    #[serde(default)]
+    pub detail: String,
+    pub created_at: u64,
+    #[serde(default)]
+    pub sig: String,
+}
+
+impl LiveReportV1 {
+    pub fn unsigned(&self) -> Self {
+        Self {
+            sig: String::new(),
+            ..self.clone()
+        }
+    }
+}
+
+pub fn sign_report(
+    seed_hex: &str,
+    live_id: &str,
+    owner_fp: &str,
+    reason: LiveReportReason,
+    detail: &str,
+    created_at: u64,
+) -> Result<LiveReportV1, LiveError> {
+    let pub_key = signing::public_key_hex(seed_hex).map_err(LiveError::BadAuthor)?;
+    let reporter = Author::from_public_key_hex(&pub_key).map_err(LiveError::BadAuthor)?;
+    let mut report = LiveReportV1 {
+        v: REPORT_VERSION,
+        kind: REPORT_KIND.into(),
+        live_id: live_id.trim().to_ascii_lowercase(),
+        owner_fp: owner_fp.trim().to_string(),
+        reporter,
+        reason,
+        detail: detail.trim().chars().take(1000).collect(),
+        created_at,
+        sig: String::new(),
+    };
+    if report.live_id.is_empty() || report.owner_fp.is_empty() {
+        return Err(LiveError::BadPolicy("report live/owner is empty".into()));
+    }
+    report.sig = signing::sign_with_domain(REPORT_SIGN_DOMAIN, seed_hex, &report.unsigned())
+        .map_err(LiveError::Sign)?;
+    Ok(report)
+}
+
+pub fn verify_report(report: &LiveReportV1) -> bool {
+    report.v == REPORT_VERSION
+        && report.kind == REPORT_KIND
+        && !report.live_id.trim().is_empty()
+        && !report.owner_fp.trim().is_empty()
+        && !report.reporter.pub_key.trim().is_empty()
+        && signing::verify_with_domain(
+            REPORT_SIGN_DOMAIN,
+            &report.unsigned(),
+            &report.reporter,
+            &report.sig,
+        )
 }

@@ -185,6 +185,7 @@ export const COMMANDS = Object.freeze({
   videoLiveGrantAddressed: 'social_video_live_grant_addressed',
   videoLiveGrantAudience: 'social_video_live_grant_audience',
   videoLivePublish: 'social_video_live_publish',
+  videoLivePublishToVod: 'social_video_live_publish_to_vod',
   videoOffers: 'social_video_offers',
   videoOrders: 'social_video_orders',
   videoOrderInvoice: 'social_video_order_invoice',
@@ -1095,6 +1096,10 @@ export function createBridge(invoke) {
 
     videoLivePublish(req) {
       return invoke(COMMANDS.videoLivePublish, { req });
+    },
+
+    videoLivePublishToVod(req) {
+      return invoke(COMMANDS.videoLivePublishToVod, { req });
     },
   };
 }

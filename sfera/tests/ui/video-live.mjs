@@ -58,6 +58,10 @@ const api = {
     calls.push('publish:' + req.source + ':' + req.live_id);
     return { v: 1, live_id: req.live_id, source: req.source, segment_ms: 2000 };
   },
+  videoLivePublishToVod: async (req) => {
+    calls.push('vod:' + req.live_id);
+    return { v: 1, live_id: req.live_id, video_id: 'vid1', title: 'Запись', duration_ms: 6000 };
+  },
   videoLiveGrantAudience: async (req) => {
     calls.push('audience:' + req.live_id);
     return {
@@ -129,6 +133,9 @@ ctrl.publishDurationSec.value = 15;
 const pub = await ctrl.publishLive('a'.repeat(64));
 check(calls.includes('publish:test:' + 'a'.repeat(64)), 'publishLive вызывает videoLivePublish');
 check(pub?.segment_ms === 2000 && ctrl.publishStatus.value === 'video_live_published', 'статус вещания');
+const vod = await ctrl.publishToVod('a'.repeat(64));
+check(calls.includes('vod:' + 'a'.repeat(64)), 'publishToVod вызывает videoLivePublishToVod');
+check(vod?.video_id === 'vid1' && ctrl.vodStatus.value.includes('video_live_vod_done'), 'статус публикации в VOD');
 ctrl.publishSource.value = 'file';
 ctrl.publishPath.value = '/tmp/live.mp4';
 await ctrl.publishLive('a'.repeat(64));
@@ -254,6 +261,7 @@ for (const key of [
   'videoLiveStart', 'videoLiveStop', 'videoLiveState', 'videoLiveManifest',
   'videoLiveGrant', 'videoLiveJoin', 'videoLiveList', 'videoLiveBlock', 'videoLiveWatch',
   'videoLiveGrantAddressed', 'videoLiveGrantAudience', 'videoLivePublish',
+  'videoLivePublishToVod',
 ]) {
   const cmd = COMMANDS[key];
   check(typeof cmd === 'string' && cmd.startsWith('social_video_live_'), `COMMANDS.${key} = ${cmd}`);

@@ -53,6 +53,7 @@ export function createVideoLiveSectionController({ api, state = null }) {
   const addressedKind = ref('fingerprint');
   const addressedSubject = ref('');
   const addressedStatus = ref('');
+  const vodStatus = ref('');
   const summary = computed(() => ({
     lives: lives.value.length,
     inbox: inbox.value.length,
@@ -162,6 +163,24 @@ export function createVideoLiveSectionController({ api, state = null }) {
       return dto;
     } catch (e) {
       publishStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /// L5: опубликовать локальную запись завершённого эфира в VOD (ffmpeg и
+  /// шифрование — в Rust, существующим путём video::publish_at).
+  async function publishToVod(liveId) {
+    busy.value = true;
+    vodStatus.value = '';
+    try {
+      const dto = await api.videoLivePublishToVod({ v: 1, live_id: liveId, now: Date.now() });
+      const seconds = Math.round((dto?.duration_ms ?? 0) / 1000);
+      vodStatus.value = `${api.t('video_live_vod_done')}: ${dto.video_id} (${seconds}s)`;
+      return dto;
+    } catch (e) {
+      vodStatus.value = `${api.t('video_live_action_fail')}: ${e?.message ?? e}`;
       return null;
     } finally {
       busy.value = false;
@@ -417,10 +436,12 @@ export function createVideoLiveSectionController({ api, state = null }) {
     addressedKind,
     addressedSubject,
     addressedStatus,
+    vodStatus,
     loadAll,
     startLive,
     stopLive,
     publishLive,
+    publishToVod,
     issueGrant,
     grantAudience,
     grantAddressed,

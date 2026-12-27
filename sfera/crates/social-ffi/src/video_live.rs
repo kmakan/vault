@@ -24,14 +24,15 @@ use social_link::LinkedContact;
 use social_model::Fingerprint;
 use social_paid::ChannelBook;
 use video_live::{
-    check_grant, compose_grant, compose_manifest, decode_root_key, epoch_for_seq, evaluate,
-    generate_link_secret, generate_root_key_hex, link_id, live_id as manifest_live_id,
-    open_segment_at, unlock_grant_key, verify_grant, verify_manifest, wrap_key_link,
+    check_grant, clamp_dvr_seconds, compose_grant, compose_manifest, decode_root_key,
+    epoch_for_seq, evaluate, generate_link_secret, generate_root_key_hex, link_id,
+    live_id as manifest_live_id, open_segment_at, relay_quota_bytes, sign_report,
+    unlock_grant_key, verify_grant, verify_manifest, verify_report, wrap_key_link,
     wrap_key_password, wrap_key_pq, wrap_key_public, GrantSubjectKind, KeyWrap, LiveConstraints,
     LiveDeny, LiveError, LivePolicy, LiveRendition, LiveVisibility, ViewerContext,
     DEFAULT_EPOCH_SEGMENTS, DEFAULT_SEGMENT_MS, MAX_DVR_SECONDS,
 };
-pub use video_live::{SignedLiveGrant, SignedLiveManifest};
+pub use video_live::{LiveReportReason, LiveReportV1, SignedLiveGrant, SignedLiveManifest};
 use video_live_net::{LiveNet, LiveNetConfig, LiveNetError};
 use video_live_pipeline::{
     open_init, run_segmenter, seal_init_at, seal_media_at, write_index, LiveIndex, LiveSource,
@@ -49,6 +50,9 @@ const LIVES_FILE: &str = "lives.json";
 const GRANTS_FILE: &str = "grants.json";
 const INBOX_FILE: &str = "inbox.json";
 const BLOCKED_FILE: &str = "blocked.json";
+const COMPLAINTS_FILE: &str = "complaints.json";
+const PUBLISH_DIR: &str = "publish";
+const RECORDING_FILE: &str = "recording.mp4";
 const STORE_VERSION: u8 = 1;
 const DEFAULT_DVR_SECONDS: u32 = 120;
 const DEFAULT_RELAY_STORE_ID: &str = "relay";
@@ -248,6 +252,34 @@ impl Default for BlockedFile {
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct ComplaintsFile {
+    #[serde(default = "default_v")]
+    v: u8,
+    #[serde(default)]
+    reports: Vec<LiveReportV1>,
+}
+
+impl Default for ComplaintsFile {
+    fn default() -> Self {
+        Self {
+            v: STORE_VERSION,
+            reports: Vec::new(),
+        }
+    }
+}
+
+fn load_complaints(keys_dir: &Path) -> Result<ComplaintsFile, CommandError> {
+    let file: ComplaintsFile = load_json(&store_dir(keys_dir).join(COMPLAINTS_FILE))?;
+    if file.v != STORE_VERSION {
+        return Err(CommandError::input(format!(
+            "unsupported video-live complaints version {}",
+            file.v
+        )));
+    }
+    Ok(file)
+}
+
 fn load_lives(keys_dir: &Path) -> Result<LivesFile, CommandError> {
     let file: LivesFile = load_json(&store_dir(keys_dir).join(LIVES_FILE))?;
     if file.v != STORE_VERSION {
@@ -330,6 +362,9 @@ pub struct VideoLiveStartDto {
     pub segment_ms: u32,
     pub epoch_segments: u32,
     pub dvr_seconds: u32,
+    /// Квота релея на эфир по тарифу (байты): бесплатный/Pro.
+    #[serde(default)]
+    pub relay_quota_bytes: u64,
     pub recording: bool,
     pub state: String,
     pub started_at_ms: u64,
@@ -371,6 +406,9 @@ pub struct VideoLiveStateDto {
     pub publishing: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub publish_error: Option<String>,
+    /// Есть локальная запись `recording.mp4` (готова к публикации в VOD).
+    #[serde(default)]
+    pub has_recording: bool,
     pub manifest: SignedLiveManifest,
 }
 
@@ -488,15 +526,28 @@ pub fn start_at(
     owner_fp: &str,
     req: VideoLiveStartRequest,
 ) -> Result<VideoLiveStartDto, CommandError> {
+    start_with_plan_at(keys_dir, seed_hex, owner_fp, false, req)
+}
+
+/// Старт эфира с учётом тарифа: бесплатному DVR-окно урезается до
+/// `FREE_DVR_SECONDS`, Pro — до `MAX_DVR_SECONDS`; квота релея — по тарифу.
+pub fn start_with_plan_at(
+    keys_dir: &Path,
+    seed_hex: &str,
+    owner_fp: &str,
+    pro: bool,
+    req: VideoLiveStartRequest,
+) -> Result<VideoLiveStartDto, CommandError> {
     check(req.v)?;
     let segment_ms = req.segment_ms.unwrap_or(DEFAULT_SEGMENT_MS);
     let epoch_segments = req.epoch_segments.unwrap_or(DEFAULT_EPOCH_SEGMENTS);
-    let dvr_seconds = req.dvr_seconds.unwrap_or(DEFAULT_DVR_SECONDS);
-    if dvr_seconds > MAX_DVR_SECONDS {
+    let requested_dvr = req.dvr_seconds.unwrap_or(DEFAULT_DVR_SECONDS);
+    if requested_dvr > MAX_DVR_SECONDS {
         return Err(CommandError::input(format!(
-            "dvr_seconds {dvr_seconds} exceeds {MAX_DVR_SECONDS}"
+            "dvr_seconds {requested_dvr} exceeds {MAX_DVR_SECONDS}"
         )));
     }
+    let dvr_seconds = clamp_dvr_seconds(requested_dvr, pro);
     let recording = req.recording.unwrap_or(true);
     let relay_store_id = req
         .relay_store_id
@@ -565,6 +616,7 @@ pub fn start_at(
         segment_ms,
         epoch_segments,
         dvr_seconds,
+        relay_quota_bytes: relay_quota_bytes(pro),
         recording,
         state: "live".into(),
         started_at_ms: req.now,
@@ -629,6 +681,7 @@ pub fn state_at(keys_dir: &Path, owner_fp: &str) -> Result<Vec<VideoLiveStateDto
             latest_seq: l.last_seq,
             publishing: is_publishing(&l.live_id),
             publish_error: l.publish_error.clone(),
+            has_recording: has_recording_at(keys_dir, &l.live_id),
             manifest: l.manifest.clone(),
         })
         .collect();
@@ -1819,6 +1872,179 @@ fn publish_worker(
     Ok(())
 }
 
+/// Путь локальной записи эфира (внутри store; в DTO не выходит).
+fn recording_path(keys_dir: &Path, live_id: &str) -> PathBuf {
+    store_dir(keys_dir)
+        .join(live_id)
+        .join(PUBLISH_DIR)
+        .join(RECORDING_FILE)
+}
+
+fn has_recording_at(keys_dir: &Path, live_id: &str) -> bool {
+    std::fs::metadata(recording_path(keys_dir, live_id))
+        .map(|m| m.is_file() && m.len() > 0)
+        .unwrap_or(false)
+}
+
+/// Данные записи эфира для публикации в VOD (L5): путь, заголовок, описание.
+/// Проверки — здесь (владелец, эфир завершён, запись включена, файл не пуст).
+#[derive(Debug)]
+pub struct VodRecording {
+    pub live_id: String,
+    pub path: PathBuf,
+    pub title: String,
+    pub description: String,
+}
+
+pub fn vod_recording_at(
+    keys_dir: &Path,
+    owner_fp: &str,
+    live_id: &str,
+) -> Result<VodRecording, CommandError> {
+    let file = load_lives(keys_dir)?;
+    let live = file
+        .lives
+        .iter()
+        .find(|l| l.live_id == live_id)
+        .ok_or_else(|| CommandError::input("live not found"))?;
+    if live.owner_fp != owner_fp {
+        return Err(CommandError::input(
+            "only the owner can publish the recording",
+        ));
+    }
+    if !live.recording {
+        return Err(CommandError::input("live was not recorded"));
+    }
+    if live.state != "ended" {
+        return Err(CommandError::input(
+            "stop the live before publishing the recording",
+        ));
+    }
+    let path = recording_path(keys_dir, live_id);
+    let meta = std::fs::metadata(&path)
+        .map_err(|_| CommandError::input("live recording not found"))?;
+    if !meta.is_file() || meta.len() == 0 {
+        return Err(CommandError::input("live recording is empty"));
+    }
+    let title = live.manifest.manifest.title.clone();
+    Ok(VodRecording {
+        live_id: live_id.to_string(),
+        path,
+        title: format!("{title} (запись эфира)"),
+        description: format!("Запись эфира «{title}»"),
+    })
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveReportRequest {
+    pub v: u8,
+    pub live_id: String,
+    pub reason: LiveReportReason,
+    #[serde(default)]
+    pub detail: String,
+    pub now: u64,
+}
+
+/// Подписать жалобу на принятый в inbox эфир (свой эфир жаловать нельзя).
+pub fn report_at(
+    keys_dir: &Path,
+    seed_hex: &str,
+    own_fp: &str,
+    req: VideoLiveReportRequest,
+) -> Result<LiveReportV1, CommandError> {
+    check(req.v)?;
+    let inbox = load_inbox(keys_dir)?;
+    let joined = inbox
+        .lives
+        .iter()
+        .find(|l| l.live_id == req.live_id)
+        .ok_or_else(|| CommandError::input("live not in inbox"))?;
+    let owner_fp = joined.owner_fp.clone();
+    if owner_fp == own_fp {
+        return Err(CommandError::input("cannot report own live"));
+    }
+    sign_report(
+        seed_hex,
+        &req.live_id,
+        &owner_fp,
+        req.reason,
+        &req.detail,
+        req.now,
+    )
+    .map_err(live_err)
+}
+
+/// Принять подписанную жалобу в очередь владельца (только свой эфир).
+pub fn import_report_at(
+    keys_dir: &Path,
+    own_fp: &str,
+    report: LiveReportV1,
+) -> Result<Vec<LiveReportV1>, CommandError> {
+    if !verify_report(&report) {
+        return Err(CommandError::input("invalid live report signature"));
+    }
+    if report.owner_fp != own_fp {
+        return Err(CommandError::input("report belongs to another owner"));
+    }
+    let lives = load_lives(keys_dir)?;
+    if !lives
+        .lives
+        .iter()
+        .any(|l| l.live_id == report.live_id && l.owner_fp == own_fp)
+    {
+        return Err(CommandError::input("reported live is not on this device"));
+    }
+    let mut file = load_complaints(keys_dir)?;
+    if !file.reports.iter().any(|r| r.sig == report.sig) {
+        file.reports.push(report);
+        save_json(&store_dir(keys_dir).join(COMPLAINTS_FILE), &file)?;
+    }
+    Ok(file.reports)
+}
+
+pub fn reports_at(keys_dir: &Path) -> Result<Vec<LiveReportV1>, CommandError> {
+    Ok(load_complaints(keys_dir)?.reports)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoLiveModerationResult {
+    pub v: u8,
+    pub live_id: String,
+    pub owner_fp: String,
+    pub reports: Vec<LiveReportV1>,
+}
+
+/// Действие владельца по жалобе: `dismiss` — отклонить и убрать из очереди.
+pub fn moderate_report_at(
+    keys_dir: &Path,
+    own_fp: &str,
+    report_sig: &str,
+    action: &str,
+) -> Result<VideoLiveModerationResult, CommandError> {
+    let mut file = load_complaints(keys_dir)?;
+    let report = file
+        .reports
+        .iter()
+        .find(|r| r.sig == report_sig)
+        .cloned()
+        .ok_or_else(|| CommandError::input("report not found"))?;
+    if report.owner_fp != own_fp {
+        return Err(CommandError::input("report belongs to another owner"));
+    }
+    match action {
+        "dismiss" => {}
+        _ => return Err(CommandError::input("unknown moderation action")),
+    }
+    file.reports.retain(|r| r.sig != report_sig);
+    save_json(&store_dir(keys_dir).join(COMPLAINTS_FILE), &file)?;
+    Ok(VideoLiveModerationResult {
+        v: API_VERSION,
+        live_id: report.live_id,
+        owner_fp: report.owner_fp,
+        reports: file.reports,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2811,4 +3037,207 @@ mod tests {
         assert!(err.message.contains("live not found"), "{}", err.message);
         assert!(!is_publishing(&"d".repeat(64)));
     }
+    #[test]
+    fn vod_recording_requires_owner_ended_and_nonempty_file() {
+        let dir = keys_dir("vod-rec");
+        let live = start_at(&dir, SEED_OWNER, OWNER_FP, start_req(LiveVisibility::Public)).unwrap();
+        let rec_path = store_dir(&dir)
+            .join(&live.live_id)
+            .join(PUBLISH_DIR)
+            .join(RECORDING_FILE);
+        std::fs::create_dir_all(rec_path.parent().unwrap()).unwrap();
+        std::fs::write(&rec_path, b"mp4-data").unwrap();
+        assert!(state_at(&dir, OWNER_FP).unwrap()[0].has_recording);
+
+        // пока эфир идёт — публиковать запись нельзя
+        let early = vod_recording_at(&dir, OWNER_FP, &live.live_id).unwrap_err();
+        assert!(early.message.contains("stop the live"), "{}", early.message);
+
+        stop_at(
+            &dir,
+            OWNER_FP,
+            VideoLiveStopRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                now: 1_800_000_010_000,
+            },
+        )
+        .unwrap();
+        let rec = vod_recording_at(&dir, OWNER_FP, &live.live_id).unwrap();
+        assert_eq!(rec.live_id, live.live_id);
+        assert_eq!(rec.path, rec_path);
+        assert!(rec.title.contains("Тестовый эфир"));
+        assert!(rec.description.contains("Тестовый эфир"));
+        let wrong = vod_recording_at(&dir, VIEWER_FP, &live.live_id).unwrap_err();
+        assert!(wrong.message.contains("owner"), "{}", wrong.message);
+
+        // эфир без записи
+        let mut nr = start_req(LiveVisibility::Public);
+        nr.title = "Без записи".into();
+        nr.recording = Some(false);
+        let live2 = start_at(&dir, SEED_OWNER, OWNER_FP, nr).unwrap();
+        stop_at(
+            &dir,
+            OWNER_FP,
+            VideoLiveStopRequest {
+                v: API_VERSION,
+                live_id: live2.live_id.clone(),
+                now: 1_800_000_011_000,
+            },
+        )
+        .unwrap();
+        assert!(vod_recording_at(&dir, OWNER_FP, &live2.live_id)
+            .unwrap_err()
+            .message
+            .contains("not recorded"));
+
+        // пустой файл записи
+        let mut zr = start_req(LiveVisibility::Public);
+        zr.title = "Пустая".into();
+        let live3 = start_at(&dir, SEED_OWNER, OWNER_FP, zr).unwrap();
+        stop_at(
+            &dir,
+            OWNER_FP,
+            VideoLiveStopRequest {
+                v: API_VERSION,
+                live_id: live3.live_id.clone(),
+                now: 1_800_000_012_000,
+            },
+        )
+        .unwrap();
+        let p3 = store_dir(&dir)
+            .join(&live3.live_id)
+            .join(PUBLISH_DIR)
+            .join(RECORDING_FILE);
+        std::fs::create_dir_all(p3.parent().unwrap()).unwrap();
+        std::fs::write(&p3, b"").unwrap();
+        assert!(vod_recording_at(&dir, OWNER_FP, &live3.live_id)
+            .unwrap_err()
+            .message
+            .contains("empty"));
+        assert!(state_at(&dir, OWNER_FP)
+            .unwrap()
+            .iter()
+            .all(|s| s.live_id != live3.live_id || !s.has_recording));
+    }
+
+    #[test]
+    fn start_clamps_dvr_and_quota_by_plan() {
+        let free_dir = keys_dir("plan-free");
+        let mut r = start_req(LiveVisibility::Public);
+        r.title = "Free".into();
+        r.dvr_seconds = Some(MAX_DVR_SECONDS);
+        let free = start_with_plan_at(&free_dir, SEED_OWNER, OWNER_FP, false, r).unwrap();
+        assert_eq!(free.dvr_seconds, video_live::FREE_DVR_SECONDS);
+        assert_eq!(
+            free.manifest.manifest.policy.dvr_seconds,
+            video_live::FREE_DVR_SECONDS
+        );
+        assert_eq!(free.relay_quota_bytes, video_live::FREE_RELAY_QUOTA_BYTES);
+
+        let pro_dir = keys_dir("plan-pro");
+        let mut rp = start_req(LiveVisibility::Public);
+        rp.title = "Pro".into();
+        rp.dvr_seconds = Some(MAX_DVR_SECONDS);
+        let pro = start_with_plan_at(&pro_dir, SEED_OWNER, OWNER_FP, true, rp).unwrap();
+        assert_eq!(pro.dvr_seconds, MAX_DVR_SECONDS);
+        assert_eq!(pro.manifest.manifest.policy.dvr_seconds, MAX_DVR_SECONDS);
+        assert_eq!(pro.relay_quota_bytes, video_live::PRO_RELAY_QUOTA_BYTES);
+
+        let zero_dir = keys_dir("plan-zero");
+        let mut rz = start_req(LiveVisibility::Public);
+        rz.title = "Zero".into();
+        rz.dvr_seconds = Some(0);
+        let zero = start_at(&zero_dir, SEED_OWNER, OWNER_FP, rz).unwrap();
+        assert_eq!(zero.dvr_seconds, 0);
+    }
+
+    #[test]
+    fn live_report_import_and_dismiss_flow() {
+        let owner_dir = keys_dir("rep-own");
+        let live =
+            start_at(&owner_dir, SEED_OWNER, OWNER_FP, start_req(LiveVisibility::Public)).unwrap();
+        let g = grant_at(
+            &owner_dir,
+            SEED_OWNER,
+            OWNER_FP,
+            VideoLiveGrantRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                subject_kind: GrantSubjectKind::Public,
+                subject: String::new(),
+                password: None,
+                expires_at: None,
+                now: 1_800_000_000_500,
+            },
+        )
+        .unwrap();
+        let viewer_dir = keys_dir("rep-view");
+        join_at(
+            &viewer_dir,
+            VIEWER_FP,
+            &ViewerFlags::default(),
+            VideoLiveJoinRequest {
+                v: API_VERSION,
+                manifest: live.manifest.clone(),
+                grant: g.grant.clone(),
+                password: None,
+                link_secret_hex: None,
+                init_base64: None,
+                now: 1_800_000_001_000,
+            },
+        )
+        .unwrap();
+
+        let rep = report_at(
+            &viewer_dir,
+            SEED_VIEWER,
+            VIEWER_FP,
+            VideoLiveReportRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                reason: LiveReportReason::Spam,
+                detail: "  спам  ".into(),
+                now: 1_800_000_002_000,
+            },
+        )
+        .unwrap();
+        assert!(verify_report(&rep));
+        assert_eq!(rep.owner_fp, OWNER_FP);
+        assert_eq!(rep.detail, "спам");
+
+        // свой эфир жаловать нельзя (его нет в inbox)
+        assert!(report_at(
+            &owner_dir,
+            SEED_OWNER,
+            OWNER_FP,
+            VideoLiveReportRequest {
+                v: API_VERSION,
+                live_id: live.live_id.clone(),
+                reason: LiveReportReason::Other,
+                detail: String::new(),
+                now: 1_800_000_002_000,
+            },
+        )
+        .is_err());
+
+        // подмена жалобы и чужая жалоба отклоняются
+        let mut bad = rep.clone();
+        bad.reason = LiveReportReason::Other;
+        assert!(import_report_at(&owner_dir, OWNER_FP, bad).is_err());
+        assert!(import_report_at(&viewer_dir, VIEWER_FP, rep.clone()).is_err());
+
+        let list = import_report_at(&owner_dir, OWNER_FP, rep.clone()).unwrap();
+        assert_eq!(list.len(), 1);
+        let again = import_report_at(&owner_dir, OWNER_FP, rep.clone()).unwrap();
+        assert_eq!(again.len(), 1, "повторный импорт не дублирует");
+        assert_eq!(reports_at(&owner_dir).unwrap().len(), 1);
+
+        assert!(moderate_report_at(&owner_dir, OWNER_FP, &rep.sig, "weird").is_err());
+        let res = moderate_report_at(&owner_dir, OWNER_FP, &rep.sig, "dismiss").unwrap();
+        assert_eq!(res.live_id, live.live_id);
+        assert!(res.reports.is_empty());
+        assert!(reports_at(&owner_dir).unwrap().is_empty());
+    }
+
 }

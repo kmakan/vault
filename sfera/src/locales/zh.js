@@ -712,6 +712,8 @@ export default {
   video_live_file_path: '文件路径',
   video_live_duration_sec: '时长，秒',
   video_live_publish_action: '开始推流',
+  video_live_vod_action: '发布录像到 VOD',
+  video_live_vod_done: '录像已发布到 VOD',
   video_live_publishing: '正在推流',
   video_live_published: '推流已启动',
   video_live_audience_action: '向受众发放授权',
