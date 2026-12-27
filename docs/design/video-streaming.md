@@ -1,7 +1,7 @@
 # Vault Sfera — план видео-стриминга (эфиры) в распределённой архитектуре
 
 **Дата:** 26.12.2026  
-**Статус:** план; **L0, L1 (26.12.2026), L2, L3 и L4 (27.12.2026) выполнены**, следующий — приёмка MVP (desktop ×2 + Android), затем L5  
+**Статус:** план; **L0–L4 (26–27.12.2026) выполнены, пробелы MVP закрыты и внутренняя приёмка пройдена (27.12.2026), кеш эфиров включён на прод-релее**; следующий — L5  
 **Связано:** ADR-013 (распределённый видеохостинг), `docs/design/video-protocol.md` (VOD-протокол),
 ADR-005 (логика в Rust, JS — фронт), ADR-004 (модульная архитектура), ADR-006 (local-first, `VAULTBLOB1`).
 
@@ -118,8 +118,12 @@ LiveGrantV1 {
 | `POST /relay/live/ticket` | тикет на действие `put`/`watch` | read-токен `VaultRelay ***`; `put` привязан к `(live_id, blob_id, seq)` и одноразовый (TTL 120 с); `watch` привязан к `live_id` (TTL 300 с, можно листать/читать сегменты этого эфира) |
 | `PUT /relay/live/chunk/:blob_id?ticket=…` | загрузка сегмента | SHA-256(тело) == blob_id; лимит сегмента 8 МиБ; квота на live и общая; атомарная запись 0600; идемпотентно по blob_id |
 | `GET /relay/live/chunk/:blob_id?ticket=…` | выдача сегмента | 200/206 Range; 403 чужой live/тикет, 404 нет блоба, 410 просрочен |
-| `GET /relay/live/session/:live_id?ticket=…` | метаданные эфира | `{segments:[{seq, blob_id, size, uploaded_at_ms}], latest_seq, ttl_ms}` — без контента и ключей |
+| `GET /relay/live/session/:live_id?ticket=…` | метаданные эфира | `{init?:{seq,blob_id,size,uploaded_at_ms}, segments:[{seq, blob_id, size, uploaded_at_ms}], latest_seq, ttl_ms}` — без контента и ключей |
 | `GET /relay/live/metrics` (или `/metrics`) | аддитивные поля `live_sessions`, `live_bytes` | не меняет существующие поля |
+
+Init-сегмент едет тем же транспортом: `PUT /relay/live/chunk/:blob_id` с `seq = LIVE_INIT_SEQ` (`u64::MAX`)
+ложится в `init.blob` и в `session` отдаётся отдельным полем `init` (в `segments`/`latest_seq` не входит,
+окон DVR не вытесняет, пока живы свежие сегменты); `GET chunk` отдаёт его по `watch`-тикету.
 
 Включение: `VAULT_RELAY_LIVE_CACHE=<каталог>` (по умолчанию выключено → 503), `VAULT_RELAY_LIVE_CACHE_BYTES`
 (квота, дефолт 2 ГиБ), `VAULT_RELAY_LIVE_MAX_SEGMENT_BYTES` (8 МиБ), GC по TTL/DVR (сегменты старше
@@ -361,12 +365,36 @@ LiveGrantV1 {
   - Смоук `tests/ui/video-live.mjs` (контроллер + MSE-плеер на fakes + сверка команд в Rust)
     в `npm run test:contract`; `cargo check -p social-ffi --lib --tests` и
     `src-tauri` check — ok; `npm run build` Sfera — 79 модулей.
-  - **Пробелы MVP (осознанно, до приёмки):** PQ-гранты (`Fingerprint`) и `Entitlement`
-    в этой сборке не выдаются/не принимаются (`grant_at` → понятная ошибка); init-сегмент
-    не едет через релей — передаётся в `join` полем `init_base64` (для ссылок/пароля нужен
-    отдельный путь доставки); фоновый публикатор ffmpeg-сегментов в FFI не подключён
-    (L2-харнесс и `video-live-net` покрыты своими тестами); ручная приёмка desktop ×2 и
-    Android ×1 — не проводилась.
+  - **Пробелы MVP закрыты и приняты (27.12.2026):**
+    - **init через релей:** `LIVE_INIT_SEQ = u64::MAX` (`vault-relay/src/video_live.rs`), `init.blob`,
+      поле `init` в `SessionView` (не в `segments`/`latest_seq`, DVR не вытесняет); `video-live-net`
+      получил `LIVE_INIT_SEQ`, `SessionInfo.init`, `put_init`; FFI `serve_live_part("init")` берёт init
+      из store или из релея (`serve_live_init` → `open_init`). Тесты: релей 10/10, net 8/8 (включая init).
+    - **PQ/Entitlement-гранты:** `grant_addressed_at` (Fingerprint/Entitlement через `wrap_key_pq`
+      с ключами получателя из `LinkedContact`), `grant_audience_at` (Contacts/Selected/Subscribers
+      по политике, отчёт issued/skipped), `join_with_keys` (развёртка PQ приватными ключами
+      `EncryptionIdentity`, `has_entitlement` для Entitlement, подписки из `load_paid_book`).
+      Команды `social_video_live_grant_addressed`, `social_video_live_grant_audience`.
+    - **Фоновый публикатор:** `start_publish_at`/`publish_worker` — `run_segmenter` (test/file/camera)
+      → `seal_init_at`/`seal_media_at` → `put_init` + `put_segment` с пейсингом реального времени →
+      `LocalRecorder` (`recording.mp4`) + `index.json`, `stop_at` прерывает по флагу; команда
+      `social_video_live_publish`; `VideoLiveStateDto.publishing`/`publish_error`.
+    - **UI:** реальный `playLive` (MSE, опрос `watch` и догрузка `pump`), кнопки вещания, гранты
+      аудитории/адресату, подстановка манифеста+гранта в поля подключения; стили форм
+      (зазоры, `focus-visible` с `outline-offset`).
+    - **Приёмка:** E2E на локальном релее (start → publish testsrc 8 с → link-грант → join →
+      init 1356 Б + 3 сегмента 452 928 Б → `stream.mp4` и `recording.mp4` декодируются ffmpeg;
+      password-эфир: неверный пароль отказ, верный вход) — `E2E_OK`, метрики `live_sessions 1 /
+      live_bytes 632120`; Android-эмулятор 0.2.1 (CDP): 8 вкладок, вкладка Live, через UI выполнены
+      start/grant/stop, 0 крэшей и 0 JS-исключений; desktop ×2 (два тестовых HOME): оба экземпляра
+      открывают 8 вкладок, «Эфир» → «Эфиры / Запустить эфир» (AT-SPI). Остаток: ввод текста в
+      поле на десктопе через AT-SPI не автоматизируется (у WebKit entry без EditableText) —
+      ручная проба на десктопе.
+    - **Прод:** обновлённый `vault-relay` выложен по runbook 6а 27.12.2026 (PID 2500670, active);
+      в `~/vault-relay/env` добавлены `VAULT_RELAY_LIVE_CACHE=/home/maksim/vault-relay/live`,
+      `VAULT_RELAY_LIVE_CACHE_BYTES=2147483648`; `/health` ok, `/metrics` `live_sessions 0 /
+      live_bytes 0`, `session` с плохим тикетом → 403 (кеш включён), `ticket` без токена → 401,
+      state загружен без потерь (fcm=19, ringtone=21, fp=9/8).
 
 ### L5 — Запись → VOD, DVR-политика, подписки/оплата, модерация (4–6 дней)
 
@@ -437,8 +465,7 @@ LiveGrantV1 {
 
 L0 (спайки + boundary-check + карточки) и L1 (`video-live` + тесты + мутации) — их можно делать
 параллельно с текущими блокерами RuStore: они не требуют модерации, продакшн-аккаунтов и
-сторонних сервисов. L2 (локальный loopback: сегментатор ffmpeg, шифрование, запись, харнесс), L3
-(релей `/relay/live/*` + клиент `video-live-net`, выложен с выключенным кешем эфиров) и L4
-(FFI + UI эфира + смоуки) — сделаны 27.12.2026. Следующий шаг — закрыть пробелы MVP
-(PQ-гранты, доставка init, фоновый публикатор), ручная приёмка MVP (desktop ×2 + Android ×1),
-затем L5 (запись → VOD, DVR-политика, подписки/оплата, модерация).
+сторонних сервисов. L0–L4, закрытие пробелов MVP (init через релей, PQ/Entitlement-гранты,
+фоновый публикатор, MSE-плеер) и внутренняя приёмка сделаны 26–27.12.2026; кеш эфиров
+включён на прод-релее 27.12.2026. Следующий шаг — ручная desktop-проба ввода и L5
+(запись → VOD, DVR-политика, подписки/оплата, модерация).
