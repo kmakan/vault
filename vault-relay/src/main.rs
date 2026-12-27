@@ -31,6 +31,7 @@ use vault_relay::store::Store;
 use vault_relay::test_codes::{self, Claim, TesterCode};
 use vault_relay::tokens::Kind;
 use vault_relay::video_chunks;
+use vault_relay::video_live;
 use vault_relay::{ServerKeys, Scope};
 
 /// Хранилище + ключи + метрики — общее состояние всех хендлеров.
@@ -179,6 +180,9 @@ pub struct AppState {
     /// Phase 6.1: релейный кеш шифрованных сегментов видео (ADR-013).
     /// None = VAULT_RELAY_VIDEO_CACHE не задан → видео-роуты отвечают 503.
     pub video_cache: Option<Arc<vault_relay::video_chunks::VideoChunkCache>>,
+    /// L3: кеш сегментов эфиров (план video-streaming.md).
+    /// None = VAULT_RELAY_LIVE_CACHE не задан → `/relay/live/*` отвечают 503.
+    pub live_cache: Option<Arc<vault_relay::video_live::LiveCache>>,
 }
 
 impl AppState {
@@ -290,6 +294,7 @@ impl AppState {
             ),
             turn: vault_relay::turn::TurnConfig::from_env(),
             video_cache: video_cache_from_env(),
+            live_cache: live_cache_from_env(),
             license_nonces: std::sync::Mutex::new(vault_relay::license::NonceCache::default()),
         }
     }
@@ -1914,8 +1919,13 @@ pub async fn metrics(State(app): State<Arc<AppState>>) -> Response {
             .filter(|s| !s.revoked && s.featured_until > now())
             .count()
     };
+    // L3: эфиры — аддитивные поля, существующие строки не меняются.
+    let (live_sessions, live_bytes) = match app.live_cache.as_ref() {
+        Some(c) => (c.live_sessions(), c.used_bytes()),
+        None => (0, 0),
+    };
     let body = format!(
-        "pub_ok {}\npub_hdr {}\npub_anon {}\npub_tok {}\npoll_hits {}\nws_sessions {}\nrejected {}\nqueued {}\nregister_ok {}\nregister_reuse {}\nregister_keep {}\nlimit_hit {}\nchannel_pub {}\nbot_profiles {}\nfeatured_slots {}\n",
+        "pub_ok {}\npub_hdr {}\npub_anon {}\npub_tok {}\npoll_hits {}\nws_sessions {}\nrejected {}\nqueued {}\nregister_ok {}\nregister_reuse {}\nregister_keep {}\nlimit_hit {}\nchannel_pub {}\nbot_profiles {}\nfeatured_slots {}\nlive_sessions {}\nlive_bytes {}\n",
         m.pub_ok.load(Ordering::Relaxed),
         m.pub_hdr.load(Ordering::Relaxed),
         m.pub_anon.load(Ordering::Relaxed),
@@ -1931,6 +1941,8 @@ pub async fn metrics(State(app): State<Arc<AppState>>) -> Response {
         m.channel_pub.load(Ordering::Relaxed),
         bot_profiles,
         featured_slots,
+        live_sessions,
+        live_bytes,
     );
     ([("content-type", "text/plain")], body).into_response()
 }
@@ -2232,6 +2244,222 @@ struct VideoTicketReq {
 struct VideoChunkQuery {
     #[serde(default)]
     ticket: Option<String>,
+}
+
+// ───────────────────── Эфиры: /relay/live/* (L3, video-streaming.md) ─────────────────────
+
+#[derive(Deserialize, Clone)]
+struct LiveTicketReq {
+    action: String,
+    live_id: String,
+    #[serde(default)]
+    blob_id: Option<String>,
+    #[serde(default)]
+    seq: Option<u64>,
+    #[serde(default)]
+    size: Option<u64>,
+}
+
+#[derive(Deserialize, Default)]
+struct LiveTicketQuery {
+    #[serde(default)]
+    ticket: Option<String>,
+}
+
+/// POST /relay/live/ticket — тикет эфира: `put` (одноразовый, привязан к
+/// live_id+blob_id+seq) или `watch` (многоразовый до TTL, привязан к live_id).
+/// Auth — read-токен, канальные токены не допускаются.
+async fn relay_live_ticket(
+    State(app): State<Arc<AppState>>,
+    headers: HeaderMap,
+    AxumJson(req): AxumJson<LiveTicketReq>,
+) -> Response {
+    let Some(tok) = require_read(&app, &headers) else {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::UNAUTHORIZED, "token required");
+    };
+    if tok.is_expired() {
+        return err(StatusCode::PAYMENT_REQUIRED, "subscription expired");
+    }
+    if tok.scope == Scope::ChannelRead {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::BAD_REQUEST, "channel cannot use video live");
+    }
+    let Some(cache) = app.live_cache.as_ref() else {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "video live cache disabled");
+    };
+    let Some(action) = video_live::LiveAction::parse(&req.action) else {
+        return err(StatusCode::BAD_REQUEST, "bad action");
+    };
+    let now = video_live::now_ms();
+    let issued = match action {
+        video_live::LiveAction::Put => {
+            let Some(blob_id) = req.blob_id.as_deref() else {
+                return err(StatusCode::BAD_REQUEST, "blob_id required for put");
+            };
+            let Some(seq) = req.seq else {
+                return err(StatusCode::BAD_REQUEST, "seq required for put");
+            };
+            if let Some(sz) = req.size {
+                if sz > cache.max_segment_bytes() {
+                    return err(StatusCode::BAD_REQUEST, "segment too large");
+                }
+            }
+            cache.issue_put(&req.live_id, blob_id, seq, now)
+        }
+        video_live::LiveAction::Watch => cache.issue_watch(&req.live_id, now),
+    };
+    match issued {
+        Ok(t) => {
+            let mut body = serde_json::json!({
+                "ok": true,
+                "ticket": t.ticket,
+                "action": t.action.as_str(),
+                "live_id": t.live_id,
+                "expires_at_ms": t.expires_at_ms,
+                "ttl_secs": t.ttl_secs,
+            });
+            if let Some(b) = &t.blob_id {
+                body["blob_id"] = serde_json::json!(b);
+            }
+            if let Some(s) = t.seq {
+                body["seq"] = serde_json::json!(s);
+            }
+            (StatusCode::OK, AxumJson(body)).into_response()
+        }
+        Err(e) => live_cache_err(e),
+    }
+}
+
+/// PUT /relay/live/chunk/<blob_id>?ticket=… — загрузка сегмента эфира по
+/// одноразовому тикету `put`; SHA-256(тело) == blob_id проверяет кеш.
+async fn relay_live_chunk_put(
+    State(app): State<Arc<AppState>>,
+    Path(blob_id): Path<String>,
+    Query(q): Query<LiveTicketQuery>,
+    body: axum::body::Bytes,
+) -> Response {
+    let Some(cache) = app.live_cache.as_ref() else {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "video live cache disabled");
+    };
+    let Some(ticket) = q.ticket.as_deref().filter(|t| !t.is_empty()) else {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::FORBIDDEN, "ticket required");
+    };
+    let cache = cache.clone();
+    let blob_id2 = blob_id.clone();
+    let ticket = ticket.to_string();
+    let now = video_live::now_ms();
+    let res = tokio::task::spawn_blocking(move || cache.put(&blob_id2, &ticket, &body, now)).await;
+    match res {
+        Ok(Ok(r)) => (
+            StatusCode::OK,
+            AxumJson(serde_json::json!({
+                "ok": true,
+                "live_id": r.live_id,
+                "seq": r.seq,
+                "blob_id": r.blob_id,
+                "size": r.size,
+                "idempotent": r.idempotent,
+            })),
+        )
+            .into_response(),
+        Ok(Err(e)) => live_cache_err(e),
+        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "task join"),
+    }
+}
+
+/// GET /relay/live/chunk/<blob_id>?ticket=… — выдача сегмента эфира по
+/// тикету `watch` (200 или 206 Range); чужой live → 403, нет блоба → 404.
+async fn relay_live_chunk_get(
+    State(app): State<Arc<AppState>>,
+    Path(blob_id): Path<String>,
+    Query(q): Query<LiveTicketQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(cache) = app.live_cache.as_ref() else {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "video live cache disabled");
+    };
+    let Some(ticket) = q.ticket.as_deref().filter(|t| !t.is_empty()) else {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::FORBIDDEN, "ticket required");
+    };
+    let range = headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string());
+    let cache = cache.clone();
+    let blob_id2 = blob_id.clone();
+    let ticket = ticket.to_string();
+    let now = video_live::now_ms();
+    let res =
+        tokio::task::spawn_blocking(move || cache.get(&blob_id2, &ticket, range.as_deref(), now))
+            .await;
+    match res {
+        Ok(Ok(chunk)) => {
+            let mut b = Response::builder()
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .header(header::ACCEPT_RANGES, "bytes")
+                .header(header::CONTENT_LENGTH, chunk.bytes.len().to_string());
+            let code = if chunk.partial {
+                b = b.header(
+                    header::CONTENT_RANGE,
+                    format!("bytes {}-{}/{}", chunk.start, chunk.end, chunk.total),
+                );
+                StatusCode::PARTIAL_CONTENT
+            } else {
+                StatusCode::OK
+            };
+            b.status(code)
+                .body(axum::body::Body::from(chunk.bytes))
+                .unwrap_or_else(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "response"))
+        }
+        Ok(Err(e)) => live_cache_err(e),
+        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "task join"),
+    }
+}
+
+/// GET /relay/live/session/<live_id>?ticket=… — метаданные эфира по тикету
+/// `watch`: `{segments, latest_seq, ttl_ms}` без контента и ключей.
+async fn relay_live_session_get(
+    State(app): State<Arc<AppState>>,
+    Path(live_id): Path<String>,
+    Query(q): Query<LiveTicketQuery>,
+) -> Response {
+    let Some(cache) = app.live_cache.as_ref() else {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "video live cache disabled");
+    };
+    let Some(ticket) = q.ticket.as_deref().filter(|t| !t.is_empty()) else {
+        app.metrics.rejected.fetch_add(1, Ordering::Relaxed);
+        return err(StatusCode::FORBIDDEN, "ticket required");
+    };
+    let cache = cache.clone();
+    let live_id2 = live_id.clone();
+    let ticket = ticket.to_string();
+    let now = video_live::now_ms();
+    let res = tokio::task::spawn_blocking(move || cache.session(&live_id2, &ticket, now)).await;
+    match res {
+        Ok(Ok(view)) => (StatusCode::OK, AxumJson(view)).into_response(),
+        Ok(Err(e)) => live_cache_err(e),
+        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "task join"),
+    }
+}
+
+fn live_cache_err(e: video_live::LiveError) -> Response {
+    use video_live::LiveError as E;
+    let code = match e {
+        E::BadLiveId | E::BadBlobId | E::HashMismatch | E::EmptySegment => StatusCode::BAD_REQUEST,
+        E::BadTicket | E::WrongAction | E::WrongLive => StatusCode::FORBIDDEN,
+        E::TicketExpired => StatusCode::GONE,
+        E::TicketUsed | E::SeqConflict => StatusCode::CONFLICT,
+        E::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        E::QuotaExceeded => StatusCode::INSUFFICIENT_STORAGE,
+        E::NotFound => StatusCode::NOT_FOUND,
+        E::BadRange => StatusCode::RANGE_NOT_SATISFIABLE,
+        E::Busy => StatusCode::SERVICE_UNAVAILABLE,
+        E::Io => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    err(code, e.code())
 }
 
 /// POST /relay/fcm/register — привязать FCM reg_token к теме токена.
@@ -4754,6 +4982,12 @@ async fn main() {
         "vault-relay listening on {addr}, anon_pub={allow_anonymous_pub}, free_daily_limit={free_daily_limit}, payments={payments_on}"
     );
 
+    // L3: лимит тела PUT сегмента эфира (env или дефолт 8 МиБ).
+    let live_body_limit = state
+        .live_cache
+        .as_ref()
+        .map(|c| c.max_segment_bytes())
+        .unwrap_or(video_live::DEFAULT_MAX_SEGMENT_BYTES) as usize;
     let app = Router::new()
         .route("/relay/pub", post(relay_pub))
         // Платёжные роуты (шаг 4 плана платных токенов).
@@ -4801,6 +5035,16 @@ async fn main() {
                     video_chunks::DEFAULT_MAX_CHUNK_BYTES as usize,
                 )),
         )
+        // L3: видео-эфиры — свой namespace `/relay/live/*` и отдельный кеш.
+        .route("/relay/live/ticket", post(relay_live_ticket))
+        .route(
+            "/relay/live/chunk/:blob_id",
+            get(relay_live_chunk_get)
+                .put(relay_live_chunk_put)
+                .layer(DefaultBodyLimit::max(live_body_limit)),
+        )
+        .route("/relay/live/session/:live_id", get(relay_live_session_get))
+        .route("/relay/live/metrics", get(metrics))
         .route("/relay/metrics", get(metrics))
         // Админ: персональные тест-коды и отзыв токенов (VAULT_RELAY_ADMIN_KEY).
         .route("/admin/test-code", post(admin_test_code_create))
@@ -4865,6 +5109,42 @@ fn video_cache_from_env() -> Option<Arc<vault_relay::video_chunks::VideoChunkCac
         vault_relay::video_chunks::DEFAULT_MAX_CHUNK_BYTES,
         vault_relay::video_chunks::DEFAULT_TTL_SECS,
     )))
+}
+
+/// L3: кеш эфиров из окружения (`VAULT_RELAY_LIVE_CACHE`). По умолчанию
+/// выключен — `/relay/live/*` отвечают 503; включение отдельным решением
+/// после приёмки L4.
+fn live_cache_from_env() -> Option<Arc<vault_relay::video_live::LiveCache>> {
+    let dir = match std::env::var("VAULT_RELAY_LIVE_CACHE") {
+        Ok(v) if !v.trim().is_empty() => std::path::PathBuf::from(v.trim()),
+        _ => return None,
+    };
+    let defaults = vault_relay::video_live::LiveCacheConfig::default();
+    let config = vault_relay::video_live::LiveCacheConfig {
+        quota_bytes: env_limit("VAULT_RELAY_LIVE_CACHE_BYTES", defaults.quota_bytes),
+        per_live_quota_bytes: env_limit(
+            "VAULT_RELAY_LIVE_PER_LIVE_BYTES",
+            defaults.per_live_quota_bytes,
+        ),
+        max_segment_bytes: env_limit(
+            "VAULT_RELAY_LIVE_MAX_SEGMENT_BYTES",
+            defaults.max_segment_bytes,
+        ),
+        retention_secs: env_limit("VAULT_RELAY_LIVE_TTL_SECS", defaults.retention_secs),
+        ..defaults
+    };
+    Some(Arc::new(vault_relay::video_live::LiveCache::new(
+        dir, config,
+    )))
+}
+
+/// Положительное целое из env или значение по умолчанию (0/мусор → дефолт).
+fn env_limit(name: &str, default: u64) -> u64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|v| *v > 0)
+        .unwrap_or(default)
 }
 
 fn hex_or_generate(s: &str) -> [u8; 32] {
@@ -5269,6 +5549,543 @@ mod tests {
         .await;
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── L3: эфиры /relay/live/* — HTTP-хендлеры ──────────────────────────
+
+    fn live_tmp(tag: &str) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!(
+            "vault-relay-live-{tag}-{}-{}",
+            std::process::id(),
+            vault_relay::video_live::now_ms()
+        ));
+        let _ = std::fs::remove_dir_all(&p);
+        p
+    }
+
+    fn live_app(k: ServerKeys, dir: &std::path::Path) -> Arc<AppState> {
+        let mut s = AppState::new(
+            Store::new(),
+            k,
+            true,
+            String::new(),
+            None,
+            None,
+            0,
+            None,
+            None,
+            None,
+        );
+        let cfg = vault_relay::video_live::LiveCacheConfig {
+            quota_bytes: 4096,
+            per_live_quota_bytes: 2048,
+            max_segment_bytes: 1024,
+            retention_secs: 120,
+            put_ttl_secs: 120,
+            watch_ttl_secs: 300,
+        };
+        s.live_cache = Some(Arc::new(vault_relay::video_live::LiveCache::new(
+            dir.to_path_buf(),
+            cfg,
+        )));
+        Arc::new(s)
+    }
+
+    fn live_id_of(byte: char) -> String {
+        byte.to_string().repeat(64)
+    }
+
+    fn live_put_req(live_id: &str, blob_id: &str, seq: u64) -> LiveTicketReq {
+        LiveTicketReq {
+            action: "put".into(),
+            live_id: live_id.into(),
+            blob_id: Some(blob_id.into()),
+            seq: Some(seq),
+            size: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn live_routes_disabled_without_cache_and_require_auth() {
+        let k = keys();
+        let (token, _) = fresh_topic(&k, 4_102_444_800);
+        let live_id = live_id_of('a');
+        let blob_id = vault_relay::video_chunks::sha256_hex(b"seg");
+        let watch = LiveTicketReq {
+            action: "watch".into(),
+            live_id: live_id.clone(),
+            blob_id: None,
+            seq: None,
+            size: None,
+        };
+
+        // без VAULT_RELAY_LIVE_CACHE — 503 на всех роутах
+        let app = app_state(keys());
+        assert_eq!(
+            relay_live_ticket(State(app.clone()), auth_headers(&token), Json(watch.clone()))
+                .await
+                .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            relay_live_chunk_put(
+                State(app.clone()),
+                Path(blob_id.clone()),
+                Query(LiveTicketQuery { ticket: Some("t".into()) }),
+                axum::body::Bytes::from_static(b"seg"),
+            )
+            .await
+            .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            relay_live_chunk_get(
+                State(app.clone()),
+                Path(blob_id.clone()),
+                Query(LiveTicketQuery { ticket: Some("t".into()) }),
+                HeaderMap::new(),
+            )
+            .await
+            .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            relay_live_session_get(
+                State(app),
+                Path(live_id.clone()),
+                Query(LiveTicketQuery { ticket: Some("t".into()) }),
+            )
+            .await
+            .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+
+        // включённый кеш: без токена 401, истёкший 402, канальный 400
+        let dir = live_tmp("auth");
+        let app = live_app(keys(), &dir);
+        assert_eq!(
+            relay_live_ticket(State(app.clone()), HeaderMap::new(), Json(watch.clone()))
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let expired = issue(&k, Scope::Read, 1);
+        assert_eq!(
+            relay_live_ticket(
+                State(app.clone()),
+                auth_headers(&expired),
+                Json(watch.clone())
+            )
+            .await
+            .status(),
+            StatusCode::PAYMENT_REQUIRED
+        );
+        let (channel_read, _) = vault_relay::tokens::channel_tokens(&[9u8; 32]);
+        assert_eq!(
+            relay_live_ticket(
+                State(app.clone()),
+                auth_headers(&channel_read),
+                Json(watch.clone())
+            )
+            .await
+            .status(),
+            StatusCode::BAD_REQUEST
+        );
+        // мусорные запросы на тикет
+        let mut bad_action = watch.clone();
+        bad_action.action = "get".into();
+        assert_eq!(
+            relay_live_ticket(State(app.clone()), auth_headers(&token), Json(bad_action))
+                .await
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        let mut no_blob = live_put_req(&live_id, &blob_id, 0);
+        no_blob.blob_id = None;
+        assert_eq!(
+            relay_live_ticket(State(app.clone()), auth_headers(&token), Json(no_blob))
+                .await
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        let mut no_seq = live_put_req(&live_id, &blob_id, 0);
+        no_seq.seq = None;
+        assert_eq!(
+            relay_live_ticket(State(app.clone()), auth_headers(&token), Json(no_seq))
+                .await
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        let mut huge = live_put_req(&live_id, &blob_id, 0);
+        huge.size = Some(2048);
+        assert_eq!(
+            relay_live_ticket(State(app.clone()), auth_headers(&token), Json(huge))
+                .await
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            relay_live_ticket(
+                State(app),
+                auth_headers(&token),
+                Json(live_put_req("bad-live", &blob_id, 0))
+            )
+            .await
+            .status(),
+            StatusCode::BAD_REQUEST
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn live_ticket_put_get_session_and_range_flow() {
+        let k = keys();
+        let (token, _) = fresh_topic(&k, 4_102_444_800);
+        let dir = live_tmp("flow");
+        let app = live_app(k, &dir);
+        let live_id = live_id_of('b');
+        let payload = b"vaultlive1-encrypted-segment-bytes";
+        let blob_id = vault_relay::video_chunks::sha256_hex(payload);
+
+        // put-тикет
+        let (st, j) = resp_json(
+            relay_live_ticket(
+                State(app.clone()),
+                auth_headers(&token),
+                Json(live_put_req(&live_id, &blob_id, 0)),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(j["action"], "put");
+        assert_eq!(j["live_id"], live_id);
+        assert_eq!(j["seq"], 0);
+        assert_eq!(j["ttl_secs"], 120);
+        assert_eq!(j["blob_id"], blob_id);
+        let tput = j["ticket"].as_str().expect("ticket").to_string();
+
+        // без тикета — 403
+        assert_eq!(
+            relay_live_chunk_put(
+                State(app.clone()),
+                Path(blob_id.clone()),
+                Query(LiveTicketQuery { ticket: None }),
+                axum::body::Bytes::from_static(payload),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        // загрузка по тикету — 200, повтор — 409
+        let (st, j) = resp_json(
+            relay_live_chunk_put(
+                State(app.clone()),
+                Path(blob_id.clone()),
+                Query(LiveTicketQuery { ticket: Some(tput.clone()) }),
+                axum::body::Bytes::from_static(payload),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(j["size"], payload.len() as u64);
+        assert_eq!(j["idempotent"], false);
+        assert_eq!(
+            relay_live_chunk_put(
+                State(app.clone()),
+                Path(blob_id.clone()),
+                Query(LiveTicketQuery { ticket: Some(tput.clone()) }),
+                axum::body::Bytes::from_static(payload),
+            )
+            .await
+            .status(),
+            StatusCode::CONFLICT
+        );
+
+        // watch-тикет
+        let (st, j) = resp_json(
+            relay_live_ticket(
+                State(app.clone()),
+                auth_headers(&token),
+                Json(LiveTicketReq {
+                    action: "watch".into(),
+                    live_id: live_id.clone(),
+                    blob_id: None,
+                    seq: None,
+                    size: None,
+                }),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(j["ttl_secs"], 300);
+        let twatch = j["ticket"].as_str().expect("ticket").to_string();
+
+        // листинг сессии
+        let (st, j) = resp_json(
+            relay_live_session_get(
+                State(app.clone()),
+                Path(live_id.clone()),
+                Query(LiveTicketQuery { ticket: Some(twatch.clone()) }),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(j["live_id"], live_id);
+        assert_eq!(j["latest_seq"], 0);
+        assert_eq!(j["ttl_ms"], 120_000);
+        assert_eq!(j["segments"][0]["seq"], 0);
+        assert_eq!(j["segments"][0]["blob_id"], blob_id);
+        assert_eq!(j["segments"][0]["size"], payload.len() as u64);
+
+        // сессия с put-тикетом — 403
+        assert_eq!(
+            relay_live_session_get(
+                State(app.clone()),
+                Path(live_id.clone()),
+                Query(LiveTicketQuery { ticket: Some(tput.clone()) }),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        // чужой live для watch-тикета — 403
+        assert_eq!(
+            relay_live_session_get(
+                State(app.clone()),
+                Path(live_id_of('c')),
+                Query(LiveTicketQuery { ticket: Some(twatch.clone()) }),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+
+        // чтение сегмента целиком и Range
+        let resp = relay_live_chunk_get(
+            State(app.clone()),
+            Path(blob_id.clone()),
+            Query(LiveTicketQuery { ticket: Some(twatch.clone()) }),
+            HeaderMap::new(),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        assert_eq!(&body[..], payload);
+
+        let mut headers = HeaderMap::new();
+        headers.insert(header::RANGE, "bytes=2-7".parse().expect("range"));
+        let resp = relay_live_chunk_get(
+            State(app.clone()),
+            Path(blob_id.clone()),
+            Query(LiveTicketQuery { ticket: Some(twatch.clone()) }),
+            headers,
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT);
+        let cr = resp
+            .headers()
+            .get(header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        assert_eq!(cr, format!("bytes 2-7/{}", payload.len()));
+        let part = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        assert_eq!(&part[..], &payload[2..=7]);
+
+        // несуществующий блоб — 404; put-тикет в get — 403; без тикета — 403
+        assert_eq!(
+            relay_live_chunk_get(
+                State(app.clone()),
+                Path("e".repeat(64)),
+                Query(LiveTicketQuery { ticket: Some(twatch.clone()) }),
+                HeaderMap::new(),
+            )
+            .await
+            .status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            relay_live_chunk_get(
+                State(app.clone()),
+                Path(blob_id.clone()),
+                Query(LiveTicketQuery { ticket: Some(tput) }),
+                HeaderMap::new(),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            relay_live_chunk_get(
+                State(app),
+                Path(blob_id),
+                Query(LiveTicketQuery { ticket: None }),
+                HeaderMap::new(),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn live_put_rejects_bad_hash_and_wrong_action() {
+        let k = keys();
+        let (token, _) = fresh_topic(&k, 4_102_444_800);
+        let dir = live_tmp("bad");
+        let app = live_app(k, &dir);
+        let live_id = live_id_of('d');
+        let blob_id = vault_relay::video_chunks::sha256_hex(b"right-bytes");
+        let (_, j) = resp_json(
+            relay_live_ticket(
+                State(app.clone()),
+                auth_headers(&token),
+                Json(live_put_req(&live_id, &blob_id, 0)),
+            )
+            .await,
+        )
+        .await;
+        let tput = j["ticket"].as_str().expect("ticket").to_string();
+        // тело не совпадает с blob_id — 400, тикет не сгорел
+        assert_eq!(
+            relay_live_chunk_put(
+                State(app.clone()),
+                Path(blob_id.clone()),
+                Query(LiveTicketQuery { ticket: Some(tput.clone()) }),
+                axum::body::Bytes::from_static(b"wrong-bytes"),
+            )
+            .await
+            .status(),
+            StatusCode::BAD_REQUEST
+        );
+        // пустое тело — 400
+        assert_eq!(
+            relay_live_chunk_put(
+                State(app.clone()),
+                Path(blob_id.clone()),
+                Query(LiveTicketQuery { ticket: Some(tput.clone()) }),
+                axum::body::Bytes::new(),
+            )
+            .await
+            .status(),
+            StatusCode::BAD_REQUEST
+        );
+        // тот же тикет с верными байтами проходит
+        assert_eq!(
+            relay_live_chunk_put(
+                State(app.clone()),
+                Path(blob_id.clone()),
+                Query(LiveTicketQuery { ticket: Some(tput.clone()) }),
+                axum::body::Bytes::from_static(b"right-bytes"),
+            )
+            .await
+            .status(),
+            StatusCode::OK
+        );
+        // watch-тикет не грузит сегменты — 403
+        let (_, j) = resp_json(
+            relay_live_ticket(
+                State(app.clone()),
+                auth_headers(&token),
+                Json(LiveTicketReq {
+                    action: "watch".into(),
+                    live_id: live_id.clone(),
+                    blob_id: None,
+                    seq: None,
+                    size: None,
+                }),
+            )
+            .await,
+        )
+        .await;
+        let twatch = j["ticket"].as_str().expect("ticket").to_string();
+        assert_eq!(
+            relay_live_chunk_put(
+                State(app),
+                Path(blob_id),
+                Query(LiveTicketQuery { ticket: Some(twatch) }),
+                axum::body::Bytes::from_static(b"right-bytes"),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn metrics_exposes_live_fields_additively() {
+        // без кеша эфиров — нули, существующие поля на месте
+        let app = app_state(keys());
+        let resp = metrics(State(app)).await;
+        let body = String::from_utf8(
+            axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .expect("body")
+                .to_vec(),
+        )
+        .expect("utf8");
+        assert!(body.contains("pub_ok "));
+        assert!(body.contains("live_sessions 0\n"));
+        assert!(body.contains("live_bytes 0\n"));
+
+        // с одним сегментом — счётчики эфира ненулевые
+        let k = keys();
+        let dir = live_tmp("metrics");
+        let app = live_app(k, &dir);
+        let live_id = live_id_of('f');
+        let payload = b"metrics-segment";
+        let blob_id = vault_relay::video_chunks::sha256_hex(payload);
+        let ticket = app
+            .live_cache
+            .as_ref()
+            .expect("cache")
+            .issue_put(&live_id, &blob_id, 0, vault_relay::video_live::now_ms())
+            .expect("ticket");
+        app.live_cache
+            .as_ref()
+            .expect("cache")
+            .put(
+                &blob_id,
+                &ticket.ticket,
+                payload,
+                vault_relay::video_live::now_ms(),
+            )
+            .expect("put");
+        let resp = metrics(State(app)).await;
+        let body = String::from_utf8(
+            axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .expect("body")
+                .to_vec(),
+        )
+        .expect("utf8");
+        assert!(body.contains("live_sessions 1\n"));
+        assert!(body.contains(&format!("live_bytes {}\n", payload.len())));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn env_limit_falls_back_on_zero_and_garbage() {
+        let name = "VAULT_TEST_ENV_LIMIT_XYZ";
+        std::env::remove_var(name);
+        assert_eq!(env_limit(name, 7), 7);
+        std::env::set_var(name, "0");
+        assert_eq!(env_limit(name, 7), 7);
+        std::env::set_var(name, "junk");
+        assert_eq!(env_limit(name, 7), 7);
+        std::env::set_var(name, " 42 ");
+        assert_eq!(env_limit(name, 7), 42);
+        std::env::remove_var(name);
     }
 
     #[tokio::test]

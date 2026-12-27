@@ -1,7 +1,7 @@
 # Vault Sfera — план видео-стриминга (эфиры) в распределённой архитектуре
 
 **Дата:** 26.12.2026  
-**Статус:** план; **L0, L1 (26.12.2026) и L2 (27.12.2026) выполнены**, следующий — L3 (релей)  
+**Статус:** план; **L0, L1 (26.12.2026), L2 и L3 (27.12.2026) выполнены**, следующий — L4 (FFI+UI)  
 **Связано:** ADR-013 (распределённый видеохостинг), `docs/design/video-protocol.md` (VOD-протокол),
 ADR-005 (логика в Rust, JS — фронт), ADR-004 (модульная архитектура), ADR-006 (local-first, `VAULTBLOB1`).
 
@@ -282,7 +282,7 @@ LiveGrantV1 {
     `video-live` — тесты зелёные, файлы VOD не изменены. `cargo fmt -p video-live-pipeline` применён
     только к новому крейту.
 
-### L3 — Релей `/relay/live/*` и `video-live-net` (3–5 дней)
+### L3 — Релей `/relay/live/*` и `video-live-net` (3–5 дней) — **сделано 27.12.2026**
 
 - `vault-relay/src/video_live.rs`: тикеты `put`/`watch`, PUT/GET chunk (Range), `session`-листинг,
   лимиты 8 МиБ/сегмент, квоты, TTL-GC, опциональный `end`; свои env; отдельный каталог.
@@ -294,6 +294,40 @@ LiveGrantV1 {
   после приёмки L4.
 - **Гейт L3:** `cargo test` vault-relay; `--check-patterns`; density-gate; `/health` и старые
   роуты не изменились.
+- **Итог L3 (27.12.2026):**
+  - **Релей, `vault-relay/src/video_live.rs`** (`LiveCache`, только транспорт; `video_chunks`
+    используется как библиотека чистых функций без правок): тикет `put` привязан к
+    `(live_id, blob_id, seq)`, одноразовый, TTL 120 с; `watch` привязан к `live_id`,
+    многоразовый (листинг + Range-чтения), TTL 300 с; `PUT chunk` — SHA-256(тело)==blob_id,
+    лимит 8 МиБ, квоты 2 ГиБ общая / 256 МиБ на live, идемпотентность по `(seq, blob)`, 409 на
+    чужой blob в том же `seq`, атомарная запись `seg_<seq:010>.blob` (0600, каталоги 0700) +
+    `session.json` (персист между рестартами, сироты вычищаются), `.tmp-*` убираются; GC по
+    окну удержания (DVR, TTL 120 с, на каждом put/get/session + `gc()`), освобождает квоту и
+    удаляет пустые эфиры. Ошибки: 400/403/404/409/410/413/416/507/503.
+  - **`main.rs` (аддитивно):** `AppState.live_cache` из `VAULT_RELAY_LIVE_CACHE` (по умолчанию
+    выключено → `/relay/live/*` отвечают 503), env `VAULT_RELAY_LIVE_CACHE_BYTES` (2 ГиБ),
+    `VAULT_RELAY_LIVE_PER_LIVE_BYTES` (256 МиБ), `VAULT_RELAY_LIVE_MAX_SEGMENT_BYTES` (8 МиБ),
+    `VAULT_RELAY_LIVE_TTL_SECS` (120 с); маршруты `POST /relay/live/ticket`,
+    `GET/PUT /relay/live/chunk/:blob_id`, `GET /relay/live/session/:live_id`,
+    `GET /relay/live/metrics` (алиас `/metrics`); в `/metrics` — аддитивные строки
+    `live_sessions` и `live_bytes` (существующие строки не тронуты).
+  - **Клиент, `sfera/crates/video-live-net`** (`LiveNet`): `ticket_put`, `ticket_watch`,
+    `put_segment` (свежий `put`-тикет на каждую попытку — идемпотентность спасает от потери
+    ответа), `session`, `get_segment`, `get_segment_range`; ретраи только на транспорт и 5xx
+    (500/502/503/504) до `retries` (по умолчанию 2), 4xx окончательны; таймаут; сверка
+    `live_id`/`action`/`blob_id`/`seq`/`Content-Range`; разбор 401/402→Unauthorized,
+    403→Forbidden, 404→NotFound, 409→Conflict, 410→TicketExpired, 413→TooLarge,
+    416→RangeNotSatisfiable, 503→Disabled, 507→QuotaExceeded.
+  - **Проверки:** `cargo test -p vault-relay` — 175 lib + 8 + 138 тестов зелёные (в т.ч. 9
+    юнитов `video_live` и 4 handler-теста `live_*`); `video_chunks`/`room_sfu` не изменены и
+    зелёные; `cargo test -p video-live-net` — 7 conformance-тестов на in-process заглушке;
+    мутационные наборы `rust-relay-video-live` 30/30 и `rust-video-live-net` 20/20
+    (`--check-patterns`: 1618 мутаций в 131 наборе); `mutation-density-gate` 243/2658/0;
+    `npm run test:contract` Sfera зелёный (`video-live*`: 3 крейта, нарушений 0).
+  - **Деплой:** релиз релея собран на сервере и выложен с **выключенным**
+    `VAULT_RELAY_LIVE_CACHE`; `vault-relay` active, `/health` ok, старые роуты и `/metrics`
+    прежние (плюс нулевые `live_sessions`/`live_bytes`), `/relay/live/*` без токена → 401.
+    Включение — отдельным решением после приёмки L4.
 
 ### L4 — FFI, UI эфира, приёмка MVP (6–9 дней)
 
@@ -376,5 +410,6 @@ LiveGrantV1 {
 
 L0 (спайки + boundary-check + карточки) и L1 (`video-live` + тесты + мутации) — их можно делать
 параллельно с текущими блокерами RuStore: они не требуют модерации, продакшн-аккаунтов и
-сторонних сервисов. L2 (локальный loopback: сегментатор ffmpeg, шифрование, запись, харнесс) —
-тоже без релея и UI. Следующий шаг — L3 (релей `/relay/live/*` + `video-live-net`), затем L4 (UI).
+сторонних сервисов. L2 (локальный loopback: сегментатор ffmpeg, шифрование, запись, харнесс) и L3
+(релей `/relay/live/*` + клиент `video-live-net`, выложен с выключенным кешем эфиров) —
+тоже без UI и приёмки. Следующий шаг — L4 (FFI, UI эфира, приёмка MVP).

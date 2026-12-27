@@ -39,6 +39,7 @@ members = [
     "crates/storage-yandex",
     "crates/storage-relay",
     "crates/video-live",
+    "crates/video-live-net",
     "crates/video-live-pipeline",
     "crates/social-media",
     "crates/social-rights",

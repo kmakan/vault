@@ -14,5 +14,6 @@ pub mod test_codes;
 pub mod tokens;
 pub mod turn;
 pub mod video_chunks;
+pub mod video_live;
 
 pub use tokens::{channel_tokens, issue, parse, Scope, ServerKeys, Token};
