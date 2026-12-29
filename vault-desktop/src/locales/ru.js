@@ -739,6 +739,8 @@ export default {
   bots_catalog_promoted: 'реклама',
   bots_catalog_docs: 'Как это работает',
   bots_catalog_add: 'В контакты',
+  bots_catalog_copy: 'Копировать адрес',
+  bots_catalog_copied: 'Адрес скопирован',
   bots_catalog_err_https: 'Каталог открывается только по https.',
   bots_catalog_err_big: 'Файл каталога слишком большой.',
   bots_catalog_err_unavailable: 'Каталог недоступен — проверьте связь.',

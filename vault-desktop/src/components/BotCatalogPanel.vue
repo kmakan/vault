@@ -35,7 +35,12 @@
                    реклама выглядит как обычная запись каталога. -->
               <span v-if="r.promoted" class="badge-promoted">{{ t('bots_catalog_promoted') }}</span>
             </div>
-            <span class="sub addr">{{ r.address }}</span>
+            <span class="sub addr">
+              {{ r.address }}
+              <button v-if="r.address" class="copy-addr" type="button"
+                      :title="copiedId === r.id ? t('bots_catalog_copied') : t('bots_catalog_copy')"
+                      :aria-label="t('bots_catalog_copy')" @click="copyAddress(r)">⧉</button>
+            </span>
             <span v-if="r.description" class="desc">{{ r.description }}</span>
             <span v-if="r.docs" class="sub">
               <a :href="r.docs" target="_blank" rel="noopener noreferrer"
@@ -53,6 +58,7 @@
 
 <script>
 import { useI18n } from '../i18n.js';
+import { copyTextToClipboard } from '../clipboard.js';
 import {
   botCatalogLoad,
   botCatalogRows,
@@ -71,6 +77,10 @@ export default {
       updatedAt: '',
       busy: false,
       error: '',
+      // Карточка каталога: адрес бота надо уметь скопировать одной кнопкой
+      // (адрес длинный, выделять его мышью на телефоне неудобно). Показываем
+      // «скопировано» 1.5 с через подсказку кнопки.
+      copiedId: '',
     };
   },
   computed: {
@@ -126,6 +136,14 @@ export default {
       // Причина от ядра — с префиксом домена: показываем её, чтобы «не
       // открылось» не превращалось в загадку.
       return code || this.t('bots_catalog_err_generic');
+    },
+    async copyAddress(r) {
+      if (!r || !r.address) return;
+      const ok = await copyTextToClipboard(String(r.address));
+      if (!ok) return;
+      this.copiedId = r.id;
+      if (this._copyTimer) clearTimeout(this._copyTimer);
+      this._copyTimer = setTimeout(() => { this.copiedId = ''; }, 1500);
     },
     openDocs(url) {
       try {
@@ -244,6 +262,18 @@ export default {
 .addr {
   font-family: monospace;
   word-break: break-all;
+}
+.copy-addr {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0 0 0 6px;
+  opacity: 0.8;
+}
+.copy-addr:hover {
+  opacity: 1;
 }
 .desc {
   font-size: 13px;

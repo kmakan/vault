@@ -8,6 +8,7 @@
 //   · строки списка: имя/адрес/описание, признак «поднято» и ОБЯЗАТЕЛЬНАЯ плашка;
 //   · порядок не пересортировывается;
 //   · доверие каталога отображается как есть, без «на глазок».
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as B from '../src/bot-catalog.js';
 
@@ -138,6 +139,21 @@ check('отсутствие поля — незнакомый издатель',
 // --- модуль не тащит логику ядра в JS -------------------------------------
 check('правило порядка не дублируется во фронте (сортировки в модуле нет)',
   typeof B.sortedForDisplay === 'undefined');
+
+// --- панель каталога: копирование адреса (требование B5.1) ------------------
+// Компонент здесь не исполняется (нужен DOM) — проверяется ПРОВОДКА: у адреса
+// бота есть кнопка, она зовёт общий адаптер буфера (src/clipboard.js, с
+// фолбэком execCommand), копирует именно адрес и берёт подписи из локалей.
+const PANEL = readFileSync(
+  path.resolve(import.meta.dirname, '..', 'src', 'components', 'BotCatalogPanel.vue'), 'utf8');
+check('панель каталога импортирует общий адаптер копирования',
+  /import \{ copyTextToClipboard \} from '\.\.\/clipboard\.js';/.test(PANEL));
+check('у адреса бота есть кнопка копирования',
+  /@click="copyAddress\(r\)"/.test(PANEL));
+check('copyAddress копирует именно адрес',
+  /copyTextToClipboard\(String\(r\.address\)\)/.test(PANEL));
+check('подписи кнопки — из локалей',
+  /t\('bots_catalog_copy'\)/.test(PANEL) && /t\('bots_catalog_copied'\)/.test(PANEL));
 
 console.log('');
 console.log('ИТОГО: ' + pass + ' pass, ' + fail + ' fail');

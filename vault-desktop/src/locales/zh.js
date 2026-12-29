@@ -731,6 +731,8 @@ export default {
   bots_catalog_promoted: '广告',
   bots_catalog_docs: '工作原理',
   bots_catalog_add: '加入联系人',
+  bots_catalog_copy: '复制地址',
+  bots_catalog_copied: '地址已复制',
   bots_catalog_err_https: '目录只能通过 https 打开。',
   bots_catalog_err_big: '目录文件过大。',
   bots_catalog_err_unavailable: '目录无法访问——请检查网络。',

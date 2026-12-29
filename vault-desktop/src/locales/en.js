@@ -737,6 +737,8 @@ export default {
   bots_catalog_promoted: 'ad',
   bots_catalog_docs: 'How it works',
   bots_catalog_add: 'Add to contacts',
+  bots_catalog_copy: 'Copy address',
+  bots_catalog_copied: 'Address copied',
   bots_catalog_err_https: 'The catalog is available over https only.',
   bots_catalog_err_big: 'The catalog file is too large.',
   bots_catalog_err_unavailable: 'Catalog is unreachable — check your connection.',
