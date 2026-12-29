@@ -41,6 +41,12 @@ const JSON_A = { kind: 'group-invite', gid: 'g-10', name: 'Тестовая гр
 const b64 = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64');
 const b64url = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64url');
 const fold76 = (s) => s.replace(/(.{76})/g, '$1\r\n');
+// Вызов моста внутри утверждения: отказ моста (исключение) должен стать
+// ПРОВАЛОМ проверки, а не падением смоука — иначе мутация «отказ разбора
+// всплывает наружу» ловится стектрейсом, и утверждения её не описывают.
+const attempt = async (fn) => {
+  try { return { value: await fn() }; } catch (e) { return { threw: (e && e.message) || String(e) }; }
+};
 
 console.log('\nРазбор тела: команда, аргумент, возвращаемый текст:');
 const body = b64(JSON_A);
@@ -79,8 +85,9 @@ const body = b64(JSON_A);
 console.log('\nНечитаемое тело и пустой вход:');
 {
   calls.length = 0;
+  const garbage = await attempt(() => decodeUrlSafeText('это вообще не base64: @@ @@'));
   check('мусор → null (БЕЗ исключения: чужая почта не роняет скан)',
-    await decodeUrlSafeText('это вообще не base64: @@ @@') === null);
+    !garbage.threw && garbage.value === null, garbage.threw || garbage.value);
   calls.length = 0;
   check('пустая строка → null без вызова моста',
     await decodeUrlSafeText('') === null && calls.length === 0, calls);
@@ -94,8 +101,9 @@ console.log('\nkid канала: команда token, HEX-строка как �
 {
   const tok = Buffer.from([1, 2, 3, 4, 5, 6, 7, 8, 9]).toString('base64url');
   calls.length = 0;
-  const kid = await channelKidHex(tok);
-  check('kid вернулся HEX-строкой', kid === '0102030405060708', kid);
+  const res = await attempt(() => channelKidHex(tok));
+  const kid = res.threw ? undefined : res.value;
+  check('kid вернулся HEX-строкой', kid === '0102030405060708', res.threw || kid);
   check('позвана команда channel_kid_hex',
     calls.length === 1 && calls[0].cmd === 'channel_kid_hex', calls);
   check('аргумент называется token', calls[0].args && calls[0].args.token === tok, calls[0].args);

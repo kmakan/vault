@@ -233,9 +233,13 @@ console.log('7. setPeerKeyFromInput');
   K.setPeerKeyFromInput(deps);
   check('пустое поле → no-op', Object.keys(identityStore.state.peerKeys).length === 0);
   identityStore.setPeerKeyInput('KMANUAL');
-  // Без активного чата ввод не должен ничего записывать.
-  K.setPeerKeyFromInput(deps);
-  check('введённый ключ без чата — не записывается', Object.keys(identityStore.state.peerKeys).length === 0, identityStore.state.peerKeys);
+  // Без активного чата ввод не должен ничего записывать. Исключение здесь —
+  // тоже провал: обёртка в try делает из падения проверку, а не стектрейс.
+  let noChatThrew = null;
+  try { K.setPeerKeyFromInput(deps); } catch (e) { noChatThrew = String(e); }
+  check('введённый ключ без чата — не записывается',
+    noChatThrew === null && Object.keys(identityStore.state.peerKeys).length === 0,
+    noChatThrew || identityStore.state.peerKeys);
   state.activeChat = 'c@x.ru';
   K.setPeerKeyFromInput(deps);
   check('ключ из поля записан', identityStore.state.peerKeys['c@x.ru'] === 'KMANUAL', identityStore.state.peerKeys);

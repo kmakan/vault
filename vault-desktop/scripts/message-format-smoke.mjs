@@ -143,8 +143,12 @@ p = await M.parseMessageContent(att({ name: 'e.txt', type: 'text/plain', size: 9
 ok('текстовый файл распознан как isText', p.attachment.isText === true);
 // Содержимое — декодированный текст, а не базовая строка конверта: base64
 // начинается с «QUFB», и проверка длины ниже этого не отличила бы.
+// Строкой проверка обязана быть явно: без await в разборе сюда попадает
+// Promise, и голый .startsWith падал бы исключением вместо провала утверждения.
+ok('текст вложения — строка, а не Promise (раскодировка ожидается)',
+  typeof p.attachment.textContent === 'string');
 ok('текст вложения — декодированное содержимое, а не base64',
-  p.attachment.textContent.startsWith('A'));
+  typeof p.attachment.textContent === 'string' && p.attachment.textContent.startsWith('A'));
 // Обрезка: slice(0, 8000) + '\n…' — это ДВА добавленных символа, итого 8002.
 // Первый вариант проверял 8001 и падал: арифметика была моя, не код.
 ok('длинный текст обрезан по 8000 + перенос и многоточие',

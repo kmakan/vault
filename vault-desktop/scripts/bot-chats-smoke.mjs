@@ -58,9 +58,13 @@ const raw = m.serialize(st3);
 const back = m.parse(raw);
 ok('roundtrip сохраняет оба чата', m.isBot(back, 'a@x') && m.isBot(back, 'b@x'));
 ok('serialize — валидный JSON', (() => { try { JSON.parse(raw); return true; } catch (e) { return false; } })());
-ok('битый kv → пустое состояние, без исключения', Object.keys(m.parse('{не json')).length === 0);
-ok('массив вместо объекта → пусто', Object.keys(m.parse('[1,2,3]')).length === 0);
-ok('null → пусто', Object.keys(m.parse(null)).length === 0);
+const safeParse = (raw) => { try { return { state: m.parse(raw) }; } catch (e) { return { threw: String(e) }; } };
+const bad = safeParse('{не json');
+ok('битый kv → пустое состояние, без исключения', !bad.threw && Object.keys(bad.state).length === 0, bad.threw || '');
+const arr = safeParse('[1,2,3]');
+ok('массив вместо объекта → пусто', !arr.threw && Object.keys(arr.state).length === 0, arr.threw || '');
+const nul = safeParse(null);
+ok('null → пусто', !nul.threw && Object.keys(nul.state).length === 0, nul.threw || '');
 
 // 6. Пустой ключ чата игнорируется.
 const st4 = {};

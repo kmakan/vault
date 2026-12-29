@@ -141,9 +141,9 @@ async function safeParse(m, body) {
   // Стелс-письмо: ПУСТАЯ тема, вид письма — только в теле.
   const r = await safeParse({ uid: '1', folder: 'INBOX', subject: '' }, fold76(bA));
   check('письмо без темы: kind из тела, разобран gid',
-    !r.threw && r.item && r.item.kind === 'group-invite' && r.item.parsed.gid === 'g-10', r);
+    !r.threw && r.item && r.item.kind === 'group-invite' && r.item.parsed && r.item.parsed.gid === 'g-10', r);
   check('имя группы из тела дошло без mojibake',
-    r.item && r.item.parsed.name === 'Тестовая группа', r.item && r.item.parsed.name);
+    !!(r.item && r.item.parsed) && r.item.parsed.name === 'Тестовая группа', r.item && r.item.parsed && r.item.parsed.name);
   check('тело ушло в мост ЦЕЛИКОМ (фолдинг чинит ядро, а не JS)',
     world.decodeCalls.some(c => c.cmd === 'vault_decode_url_safe_body'
       && c.args.body === fold76(bA)), world.decodeCalls);
@@ -193,7 +193,8 @@ console.log('\nfetchAllHandshake: чужое тело рядом не утаск
       && byUid('101').parsed.from === 'peer@example.invalid',
     byUid('101') && byUid('101').parsed);
   check('вид письма БЕЗ темы взят из тела (url-safe, без padding)',
-    byUid('102') && byUid('102').kind === 'group-invite' && byUid('102').parsed.gid === 'g-1',
+    byUid('102') && byUid('102').kind === 'group-invite' && byUid('102').parsed
+      && byUid('102').parsed.gid === 'g-1',
     byUid('102'));
   check('чужое письмо в выдаче не появилось', out.invites.length === 0 && out.accepts.length === 0);
 }

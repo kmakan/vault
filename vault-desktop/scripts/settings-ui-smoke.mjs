@@ -193,7 +193,7 @@ function makeDeps(over = {}) {
 
   calls.length = 0;
   const set = await S.setWindowDecorations(deps, true);
-  check('включение заголовка применяется сразу', set === true && calls[0][1] === true);
+  check('включение заголовка применяется сразу', set === true && calls.length > 0 && calls[0][1] === true, calls);
   check('и запоминается', kv['window-decorations'] === '1');
 
   calls.length = 0;
